@@ -235,9 +235,11 @@ Palm speaker -> air -> mic -> Fast Track input 2 -> JACK capture_2 -> Pi (follow
 | `pi-1:follow` | `audio-in`, `midi-out`, `frame-out` | | the follower, F1 and F2 |
 
 The loop is `palm:audio-out -> mic -> follow -> palm:midi-in`. The air leg is
-drawn as a link the bay cannot drive (a physical link). **The bay refuses it
-today**: `demo/shell/bay.mjs:1024` answers *"that closes a loop"*, and only a
-path through a store is let through (READ). A delay is not a store, so it must
+drawn as a link the bay cannot drive (a physical link). **The bay does NOT
+refuse it today, unguarded** (MEASURED 2026-11-29, plans/plan-faults.md): the
+cycle walk at `demo/shell/bay.mjs:1024` follows one medium, so a loop that turns
+audio into MIDI on the way round passes. Only a same-medium loop is refused, and
+a path through a store is let through. A delay is not a store, so it must
 not be passed off as one. The loop waits for **L1 of plan-feedback-demo**: an
 in-port declares that it takes feedback (`loops: { gain: 0.9 }`) and a guard is
 required on the link. Here the guard is the amp cap plus the follower's gain

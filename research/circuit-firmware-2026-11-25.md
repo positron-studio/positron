@@ -233,6 +233,28 @@ is corrected below. **No firmware change is needed.** Not yet sent to the instru
 - **The Circuit does not bound `<led>`.** Above 68 the setter reads the channel map out of range and writes past the
   207 byte target array. The board's gate (`isPadLight`, `rig/board/inputs.mjs`) takes LED 0 to 68 and colours 0 to
   63 only, and refuses `70` to `73` and `75`.
+- **First send, MEASURED 2026-11-29** (M2 USB, headless Chrome Web MIDI, every byte through `isPadLight`): the Device
+  Inquiry answers `F0 7E 00 06 02 00 20 29 79 00 00 00 03 05 09 02 F7`, so this unit runs stock 3592. Then
+  `F0 00 20 29 01 60 74 00 3F 00 00 F7` lit **Macro 1's LED red** (seen by the owner) and it holds. So `74` works over
+  USB, and LED 0 is the Macro 1 knob, not a pad. A sweep of 1 to 68 (red 63, 1 s each, then cleared) followed: the
+  fully lit pads did NOT change and the half-lit ones showed red (owner). That is the additive compositor: a channel the
+  UI already holds at ff (Synth 1 purple `ff00ff`) cannot rise. Visible only in a channel the UI leaves low, or on a dark
+  pad; a colour of our own over a lit pad needs a firmware change that masks the UI for that LED (idea C).
+- **The LED map, MEASURED 2026-11-29** from the owner's video of a white sweep (sync flash, then 1 s per LED; the
+  Circuit was playing and the phone was hand held, so read frame by frame, not by script). Circuit held knobs up:
+
+| led | control |
+| --- | --- |
+| 0 to 7 | Macros 1 to 8 (0 seen alone, 1 to 7 lit red together, confirmed by the owner) |
+| 8 | the Filter knob (lit blue, confirmed by the owner) |
+| 9 to 18 | Scales, Oct down, Oct up, Tempo, Swing, Clear, Duplicate, Save, Sessions, Shift |
+| 19 | Note |
+| 20 to 23 | Synth 1, Sidechain (Synth 1), Synth 2, Sidechain (Synth 2) |
+| 24 to 27 | Drum 1 to Drum 4 |
+| 28 to 35 | Patterns, Velocity, Mixer, Gate, FX, Nudge, Length, Record |
+| 36 | Play |
+| 37 to 68 | the pads: row r (0 top), column c (0 left) is `37 + 8r + c` |
+
 - **Unknown, settled by the first send:** which port the 540 byte buffer listens on (USB or DIN; the Pi reaches the
   Circuit over its USB MIDI); the mapping from LED index to the 32 pads and the buttons (one sweep of 0 to 68 settles
   it); whether the additive layer makes a lit pad read well on top of the UI colours.

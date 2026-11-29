@@ -1,3 +1,34 @@
+# Handoff, 2026-11-29, session 101: the Circuit's LEDs lit from the M2 over USB and mapped, plan-faults
+
+- **Sent to the Circuit, on the M2 over USB** (headless Chrome Web MIDI, every byte through `isPadLight`): the Device
+  Inquiry (reply says stock build 3592), then pad-light SysEx `74` only. Nothing to patch memory or flash. The send
+  script is a scratchpad throwaway, not in the repo.
+- **Measured:** `74` works over USB on stock 3592. The light adds to the UI colour (min 255), so a fully lit pad does
+  not change and a half-lit one does. All 69 LEDs mapped from the owner's video plus two confirmations: macros 0 to 7,
+  Filter 8, buttons 9 to 36, pads `37 + 8r + c`. Table in research/circuit-firmware-2026-11-25.md section 11. The
+  Programmer's Reference v1.3 documents no LED message, so the map exists only here.
+- **New plan:** plans/plan-faults.md, feedback allowed in the bay, MIDI bends, broken Circuit patches through command
+  `00` only. It found the bay lets a mixed-medium loop through unguarded today (the walk follows one medium);
+  plan-palm-sound §3 corrected. Six open questions for the owner at the end of the plan.
+- All LEDs cleared; no headless Chrome left.
+
+# Handoff, 2026-11-29, session 100: kristjanjansen.ee rebuilt on Cloudflare, talk media in R2, Stitches Noise read
+
+- **Most of this session was outside positron.** kristjanjansen.ee was rebuilt as plain HTML (`~/personal/kristjanjansen.ee`,
+  its own `HANDOFF.md` has everything), previewed at https://kristjanjansen-ee.kristjan-jansen.workers.dev; the live
+  domain still points at Netlify and DNS is still at Zone.ee. Talk media for HARNO and Arunädal is in R2 bucket
+  `kristjanjansen-media` (personal account), slimmed from 7.9 GB to about 1.3 GB.
+- **positron files used, not changed:** `demo/shot.mjs` and `demo/chrome.mjs` for screenshots; the HARNO deck imports
+  `timeline/transport.mjs` and `timeline/media-master.mjs`, which the site build copies.
+- **New, uncommitted:** `research/stitches-noise-2026-11-28.md`, a reading of the public artifact "Stitches Noise" (a
+  one-page noise instrument: gear, jacks, cables, 40 rooms). Takeaways for the bay: a zero-second DelayNode lets an
+  audio loop inside one AudioContext feed back (bay.mjs refuses loops today), DSP as plain functions that run in the
+  worklet and in node checks, a failing part left out instead of silencing the rest, patches as data with no positions,
+  tap-one-jack-then-another linking. Not run; author and licence unknown.
+- **Disk:** npm, Yarn, Homebrew, CocoaPods, Electron and node-gyp caches were cleared (the disk had 537 MiB free).
+  Side effect: `npx wrangler` now downloads a fresh esbuild that the laptop kills; use Homebrew's `wrangler`.
+- No headless Chrome left; the Enefit design system dev server on :3077 was stopped.
+
 # Handoff, 2026-11-25, session 99: the Circuit's firmware read, a bend patch in emulation, the pads lit by stock SysEx
 
 - **Nothing was sent to the Circuit and nothing was flashed.** The board was not in room `studio-1` all session
