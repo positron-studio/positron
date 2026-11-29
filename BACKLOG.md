@@ -1,5 +1,9 @@
 ## Open
 
+- **/devices/dimi/: the camera view looks like the 1971 film's monitor** (2026-11-29, *"i want video be more yt-like"*, meaning the 1971 DIMI-O film, youtube -k1vEyIPB5o). Blue-tinted mono, hard contrast, scanlines, glow, vignette with rounded corners; lit cells as thin bars and the pointer as one line as on that monitor. With the analog video cable, after the four-node split lands.
+
+- **/devices/dimi/: an analog video cable before the reading** (2026-11-29, *"why not add \"broken cable\" to video input to have analog like gtiches before we read video image or cutout"*). Between camera and the threshold/body cutout: hold (line jitter), roll (vertical slip with wrap), snow, dropout (repeated lines), flicker (brightness pump), bars (drifting dark bands), seeded and counted, a 2D canvas pass; the segmenter and the threshold read the broken picture, and the screen shows it. After the four-node split lands (same files).
+
 - **A page that shows what a broken cable looks like** (2026-11-29, *"how would broken cable visually look like? do separate patch visualization page"*). One cable, each fault drawn as it happens: drop as gaps, delay as the line stretching, flip as bits changing colour, freeze as the signal held.
 
 - **/devices/dimi/ as four DIMI-O nodes with breakable cables, the original's modes** (2026-11-29, *"modes: follow what original did. go"*, *"can not the seqencer be diffeetn node that just does broken stuff when broken?"*, *"yea"*). Nodes camera, memory 32x48, sequencer, organ; cables picture (drop, delay, flip, freeze), clock (missed, doubled, wobble), column (dropped notes, stuck notes, neighbour column). Thesis p. 166: both directions, five speeds, manual step; memory from keyboard, camera, or their logical product; transpose by semitones or running up or down; black or white dial.

@@ -46,7 +46,7 @@ export const CONCEPTS = [
   { id: 'devices/control', title: 'Pi screens', say: 'The Pi\'s screens, full or two halves at once. Up and down switch them.' },
   { id: 'devices/knobs', title: 'Circuit on Pi screen', say: 'The Circuit\'s knobs over its drum grid on the Pi\'s small screen, simulated.' },
   { id: 'devices/hdmi', title: 'Pi HDMI screen', say: 'The Pi\'s camera or a test pattern full screen on its HDMI, drawn by the GPU.' },
-  { id: 'devices/dimi', title: 'DIMI camera', say: 'A camera in one bit plays the Circuit and Kurenniemi\'s own tapes. The cable between can break.' },
+  { id: 'devices/dimi', title: 'DIMI camera', say: 'A camera writes a 32 x 48 memory that plays an organ. The cables between the parts can break.' },
   // why: lessons/kit-concept-list.md#draw
   { id: 'radio/blend', title: 'Blend', say: 'Listen to Vikerraadio and Ida Radio Tallinn live and blend between them on a crossfader.' },
   { id: 'radio/tuner', title: 'Tuner', say: 'Turn one dial across four live stations, as on an old AM set, with noise and a whistle in between.' },

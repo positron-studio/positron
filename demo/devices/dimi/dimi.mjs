@@ -290,3 +290,134 @@ export function organTargets(bits, step, peak = 0.5) {
 }
 
 export const organText = (bits) => Array.from({ length: O_NOTES }, (_, r) => Array.from(bits.slice(r * O_STEPS, (r + 1) * O_STEPS)).join(''));
+
+// ── the DIMI-O as separate parts: a memory, a sequencer's clock, and the two cables that can break ──
+// Ojanen's thesis p. 166 (research/ojanen-ekis-thesis.md): memory input by camera, keyboard, or their logical product;
+// transposed by semitones or run up or down; a sequencer both ways at five speeds or stepped by hand.
+
+/** Each of the 48 pitches of one of the 32 columns, as gains: the lit ones at peak / sqrt(lit), the rest 0. */
+export function columnTargets(col, peak = 0.5) {
+  let n = 0; for (const b of col) n += b ? 1 : 0;
+  const t = new Float32Array(O_NOTES), g = n ? peak / Math.sqrt(n) : 0;
+  for (let r = 0; r < O_NOTES; r++) if (col[r]) t[r] = g;
+  return t;
+}
+export const columnRows = (col) => { const out = []; for (let r = 0; r < O_NOTES; r++) if (col[r]) out.push(r); return out; };
+
+/** A MIDI note to its memory row, folded by octaves into the 48 rows (MIDI 43 to 90). */
+export function rowOfNote(n) {
+  let m = n;
+  while (m > O_TOP) m -= 12;
+  while (m < O_TOP - O_NOTES + 1) m += 12;
+  return O_TOP - m;
+}
+
+/**
+ * Five step intervals, ms, slowest first: a quarter, an eighth, an eighth triplet, a sixteenth and a thirty-second at
+ * 120 bpm. INFERRED: the thesis says five speeds and gives no rates.
+ */
+export const SPEEDS_MS = [500, 250, 500 / 3, 125, 62.5];
+/** Run moves the memory one row every this many steps. INFERRED: the thesis gives no rate. */
+export const RUN_EVERY = 4;
+
+const mod = (a, n) => ((a % n) + n) % n;
+
+/**
+ * The 1,536 bit memory and its read pointer. `mode`: 'camera' (follows the picture), 'keyboard' (keys write at the
+ * pointer), 'product' (stored AND picture). `transpose` shifts what is read by semitones; `run` (-1, 0, 1) rotates
+ * the content a row every RUN_EVERY pulses, 1 upwards. The pointer moves one column per clock pulse that arrives.
+ */
+export function createMemory() {
+  const stored = new Uint8Array(O_CELLS);
+  let live = new Uint8Array(O_CELLS);
+  const m = {
+    stored, mode: 'camera', transpose: 0, run: 0, off: 0, addr: -1, pulses: 0,
+    get live() { return live; },
+    /** A picture arrives; in camera mode the memory takes it as it is. */
+    picture(bits) { live = bits; if (m.mode === 'camera') stored.set(bits); },
+    /** The picture into the memory, so it reads back now as it looks now. */
+    store() { for (let r = 0; r < O_NOTES; r++) for (let c = 0; c < O_STEPS; c++) stored[mod(r + m.off, O_NOTES) * O_STEPS + c] = live[r * O_STEPS + c]; },
+    clear() { stored.fill(0); },
+    /** A played note into the column under the pointer; returns the row written. */
+    key(note) {
+      const r = rowOfNote(note), c = Math.max(0, m.addr);
+      stored[mod(r + m.off, O_NOTES) * O_STEPS + c] = 1;
+      return r;
+    },
+    reset() { m.addr = -1; m.pulses = 0; },
+    /** One clock pulse: the pointer moves one column `dir` (1 or -1), and the run turns every RUN_EVERY. */
+    tick(dir = 1) {
+      m.addr = m.addr < 0 ? (dir > 0 ? 0 : O_STEPS - 1) : mod(m.addr + dir, O_STEPS);
+      m.pulses++;
+      if (m.run && m.pulses % RUN_EVERY === 0) m.off = mod(m.off + m.run, O_NOTES);
+      return m.addr;
+    },
+    /** One cell as heard: rotated by the run, ANDed with the picture in product mode, shifted by the transpose. */
+    cell(r, c) {
+      const s = r + m.transpose;
+      if (s < 0 || s >= O_NOTES) return 0;
+      const v = stored[mod(s + m.off, O_NOTES) * O_STEPS + c];
+      return m.mode === 'product' ? v & live[s * O_STEPS + c] : v;
+    },
+    column(c) { const col = new Uint8Array(O_NOTES); for (let r = 0; r < O_NOTES; r++) col[r] = m.cell(r, mod(c, O_STEPS)); return col; },
+  };
+  return m;
+}
+
+/**
+ * The clock cable, sequencer to memory: `miss` loses a tick (the pointer stalls), `double` doubles one (the pointer
+ * skips), `wobble` moves a tick's time by up to that fraction of a step, either way, so the average holds.
+ * A reset passes untouched. Seeded and counted (plans/plan-bends.md 2 and 4).
+ */
+export function createClockCable({ seed = 1 } = {}) {
+  const set = { miss: 0, double: 0, wobble: 0, seed };
+  let rand = mulberry32(seed);
+  const counts = { ticks: 0, missed: 0, doubled: 0, wobbled: 0 };
+  return {
+    set, counts,
+    tune(k, v) { set[k] = v; if (k === 'seed') rand = mulberry32(v); },
+    zero() { for (const k of Object.keys(counts)) counts[k] = 0; },
+    pass(ev) {
+      if (ev.cls !== 'tick') return [ev];
+      counts.ticks++;
+      if (set.miss > 0 && rand() < set.miss) { counts.missed++; return []; }
+      let at = ev.at;
+      if (set.wobble > 0) { at += (rand() * 2 - 1) * Math.min(0.45, set.wobble) * (ev.ms || 0); counts.wobbled++; }
+      const out = [{ ...ev, at }];
+      if (set.double > 0 && rand() < set.double) { counts.doubled++; out.push({ ...ev, at: at + 2 }); }
+      return out;
+    },
+  };
+}
+
+/**
+ * The column cable, memory to organ: `drop` loses each lit note with p, `stick` holds a released note on with p until
+ * its cell is next lit, `slip` hands over a neighbouring column with p. Setting stick to 0 lets every stuck note go.
+ */
+export function createColumnCable({ seed = 1 } = {}) {
+  const set = { drop: 0, stick: 0, slip: 0, seed };
+  let rand = mulberry32(seed);
+  let last = new Uint8Array(O_NOTES);
+  const stuck = new Uint8Array(O_NOTES);
+  const counts = { columns: 0, dropped: 0, stuck: 0, slipped: 0 };
+  return {
+    set, counts, stuck,
+    tune(k, v) { set[k] = v; if (k === 'seed') rand = mulberry32(v); if (k === 'stick' && !v) stuck.fill(0); },
+    zero() { for (const k of Object.keys(counts)) counts[k] = 0; stuck.fill(0); last = new Uint8Array(O_NOTES); },
+    /** `ev.bits` is the column, `ev.near` its two neighbours. */
+    pass(ev) {
+      counts.columns++;
+      let col = ev.bits;
+      if (set.slip > 0 && ev.near && rand() < set.slip) { col = ev.near[rand() < 0.5 ? 0 : 1]; counts.slipped++; }
+      const out = Uint8Array.from(col);
+      if (set.drop > 0) for (let r = 0; r < O_NOTES; r++) if (out[r] && rand() < set.drop) { out[r] = 0; counts.dropped++; }
+      for (let r = 0; r < O_NOTES; r++) {
+        if (out[r]) { stuck[r] = 0; continue; }
+        if (stuck[r]) { out[r] = 1; continue; }
+        if (last[r] && set.stick > 0 && rand() < set.stick) { stuck[r] = 1; out[r] = 1; counts.stuck++; }
+      }
+      last = out;
+      return out;
+    },
+  };
+}
