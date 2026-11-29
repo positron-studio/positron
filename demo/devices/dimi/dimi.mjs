@@ -227,12 +227,13 @@ export function findOnsets(chans, { hop = 512, n = ROWS } = {}) {
  * What the picture asks of the noisescape: level from how many cells are lit (none is silence), position
  * in the recording from the lit cells' centre column, and rate from their centre row (top a little higher).
  */
-export function scapeTarget(bits) {
-  let lit = 0, cx = 0, cy = 0;
-  for (let i = 0; i < CELLS; i++) if (bits[i]) { lit++; cx += i % COLS; cy += Math.floor(i / COLS); }
-  if (!lit) return { lit: 0, level: 0, pos: null, rate: 1 };
-  cx /= lit; cy /= lit;
-  return { lit, level: Math.sqrt(lit / CELLS), pos: 0.05 + 0.9 * (cx / (COLS - 1)), rate: 2 ** ((((ROWS - 1) / 2 - cy) * 2) / 12) };
+// Movement, not presence: the cells that changed since the last frame. A still body is silent.
+export function scapeTarget(prev, bits) {
+  let moved = 0, cx = 0, cy = 0;
+  for (let i = 0; i < CELLS; i++) if (!!prev[i] !== !!bits[i]) { moved++; cx += i % COLS; cy += Math.floor(i / COLS); }
+  if (!moved) return { moved: 0, level: 0, pos: null, rate: 1 };
+  cx /= moved; cy /= moved;
+  return { moved, level: Math.min(1, Math.sqrt(moved / 10)), pos: 0.05 + 0.9 * (cx / (COLS - 1)), rate: 2 ** ((((ROWS - 1) / 2 - cy) * 2) / 12) };
 }
 
 /** One pole toward a target, `k` of the way each call. */

@@ -197,7 +197,10 @@
   port({ id: P.RHY_IN, dir: 'in', medium: 'midi', label: 'rhythm:midi-in', accepts: ['note'], deliver: (ev) => slice(ev) });
   port({ id: P.RHY_OUT, dir: 'out', medium: 'audio', label: 'rhythm:audio-out' });
   port({ id: P.SCAPE_FILE, dir: 'in', medium: 'file', label: 'scape:file-in' });
-  port({ id: P.SCAPE_IN, dir: 'in', medium: 'video', label: 'scape:video-in', shape: GRID, deliver: (ev) => { scape.bits = ev.bits; } });
+  port({ id: P.SCAPE_IN, dir: 'in', medium: 'video', label: 'scape:video-in', shape: GRID, deliver: (ev) => {
+    const want = scapeTarget(scape.bits, ev.bits); scape.bits = ev.bits;
+    if (want.moved) { scape.kick = Math.max(scape.kick, want.level); scape.want = want; }
+  } });
   port({ id: P.SCAPE_OUT, dir: 'out', medium: 'audio', label: 'scape:audio-out' });
 
   const held = new Map();
@@ -419,7 +422,7 @@
   const tapeId = (k, dflt) => (/^ia:[^\0]+$/.test(q.get(k) || '') ? q.get(k) : dflt);
   const rhythm = { cell: 'Andromatic', id: tapeId('rhythm', RHYTHM_TAPE), on: false, buf: null, state: '', vol: 0.8, starts: [], gain: null };
   const scape = { cell: 'Noise', id: tapeId('scape', SCAPE_TAPE), on: false, buf: null, state: '', vol: 0.6, bits: new Uint8Array(CELLS),
-    gain: null, level: 0, pos: 0.5, rate: 1, nextAt: 0, rand: mulberry32(5) };
+    gain: null, level: 0, pos: 0.5, rate: 1, nextAt: 0, rand: mulberry32(5), kick: 0, want: null };
   const sliced = [];                                // every slice scheduled, for the checks
   /** A stand-in recording under a self-check: a noise floor with a click in each quarter, at known places. */
   const CLICKS = [0.7, 2.9, 4.4, 7.1];
@@ -493,11 +496,10 @@
   let grains = 0;
   function scapeStep() {
     if (!ctx || !scape.on || !scape.buf) return;
-    const want = scapeTarget(scape.bits);
-    scape.level = glide(scape.level, want.level);
-    if (scape.level < 0.002 && !want.level) scape.level = 0;
-    if (want.pos != null) scape.pos = glide(scape.pos, want.pos, 0.05);
-    scape.rate = glide(scape.rate, want.rate, 0.05);
+    // A movement kicks the level up; it falls away in about half a second of stillness (0.88 per 20 ms step).
+    scape.level = glide(scape.level, scape.kick, 0.3); scape.kick *= 0.88;
+    if (scape.level < 0.01 && scape.kick < 0.01) { scape.level = 0; scape.kick = 0; }
+    if (scape.want) { scape.pos = glide(scape.pos, scape.want.pos, 0.2); scape.rate = glide(scape.rate, scape.want.rate, 0.2); }
     const g = layerGain(scape);
     g.gain.setTargetAtTime(scape.level * scape.vol, ctx.currentTime, 0.05);
     const now = ctx.currentTime, buf = scape.buf, r = scape.rand;
@@ -507,7 +509,7 @@
       scape.nextAt += 1 / (12 + 28 * scape.level) * (0.7 + 0.6 * r());
       if (scape.level === 0) continue;
       const len = 0.06 + 0.19 * r();
-      const from = Math.min(buf.duration - len - 0.01, Math.max(0, scape.pos * buf.duration + (r() * 2 - 1) * 1.5));
+      const from = Math.min(buf.duration - len - 0.01, Math.max(0, scape.pos * buf.duration + (r() * 2 - 1) * 0.15));
       const src = ctx.createBufferSource(), w = ctx.createGain();
       src.buffer = buf; src.playbackRate.value = scape.rate * (1 + (r() * 2 - 1) * 0.02);
       w.gain.value = 0; w.gain.setValueCurveAtTime(HANN, at, len);
@@ -848,7 +850,8 @@
     rhythmT.set(true, true); await playAndromatic(true); stop();
 
     const litOf = (cells) => { const b = new Uint8Array(CELLS); cells.forEach((i) => { b[i] = 1; }); return b; };
-    const levels = [0, 4, 16, 32].map((n) => scapeTarget(litOf(Array.from({ length: n }, (_, i) => i))).level);
+    const none = new Uint8Array(CELLS);
+    const levels = [0, 2, 6, 32].map((n) => scapeTarget(none, litOf(Array.from({ length: n }, (_, i) => i))).level);
     // Noise needs the picture, so its press asks for the camera; here the camera is stood in by a counter.
     const realStart = camera.start; let asked = 0; camera.start = () => { asked++; };
     scapeT.button.click(); await decoded.get(scape.id); await T(0);
@@ -858,12 +861,14 @@
     // On the page's own 20 ms step, so the context clock moves and grains fall due.
     const glideFor = async (bits, n = 40) => { for (let k = 0; k < n; k++) { bay.send(P.GRID_OUT, { bits, head: -1 }); scapeStep(); await T(20); } return scape.level; };
     const g0 = grains, quiet = await glideFor(new Uint8Array(CELLS)), quietGrains = grains - g0;
-    const some = await glideFor(litOf([0, 1, 8, 9])), more = await glideFor(litOf(Array.from({ length: 24 }, (_, i) => i)));
-    d.assert('the noisescape is silent on an empty frame and grows with the lit cells',
-      quiet === 0 && quietGrains === 0 && levels[0] === 0 && levels[1] < levels[2] && levels[2] < levels[3] && some > 0 && more > some,
-      `target ${levels.map((x) => x.toFixed(2)).join(' ')}, page ${quiet} ${some.toFixed(2)} ${more.toFixed(2)}, ${quietGrains} grains when empty`);
-    const pos = Array.from({ length: COLS }, (_, c) => scapeTarget(litOf([c, COLS + c])).pos);
-    d.assert('the lit cells\' centre column moves the grain position along the recording, left to right',
+    const still = await glideFor(litOf(Array.from({ length: 24 }, (_, i) => i)));
+    const g1 = grains; let moving = 0;
+    for (let k = 0; k < 20; k++) { moving = await glideFor(litOf(k % 2 ? [0, 1, 8, 9] : [2, 3, 10, 11]), 1); }
+    d.assert('the noisescape follows movement: silent when empty, silent again when still, playing while cells change',
+      quiet === 0 && quietGrains === 0 && levels[0] === 0 && levels[1] < levels[2] && levels[2] <= levels[3] && still < 0.05 && moving > 0.2 && grains > g1,
+      `target ${levels.map((x) => x.toFixed(2)).join(' ')}, page empty ${quiet} still ${still.toFixed(2)} moving ${moving.toFixed(2)}, ${quietGrains} grains when empty`);
+    const pos = Array.from({ length: COLS }, (_, c) => scapeTarget(none, litOf([c, COLS + c])).pos);
+    d.assert('where the movement is, left to right, moves the grain position along the recording',
       pos.every((p, c) => c === 0 || p > pos[c - 1]) && pos[0] < 0.1 && pos[7] > 0.9, pos.map((p) => p.toFixed(2)).join(' '));
     d.assert('grains play from the stand-in tape while cells are lit', grains > g0 && linkOf(P.GRID_OUT, P.SCAPE_IN) && linkOf(P.SCAPE_OUT, P.SPEAKER_IN), `${grains - g0} grains, sound ${ctx.state}`);
     scapeT.button.click(); rhythmT.button.click();
