@@ -1,5 +1,7 @@
 ## Open
 
+- **/devices/ballet/: hear Rack** (2026-11-30). Said: *"yes i can hear. but not on ballet"*. With RACK on the ballet page asks the agent for Rack's sound (audio.start, source rack) and plays it, as /remote/vcv/ does; m1:rack:audio-out to the speakers in the bay. Not yet heard by the owner.
+
 - ~~**VCV: no Notes module in the musical patch**~~ DONE 2026-11-30 (asked: *"rm notes from rack"*), reloaded on the M1.
 
 - **CV: control something more interesting, two parameters?** (2026-11-30). Asked: *"should we control someting more intersting with cv"*, *"2 paramters?"*. Answered in chat with options; waiting on a pick. Picked 1 (2026-11-30): the ballet body as two CVs into Rack, where along the line (pitch) and how much of it (density). DONE 2026-11-30: RACK toggle on /devices/ballet/ (ch1 pitch 0 to 2 V, ch2 density 0 to 7 V into SEQ-3 steps, ch4 gate per step), demo/remote/cv-send.mjs shared; patch reloaded on the M1; /remote/vcv/ slider renamed steps.
