@@ -258,3 +258,35 @@ is corrected below. **No firmware change is needed.** Not yet sent to the instru
 - **Unknown, settled by the first send:** which port the 540 byte buffer listens on (USB or DIN; the Pi reaches the
   Circuit over its USB MIDI); the mapping from LED index to the 32 pads and the buttons (one sweep of 0 to 68 settles
   it); whether the additive layer makes a lit pad read well on top of the UI colours.
+
+## 12. Our colour over a lit pad: the ledmask patch (EMULATED only, 2026-11-29)
+
+Nothing sent, nothing flashed. `node rig/circuit-fw/build.mjs ledmask` (or `bend ledmask`), then
+`node rig/circuit-fw/ledmask-test.mjs` (43/43, stock as the control) and `node rig/circuit-fw/bend-test.mjs` (9/9).
+
+- **The compositor** (`0x08009E7C`) runs when `[0x2000070C + 94]` is 1 and `+95` is 0. The LED object at
+  `0x2000004C` holds the overlay (`0x200021E4`), the target (`0x20001846`), the output (`0x20000E5C`) and the
+  channel count 207. Per LED (r1 = led, 0 to 68): the UI's R, G, B are loaded into `r8`, `lr`, `r6` from the overlay
+  word; slot = `0x08025A12[led]`; the channels are `0x08025832[slot + 0..2]`; each out byte is
+  `min(255, target + ui)`. After the loop, `0x0800C620` builds the bit planes.
+- **The target layer is 224 bytes, not 207**: channels go to 221. Channels 222 and 223 belong to no LED and no
+  slot of the channel table (0 to 255, all that command `70` can index) names them; the next object starts at
+  `0x20001928`. Every writer of the target (the setter `0x0800C868`, the boot clear `0x080159A8` over 207 slots,
+  command `70`) goes through that table.
+- **The mask is the word at `0x20001924`** (channels 222, 223 and the 2 byte pad), one bit per pad, LED 37 to 68.
+  It is `.bss` (`0x20000C1C` to `0x20003B34`), so zero at reset. No word in the image is that address or its
+  bit-band alias, and a scan of every literal RAM base with an immediate offset found no access to it. INFERRED,
+  not proven: no pointer arithmetic outside those tables reaches it. Only 4 such bytes exist, so the mask covers
+  the 32 pads; knobs and buttons stay additive.
+- **Two hooks, 54 bytes, in the dead `_start` after bend** (`0x08008222` to `0x08008258`, exactly full):
+  the SysEx handler's `bhi.w 0x0801E722` at `0x0801E4B8` (stock: byte 6 above `0x74` exits) becomes a `bhi.w` to
+  our code, which takes `F0 00 20 29 01 60 75 <led 37..68> <bit 0> F7` and writes the bit through the bit-band alias
+  `0x220323EC + 4 * led`; anything else exits as stock. In the compositor, `adds r7, r2, #1; uxtb r7, r7` at
+  `0x08009EC2` becomes a `b.w`: where the bit is set, `r6`, `r8` and `lr` are zeroed, so out = target exactly, black
+  included. The `uxtb` is dropped because the slot is at most 204. The overlay itself is never touched.
+- **Stock ignores `75`** (MEASURED in emulation: exit, no RAM changed), so the gate may pass it to either build.
+- **Unknown until a flash:** whether the chip is a Cortex-M3/M4 with SRAM bit-band (STM32F2/F4 both have it;
+  inferred from the sector layout); the cost, about 10 cycles per LED (two branches, a literal and a bit-band load) over 69 LEDs a frame, in code
+  gated by a frame-due flag (INFERRED: the main loop, not the TIM4 interrupt at `0x0802364C`); that nothing writes the bytes by a path the scan cannot see (a `memset` of
+  the whole target array would only clear the mask). The DMA double buffer reads the output layer only and is not
+  changed.

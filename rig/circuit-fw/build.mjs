@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readFirmware, writeFirmware } from '../../demo/shell/circuit-firmware.mjs';
-import { decodeBranch, encodeBranch } from './thumb.mjs';
+import { decodeBranch, decodeCondBranch, encodeBranch, encodeCondBranch } from './thumb.mjs';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
 const DIR = join(ROOT, 'purchased/circuit-firmware');
@@ -52,7 +52,7 @@ function literalsInto(image, lo, hi) {
 function branchesInto(image, lo, hi) {
   const hits = [];
   for (let i = 0; i + 4 <= image.length; i += 2) {
-    const d = decodeBranch(image.subarray(i, i + 4), BASE + i);
+    const d = decodeBranch(image.subarray(i, i + 4), BASE + i) || decodeCondBranch(image.subarray(i, i + 4), BASE + i);
     if (d && d.to >= lo && d.to < hi && !(BASE + i >= lo && BASE + i < hi)) hits.push(BASE + i);
   }
   return hits;
@@ -88,8 +88,9 @@ export async function build(names) {
       if (hex(stock.subarray(o, o + 4)) !== h.expect) throw new Error(`${p.name}: hook ${h.at.toString(16)} reads ${hex(stock.subarray(o, o + 4))}, want ${h.expect}`);
       const to = syms[h.branchTo];
       if (to == null) throw new Error(`${p.name}: no symbol ${h.branchTo}`);
-      const br = encodeBranch(h.at, to, !!h.link);
-      if (decodeBranch(br, h.at).to !== to) throw new Error('branch encoder disagrees with decoder');
+      // a cond hook replaces a stock B<cond>.W with one to our code, same condition
+      const br = h.cond ? encodeCondBranch(h.at, to, h.cond) : encodeBranch(h.at, to, !!h.link);
+      if ((h.cond ? decodeCondBranch : decodeBranch)(br, h.at).to !== to) throw new Error('branch encoder disagrees with decoder');
       image.set(br, o);
     }
     report.push({ name: p.name, at: p.code.at, bytes: bin.length, hooks: p.hooks.length, listing });
