@@ -761,12 +761,12 @@
     relink();
   }
   /** The 1971 monitor, as the DIMI-O film shows it: each stored note a thin bright bar, the pointer one thin line.
-   *  Under the pointer the column is what the organ was handed, after the column cable, drawn wider and brighter. */
-  const BAR = 0.16, RECEIVED = 0.4, LINE = 0.07;
+   *  Under the pointer the column is what the organ was handed, after the column cable, drawn brighter. */
+  const BAR = 0.16;   // stored bars, the pointer and the bars the organ got are all this wide; brightness tells them apart
   function drawOrgan(c, w, h) {
     const cw = w / O_STEPS, ch = h / O_NOTES, at = mem.head;
     const under = organ.on && organ.head === at ? organ.col : at >= 0 ? mem.column(at) : null;
-    const bw = Math.max(2, Math.round(cw * BAR)), uw = Math.max(3, Math.round(cw * RECEIVED)), lw = Math.max(2, Math.round(cw * LINE));
+    const bw = Math.max(2, Math.round(cw * BAR)), uw = bw, lw = bw;
     const bars = (s, width, fill) => {
       const x = Math.round(s * cw + (cw - width) / 2);
       for (let r = 0; r < O_NOTES; r++) if (s === at ? under?.[r] : mem.cell(r, s)) {
@@ -884,8 +884,6 @@
   const EW = 1280, EH = 640;   // drawn large so 48 rows of the DIMI-O grid stay crisp
   const eyeCv = Object.assign(document.createElement('canvas'), { width: EW, height: EH });
   const ectx = eyeCv.getContext('2d', { alpha: false });
-  const shadeCv = Object.assign(document.createElement('canvas'), { width: 256, height: 128 });
-  const shadeCtx = shadeCv.getContext('2d'), shade = shadeCtx.createImageData(256, 128);
   const eyeName = el('span', 'cc-say', '');
   const camera = createCamera({ log: (l, k) => d.log(l, k),
     onOn: ({ label }) => { if (bodyOn) loadSegmenter(); eyeName.textContent = label; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); pb.refresh(); },
@@ -916,17 +914,13 @@
     g.fillStyle = v; g.fillRect(0, 0, EW, EH);
     g.beginPath(); g.rect(0, 0, EW, EH); g.roundRect(6, 6, EW - 12, EH - 12, EH * 0.14);
     g.fillStyle = '#000'; g.fill('evenodd'); }
-  /** The monitor: the tube (or a dark one with no picture), the body shade, the DIMI-O's bars and pointer, the glass. */
+  /** The monitor: the tube (or a dark one with no picture), the DIMI-O's bars and pointer, the glass. */
   function paintEye(picture = true) {
     if (picture) {
       if (tubeDirty) { toTube(); tubeDirty = false; }
       ectx.imageSmoothingEnabled = true; ectx.drawImage(tubeCv, 0, 0, EW, EH);
       ectx.globalCompositeOperation = 'screen'; ectx.globalAlpha = 0.45; ectx.drawImage(glowCv, 0, 0, EW, EH);
       ectx.globalCompositeOperation = 'source-over'; ectx.globalAlpha = 1;
-      if (bodyOn && segmenter && performance.now() - maskAt < 500) {
-        for (let i = 0; i < SW * SH; i++) shade.data[i * 4 + 3] = Math.round(190 * (1 - fine[i]));
-        shadeCtx.putImageData(shade, 0, 0); ectx.drawImage(shadeCv, 0, 0, EW, EH);
-      }
     } else { ectx.fillStyle = `rgb(${TUBE_DARK.join(' ')})`; ectx.fillRect(0, 0, EW, EH); }
     if (organ.on || DIMI_ONLY) drawOrgan(ectx, EW, EH);
     ectx.drawImage(glass, 0, 0);
@@ -1020,7 +1014,7 @@
   const kStick = pknob({ label: 'stick', min: 0, max: 1, step: 0.01, value: 0, title: 'a released note stays on with this chance, until its cell is lit again' }, 'column stick');
   const kSlip = pknob({ label: 'slip', min: 0, max: 1, step: 0.01, value: 0, title: 'the organ gets a neighbouring column with this chance' }, 'column slip');
   const VIDEO_KNOBS = [['hold', 'lines jitter sideways: the line sync is lost'], ['roll', 'the picture slips down and wraps: the frame sync is lost'],
-    ['dropout', 'a line repeats the one above it'], ['bars', 'a dark band drifts slowly down'], ['flicker', 'the brightness dips, a frame at a time'],
+    ['dropout', 'a line repeats the one above it'],
     ['snow', 'single specks flip to white or black']];
   const vKnobs = VIDEO_KNOBS.map(([k, title]) => pknob({ label: k, min: 0, max: 1, step: 0.01, value: 0, title }, `video ${k}`));
   const freeze = createToggle({ label: 'freeze', title: 'the grid stops changing and the steps loop the last picture',
@@ -1079,7 +1073,7 @@
   const said = (cells) => { const w = el('div', 'dm-counts'); const set = () => w.replaceChildren(...cells().map(([k, v]) => {
     const c = el('span', 'dm-count'); c.append(el('span', '', k), el('b', '', String(v))); return c; })); set(); return { el: w, set }; };
   const vidSaid = said(() => [['frames', vcable.counts.frames], ['held', vcable.counts.held], ['rolled', vcable.counts.rolled],
-    ['repeated', vcable.counts.repeated], ['barred', vcable.counts.barred], ['flickered', vcable.counts.flickered], ['snow', vcable.counts.snowed]]);
+    ['repeated', vcable.counts.repeated], ['snow', vcable.counts.snowed]]);
   const picSaid = said(() => [['in', organCable.counts.in], ['dropped', organCable.counts.dropped], ['flipped', organCable.counts.flipped],
     ['frozen', organCable.counts.frozen], ['lag ms', organCable.counts.passed ? organCable.counts.lagMs : 0]]);
   const clkSaid = said(() => [['ticks', clockCable.counts.ticks], ['missed', clockCable.counts.missed], ['doubled', clockCable.counts.doubled],
@@ -1527,28 +1521,6 @@
     const dOk = Array.from({ length: VH }, (_, y) => (rep.has(y) ? rowEq(dv.out, y, dv.out, y - 1) && !rowEq(dv.out, y, dv.raw, y) : rowEq(dv.out, y, dv.raw, y))).every(Boolean);
     d.assert('dropout: every line counted repeats the line above it, the rest as they came',
       dOk && rep.size === dv.counts.repeated && rep.size > 10, `${rep.size} lines repeated, ${dv.counts.repeated} counted`);
-    const bv = vTrial({ bars: 0.5 }), [b0, bh] = bv.marks.bar;
-    const band = new Set(Array.from({ length: bh }, (_, j) => modV(b0 + j)));
-    const bOk = Array.from({ length: VH }, (_, y) => {
-      if (!band.has(y)) return rowEq(bv.out, y, bv.raw, y);
-      const o = rowAt(bv.out, y), r = rowAt(bv.raw, y); let darker = 0;
-      for (let i = 0; i < ROW4; i += 4) { if (o[i] > r[i]) return false; if (o[i] < r[i]) darker++; }
-      return darker > VW / 2;
-    }).every(Boolean);
-    d.assert('bars: the dark band is the lines counted, each darker, every other line as it came',
-      bOk && bh === bv.counts.barred && bh === 20, `band of ${bh} lines from ${b0}, ${bv.counts.barred} counted`);
-    const meanOf = (a) => { let m = 0; for (let i = 0; i < a.length; i += 4) m += a[i]; return m / (a.length / 4); };
-    const eyeMean = () => meanOf(ectx.getImageData(EW / 4, EH / 4, EW / 2, EH / 2).data);
-    paintEye(); const lit0 = eyeMean();
-    const fv = vTrial({ flicker: 1 }, 20);
-    const dimmed = fv.frames.filter((f) => meanOf(f.out) < 0.9 * meanOf(f.raw)).length;
-    const lastDim = fv.frames.findLastIndex((f) => f.marks.flicker);
-    // The same seed again, stopped on the last dipped frame, and painted.
-    vcable.zero(); for (let k = 0; k <= lastDim; k++) grab(tp, 640, 320, performance.now());
-    paintEye(); const litDim = eyeMean(); panel('video flicker', 0);
-    d.assert('flicker: the frames that dip are the ones counted, and the monitor shows the dip',
-      dimmed === fv.counts.flickered && dimmed > 3 && dimmed < 20 && lastDim >= 0 && litDim < 0.85 * lit0,
-      `${dimmed} dimmed, ${fv.counts.flickered} counted, monitor ${lit0.toFixed(0)} to ${litDim.toFixed(0)}`);
     const nv = vTrial({ snow: 0.4 });
     let specks = 0; for (let i = 0; i < nv.out.length; i += 4) if (nv.out[i] !== nv.raw[i]) specks++;
     d.assert('snow: the pixels that differ are exactly the specks counted',
@@ -1580,8 +1552,8 @@
         let n = 0, top = 0; for (let i = 0; i < a.length; i += 4) { if (a[i] > 100) n++; top = Math.max(top, a[i]); } return { n, top }; };
       const stored = run(20, 10), line = run(2, 5), got = run(20, 5), empty = run(2, 10);
       mem.stored.set(saved); mem.mode = was; mem.head = -1;
-      d.assert('the monitor draws bars, not boxes: a lit cell is under half a cell wide, the pointer a thin line, the cell the organ got wider and brighter',
-        stored.n > 0 && stored.n < cwPx / 2 && line.n > 0 && line.n < cwPx / 4 && got.n > stored.n && got.n < cwPx / 2 && got.top > stored.top + 30 && empty.n === 0,
+      d.assert('the monitor draws bars, not boxes: stored bar, pointer and the organ\'s bar share one width under half a cell, the organ\'s brighter',
+        stored.n > 0 && stored.n < cwPx / 2 && Math.abs(line.n - stored.n) <= 1 && Math.abs(got.n - stored.n) <= 1 && got.top > stored.top + 30 && empty.n === 0,
         `cell ${cwPx} px: stored bar ${stored.n} px at ${stored.top}, pointer ${line.n} px, received ${got.n} px at ${got.top}`); }
     await T(50);
     const ext = requests.filter((n) => /archive\.org|tapes\.positron\.studio|positron-tapes\./.test(n));
