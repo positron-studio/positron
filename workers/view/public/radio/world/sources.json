@@ -619,5 +619,49 @@
    "hw": "KiwiSDR 1 v1.902",
    "bands": "0-30000000"
   }
+ ],
+ "orcas": [
+  {
+   "name": "Port Townsend",
+   "node": "rpi_port_townsend",
+   "lat": 48.1357,
+   "lng": -122.7606,
+   "country": "United States"
+  },
+  {
+   "name": "Beach Camp at Sunset Bay",
+   "node": "rpi_sunset_bay",
+   "lat": 47.865,
+   "lng": -122.3339,
+   "country": "United States"
+  },
+  {
+   "name": "Andrews Bay",
+   "node": "rpi_andrews_bay",
+   "lat": 48.5467,
+   "lng": -123.1664,
+   "country": "United States"
+  },
+  {
+   "name": "Orcasound Lab",
+   "node": "rpi_orcasound_lab",
+   "lat": 48.5583,
+   "lng": -123.1736,
+   "country": "United States"
+  },
+  {
+   "name": "Bush Point",
+   "node": "rpi_bush_point",
+   "lat": 48.0337,
+   "lng": -122.604,
+   "country": "United States"
+  },
+  {
+   "name": "North San Juan Channel",
+   "node": "rpi_north_sjc",
+   "lat": 48.5913,
+   "lng": -123.0588,
+   "country": "United States"
+  }
  ]
 }
