@@ -247,10 +247,29 @@ export const O_STEPS = 32, O_NOTES = 48, O_CELLS = O_STEPS * O_NOTES;
 export const O_TOP = 90;
 export const organMidi = (r) => O_TOP - r;
 export const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
-/** An organ's harmonics, 1 to 8: a strong fundamental, falling partials, the odd ones a little louder. */
-export const ORGAN_PARTIALS = [0, 1, 0.42, 0.38, 0.16, 0.2, 0.08, 0.1, 0.04];
-/** Attack and release time constants, s: about 30 ms in, about a second's audible tail out. */
-export const O_ATTACK = 0.01, O_RELEASE = 0.35;
+/**
+ * The voice, after Kurenniemi's: a square through a low-pass at O_CUTOFF times its pitch, Q O_Q, so the third harmonic
+ * sits 18.9 dB under the fundamental, measured offline (the 1971 film: 16 to 29 dB; a raw square: 9.5).
+ * why: research/kurenniemi-sound-2026-11-29.md
+ */
+export const O_CUTOFF = 1.75, O_Q = 0.707;
+/** Switched notes, no envelope generator: the seconds to 95 % in and out. The attack only keeps a click away. */
+export const O_ATTACK = 0.004, O_RELEASE = 0.09;
+/** One pitch's gain to `want` from `t`: up in O_ATTACK, down in O_RELEASE (three time constants each). */
+export const gate = (param, want, t) => param.setTargetAtTime(want, t, (want > 0 ? O_ATTACK : O_RELEASE) / 3);
+
+/**
+ * The stored harmony product mode picks from: I, vi, IV, V in C, each 8 of the 32 columns, a major and a minor triad
+ * as the film plays them. Pitch classes, C = 0.
+ */
+export const CHORDS = [{ name: 'C', pcs: [0, 4, 7] }, { name: 'Am', pcs: [9, 0, 4] }, { name: 'F', pcs: [5, 9, 0] }, { name: 'G', pcs: [7, 11, 2] }];
+export const chordOf = (c) => CHORDS[Math.floor((c * CHORDS.length) / O_STEPS) % CHORDS.length];
+/** The progression as 1,536 bits: in each column, every row whose pitch class is a tone of that column's chord. */
+export function chordBits() {
+  const b = new Uint8Array(O_CELLS);
+  for (let c = 0; c < O_STEPS; c++) { const pcs = chordOf(c).pcs; for (let r = 0; r < O_NOTES; r++) if (pcs.includes(organMidi(r) % 12)) b[r * O_STEPS + c] = 1; }
+  return b;
+}
 
 /** Luminance of each pixel of an RGBA image, 0..255. */
 export function lumOf(px) {
@@ -331,16 +350,19 @@ export function createMemory() {
   const stored = new Uint8Array(O_CELLS);
   let live = new Uint8Array(O_CELLS);
   const m = {
-    stored, mode: 'camera', transpose: 0, run: 0, off: 0, addr: -1, pulses: 0,
+    stored, mode: 'camera', kept: false, transpose: 0, run: 0, off: 0, addr: -1, pulses: 0,
     get live() { return live; },
     /** A picture arrives; in camera mode the memory takes it as it is. */
     picture(bits) { live = bits; if (m.mode === 'camera') stored.set(bits); },
     /** The picture into the memory, so it reads back now as it looks now. */
-    store() { for (let r = 0; r < O_NOTES; r++) for (let c = 0; c < O_STEPS; c++) stored[mod(r + m.off, O_NOTES) * O_STEPS + c] = live[r * O_STEPS + c]; },
-    clear() { stored.fill(0); },
+    store() { m.kept = true; for (let r = 0; r < O_NOTES; r++) for (let c = 0; c < O_STEPS; c++) stored[mod(r + m.off, O_NOTES) * O_STEPS + c] = live[r * O_STEPS + c]; },
+    /** Bits written as they should read back now, past the run's turn. `kept`: something was put here by hand. */
+    load(bits) { for (let r = 0; r < O_NOTES; r++) for (let c = 0; c < O_STEPS; c++) stored[mod(r + m.off, O_NOTES) * O_STEPS + c] = bits[r * O_STEPS + c]; m.kept = true; },
+    clear() { stored.fill(0); m.kept = false; },
     /** A played note into the column under the pointer; returns the row written. */
     key(note) {
       const r = rowOfNote(note), c = Math.max(0, m.addr);
+      m.kept = true;
       stored[mod(r + m.off, O_NOTES) * O_STEPS + c] = 1;
       return r;
     },
