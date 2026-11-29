@@ -14,6 +14,8 @@
   /* The grid and the view of the Circuit side by side on a desk, each half; a phone stacks them. */
   .dm-stage { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
   @media (max-width: 760px) { .dm-stage { grid-template-columns: 1fr; } }
+  .dm-stage.dm-solo { grid-template-columns: 1fr; }
+  .dm-eye > .dm-grid[hidden] { display: none; }
   .dm-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   /* 4 x 8 cells, large enough to read in a shared Zoom tab. */
   .dm-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; padding: 12px;
@@ -64,6 +66,9 @@
   // 32 steps by 48 organ notes. A visit opens nothing: camera, MIDI, line in, phone and
   // each tape wait for a press. `?seed=`, `?rows=synth`, `?rhythm=<id>` and `?scape=<id>` (corpus ids) change defaults.
   const q = new URLSearchParams(location.search);
+  // Only the DIMI-O on show: camera, play, its 32 x 48 grid and the cable's knobs. `?all` brings back the
+  // Circuit, the tapes, the line in, the phone and the patchbay, all still built and checked underneath.
+  const DIMI_ONLY = !q.has('all');
   // Under a check every request is seen: a full timing buffer (250 by default) drops entries silently, so an observer collects them.
   const requests = [];
   if (SELFCHECK) {
@@ -167,6 +172,9 @@
   let grid = new Uint8Array(CELLS), gridAt = 0, gridFrames = 0;
   const SEED = Math.max(1, Math.floor(Number(q.get('seed')) || 1));
   const cable = createCable({ seed: SEED });
+  // The DIMI-O's 32 x 48 rides a cable of its own with the same knobs, so drop, delay, flip and freeze break it too.
+  const organCable = createCable({ seed: SEED + 1 });
+  const organTake = (now) => { for (const b of organCable.take(now)) organ.bits = b; };
   let out = null;                         // the Web MIDI output, or the stand-in under a check
   const wire = [];                        // every byte list handed to `out`, for the checks
   const counts = { notes: 0, offs: 0, refused: 0 };
@@ -176,7 +184,7 @@
   port({ id: P.BIT_V, dir: 'in', medium: 'value', label: 'bit:value-in', shape: { of: 'param' }, deliver: (ev) => { look[ev.name] = ev.value; } });
   port({ id: P.BIT_OUT, dir: 'out', medium: 'video', label: 'bit:video-out', shape: GRID });
   port({ id: P.CABLE_IN, dir: 'in', medium: 'video', label: 'cable:video-in', shape: GRID, deliver: (ev) => cable.put(ev.bits, ev.at ?? performance.now()) });
-  port({ id: P.CABLE_V, dir: 'in', medium: 'value', label: 'cable:value-in', shape: { of: 'param' }, deliver: (ev) => cable.tune(ev.name, ev.value) });
+  port({ id: P.CABLE_V, dir: 'in', medium: 'value', label: 'cable:value-in', shape: { of: 'param' }, deliver: (ev) => { cable.tune(ev.name, ev.value); organCable.tune(ev.name, ev.name === 'seed' ? ev.value + 1 : ev.value); } });
   port({ id: P.CABLE_OUT, dir: 'out', medium: 'video', label: 'cable:video-out', shape: GRID });
   port({ id: P.GRID_IN, dir: 'in', medium: 'video', label: 'grid:video-in', shape: GRID, deliver: (ev) => { grid = ev.bits; gridAt = performance.now(); gridFrames++; } });
   port({ id: P.GRID_V, dir: 'in', medium: 'value', label: 'grid:value-in', shape: { of: 'param' }, deliver: (ev) => { seq[ev.name] = ev.value; } });
@@ -208,7 +216,11 @@
   port({ id: P.SCAPE_OUT, dir: 'out', medium: 'audio', label: 'scape:audio-out' });
   // The organ reads the eye directly, before the cable: the bends are the 4 x 8 grid's, not the DIMI-O's.
   port({ id: P.ORGAN_IN, dir: 'in', medium: 'video', label: 'organ:video-in', shape: { w: O_STEPS, h: O_NOTES, bits: 1 },
-    deliver: (ev) => { if (ev.o) { organ.bits = organBits(ev.o, look.level, look.invert); organ.frames++; } } });
+    deliver: (ev) => {
+      if (!ev.o) return;
+      const now = performance.now();
+      organCable.put(organBits(ev.o, look.level, look.invert), ev.at ?? now); organ.frames++; organTake(now);
+    } });
   port({ id: P.ORGAN_OUT, dir: 'out', medium: 'audio', label: 'organ:audio-out' });
 
   const held = new Map();
@@ -596,12 +608,15 @@
   }
   /** The 1971 monitor: the lit cells as faint dots and the pointer as a thin vertical line, over the camera. */
   function drawOrgan(c, w, h) {
-    const cw = w / O_STEPS, ch = h / O_NOTES;
-    c.fillStyle = 'rgb(255 255 255 / 0.4)';
+    const cw = w / O_STEPS, ch = h / O_NOTES, g = 1;
+    c.fillStyle = 'rgb(11 14 20 / 0.35)';
+    for (let r = 0; r < O_NOTES; r++) for (let s = 0; s < O_STEPS; s++) c.fillRect(s * cw + g, r * ch + g, cw - 2 * g, ch - 2 * g);
+    if (organ.head >= 0) { c.fillStyle = 'rgb(255 170 60 / 0.18)'; c.fillRect(organ.head * cw, 0, cw, h); }
     for (let r = 0; r < O_NOTES; r++) for (let s = 0; s < O_STEPS; s++) {
-      if (organ.bits[r * O_STEPS + s]) c.fillRect((s + 0.5) * cw - 1.5, (r + 0.5) * ch - 1.5, 3, 3);
+      if (!organ.bits[r * O_STEPS + s]) continue;
+      c.fillStyle = s === organ.head ? 'rgb(255 170 60 / 0.9)' : 'rgb(255 255 255 / 0.5)';
+      c.fillRect(s * cw + g, r * ch + g, cw - 2 * g, ch - 2 * g);
     }
-    if (organ.head >= 0) { c.fillStyle = 'rgb(255 170 60 / 0.8)'; c.fillRect((organ.head + 0.5) * cw - 1, 0, 2, h); }
   }
 
   /** The links follow the Circuit switch and the two tapes, so the patchbay says what plays. */
@@ -683,25 +698,26 @@
 
   // ── camera A: the DIMI-O's eye, local ──
   let raf = 0, lastRead = 0;
-  const eyeCv = Object.assign(document.createElement('canvas'), { width: 640, height: 320 });
+  const EW = 1280, EH = 640;   // drawn large so 48 rows of the DIMI-O grid stay crisp
+  const eyeCv = Object.assign(document.createElement('canvas'), { width: EW, height: EH });
   const ectx = eyeCv.getContext('2d', { alpha: false });
   const shadeCv = Object.assign(document.createElement('canvas'), { width: 256, height: 128 });
   const shadeCtx = shadeCv.getContext('2d'), shade = shadeCtx.createImageData(256, 128);
   const eyeName = el('span', 'cc-say', '');
   const camera = createCamera({ log: (l, k) => d.log(l, k),
     onOn: ({ label }) => { if (bodyOn) loadSegmenter(); eyeName.textContent = label; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); pb.refresh(); },
-    onOff: () => { cancelAnimationFrame(raf); eyeName.textContent = ''; ectx.fillStyle = '#0b0e14'; ectx.fillRect(0, 0, 640, 320); pb.refresh(); } });
+    onOff: () => { cancelAnimationFrame(raf); eyeName.textContent = ''; ectx.fillStyle = '#0b0e14'; ectx.fillRect(0, 0, EW, EH); pb.refresh(); } });
   /** A picture (the camera, or a test frame) mirrored and centre cropped onto the eye, then the DIMI-O over it. */
   function paintEye(src, sw, sh) {
     const cw = Math.min(sw, sh * 2), ch = cw / 2;
-    ectx.setTransform(-1, 0, 0, 1, 640, 0);
-    ectx.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, 640, 320);
+    ectx.setTransform(-1, 0, 0, 1, EW, 0);
+    ectx.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, EW, EH);
     ectx.setTransform(1, 0, 0, 1, 0, 0);
     if (bodyOn && segmenter && performance.now() - maskAt < 500) {
       for (let i = 0; i < SW * SH; i++) shade.data[i * 4 + 3] = Math.round(190 * (1 - fine[i]));
-      shadeCtx.putImageData(shade, 0, 0); ectx.imageSmoothingEnabled = true; ectx.drawImage(shadeCv, 0, 0, 640, 320);
+      shadeCtx.putImageData(shade, 0, 0); ectx.imageSmoothingEnabled = true; ectx.drawImage(shadeCv, 0, 0, EW, EH);
     }
-    if (organ.on) drawOrgan(ectx, 640, 320);
+    if (organ.on || DIMI_ONLY) drawOrgan(ectx, EW, EH);
   }
   function frame(t) {
     const v = camera.video;
@@ -711,12 +727,13 @@
     }
     if (camera.on()) raf = requestAnimationFrame(frame);
   }
-  ectx.fillStyle = '#0b0e14'; ectx.fillRect(0, 0, 640, 320);
+  ectx.fillStyle = '#0b0e14'; ectx.fillRect(0, 0, EW, EH);
 
   // ── the clock: cable, steps, playing column, lights ──
   function tick() {
     const now = performance.now();
     for (const bits of cable.take(now)) bay.send(P.CABLE_OUT, { bits });
+    organTake(now);
     if (playing) {
       while (nextAt < now + 60) { playStep(step, nextAt); step = (step + 1) % COLS; nextAt += stepMs(); }
       while (heads.length && heads[0][0] <= now) head = heads.shift()[1];
@@ -758,7 +775,8 @@
     onChange: (on) => { bodyOn = on; if (on && camera.on()) loadSegmenter(); } });
   const freeze = createToggle({ label: 'freeze', title: 'the grid stops changing and the steps loop the last picture',
     onChange: (on) => bay.send(P.BENDS_OUT, { of: 'param', name: 'freeze', value: on }) });
-  const seqBtns = createButtonGroup({ buttons: [{ id: 'play', icon: 'play', label: 'play the steps', onPress: () => (playing ? stop() : start()) }] });
+  const seqBtns = createButtonGroup({ buttons: [{ id: 'play', icon: 'play', label: 'play the steps',
+    onPress: () => (playing ? stop() : DIMI_ONLY && !organ.on ? organT.set(true) : start()) }] });
   const midiBtns = createButtonGroup({ buttons: [{ id: 'midi', label: 'Circuit', title: 'find the Circuit over USB MIDI',
     onPress: () => { circuitPicked = false; return connectMidi(); } }] });
   const pairBtns = createButtonGroup({ buttons: [{ id: 'pair', icon: 'link', label: 'show the view from a phone', onPress: () => pair() }] });
@@ -796,7 +814,11 @@
   const snd = el('div', 'dm-row'); snd.append(circuitT.el, rhythmT.el, scapeT.el, organT.el, lineT.el);
   const knobRow = el('div', 'dm-row dm-knobs'); knobRow.append(knobs.el, bodyT.el, freeze.el);
   const note = el('p', 'dm-note', 'Turn Record off on the Circuit before playing.');
-  d.stack.add(top, note, stage, snd, knobRow, pb.el);
+  if (DIMI_ONLY) {
+    top.replaceChildren(camera.transport.el, camera.picker.el, seqBtns.el);
+    gridEl.hidden = true; stage.replaceChildren(left); stage.classList.add('dm-solo');
+    d.stack.add(top, stage, knobRow);
+  } else d.stack.add(top, note, stage, snd, knobRow, pb.el);
   relink();
 
   setInterval(() => {
@@ -1044,13 +1066,25 @@
     d.assert('playing for 0.7 s sends notes and lights the playing column', wire.some((b) => (b[0] & 0xF0) === 0x90) && wire.some((b) => b[0] === 0xF0 && b[8] === 63 && b[9] === 18), `${wire.length} messages`);
     d.assert('every byte handed to the output was a note or a valid pad light', wire.every((b) => isPadLight(b) || ((b[0] & 0xE0) === 0x80 && b.length === 3)));
     d.assert('Andromatic played slices on the page clock too', sliced.length > 0, `${sliced.length} slices`);
+    // The DIMI-O's picture rides the cable too: freeze holds it, flip changes it, all knobs at zero pass it.
+    { const lit = (src) => { const o = new Float32Array(O_CELLS); src.forEach((i) => { o[i] = 255; }); return o; };
+      const A = lit([0, 33, 66]), B = lit([5, 40, 100]);
+      const wasOn = organ.on; organ.on = true; relink();
+      organCable.zero(); organCable.tune('freeze', false); organCable.tune('noise', 0); organCable.tune('drop', 0); organCable.tune('delayMs', 0);
+      bay.send(P.EYE, { o: A, at: performance.now() }); const passed = organ.bits.reduce((n, b) => n + b, 0);
+      organCable.tune('freeze', true); bay.send(P.EYE, { o: B, at: performance.now() }); const held = organ.bits[5] === 0 && organ.bits[0] === 1;
+      organCable.tune('freeze', false); organCable.tune('noise', 0.2); organCable.tune('seed', 4); bay.send(P.EYE, { o: A, at: performance.now() });
+      const flipped = organCable.counts.flipped;
+      organCable.tune('noise', 0); organCable.zero(); organ.on = wasOn; relink();
+      d.assert('the DIMI-O\'s 32 x 48 rides the cable: zero knobs pass it, freeze holds it, flip changes it',
+        passed === 3 && held && flipped > 200, `passed ${passed}, held ${held}, flipped ${flipped}`); }
     await T(50);
     const ext = requests.filter((n) => /archive\.org|tapes\.positron\.studio|positron-tapes\./.test(n));
     d.assert('nothing was asked of archive.org or the tapes proxy during this check', ext.length === 0,
       `${ext.length} of ${requests.length} requests: ${ext.join(' ')}`);
     // What a screenshot of the check sees: the test picture on the eye, the DIMI-O's dots and pointer over it.
     organ.bits = organBits(organLum(src, 0, 0, 640, 320), look.level); organ.head = 9;
-    paintEye(src, 640, 320); drawOrgan(ectx, 640, 320); organ.head = -1;
+    paintEye(src, 640, 320); drawOrgan(ectx, EW, EH); organ.head = -1;
   }
   d.ready();
   }
