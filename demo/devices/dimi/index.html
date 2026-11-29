@@ -263,6 +263,8 @@
   port({ id: P.EYE_V, dir: 'in', medium: 'value', label: 'reading:value-in', shape: { of: 'param' }, deliver: (ev) => {
     if (ev.name === 'level') camLook.level = ev.value;
     else if (ev.name === 'dark') camLook.invert = !!ev.value;
+    else if (ev.name === 'motion') { motion.on = !!ev.value; motion.prev = null; motion.heat.fill(0); motion.at = 0; }
+    else if (ev.name === 'trail') motion.trailMs = ev.value * 1000;
     else if (ev.name === 'body') { bodyOn = !!ev.value; if (bodyOn && camera.on()) loadSegmenter(); }
   } });
   port({ id: P.PANEL_OUT, dir: 'out', medium: 'value', label: 'panel:value-out', shape: { of: 'param' } });
@@ -336,6 +338,22 @@
   // The DIMI-O camera's own threshold: the level, and the black or white dial (dark areas play when it is on).
   const camLook = { level: 120, invert: false };
   const camBits = (lum) => organBits(lum, camLook.level, camLook.invert);
+  // Motion: only what changed between frames is lit, held for the trail and fading, so a still body plays nothing
+  // and a moving hand draws a line the pointer sweeps through. A cell counts as moved past a change of 28 of 255.
+  const motion = { on: false, trailMs: 600, prev: null, heat: new Float32Array(O_CELLS), at: 0 };
+  const MOVED = 28;
+  function motionBits(lum, at) {
+    const out = new Uint8Array(O_CELLS), dt = motion.at ? Math.max(1, at - motion.at) : 33;
+    const keep = motion.trailMs > 0 ? 0.5 ** (dt / (motion.trailMs / 2)) : 0;
+    for (let i = 0; i < O_CELLS; i++) {
+      const moved = motion.prev ? Math.abs(lum[i] - motion.prev[i]) > MOVED : false;
+      motion.heat[i] = moved ? 1 : motion.heat[i] * keep;
+      out[i] = motion.heat[i] > 0.25 ? 1 : 0;
+    }
+    motion.prev = Float32Array.from(lum); motion.at = at;
+    return out;
+  }
+  const camRead = (lum, at) => (motion.on ? motionBits(lum, at) : camBits(lum));
   const small = Object.assign(document.createElement('canvas'), { width: 64, height: 32 });
   const sctx = small.getContext('2d', { willReadFrequently: true });
   function toBits(ev) {
@@ -411,11 +429,11 @@
     readFrom = src;
     if (bodyOn && segmenter && readMask(src, at)) {
       for (let i = 0; i < 64 * 32; i++) { const g = mask[i] * 255; bodyPx[i * 4] = bodyPx[i * 4 + 1] = bodyPx[i * 4 + 2] = g; bodyPx[i * 4 + 3] = 255; }
-      bay.send(P.EYE, { px: bodyPx, w: 64, h: 32, at, ob: camBits(maskToOrgan(fine, SW, SH)) });
+      bay.send(P.EYE, { px: bodyPx, w: 64, h: 32, at, ob: camRead(maskToOrgan(fine, SW, SH), at) });
       return;
     }
     sctx.drawImage(src, 0, 0, src.width, src.height, 0, 0, 64, 32);
-    bay.send(P.EYE, { px: sctx.getImageData(0, 0, 64, 32).data, w: 64, h: 32, at, ob: camBits(organLum(src, 0, 0, src.width, src.height, false)) });
+    bay.send(P.EYE, { px: sctx.getImageData(0, 0, 64, 32).data, w: 64, h: 32, at, ob: camRead(organLum(src, 0, 0, src.width, src.height, false), at) });
   }
   // The DIMI-O's eye at 32 x 48. A source straight from a camera is mirrored here; the cable's picture already is.
   const oCv = Object.assign(document.createElement('canvas'), { width: O_STEPS, height: O_NOTES });
@@ -970,6 +988,8 @@
     onChange: (on) => panel('body', on) });
   const darkT = createToggle({ label: 'dark', title: 'the black or white dial: dark areas play instead of light ones',
     onChange: (on) => panel('dark', on) });
+  const motionT = createToggle({ label: 'motion', title: 'only what moves plays, held for the trail', onChange: (on) => panel('motion', on) });
+  const kTrail = pknob({ label: 'trail', min: 0, max: 3, step: 0.05, value: 0.6, unit: 's', title: 'how long a movement stays lit' }, 'trail');
   const kCam = pknob({ label: 'level', min: 0, max: 255, step: 1, value: camLook.level, title: 'a cell brighter than this is lit' }, 'level');
   const modeC = createChoice({ label: 'memory', options: [['camera', 'camera'], ['keyboard', 'keyboard'], ['product', 'product']],
     title: (v) => ({ camera: 'the memory follows the picture', keyboard: 'keys write their pitch under the pointer',
@@ -1052,7 +1072,7 @@
   const knobRow = el('div', 'dm-row dm-knobs'); knobRow.append(knobs.el, freeze.el);
   // The DIMI-O: a row per part, then a row per cable with its counts.
   const row = (...xs) => { const r = el('div', 'dm-row'); r.append(...xs.map((x) => x.el || x)); return r; };
-  const camRow = row(createKnobBank([kCam], { label: 'reading' }), darkT, bodyT);
+  const camRow = row(createKnobBank([kCam, kTrail], { label: 'reading' }), darkT, bodyT, motionT);
   const memRow = row(modeC, memBtns, createKnobBank([kTrans], { label: 'transpose' }), runC);
   const sqRow = row(sqBtns, dirC, speedC);
   const said = (cells) => { const w = el('div', 'dm-counts'); const set = () => w.replaceChildren(...cells().map(([k, v]) => {
@@ -1538,6 +1558,17 @@
       d.assert('the monitor draws bars, not boxes: stored bar, pointer and the organ\'s bar share one width under half a cell, the organ\'s brighter',
         stored.n > 0 && stored.n < cwPx / 2 && Math.abs(line.n - stored.n) <= 1 && Math.abs(got.n - stored.n) <= 1 && got.top > stored.top + 30 && empty.n === 0,
         `cell ${cwPx} px: stored bar ${stored.n} px at ${stored.top}, pointer ${line.n} px, received ${got.n} px at ${got.top}`); }
+    // Motion: a still picture plays nothing, a block that moves lights where it moved, the trail lets go in time.
+    { const frameAt = (c0) => { const L = new Float32Array(O_CELLS); for (let r = 10; r < 20; r++) for (let c = c0; c < c0 + 4; c++) L[r * O_STEPS + c] = 255; return L; };
+      motionT.set(true); panel('trail', 0.2); let t = 1000;
+      motionBits(frameAt(4), t); t += 33; const still = motionBits(frameAt(4), t).reduce((n, b) => n + b, 0);
+      t += 33; const moved = motionBits(frameAt(8), t); const lit = moved.reduce((n, b) => n + b, 0);
+      const where = moved[15 * O_STEPS + 5] === 1 && moved[15 * O_STEPS + 9] === 1 && moved[15 * O_STEPS + 20] === 0;
+      t += 100; const held = motionBits(frameAt(8), t).reduce((n, b) => n + b, 0);
+      t += 600; const gone = motionBits(frameAt(8), t).reduce((n, b) => n + b, 0);
+      motionT.set(false); panel('trail', 0.6);
+      d.assert('motion: a still picture lights nothing, a moving block lights where it moved, the trail holds it and then lets go',
+        still === 0 && lit === 80 && where && held === 80 && gone === 0 && !motion.on, `still ${still}, moved ${lit}, held ${held}, after the trail ${gone}`); }
     await T(50);
     const ext = requests.filter((n) => /archive\.org|tapes\.positron\.studio|positron-tapes\./.test(n));
     d.assert('nothing was asked of archive.org or the tapes proxy during this check', ext.length === 0,
