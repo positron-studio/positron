@@ -58,6 +58,7 @@ export const CONCEPTS = [
   { id: 'radio/edgecast', title: 'Edgecast', say: 'The radio1965 cast, played by one object on Cloudflare. Hear it and watch what each scene does.' },
   { id: 'radio/return', title: 'Mic return', say: 'Your microphone goes through Cloudflare\'s SFU to edgecast and back. Hear what the trip adds.' },
   { id: 'radio/scenery', title: 'Radio landscape', say: 'Live radio, granulated, blends slowly from station to station through tuning noise. The waves rise.' },
+  { id: 'radio/world', title: 'Elsewhere', say: 'Live microphones and radio receivers far away. Pick one and hear what is there now.' },
   // why: lessons/kit-concept-list.md#clock
   { id: 'video/camera', title: 'Camera', say: 'Turn on your camera and see it on the page while the patchbay holds the link from camera to screen.' },
   { id: 'video/shader', title: 'Camera shader', say: 'Your camera beside itself through a two tone dither shader, with one knob for how coarse it is.' },
