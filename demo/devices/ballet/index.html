@@ -170,8 +170,7 @@
     tctx.fillStyle = 'rgb(232 242 255)';
     for (let i = 0; i < N; i++) if (sounding[i]) { const x = cellX(i) * sx; tctx.fillRect(x - lw / 2, yBar - band / 2, lw, band); }
   }
-  // The 1971 tube face: sides and edges bowed slightly out, big rounded corners, a blue rim where the glass meets the
-  // bezel, the picture darker towards the edges. No reflection.
+  // The 1971 tube face: sides and edges bowed slightly out, big rounded corners, the picture darker towards the edges.
   function face() {
     const L = TW * 0.05, R = TW * 0.95, T = TH * 0.035, B = TH * 0.965, r = TW * 0.11, bx = TW * 0.018, by = TH * 0.01;
     const p = new Path2D();
@@ -191,7 +190,6 @@
     const v = tctx.createRadialGradient(TW / 2, TH * 0.55, TW * 0.3, TW / 2, TH * 0.55, TH * 0.6);
     v.addColorStop(0, 'rgba(0 0 0 / 0)'); v.addColorStop(1, 'rgba(0 0 10 / 0.5)');
     tctx.fillStyle = v; tctx.fillRect(0, 0, TW, TH);
-    tctx.strokeStyle = 'rgba(70 100 235 / 0.7)'; tctx.lineWidth = TW * 0.008; tctx.stroke(FACE);
     const bezel = new Path2D(); bezel.rect(0, 0, TW, TH); bezel.addPath(FACE);
     tctx.fillStyle = 'rgb(14 15 19)'; tctx.fill(bezel, 'evenodd');
   }
