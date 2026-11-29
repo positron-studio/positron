@@ -45,10 +45,13 @@
   // stored chord, and every sounding note is re-gated on each step. The 1971 camera lay on its side so its column was a
   // line across the room; an upright camera reading a row gives the same line.
   // why: plans/plan-dimi-o-gradual.md, research/dimi-o-picture-2026-11-29.md, research/dimi-o-sound-2026-11-29.md
-  const N = 48, LOW = 41;                       // F2 at the left of the picture, E6 at the right
-  const CHORD = [5, 9, 0, 3];                   // F A C Eb, the dominant seventh heard at 2:30
+  const N = 48, LOW = 46;                       // A#2 at the left of the picture, A6 at the right (MEASURED, low at the left)
+  // The stored chord of the floor scene (4:37 to 6:42), MEASURED at 5:38 with her body across the whole bar: eight groups
+  // about a fifth apart, each one or two adjacent semitones, the eight lines on the 1971 monitor.
+  // why: research/dimi-o-notes-2026-11-29.md
+  const CHORD_ROWS = [46, 52, 58, 59, 65, 66, 73, 79, 80, 86, 93];
   const STEP_MS = 190;                          // the film's step, tracked 1:13 to 1:20
-  const tone = Array.from({ length: N }, (_, i) => CHORD.includes((LOW + i) % 12));
+  const tone = Array.from({ length: N }, (_, i) => CHORD_ROWS.includes(LOW + i));
   const W = 120, H = 160;                       // the reading's own picture, portrait: the 1971 monitor stood on its side
 
   const S = 'web';
@@ -164,22 +167,22 @@
     tctx.drawImage(off, 0, 0, TW, TH);
   }
   function marks(live) {
-    const sx = TW / W, sy = TH / H, yBar = look.line * TH, band = 0.03 * TH, lw = 3, gap = 2;
+    const sx = TW / W, sy = TH / H, yBar = look.line * TH, band = 0.03 * TH, lw = 3;
     tctx.fillStyle = 'rgb(232 242 255)';
     for (let i = 0; i < N; i++) {
       if (!tone[i]) continue;
       const x = cellX(i) * sx;
       for (let y = Math.round(TOP * TH); y < yBar; y += 2) {
         if (live && lum[Math.min(H - 1, Math.floor(y / sy)) * W + cellX(i)] >= look.level) continue;
-        tctx.fillRect(x - lw - gap / 2, y, lw, 2); tctx.fillRect(x + gap / 2, y, lw, 2);
+        tctx.fillRect(x - lw / 2, y, lw, 2);
       }
-      tctx.fillRect(x - lw - gap / 2, TOP * TH, 2 * lw + gap + 6, 2.5);
+      tctx.fillRect(x - lw / 2, TOP * TH, lw + 5, 2.5);
     }
     const x0 = cellX(0) * sx - 0.01 * TW, x1 = cellX(N - 1) * sx + 0.01 * TW;
     tctx.fillStyle = 'rgb(38 52 104)'; tctx.fillRect(x0, yBar - band / 2, x1 - x0, band);
     tctx.fillStyle = 'rgb(70 92 150)'; tctx.fillRect(x0, yBar - band / 2, x1 - x0, 1.5); tctx.fillRect(x0, yBar + band / 2 - 1.5, x1 - x0, 1.5);
     tctx.fillStyle = 'rgb(232 242 255)';
-    for (let i = 0; i < N; i++) if (sounding[i]) { const x = cellX(i) * sx; tctx.fillRect(x - lw - gap / 2, yBar - band / 2, lw, band); tctx.fillRect(x + gap / 2, yBar - band / 2, lw, band); }
+    for (let i = 0; i < N; i++) if (sounding[i]) { const x = cellX(i) * sx; tctx.fillRect(x - lw / 2, yBar - band / 2, lw, band); }
   }
   // The 1971 tube face: sides and edges bowed slightly out, big rounded corners, a blue rim where the glass meets the
   // bezel, the picture darker towards the edges. No reflection.
