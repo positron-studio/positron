@@ -53,13 +53,15 @@
   import { createMesh } from '/room/mesh.mjs';
   import { isPadLight, padLightBytes, PAD_LED_BASE } from '/shell/circuit-led.mjs';
   import { ROWS, COLS, CELLS, ROW_MAPS, gridFrom, stepNotes, noteOn, noteOff, createCable, createPadLights,
-    LED_CAP, LED_BURST, LIT, patternImage, bitsText, RHYTHM_TAPE, SCAPE_TAPE, findOnsets, scapeTarget, glide } from '/devices/dimi/dimi.mjs';
+    LED_CAP, LED_BURST, LIT, patternImage, bitsText, RHYTHM_TAPE, SCAPE_TAPE, findOnsets, scapeTarget, glide,
+    O_STEPS, O_NOTES, O_CELLS, organMidi, mtof, ORGAN_PARTIALS, O_ATTACK, O_RELEASE, lumOf, maskToOrgan, organBits, organColumn, organTargets, organText } from '/devices/dimi/dimi.mjs';
   import { mulberry32 } from '/shell/seed.mjs';
 
   // A camera reduced to 1 bit, read as 4 x 8 = the Circuit's 32 pads, after Kurenniemi's DIMI-O (1971): columns are
   // 8 steps, rows 4 voices. The grid plays the Circuit over Web MIDI and lights its pads. Between the picture and the
   // grid sits a cable that can break. The steps also play slices of Andromatic (Antropoidien tanssi, 1968), and the lit
-  // cells steer grains of Noise (Sähkösoittimen ääniä, 1971). A visit opens nothing: camera, MIDI, line in, phone and
+  // cells steer grains of Noise (Sähkösoittimen ääniä, 1971). The DIMI-O switch plays the picture at the real machine's
+  // 32 steps by 48 organ notes. A visit opens nothing: camera, MIDI, line in, phone and
   // each tape wait for a press. `?seed=`, `?rows=synth`, `?rhythm=<id>` and `?scape=<id>` (corpus ids) change defaults.
   const q = new URLSearchParams(location.search);
   // Under a check every request is seen: a full timing buffer (250 by default) drops entries silently, so an observer collects them.
@@ -137,6 +139,7 @@
     RTAPE_OUT: 'tapes:rhythm:file-out', STAPE_OUT: 'tapes:scape:file-out',
     RHY_FILE: `${S}:rhythm:file-in`, RHY_IN: `${S}:rhythm:midi-in`, RHY_OUT: `${S}:rhythm:audio-out`,
     SCAPE_FILE: `${S}:scape:file-in`, SCAPE_IN: `${S}:scape:video-in`, SCAPE_OUT: `${S}:scape:audio-out`,
+    ORGAN_IN: `${S}:organ:video-in`, ORGAN_OUT: `${S}:organ:audio-out`,
   };
   const bay = createBay();
   const node = (id, kind, label, place = 'browser') => bay.addNode({ id, kind, label, place });
@@ -158,6 +161,7 @@
   node('tapes:scape', 'store', 'Sähkösoittimen ääniä 1971', 'tapes');
   node(`${S}:rhythm`, 'engine', 'Andromatic slices');
   node(`${S}:scape`, 'engine', 'Noise grains');
+  node(`${S}:organ`, 'engine', 'DIMI-O organ 32x48');
 
   const GRID = { w: COLS, h: ROWS, bits: 1 };
   let grid = new Uint8Array(CELLS), gridAt = 0, gridFrames = 0;
@@ -202,6 +206,10 @@
     if (want.moved) { scape.kick = Math.max(scape.kick, want.level); scape.want = want; }
   } });
   port({ id: P.SCAPE_OUT, dir: 'out', medium: 'audio', label: 'scape:audio-out' });
+  // The organ reads the eye directly, before the cable: the bends are the 4 x 8 grid's, not the DIMI-O's.
+  port({ id: P.ORGAN_IN, dir: 'in', medium: 'video', label: 'organ:video-in', shape: { w: O_STEPS, h: O_NOTES, bits: 1 },
+    deliver: (ev) => { if (ev.o) { organ.bits = organBits(ev.o, look.level, look.invert); organ.frames++; } } });
+  port({ id: P.ORGAN_OUT, dir: 'out', medium: 'audio', label: 'organ:audio-out' });
 
   const held = new Map();
   function hold(a, b, opts) {
@@ -222,6 +230,7 @@
   const small = Object.assign(document.createElement('canvas'), { width: 64, height: 32 });
   const sctx = small.getContext('2d', { willReadFrequently: true });
   function toBits(ev) {
+    if (!ev.px) return;
     const { bits } = gridFrom(ev.px, ev.w, ev.h, look);
     bay.send(P.BIT_OUT, { bits, at: ev.at });
   }
@@ -277,14 +286,24 @@
     const want = 2, cw = Math.min(vw, vh * want), ch = cw / want;
     if (bodyOn && segmenter && readMask(video, at, (vw - cw) / 2, cw, (vh - ch) / 2, ch)) {
       for (let i = 0; i < 64 * 32; i++) { const g = mask[i] * 255; bodyPx[i * 4] = bodyPx[i * 4 + 1] = bodyPx[i * 4 + 2] = g; bodyPx[i * 4 + 3] = 255; }
-      bay.send(P.EYE, { px: bodyPx, w: 64, h: 32, at });
+      bay.send(P.EYE, { px: bodyPx, w: 64, h: 32, at, o: organ.on ? maskToOrgan(fine, SW, SH) : null });
       return;
     }
     // Mirrored like a mirror, so a hand moving right lights the column on its right.
     sctx.setTransform(-1, 0, 0, 1, 64, 0);
     sctx.drawImage(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, 64, 32);
     sctx.setTransform(1, 0, 0, 1, 0, 0);
-    bay.send(P.EYE, { px: sctx.getImageData(0, 0, 64, 32).data, w: 64, h: 32, at });
+    bay.send(P.EYE, { px: sctx.getImageData(0, 0, 64, 32).data, w: 64, h: 32, at,
+      o: organ.on ? organLum(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch) : null });
+  }
+  // The DIMI-O's eye at 32 x 48, mirrored and cropped like the 64 x 32 one.
+  const oCv = Object.assign(document.createElement('canvas'), { width: O_STEPS, height: O_NOTES });
+  const octx = oCv.getContext('2d', { willReadFrequently: true });
+  function organLum(src, sx, sy, cw, ch) {
+    octx.setTransform(-1, 0, 0, 1, O_STEPS, 0);
+    octx.drawImage(src, sx, sy, cw, ch, 0, 0, O_STEPS, O_NOTES);
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    return lumOf(octx.getImageData(0, 0, O_STEPS, O_NOTES).data);
   }
   const feedPattern = (pattern, at = performance.now()) => bay.send(P.EYE, { px: patternImage(pattern), w: 64, h: 32, at });
 
@@ -308,11 +327,13 @@
   }
   function start() {
     if (playing) return; playing = true; step = 0; nextAt = performance.now() + 30;
+    organ.step = 0; organ.nextAt = nextAt;
     ctx?.resume?.();
     seqBtns.setIcon('play', 'stop', 'stop the steps');
   }
   function stop() {
     if (!playing) return; playing = false; heads.length = 0; head = -1;
+    organ.heads.length = 0; organ.head = -1; organHush(O_RELEASE);
     allOff();
     seqBtns.setIcon('play', 'play', 'play the steps');
   }
@@ -517,6 +538,72 @@
       grains++;
     }
   }
+  // ── the DIMI-O organ: 48 chromatic pitches held open by the lit cells of the pointer's column ──
+  // 48 oscillators run from the switch's press to its release, each behind its own gain at 0; a step only moves gains.
+  const organ = { on: false, oscs: null, gains: null, bus: null, live: 0, bits: new Uint8Array(O_CELLS), frames: 0,
+    step: 0, nextAt: 0, steps: 0, heads: [], head: -1, targets: new Float32Array(O_NOTES), lit: 0 };
+  let organWave = null;
+  function organBuild() {
+    if (organ.oscs) return;
+    audio();
+    const real = new Float32Array(ORGAN_PARTIALS.length);
+    organWave ||= ctx.createPeriodicWave(real, Float32Array.from(ORGAN_PARTIALS));
+    organ.bus = ctx.createGain(); organ.bus.gain.value = 0.5; organ.bus.connect(sum);
+    organ.gains = []; organ.oscs = [];
+    for (let r = 0; r < O_NOTES; r++) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.setPeriodicWave(organWave); o.frequency.value = mtof(organMidi(r));
+      g.gain.value = 0; o.connect(g); g.connect(organ.bus); o.start();
+      organ.oscs.push(o); organ.gains.push(g); organ.live++;
+    }
+    organ.targets.fill(0);
+  }
+  function organTeardown() {
+    if (!organ.oscs) return;
+    const { oscs, gains, bus } = organ;
+    organ.oscs = null; organ.gains = null; organ.bus = null; organ.targets.fill(0); organ.lit = 0;
+    bus.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
+    setTimeout(() => {
+      for (const o of oscs) { try { o.stop(); o.disconnect(); } catch { /* gone */ } organ.live--; }
+      for (const g of gains) g.disconnect();
+      bus.disconnect();
+    }, 200);
+  }
+  /** Every pitch let go, from now. */
+  function organHush(tc) {
+    if (!organ.gains) return;
+    const now = ctx.currentTime;
+    for (const g of organ.gains) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0, now, tc); }
+    organ.targets.fill(0); organ.lit = 0;
+  }
+  /** One of the 32 steps at `at` (performance.now() time): the lit cells open their pitches, the rest release. */
+  function organStep(s, at) {
+    organ.heads.push([at, s]); organ.steps++;
+    if (!organ.gains) return;
+    const want = organTargets(organ.bits, s), t = ctxTime(at);
+    for (let r = 0; r < O_NOTES; r++) {
+      if (want[r] === organ.targets[r]) continue;
+      organ.gains[r].gain.setTargetAtTime(want[r], t, want[r] > 0 ? O_ATTACK : O_RELEASE);
+    }
+    organ.targets = want; organ.lit = organColumn(organ.bits, s).length;
+  }
+  /** The switch: it wakes the sound, starts the steps and the camera, and only then are there oscillators. */
+  function playOrgan(on) {
+    organ.on = on;
+    if (on) { organBuild(); if (playing) organ.nextAt = performance.now() + 30; else start(); if (!camera.on()) camera.start(); }
+    else { organ.heads.length = 0; organ.head = -1; organTeardown(); }
+    relink();
+  }
+  /** The 1971 monitor: the lit cells as faint dots and the pointer as a thin vertical line, over the camera. */
+  function drawOrgan(c, w, h) {
+    const cw = w / O_STEPS, ch = h / O_NOTES;
+    c.fillStyle = 'rgb(255 255 255 / 0.4)';
+    for (let r = 0; r < O_NOTES; r++) for (let s = 0; s < O_STEPS; s++) {
+      if (organ.bits[r * O_STEPS + s]) c.fillRect((s + 0.5) * cw - 1.5, (r + 0.5) * ch - 1.5, 3, 3);
+    }
+    if (organ.head >= 0) { c.fillStyle = 'rgb(255 170 60 / 0.8)'; c.fillRect((organ.head + 0.5) * cw - 1, 0, 2, h); }
+  }
+
   /** The links follow the Circuit switch and the two tapes, so the patchbay says what plays. */
   let circuitPicked = false;
   function relink() {
@@ -526,6 +613,7 @@
     set(rhythm.on && (!!rhythm.buf || rhythm.state === 'loading'), P.RTAPE_OUT, P.RHY_FILE);
     set(scape.on, P.GRID_OUT, P.SCAPE_IN); set(scape.on, P.SCAPE_OUT, P.SPEAKER_IN);
     set(scape.on && (!!scape.buf || scape.state === 'loading'), P.STAPE_OUT, P.SCAPE_FILE);
+    set(organ.on, P.EYE, P.ORGAN_IN); set(organ.on, P.ORGAN_OUT, P.SPEAKER_IN);
     pb?.refresh();
   }
   function layerOn(t, on) {
@@ -603,17 +691,22 @@
   const camera = createCamera({ log: (l, k) => d.log(l, k),
     onOn: ({ label }) => { if (bodyOn) loadSegmenter(); eyeName.textContent = label; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); pb.refresh(); },
     onOff: () => { cancelAnimationFrame(raf); eyeName.textContent = ''; ectx.fillStyle = '#0b0e14'; ectx.fillRect(0, 0, 640, 320); pb.refresh(); } });
+  /** A picture (the camera, or a test frame) mirrored and centre cropped onto the eye, then the DIMI-O over it. */
+  function paintEye(src, sw, sh) {
+    const cw = Math.min(sw, sh * 2), ch = cw / 2;
+    ectx.setTransform(-1, 0, 0, 1, 640, 0);
+    ectx.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, 640, 320);
+    ectx.setTransform(1, 0, 0, 1, 0, 0);
+    if (bodyOn && segmenter && performance.now() - maskAt < 500) {
+      for (let i = 0; i < SW * SH; i++) shade.data[i * 4 + 3] = Math.round(190 * (1 - fine[i]));
+      shadeCtx.putImageData(shade, 0, 0); ectx.imageSmoothingEnabled = true; ectx.drawImage(shadeCv, 0, 0, 640, 320);
+    }
+    if (organ.on) drawOrgan(ectx, 640, 320);
+  }
   function frame(t) {
     const v = camera.video;
     if (camera.on() && v.videoWidth) {
-      const cw = Math.min(v.videoWidth, v.videoHeight * 2), ch = cw / 2;
-      ectx.setTransform(-1, 0, 0, 1, 640, 0);
-      ectx.drawImage(v, (v.videoWidth - cw) / 2, (v.videoHeight - ch) / 2, cw, ch, 0, 0, 640, 320);
-      ectx.setTransform(1, 0, 0, 1, 0, 0);
-      if (bodyOn && segmenter && performance.now() - maskAt < 500) {
-        for (let i = 0; i < SW * SH; i++) shade.data[i * 4 + 3] = Math.round(190 * (1 - fine[i]));
-        shadeCtx.putImageData(shade, 0, 0); ectx.imageSmoothingEnabled = true; ectx.drawImage(shadeCv, 0, 0, 640, 320);
-      }
+      paintEye(v, v.videoWidth, v.videoHeight);
       if (t - lastRead > 1000 / 30) { lastRead = t; readCamera(v, performance.now()); }
     }
     if (camera.on()) raf = requestAnimationFrame(frame);
@@ -627,6 +720,11 @@
     if (playing) {
       while (nextAt < now + 60) { playStep(step, nextAt); step = (step + 1) % COLS; nextAt += stepMs(); }
       while (heads.length && heads[0][0] <= now) head = heads.shift()[1];
+      // The DIMI-O's pointer: 32 steps, one a sixteenth, forward.
+      if (organ.on) {
+        while (organ.nextAt < now + 60) { organStep(organ.step, organ.nextAt); organ.step = (organ.step + 1) % O_STEPS; organ.nextAt += 15000 / seq.tempo; }
+        while (organ.heads.length && organ.heads[0][0] <= now) organ.head = organ.heads.shift()[1];
+      }
     }
     bay.send(P.GRID_OUT, { bits: grid, head });
     scapeStep();
@@ -672,6 +770,8 @@
     } });
   const rhythmT = createToggle({ label: 'Andromatic', title: 'the steps play slices of Antropoidien tanssi, 1968', onChange: (on) => playAndromatic(on) });
   const scapeT = createToggle({ label: 'Noise', title: 'grains of Sähkösoittimen ääniä, 1971, as loud as the lit cells', onChange: (on) => playNoise(on) });
+  const organT = createToggle({ label: 'DIMI-O', title: 'the picture at 32 steps by 48 organ notes, as Kurenniemi built it in 1971',
+    onChange: (on) => playOrgan(on) });
   const lineT = createToggle({ label: 'line in', title: 'the Fast Track line in, into this tab',
     onChange: (on) => (on ? lineStart().then((ok) => { if (!ok) lineT.set(false, true); }) : lineStop()) });
 
@@ -681,7 +781,8 @@
     : l.from === P.LINE_OUT ? !!meter
     : l.from === P.RTAPE_OUT ? rhythm.state === 'loading' : l.from === P.STAPE_OUT ? scape.state === 'loading'
     : l.to === P.RHY_IN || l.from === P.RHY_OUT ? playing && !!rhythm.buf
-    : l.from === P.SCAPE_OUT ? scape.level > 0.01 : false) });
+    : l.from === P.SCAPE_OUT ? scape.level > 0.01
+    : l.from === P.ORGAN_OUT ? playing && organ.lit > 0 : false) });
   setInterval(() => pb.refresh?.(), 250);
 
   const top = el('div', 'cc-top');
@@ -692,7 +793,7 @@
   const left = el('div', 'dm-col'); left.append(eyePanel.el);
   const right = el('div', 'dm-col'); right.append(viewPanel.el);
   const stage = el('div', 'dm-stage'); stage.append(left, right);
-  const snd = el('div', 'dm-row'); snd.append(circuitT.el, rhythmT.el, scapeT.el, lineT.el);
+  const snd = el('div', 'dm-row'); snd.append(circuitT.el, rhythmT.el, scapeT.el, organT.el, lineT.el);
   const knobRow = el('div', 'dm-row dm-knobs'); knobRow.append(knobs.el, bodyT.el, freeze.el);
   const note = el('p', 'dm-note', 'Turn Record off on the Circuit before playing.');
   d.stack.add(top, note, stage, snd, knobRow, pb.el);
@@ -707,7 +808,8 @@
   window.__demo.probe = () => ({ grid: bitsText(grid), head, playing, counts: { ...counts }, cable: { ...cable.counts, ...cable.set },
     lights: { ...lights.counts, rate: lights.rate() }, out: out?.name || '', phone: phoneState, wire: wire.length,
     circuit: circuitT.get(), line: !!meter, rhythm: { id: rhythm.id, on: rhythm.on, state: rhythm.state, starts: rhythm.starts, sliced: sliced.length },
-    scape: { id: scape.id, on: scape.on, state: scape.state, level: scape.level, pos: scape.pos, rate: scape.rate, grains } });
+    scape: { id: scape.id, on: scape.on, state: scape.state, level: scape.level, pos: scape.pos, rate: scape.rate, grains },
+    organ: { on: organ.on, oscillators: organ.live, step: organ.step, steps: organ.steps, head: organ.head, lit: organ.lit, frames: organ.frames } });
 
   if (SELFCHECK) {
     const T = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -875,6 +977,62 @@
     d.assert('with both tapes off the bay is back to its 10 links', bay.links().length === 10, bay.links().map((l) => `${l.from}>${l.to}`).join(' '));
     rhythmT.set(true, true); layerOn(rhythm, true);
 
+    // The DIMI-O: 32 x 48 bits, a pointer of its own, 48 organ pitches. Synthetic frames, the camera stood in by a counter.
+    d.assert('DIMI-O off: not one oscillator exists', !organ.oscs && organ.live === 0 && !organT.get(), `${organ.live} oscillators`);
+    const dimiStart = camera.start; let dimiAsked = 0; camera.start = () => { dimiAsked++; };
+    stop(); await ctx.suspend();
+    organT.button.click(); await T(30);
+    camera.start = dimiStart;
+    d.assert('pressing DIMI-O resumes the sound, starts the steps and the camera, and makes 48 oscillators',
+      organ.on && organ.live === O_NOTES && organ.oscs?.length === O_NOTES && playing && ctx.state === 'running' && dimiAsked === 1
+      && !!linkOf(P.EYE, P.ORGAN_IN) && !!linkOf(P.ORGAN_OUT, P.SPEAKER_IN), `${organ.live} oscillators, playing ${playing}, sound ${ctx.state}, camera asked ${dimiAsked}`);
+    stop();
+    const freqs = organ.oscs.map((o) => o.frequency.value);
+    d.assert('row 0 at the top is the highest pitch (MIDI 90) and row 47 is G2, MIDI 43, 98 Hz, a semitone a row',
+      Math.abs(freqs[0] - mtof(90)) < 0.01 && Math.abs(freqs[47] - 97.999) < 0.01 && freqs.every((f, r) => r === 0 || Math.abs(freqs[r - 1] / f - 2 ** (1 / 12)) < 1e-4),
+      `${freqs[0].toFixed(1)} Hz to ${freqs[47].toFixed(1)} Hz`);
+    // A test picture: white in the source's top left quarter and bottom right quarter. Mirrored, the top quarter lights
+    // the right 8 steps and the bottom quarter the left 8.
+    const src = Object.assign(document.createElement('canvas'), { width: 640, height: 320 }), sc = src.getContext('2d');
+    sc.fillStyle = '#000'; sc.fillRect(0, 0, 640, 320); sc.fillStyle = '#fff'; sc.fillRect(0, 0, 160, 80); sc.fillRect(480, 240, 160, 80);
+    bay.send(P.EYE, { o: organLum(src, 0, 0, 640, 320), at: performance.now() });
+    const wantO = Array.from({ length: O_NOTES }, (_, r) => Array.from({ length: O_STEPS }, (_, c) => ((r < 12 && c >= 24) || (r >= 36 && c < 8) ? 1 : 0)).join(''));
+    const gotO = organText(organ.bits);
+    d.assert('a test picture reads back as its 32 x 48 bits, mirrored: top left of the camera is the top right steps',
+      gotO.join('|') === wantO.join('|') && organ.bits.reduce((a, b) => a + b, 0) === 192, gotO.filter((x, r) => x !== wantO[r]).length + ' rows differ, e.g. ' + gotO[0] + ' ' + gotO[47]);
+    const body = new Float32Array(SW * SH); for (let y = 0; y < SH; y++) for (let x = 0; x < SW / 2; x++) body[y * SW + x] = 1;
+    const bodyBits = organBits(maskToOrgan(body, SW, SH), look.level);
+    d.assert('body mode reads the 256 x 128 person mask as 32 x 48 cells', organColumn(bodyBits, 0).length === O_NOTES && organColumn(bodyBits, 15).length === O_NOTES && organColumn(bodyBits, 16).length === 0);
+    // A column with three lit rows opens those three pitches and releases the two that were open.
+    organ.bits = new Uint8Array(O_CELLS); organ.bits[1 * O_STEPS + 4] = organ.bits[2 * O_STEPS + 4] = 1;
+    [0, 10, 47].forEach((r) => { organ.bits[r * O_STEPS + 5] = 1; });
+    organStep(4, performance.now()); await T(150);
+    const was = [1, 2].map((r) => organ.gains[r].gain.value);
+    organStep(5, performance.now()); await T(150);
+    const gv = organ.gains.map((g) => g.gain.value), peak = 0.5 / Math.sqrt(3);
+    const openRows = gv.map((v, r) => (organ.targets[r] > 0 ? r : -1)).filter((r) => r >= 0);
+    d.assert('a column with 3 lit rows opens exactly those 3 pitches at 1/sqrt(3) and the rest are let go',
+      openRows.join(',') === '0,10,47' && [0, 10, 47].every((r) => Math.abs(gv[r] - peak) < 0.02 && Math.abs(organ.targets[r] - peak) < 1e-6)
+      && gv.every((v, r) => [0, 10, 47, 1, 2].includes(r) || v < 1e-3), `open ${openRows.join(',')}, gains ${[0, 10, 47].map((r) => gv[r].toFixed(3)).join(' ')}`);
+    d.assert('the two pitches the last column held release with a tail, not a cut',
+      [1, 2].every((r, k) => organ.targets[r] === 0 && gv[r] > 0.3 * was[k] && gv[r] < 0.85 * was[k]), `${was.map((x) => x.toFixed(3)).join(' ')} to ${[1, 2].map((r) => gv[r].toFixed(3)).join(' ')}`);
+    organ.bits = new Uint8Array(O_CELLS); organStep(6, performance.now());
+    d.assert('NEGATIVE CONTROL: an empty column opens no pitch', organ.targets.every((v) => v === 0) && organ.lit === 0);
+    // The pointer: still while the steps are stopped, a sixteenth a step while they play.
+    const s0 = organ.steps; for (let k = 0; k < 5; k++) { tick(); await T(40); }
+    d.assert('with play stopped the DIMI-O pointer does not move', organ.steps === s0 && organ.head === -1, `${organ.steps - s0} steps`);
+    start(); const t1 = performance.now(), s1 = organ.steps;
+    for (let k = 0; k < 15; k++) { tick(); await T(40); }
+    const ran = organ.steps - s1, wantSteps = (performance.now() + 60 - t1 - 30) / (15000 / seq.tempo);
+    stop();
+    d.assert('playing, the pointer moves one step a sixteenth at the tempo knob', Math.abs(ran - wantSteps) <= 1.5 && ran >= 3, `${ran} steps, about ${wantSteps.toFixed(1)} expected at ${seq.tempo} bpm`);
+    const f0 = organ.frames;
+    organT.button.click(); await T(260);
+    bay.send(P.EYE, { o: organLum(src, 0, 0, 640, 320), at: performance.now() });
+    d.assert('DIMI-O off: the oscillators are stopped and gone, and its two links are dropped',
+      !organ.oscs && organ.live === 0 && !linkOf(P.EYE, P.ORGAN_IN) && !linkOf(P.ORGAN_OUT, P.SPEAKER_IN), `${organ.live} oscillators`);
+    d.assert('NEGATIVE CONTROL: with DIMI-O off a picture does not reach the organ', organ.frames === f0, `${organ.frames - f0} frames`);
+
     // The phone's view stood in by a test pattern on the view canvas.
     const vc = viewCv.getContext('2d'); vc.fillStyle = '#e07a5f'; vc.fillRect(0, 0, 1280, 720);
     viewVideo.srcObject = viewCv.captureStream(5); await viewVideo.play().catch(() => {}); await T(300);
@@ -890,6 +1048,9 @@
     const ext = requests.filter((n) => /archive\.org|tapes\.positron\.studio|positron-tapes\./.test(n));
     d.assert('nothing was asked of archive.org or the tapes proxy during this check', ext.length === 0,
       `${ext.length} of ${requests.length} requests: ${ext.join(' ')}`);
+    // What a screenshot of the check sees: the test picture on the eye, the DIMI-O's dots and pointer over it.
+    organ.bits = organBits(organLum(src, 0, 0, 640, 320), look.level); organ.head = 9;
+    paintEye(src, 640, 320); drawOrgan(ectx, 640, 320); organ.head = -1;
   }
   d.ready();
   }

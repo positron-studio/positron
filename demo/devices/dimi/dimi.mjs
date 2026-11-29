@@ -238,3 +238,55 @@ export function scapeTarget(prev, bits) {
 
 /** One pole toward a target, `k` of the way each call. */
 export const glide = (from, to, k = 0.08) => from + (to - from) * k;
+
+// ── the DIMI-O itself: the picture at its real resolution, 32 steps by 48 organ notes ──
+// Ojanen's thesis p. 166 (research/ojanen-ekis-notes.md): 1 bit, 32 x 48 = 1,536 bits, four chromatic octaves.
+
+export const O_STEPS = 32, O_NOTES = 48, O_CELLS = O_STEPS * O_NOTES;
+/** Row 0 (the top) is the highest note, MIDI 90; row 47 is G2, MIDI 43, 98 Hz. */
+export const O_TOP = 90;
+export const organMidi = (r) => O_TOP - r;
+export const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
+/** An organ's harmonics, 1 to 8: a strong fundamental, falling partials, the odd ones a little louder. */
+export const ORGAN_PARTIALS = [0, 1, 0.42, 0.38, 0.16, 0.2, 0.08, 0.1, 0.04];
+/** Attack and release time constants, s: about 30 ms in, about a second's audible tail out. */
+export const O_ATTACK = 0.01, O_RELEASE = 0.35;
+
+/** Luminance of each pixel of an RGBA image, 0..255. */
+export function lumOf(px) {
+  const out = new Float32Array(px.length / 4);
+  for (let i = 0; i < out.length; i++) out[i] = 0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2];
+  return out;
+}
+
+/** A person mask (0..1, already mirrored and cropped) averaged into 32 x 48 cells, as 0..255. */
+export function maskToOrgan(conf, w, h) {
+  const sum = new Float32Array(O_CELLS), n = new Uint32Array(O_CELLS);
+  for (let y = 0; y < h; y++) {
+    const r = Math.min(O_NOTES - 1, Math.floor((y * O_NOTES) / h));
+    for (let x = 0; x < w; x++) {
+      const c = Math.min(O_STEPS - 1, Math.floor((x * O_STEPS) / w));
+      sum[r * O_STEPS + c] += conf[y * w + x]; n[r * O_STEPS + c]++;
+    }
+  }
+  return sum.map((s, i) => (n[i] ? (255 * s) / n[i] : 0));
+}
+
+/** 32 x 48 levels to 1,536 bits, `r * 32 + c`, at the page's level knob. */
+export const organBits = (lum, level = 128, invert = false) => Uint8Array.from(lum, (v) => ((v > level) !== invert ? 1 : 0));
+
+/** The lit rows of one of the 32 columns. */
+export function organColumn(bits, step) {
+  const out = [];
+  for (let r = 0; r < O_NOTES; r++) if (bits[r * O_STEPS + step]) out.push(r);
+  return out;
+}
+
+/** Each pitch's gain at one step: the lit ones at peak / sqrt(lit), so a full column does not clip, the rest 0. */
+export function organTargets(bits, step, peak = 0.5) {
+  const lit = organColumn(bits, step), t = new Float32Array(O_NOTES), g = lit.length ? peak / Math.sqrt(lit.length) : 0;
+  for (const r of lit) t[r] = g;
+  return t;
+}
+
+export const organText = (bits) => Array.from({ length: O_NOTES }, (_, r) => Array.from(bits.slice(r * O_STEPS, (r + 1) * O_STEPS)).join(''));
