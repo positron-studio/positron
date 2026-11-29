@@ -321,7 +321,13 @@
     : l.from === P.C_OUT ? recent(lastTickAt, STEP_MS * 2.5)
     : l.from === P.M_OUT ? playing && recent(lastTickAt, STEP_MS * 2.5)
     : l.from === P.K_OUT ? recent(lastColAt, STEP_MS * 2.5) : false);
-  const pb = createPatchbay(bay, { flowing });
+  // Each cable's knobs and counts break the patchbay wire leaving it. Snow is single bits flipping, so it throws sparks.
+  const damage = (l) => (l.from === P.V_OUT ? { hold: video.set.hold, roll: video.set.roll, dropout: video.set.dropout, flip: video.set.snow, flipped: video.counts.snowed }
+    : l.from === P.P_OUT ? { drop: picture.set.drop, delayMs: picture.set.delayMs, flip: picture.set.flip, freeze: picture.set.freeze,
+      lost: picture.counts.dropped, flipped: picture.counts.flipped }
+    : l.from === P.C_OUT ? { miss: clock.set.miss, double: clock.set.double, wobble: clock.set.wobble }
+    : l.from === P.K_OUT ? { drop: column.set.drop, stick: column.set.stick, lost: column.counts.dropped } : null);
+  const pb = createPatchbay(bay, { flowing, damage });
 
   const top = el('div', 'cc-top'); top.append(play.el);
   const stack = el('div', 'cb-stack'); stack.append(...SECS.map((s) => s.el));
@@ -346,6 +352,7 @@
 
   window.__demo.bay = bay;
   window.__demo.knobs = knobs;
+  window.__demo.patchbay = pb;
   window.__demo.probe = () => ({ playing, cables: Object.fromEntries(Object.entries(CABLES).map(([k, c]) => [k, { ...c.counts, ...c.set, pending: c.pending(), pile: c.pile.length }])),
     ptr: mem.ptr, links: bay.links().map((l) => `${l.from}>${l.to} ${l.sent}`) });
 
@@ -471,6 +478,43 @@
     trial({ 'picture drop': 0.3, 'video snow': 0.2 }); const a1 = [picture.counts.dropped, video.counts.snowed].join();
     trial({ 'picture drop': 0.3, 'video snow': 0.2 }); const a2 = [picture.counts.dropped, video.counts.snowed].join();
     ok('the same seed breaks the same way twice', a1 === a2 && a1 !== '0,0', `${a1} and ${a2}`);
+
+    // The patchbay's own wires: broken when the cable is broken, and exactly as before when it is not.
+    const keyOf = (a, b) => [...pb.view.wires.keys()].find((k) => k === `${a} -> ${b}`);
+    const snap = () => [...pb.view.wires].map(([k, p]) => `${k} ${p.getAttribute('d')} ${p.getAttribute('class')} ${p.style.visibility}`).join('\n');
+    const look = (knobsSet, at = 1000) => { zero(); for (const [k, v] of Object.entries(knobsSet)) (k === 'picture freeze' ? pFreeze.set(v) : knobs[k].set(v)); pb.refresh(); pb.damage.draw(at); };
+    look({});
+    const K = { pic: keyOf(P.P_OUT, P.M_IN), vid: keyOf(P.V_OUT, P.P_IN), clk: keyOf(P.C_OUT, P.M_CLK), col: keyOf(P.K_OUT, P.ORGAN) };
+    const healthy = snap();
+    look({ 'picture drop': 0.2 }); const d2 = pb.damage.inspect(K.pic);
+    look({ 'picture drop': 0.6 }); const d6 = pb.damage.inspect(K.pic);
+    ok('drop: the wire into the memory breaks into dashes, and the gap grows with drop',
+      !!d2?.dash && !!d6?.dash && d6.dash[1] > d2.dash[1] && d6.dash[0] === d2.dash[0] && pb.view.wires.get(K.pic).style.visibility === 'hidden',
+      `gap ${d2?.dash?.[1]?.toFixed(1)} px at 0.2, ${d6?.dash?.[1]?.toFixed(1)} px at 0.6`);
+    look({ 'picture delayMs': 200 }); const s2 = pb.damage.inspect(K.pic)?.sag || 0;
+    look({ 'picture delayMs': 1600 }); const s16 = pb.damage.inspect(K.pic)?.sag || 0;
+    ok('delay: the wire sags, more the longer the delay', s2 > 1 && s16 > s2 * 2, `${s2.toFixed(1)} px at 200 ms, ${s16.toFixed(1)} px at 1600 ms`);
+    look({ 'picture freeze': true }); const fz = pb.damage.inspect(K.pic);
+    ok('freeze: the wire is drawn cut in two with a gap, in grey, with nothing moving on it',
+      fz?.cut && fz.grey && fz.subpaths === 2 && fz.cutGap > 8 && fz.colour === pb.damage.colours.grey && !fz.marks, `${fz?.subpaths} halves, gap ${fz?.cutGap?.toFixed(1)} px, ${fz?.colour}`);
+    look({ 'column drop': 1 }); const fr = pb.damage.inspect(K.col);
+    ok('drop 1: the wire into the organ is frayed, two loose ends with a gap', fr?.frayed && fr.subpaths === 2 && fr.cutGap > 12, `gap ${fr?.cutGap?.toFixed(1)} px`);
+    const hue = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return { r, g, b }; };
+    look({ 'clock miss': 0.1 }); const c1 = pb.damage.inspect(K.clk);
+    look({ 'clock miss': 0.5 }); const c5 = pb.damage.inspect(K.clk);
+    look({ 'clock miss': 1, 'clock double': 1 }); const c10 = pb.damage.inspect(K.clk);
+    const warmer = (a, b) => hue(b.colour).r - hue(b.colour).b > hue(a.colour).r - hue(a.colour).b;
+    ok('colour: the wire drifts from its medium colour toward amber, then red, as damage rises',
+      c1 && c5 && c10 && c1.sev < c5.sev && c5.sev < c10.sev && warmer(c1, c5) && c10.colour === pb.damage.colours.bad && c1.colour !== MEDIUM_COLOURS.clock,
+      `${c1?.colour} ${c5?.colour} ${c10?.colour}`);
+    look({ 'video hold': 0.5, 'video roll': 0.5, 'video dropout': 0.5, 'video snow': 0.5, 'column stick': 0.5 });
+    const vd = pb.damage.inspect(K.vid), cd = pb.damage.inspect(K.col);
+    ok('hold, roll, dropout and snow move the video wire, kink it and spark; stick holds a bead at the organ end',
+      vd && vd.kinks > 0 && cd?.bead && !vd.cut, `kinks ${vd?.kinks}, bead ${cd?.bead}`);
+    look({});
+    const after = snap();
+    ok('all knobs at 0: every patchbay wire is drawn exactly as before, nothing over it', after === healthy && pb.view.wires.size === WANT.length && pb.damage.active() === 0
+      && !pb.el.querySelector('.lv-dmg') && [...pb.view.wires.values()].every((p) => p.style.visibility === ''), `${pb.view.wires.size} wires, ${pb.damage.active()} damaged, keys ${Object.values(K).join(' | ')}`);
 
     // Draw mid flight with every fault on, so each drawing path runs once.
     trial({ 'video hold': 0.3, 'video snow': 0.3, 'picture drop': 0.3, 'picture flip': 0.2, 'clock miss': 0.3, 'clock double': 0.3, 'clock wobble': 0.3,

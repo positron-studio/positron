@@ -210,5 +210,11 @@ export function createBayTraffic() {
     }
     return gone;
   }
-  return { add, remove, size: () => wires.length };
+  /** What this layer drew on the wire `linkId` in `view`, for a layer that hides that wire (bay-damage.mjs). */
+  function parts(view, linkId) {
+    const out = [];
+    for (const row of wires) if (row.view === view && row.linkId === linkId) out.push(row.glow, ...(row.pool || []).map((p) => p.e));
+    return out.filter(Boolean);
+  }
+  return { add, remove, parts, size: () => wires.length };
 }
