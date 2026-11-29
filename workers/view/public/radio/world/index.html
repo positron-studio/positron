@@ -26,6 +26,9 @@
   .cc-h { margin: 0; font-size: 14px; color: var(--dim); font-weight: 500; }
   .cc-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .cc-top .cc-say { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .cc-now { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .cc-about:empty { display: none; }
+  .cc-top .cc-about { white-space: normal; }
   .cc-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .cc-tune { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
   .cc-tune .pos-field { flex: 0 1 220px; }
@@ -58,6 +61,27 @@
     : HTTP_MICS.has(url) ? `${KIWI_HTTPS}/mic?u=${encodeURIComponent(url)}` : null);
   const here = (url) => !!srcOf(url);
 
+  // Great circle distance from Helsinki, for an audience there.
+  const HKI = [60.1699, 24.9384];
+  const kmOf = (s) => {
+    if (!Number.isFinite(s.lat) || !Number.isFinite(s.lng)) return '';
+    const r = Math.PI / 180, [a, b] = [HKI[0] * r, s.lat * r];
+    const h = Math.sin((b - a) / 2) ** 2 + Math.cos(a) * Math.cos(b) * Math.sin((s.lng - HKI[1]) * r / 2) ** 2;
+    return Math.round(12742 * Math.asin(Math.sqrt(h))).toLocaleString('en');
+  };
+  const where = (s) => (Number.isFinite(s.lat) ? `${Math.abs(s.lat).toFixed(2)} ${s.lat < 0 ? 'S' : 'N'} ${Math.abs(s.lng).toFixed(2)} ${s.lng < 0 ? 'W' : 'E'}` : '');
+  const aboutOf = (w) => [
+    w.kind === 'mic' && w.by && `by ${cap(w.by)}`,
+    where(w),
+    w.asl && `${w.asl} m above sea`,
+    w.grid,
+    w.kind === 'kiwi' && w.antenna,
+    w.snr && `SNR ${w.snr} dB`,
+    w.hw,
+    kmOf(w) && `${kmOf(w)} km from Helsinki`,
+    w.format && `${w.format} stream`,
+  ].filter(Boolean).join(', ');
+
   // Frequencies in kHz worth trying from Finland. NAVTEX and VOLMET are data and voice on USB.
   const TUNES = [
     { name: 'DCF77 clock', f: 76.5, mode: 'usb' },
@@ -84,10 +108,13 @@
   let playing = null, linkId = null, sounding = false;
   const pb = createPatchbay(bay, { flowing: (l, medium) => medium === 'audio' && sounding });
   const now = el('span', 'cc-say', 'nothing playing');
+  const about = el('span', 'cc-say cc-about', '');
   const stop = createIconButton({ icon: 'stop', label: 'stop', onPress: () => close() });
   stop.el.disabled = true;
   const top = el('div', 'cc-top');
-  top.append(stop.el, now);
+  const nowCol = el('div', 'cc-now');
+  nowCol.append(now, about);
+  top.append(stop.el, nowCol);
 
   function open(node, label, what, via) {
     close();
@@ -96,6 +123,7 @@
     const r = bay.link(`${node}:audio-out`, SPK_IN, [], { site: S, consent: true, via });
     if (!r.ok) { d.log(r.why, 'bad'); return false; }
     linkId = r.id; playing = what; stop.el.disabled = false;
+    about.textContent = aboutOf(what);
     now.textContent = `connecting to ${label}`;
     pb.refresh();
     return true;
@@ -107,6 +135,7 @@
     clearInterval(keep);
     if (linkId) { bay.unlink(linkId); linkId = null; }
     playing = null; sounding = false; stop.el.disabled = true; now.textContent = 'nothing playing';
+    about.textContent = '';
     relabel(bay, MIC, 'Locus Sonus mic'); relabel(bay, RX, 'KiwiSDR');
     pb.refresh();
   }
@@ -134,15 +163,16 @@
   const cap = (s) => String(s || '').trim().replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase());
   const micOf = (s) => {
     const [place, what] = String(s.name).trim().split(' — ');
-    return { name: what ? `${cap(place)}, ${what}` : cap(s.name), country: cap(s.country), url: s.url };
+    return { name: what ? `${cap(place)}, ${what}` : cap(s.name), country: cap(s.country), url: s.url,
+      by: String(s.artist || '').trim(), lat: Number(s.lat), lng: Number(s.lng), format: s.ext || '' };
   };
 
   const micTbl = createTable({ columns: [
     { key: 'name', label: 'open microphone', grow: true, clip: true, hi: true },
     { key: 'country', label: 'country', width: 110, clip: true },
-    { key: 'how', label: 'plays', width: 56 },
+    { key: 'km', label: 'km', width: 64, align: 'right' },
   ], onPick: (r) => playMic(r._m) });
-  const showMics = (list) => micTbl.set(list.map((m) => ({ _m: m, name: m.name, country: m.country, how: here(m.url) ? 'here' : 'tab' })));
+  const showMics = (list) => micTbl.set(list.map((m) => ({ _m: m, name: m.name, country: m.country, km: kmOf(m) })));
   showMics(savedMics);
   const micSay = el('span', 'cc-say', `${savedMics.length} live when the list was read, ${read}`);
   const refresh = createIconButton({ icon: 'refresh', label: 'ask Locus Sonus which are live now', onPress: async () => {
@@ -233,10 +263,10 @@
 
   const kiwiTbl = createTable({ columns: [
     { key: 'name', label: 'receiver', grow: true, clip: true, hi: true },
-    { key: 'antenna', label: 'antenna', width: 130, clip: true },
+    { key: 'km', label: 'km', width: 56, align: 'right' },
     { key: 'slots', label: 'slots', width: 44, align: 'right' },
   ], onPick: (r) => playKiwi(r._k) });
-  kiwiTbl.set(kiwis.map((k) => ({ _k: k, name: k.name, antenna: k.antenna, slots: String(k.slots) })));
+  kiwiTbl.set(kiwis.map((k) => ({ _k: k, name: k.name, km: kmOf(k), slots: String(k.slots) })));
 
   const freq = createField({ label: 'kHz', value: String(TUNES[0].f), type: 'text' });
   freq.input.inputMode = 'decimal';
@@ -251,6 +281,6 @@
     el('h3', 'cc-h', 'Locus Sonus open microphones'), micRow, micTbl.el,
     el('h3', 'cc-h', 'KiwiSDR receivers in Finland'), tuneRow, kiwiTbl.el,
     el('span', 'cc-say', 'Each one is somebody\'s own server: open one, listen, close it.'), pb.el);
-  window.__demo.world = { mics: savedMics.length, kiwis: kiwis.length, playing: () => playing?.name ?? null, sounding: () => sounding, status: () => now.textContent, play: (i) => playKiwi(kiwis[i]), stop: () => close() };
+  window.__demo.world = { mics: savedMics.length, kiwis: kiwis.length, playing: () => playing?.name ?? null, sounding: () => sounding, status: () => now.textContent, about: () => about.textContent, play: (i) => playKiwi(kiwis[i]), stop: () => close() };
   d.ready();
 </script>
