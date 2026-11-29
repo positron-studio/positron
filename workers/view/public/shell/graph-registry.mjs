@@ -26,13 +26,13 @@ export const MAC_ROOM = 'm1-1';
  * @param {boolean} [o.live]  Ableton Live is open
  * @param {boolean} [o.obs]   OBS is open with its remote control answering
  */
-export function macGraph({ room = MAC_ROOM, site = MAC_SITE, live = false, obs = false, frameMs = 20, label = 'studio Mac' } = {}) {
+export function macGraph({ room = MAC_ROOM, site = MAC_SITE, live = false, obs = false, rack = false, frameMs = 20, label = 'studio Mac' } = {}) {
   const place = room;
   const nodes = [], ports = [];
   const node = (n, kind, l) => { nodes.push({ id: `${site}:${n}`, kind, label: l, place }); };
   const port = (n, p, o) => { ports.push({ id: `${site}:${n}:${p}`, ...o }); };
   node('apps', 'endpoint', 'apps');
-  port('apps', 'value-in', { label: 'open an app', dir: 'in', medium: 'value', shape: { of: 'app', names: ['live', 'obs'] }, address: room });
+  port('apps', 'value-in', { label: 'open an app', dir: 'in', medium: 'value', shape: { of: 'app', names: ['live', 'obs', 'rack'] }, address: room });
   port('apps', 'value-out', { label: 'which apps run', dir: 'out', medium: 'value', address: room });
   if (live) {
     node('live', 'engine', 'Ableton Live');
@@ -42,6 +42,15 @@ export function macGraph({ room = MAC_ROOM, site = MAC_SITE, live = false, obs =
     // `{ of: 'param' }` only: a knob's port links to it, and a names list must match exactly.
     port('live', 'value-in', { label: 'transport, tempo', dir: 'in', medium: 'value', shape: { of: 'param' }, address: room });
     port('live', 'value-out', { label: 'tempo, playing, beat', dir: 'out', medium: 'value', address: room });
+  }
+  // VCV Rack 2 Free with trowaSoft cvOSCcv: CV in as volts, played out 60 ms after the page's stamp, and the gate and
+  // pitch read back after Rack (rig/m1/cv-rack.mjs, rig/m1/vcv/cv-demo.vcv).
+  if (rack) {
+    node('rack', 'engine', 'VCV Rack');
+    port('rack', 'value-in', { label: 'CV in volts', dir: 'in', medium: 'value', shape: { of: 'cv' }, address: room });
+    port('rack', 'value-out', { label: 'CV read back', dir: 'out', medium: 'value', shape: { of: 'cv' }, address: room });
+    port('rack', 'audio-out', { label: 'VCV Rack', dir: 'out', medium: 'audio', shape: { rate: 48000, channels: 1, frameMs }, address: room,
+      transports: ['relay'] });
   }
   if (obs) {
     node('encoder', 'engine', 'OBS');
