@@ -22,6 +22,7 @@
   import { createPatchbay } from '/shell/patchbay.mjs';
   import { createIconButton } from '/shell/icon-button.mjs';
   import { createKnob } from '/shell/knob.mjs';
+  import { createToggle } from '/shell/toggle.mjs';
   import { createVideoPanel } from '/shell/video-panel.mjs';
   import { createCamera } from '/shell/camera.mjs';
   import { mtof, O_CUTOFF, O_Q, O_ATTACK, O_RELEASE, gate } from '/devices/dimi/dimi.mjs';
@@ -42,18 +43,24 @@
 
   const S = 'web';
   const P = { CAM: `${S}:camera:video-out`, LINE_IN: `${S}:line:video-in`, LINE_OUT: `${S}:line:midi-out`,
-    ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in` };
+    ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in`,
+    FX_IN: `${S}:colour:video-in`, FX_OUT: `${S}:colour:video-out`, MON: `${S}:monitor:video-in` };
   const bay = createBay();
   bay.addNode({ id: `${S}:camera`, kind: 'device', label: 'camera', place: 'browser' });
   bay.addNode({ id: `${S}:line`, kind: 'engine', label: 'reading line', place: 'browser' });
   bay.addNode({ id: `${S}:organ`, kind: 'engine', label: 'organ', place: 'browser' });
   bay.addNode({ id: `${S}:speaker`, kind: 'screen', label: 'speakers', place: 'browser' });
+  bay.addNode({ id: `${S}:colour`, kind: 'engine', label: 'colour feedback', place: 'browser' });
+  bay.addNode({ id: `${S}:monitor`, kind: 'screen', label: 'monitor', place: 'browser' });
   bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
   bay.addPort({ id: P.LINE_IN, dir: 'in', medium: 'video' });
   bay.addPort({ id: P.LINE_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
   bay.addPort({ id: P.ORG_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (e) => voice(e.d1 - LOW, e.d2 > 0) });
   bay.addPort({ id: P.ORG_OUT, dir: 'out', medium: 'audio' });
   bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
+  bay.addPort({ id: P.FX_IN, dir: 'in', medium: 'video' });
+  bay.addPort({ id: P.FX_OUT, dir: 'out', medium: 'video' });
+  bay.addPort({ id: P.MON, dir: 'in', medium: 'video' });
 
   const d = mount({ name: 'DIMI ballet', what: '', readout: null, index: '/', indexLabel: 'positron' });
   conceptNav('devices/ballet');
@@ -62,7 +69,8 @@
   const held = [];
   function patch(on) {
     if (!on) { while (held.length) bay.unlink(held.pop()); pb.refresh(); return; }
-    for (const [a, b] of [[P.CAM, P.LINE_IN], [P.LINE_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK]]) {
+    const view = fx.on ? [[P.CAM, P.FX_IN], [P.FX_OUT, P.MON]] : [[P.CAM, P.MON]];
+    for (const [a, b] of [[P.CAM, P.LINE_IN], [P.LINE_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK], ...view]) {
       const r = bay.link(a, b, [], { site: S });
       if (r.ok) held.push(r.id); else d.log(`${a} -> ${b} refused: ${r.why}`, 'bad');
     }
@@ -145,9 +153,14 @@
     const t = Math.min(1, Math.max(0, (v - 12) / 215)) * (TONES.length - 1), i = Math.min(TONES.length - 2, Math.floor(t)), k = t - i;
     return TONES[i].map((c, j) => c + (TONES[i + 1][j] - c) * k);
   };
+  // The colouriser of the film's third part (6:42 on): brightness cut into bands, each a flat colour over dark blue.
+  // why: research/dimi-o-picture-2026-11-29.md
+  const BANDS = [[18, 16, 72], [40, 30, 150], [235, 70, 60], [240, 110, 210], [110, 225, 240], [245, 215, 240]];
+  const band = (v) => BANDS[Math.min(BANDS.length - 1, Math.floor(Math.max(0, v - 10) / 220 * BANDS.length))];
+  const fx = { on: false, trail: 0.85, zoom: 2, shift: 4 };
   const img = new ImageData(W, H), off = new OffscreenCanvas(W, H), octx = off.getContext('2d');
   function picture() {
-    for (let k = 0; k < W * H; k++) { const c = shade(lum[k]); img.data[4 * k] = c[0]; img.data[4 * k + 1] = c[1]; img.data[4 * k + 2] = c[2]; img.data[4 * k + 3] = 255; }
+    for (let k = 0; k < W * H; k++) { const c = fx.on ? band(lum[k]) : shade(lum[k]); img.data[4 * k] = c[0]; img.data[4 * k + 1] = c[1]; img.data[4 * k + 2] = c[2]; img.data[4 * k + 3] = 255; }
     octx.putImageData(img, 0, 0);
     tctx.imageSmoothingEnabled = true;
     tctx.drawImage(off, 0, 0, TW, TH);
@@ -193,10 +206,33 @@
     const bezel = new Path2D(); bezel.rect(0, 0, TW, TH); bezel.addPath(FACE);
     tctx.fillStyle = 'rgb(14 15 19)'; tctx.fill(bezel, 'evenodd');
   }
+  const now = new OffscreenCanvas(TW, TH), nctx = now.getContext('2d');
+  const chans = ['#f00', '#0f0', '#00f'].map((c) => { const cv = new OffscreenCanvas(TW, TH); return { c, cv, x: cv.getContext('2d') }; });
+  const fb = new OffscreenCanvas(TW, TH), fctx = fb.getContext('2d'), tmp = new OffscreenCanvas(TW, TH), mctx = tmp.getContext('2d');
+  function feedback() {
+    // Split the frame into its three channels and add them back side by side.
+    for (const ch of chans) {
+      ch.x.globalCompositeOperation = 'source-over'; ch.x.drawImage(tube, 0, 0);
+      ch.x.globalCompositeOperation = 'multiply'; ch.x.fillStyle = ch.c; ch.x.fillRect(0, 0, TW, TH);
+    }
+    nctx.globalCompositeOperation = 'source-over'; nctx.fillStyle = '#000'; nctx.fillRect(0, 0, TW, TH);
+    nctx.globalCompositeOperation = 'lighter';
+    nctx.drawImage(chans[0].cv, fx.shift, 0); nctx.drawImage(chans[1].cv, 0, 0); nctx.drawImage(chans[2].cv, -fx.shift, 0);
+    // The last output, zoomed about the centre and fading, under the new frame (brightest wins).
+    mctx.clearRect(0, 0, TW, TH); mctx.drawImage(fb, 0, 0);
+    const z = 1 + fx.zoom / 100;
+    fctx.globalCompositeOperation = 'source-over'; fctx.fillStyle = '#000'; fctx.fillRect(0, 0, TW, TH);
+    fctx.globalAlpha = fx.trail;
+    fctx.setTransform(z, 0, 0, z, TW * (1 - z) / 2, TH * (1 - z) / 2); fctx.drawImage(tmp, 0, 0); fctx.setTransform(1, 0, 0, 1, 0, 0);
+    fctx.globalAlpha = 1; fctx.globalCompositeOperation = 'lighten'; fctx.drawImage(now, 0, 0);
+    tctx.drawImage(fb, 0, 0);
+  }
   function draw() {
     raf = requestAnimationFrame(draw);
     if (!running || !grab()) { idle(); return; }
-    picture(); marks(true); glass();
+    picture(); marks(true);
+    if (fx.on) feedback();
+    glass();
   }
   function idle() {
     const g = tctx.createLinearGradient(0, 0, 0, TH);
@@ -233,12 +269,17 @@
   const kLevel = createKnob({ label: 'dark', min: 0, max: 255, step: 1, value: look.level,
     title: 'a cell darker than this plays', onInput: (v) => { look.level = v; } });
   const top = el('div', 'bl-top'); top.append(play.el, el('span', 'cc-say', 'Cross the line. Where you cross it is the pitch.'));
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el);
+  const fxT = createToggle({ label: 'colour', checked: false, title: 'the colour feedback of the film\'s third part, after the monitor',
+    onChange: (on) => { fx.on = on; if (running) { patch(false); patch(true); } d.log(on ? 'colour feedback on' : 'colour feedback off'); } });
+  const kTrail = createKnob({ label: 'trail', min: 0, max: 0.97, step: 0.01, value: fx.trail, title: 'how much of the last frame stays', onInput: (v) => { fx.trail = v; } });
+  const kZoom = createKnob({ label: 'zoom', min: -4, max: 6, step: 0.1, value: fx.zoom, unit: '%', title: 'how much the fed back frame grows each time', onInput: (v) => { fx.zoom = v; } });
+  const kShift = createKnob({ label: 'shift', min: 0, max: 16, step: 1, value: fx.shift, unit: 'px', title: 'how far apart red, green and blue are drawn', onInput: (v) => { fx.shift = v; } });
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, fxT.el, kTrail.el, kZoom.el, kShift.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side') });
   const pb = createPatchbay(bay, { flowing: (l, medium) => running && (medium === 'audio' || medium === 'video') });
   panel.el.classList.add('bl-mon');
   d.stack.add(top, panel.el, knobs, pb.el);
   draw();
-  window.__demo.ballet = { tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running };
+  window.__demo.ballet = { tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, fx: (on) => fxT.set(on) };
   d.ready();
 </script>
