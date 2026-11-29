@@ -262,7 +262,12 @@ export const gate = (param, want, t) => param.setTargetAtTime(want, t, (want > 0
  * The stored harmony product mode picks from: I, vi, IV, V in C, each 8 of the 32 columns, a major and a minor triad
  * as the film plays them. Pitch classes, C = 0.
  */
-export const CHORDS = [{ name: 'C', pcs: [0, 4, 7] }, { name: 'Am', pcs: [9, 0, 4] }, { name: 'F', pcs: [5, 9, 0] }, { name: 'G', pcs: [7, 11, 2] }];
+// One major triad in every column, as the 1971 film holds one chord at a time (research/kurenniemi-sound-2026-11-29.md).
+export const CHORDS = [{ name: 'C', pcs: [0, 4, 7] }];
+// The film's dance, 2:29 to 4:00: F, B flat, D flat, C, B flat, A flat, G, each as a transpose of the stored C, held
+// 5 to 18 s there (12 s here). MEASURED chords, INFERRED that the operator moved the DIMI-O's transpose by hand.
+export const FILM_CHORDS = [['F', 5], ['B\u266d', -2], ['D\u266d', 1], ['C', 0], ['B\u266d', -2], ['A\u266d', -4], ['G', -5]];
+export const FILM_HOLD_MS = 12000;
 export const chordOf = (c) => CHORDS[Math.floor((c * CHORDS.length) / O_STEPS) % CHORDS.length];
 /** The progression as 1,536 bits: in each column, every row whose pitch class is a tone of that column's chord. */
 export function chordBits() {

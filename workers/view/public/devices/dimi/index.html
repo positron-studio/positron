@@ -80,7 +80,7 @@
   import { isPadLight, padLightBytes, PAD_LED_BASE } from '/shell/circuit-led.mjs';
   import { ROWS, COLS, CELLS, ROW_MAPS, gridFrom, stepNotes, noteOn, noteOff, createCable, createPadLights,
     LED_CAP, LED_BURST, LIT, patternImage, bitsText, RHYTHM_TAPE, SCAPE_TAPE, findOnsets, scapeTarget, glide,
-    O_STEPS, O_NOTES, O_CELLS, organMidi, mtof, O_CUTOFF, O_Q, O_ATTACK, O_RELEASE, gate, CHORDS, chordOf, chordBits, lumOf, maskToOrgan, organBits, organColumn, organText,
+    O_STEPS, O_NOTES, O_CELLS, organMidi, mtof, O_CUTOFF, O_Q, O_ATTACK, O_RELEASE, gate, CHORDS, FILM_CHORDS, FILM_HOLD_MS, chordOf, chordBits, lumOf, maskToOrgan, organBits, organColumn, organText,
     columnTargets, columnRows, rowOfNote, SPEEDS_MS, RUN_EVERY, createMemory, createClockCable, createColumnCable } from '/devices/dimi/dimi.mjs';
   import { mulberry32 } from '/shell/seed.mjs';
   import { createChoice } from '/shell/choice.mjs';
@@ -746,7 +746,7 @@
     if (organ.oscs) return;
     audio();
     // The first sound is the stored harmony picked by the body, unless something was already put in the memory.
-    if (!organ.started && !mem.kept) { mem.load(chordBits()); pickMode('product'); }
+    if (!organ.started && !mem.kept) { mem.load(chordBits()); pickMode('product'); filmOn(true); }
     organ.started = true;
     organ.bus = ctx.createGain(); organ.bus.gain.value = 0.5; organ.bus.connect(sum);
     Object.assign(organ, voices(ctx, organ.bus)); organ.live += O_NOTES;
@@ -950,6 +950,12 @@
           s = Math.max(0, Math.min(1, ((l - lv) * 1.6 + 128) / 255));
           if (inv) s = 1 - s;
         }
+        if (motion.on) {   // what does not move fades to the empty ground, by the motion heat (bilinear over 32 x 48)
+          const gx = Math.max(0, Math.min(O_STEPS - 1.001, ((x + 0.5) * O_STEPS) / VW - 0.5)), gy = Math.max(0, Math.min(O_NOTES - 1.001, ((y + 0.5) * O_NOTES) / VH - 0.5));
+          const cx = gx | 0, cy = gy | 0, fx = gx - cx, fy2 = gy - cy, H = motion.heat, j = cy * O_STEPS + cx;
+          const h = (H[j] * (1 - fx) + H[j + 1] * fx) * (1 - fy2) + (H[j + O_STEPS] * (1 - fx) + H[j + O_STEPS + 1] * fx) * fy2;
+          s *= Math.min(1, h * 1.3);
+        }
         tubeShape[i] = s;
         const k = i * 4;
         o[k] = TUBE_LIGHT[0] + (TUBE_DARK[0] - TUBE_LIGHT[0]) * s; o[k + 1] = TUBE_LIGHT[1] + (TUBE_DARK[1] - TUBE_LIGHT[1]) * s;
@@ -995,8 +1001,20 @@
 
   // ── the clock: cable, steps, playing column, lights ──
   let dark = 0, eyeHeld = false;
+  // The 1971 sequence: the stored triad transposed through the film's chords, one every FILM_HOLD_MS while playing.
+  const film = { on: false, i: 0, at: 0 };
+  function filmApply(i, now) {
+    film.i = i; film.at = now; const [name, st] = FILM_CHORDS[i];
+    panel('transpose', st); kTrans.set(st); d.log(`1971: ${name}`);
+  }
+  function filmOn(on, now = performance.now()) {
+    film.on = on; filmT?.set(on, true);
+    if (on) filmApply(0, now); else { panel('transpose', 0); kTrans.set(0); }
+  }
+  function filmStep(now) { if (film.on && now - film.at >= FILM_HOLD_MS) filmApply((film.i + 1) % FILM_CHORDS.length, now); }
   function tick() {
     const now = performance.now();
+    if (playing || sq.playing) filmStep(now);
     for (const bits of cable.take(now)) bay.send(P.CABLE_OUT, { bits });
     organTake(now);
     if (playing) {
@@ -1058,6 +1076,8 @@
     { id: 'clear', label: 'clear', title: 'empty the memory', onPress: () => panel('clear', 1) },
     { id: 'chords', label: 'chords', title: `write the chords ${CHORDS.map((c) => c.name).join(' ')} into the memory, for product mode to pick from`,
       onPress: () => panel('chords', 1) }] });
+  const filmT = createToggle({ label: '1971', title: `the stored chord moves through the film's ${FILM_CHORDS.map(([n]) => n).join(' ')}, ${FILM_HOLD_MS / 1000} s each`,
+    onChange: (on) => filmOn(on) });
   const kTrans = pknob({ label: 'shift', min: -12, max: 12, step: 1, value: 0, unit: 'st', title: 'what the memory plays, shifted by semitones' }, 'transpose');
   const runC = createChoice({ label: 'run', options: [['down', -1], ['off', 0], ['up', 1]], at: 1,
     title: (v) => (v ? `the memory turns a row ${v > 0 ? 'up' : 'down'} every ${RUN_EVERY} steps` : ''), onPick: (v) => panel('run', v) });
@@ -1139,7 +1159,7 @@
   // The DIMI-O: a row per part, then a row per cable with its counts.
   const row = (...xs) => { const r = el('div', 'dm-row'); r.append(...xs.map((x) => x.el || x)); return r; };
   const camRow = row(createKnobBank([kCam, kTrail], { label: 'reading' }), darkT, bodyT, motionT);
-  const memRow = row(modeC, memBtns, createKnobBank([kTrans], { label: 'transpose' }), runC);
+  const memRow = row(modeC, memBtns, createKnobBank([kTrans], { label: 'transpose' }), filmT, runC);
   const sqRow = row(sqBtns, dirC, speedC);
   const said = (cells) => { const w = el('div', 'dm-counts'); const set = () => w.replaceChildren(...cells().map(([k, v]) => {
     const c = el('span', 'dm-count'); c.append(el('span', '', k), el('b', '', String(v))); return c; })); set(); return { el: w, set, cells }; };
@@ -1365,8 +1385,13 @@
       && !!linkOf(P.MEM_OUT, P.ORGAN_IN) && !!linkOf(P.ORGAN_OUT, P.SPEAKER_IN), `${organ.live} oscillators, sequencer ${sq.playing}, sound ${ctx.state}, camera asked ${dimiAsked}`);
     sqStop();
     const firstChords = organText(mem.stored).join('') === organText(chordBits()).join('');
-    d.assert('the first DIMI-O press with nothing kept in the memory loads the chords and selects product mode',
-      firstChords && mem.mode === 'product' && modeC.value() === 'product' && organ.started, `chords ${firstChords}, mode ${mem.mode}`);
+    d.assert('the first DIMI-O press with nothing kept in the memory loads the chords, selects product mode and starts the 1971 sequence on F',
+      firstChords && mem.mode === 'product' && modeC.value() === 'product' && organ.started && film.on && mem.transpose === 5, `chords ${firstChords}, mode ${mem.mode}, film ${film.on}, transpose ${mem.transpose}`);
+    { const t0 = film.at, seen = [mem.transpose];
+      for (let k = 1; k <= FILM_CHORDS.length; k++) { filmStep(t0 + k * FILM_HOLD_MS - 1); filmStep(t0 + k * FILM_HOLD_MS); seen.push(mem.transpose); }
+      filmOn(false);
+      d.assert('the 1971 sequence steps F, B flat, D flat, C, B flat, A flat, G and round again, one each hold, and stops when switched off',
+        seen.join(',') === [...FILM_CHORDS.map(([, st]) => st), FILM_CHORDS[0][1]].join(',') && !film.on && mem.transpose === 0, seen.join(',')); }
     modeC.set(0); mem.clear();
     { const fl = organ.filters || [], os = organ.oscs || [];
       const ok = os.length === O_NOTES && fl.length === O_NOTES && os.every((o) => o.type === 'square')
@@ -1481,8 +1506,8 @@
     const chordTones = (rows, c) => rows.every((r) => chordOf(c).pcs.includes(organMidi(r) % 12));
     modeC.set(1); memBtns.button('clear').click(); memBtns.button('chords').click();
     const perCol = Array.from({ length: O_STEPS }, (_, c) => columnRows(mem.column(c)));
-    d.assert(`chords writes ${CHORDS.map((c) => c.name).join(' ')}, 8 columns each: every lit row is a tone of its column's chord, all 4 octaves of it`,
-      perCol.every((rows, c) => rows.length === 12 && chordTones(rows, c)) && mem.mode === 'keyboard' && chordOf(0).name === 'C' && chordOf(31).name === 'G',
+    d.assert(`chords writes one ${CHORDS[0].name} major triad in every column, all 4 octaves of it, as the film holds one chord`,
+      perCol.every((rows, c) => rows.length === 12 && chordTones(rows, c)) && mem.mode === 'keyboard' && chordOf(0).name === 'C' && chordOf(31).name === 'C',
       `column 0 ${perCol[0].map((r) => organMidi(r)).join(',')}, lit per column ${[...new Set(perCol.map((x) => x.length))].join(',')}`);
     modeC.set(2); pic(new Uint8Array(O_CELLS).fill(1)); dirC.set(0); run(O_STEPS);
     const heardCh = organ.played.map((col) => columnRows(col));
