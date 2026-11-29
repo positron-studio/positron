@@ -2,7 +2,7 @@
 
 - ~~**VCV: no Notes module in the musical patch**~~ DONE 2026-11-30 (asked: *"rm notes from rack"*), reloaded on the M1.
 
-- **CV: control something more interesting, two parameters?** (2026-11-30). Asked: *"should we control someting more intersting with cv"*, *"2 paramters?"*. Answered in chat with options; waiting on a pick.
+- **CV: control something more interesting, two parameters?** (2026-11-30). Asked: *"should we control someting more intersting with cv"*, *"2 paramters?"*. Answered in chat with options; waiting on a pick. Picked 1 (2026-11-30): the ballet body as two CVs into Rack, where along the line (pitch) and how much of it (density).
 
 - **VCV: a musical patch with a scope** (2026-11-30). Asked: *"is there scope in vcv? some musical patch perhaps?"*, then *"yes"*. rig/m1/vcv/cv-music.vcv: gate clocks SEQ-3, pitch transposes through a Quantizer, envelope plucks filter and VCA, level sets cutoff, ramp sets delay feedback, two detuned VCOs, Scope on the out and the gate. Fundamental only. Loaded on the M1 2026-11-30: 14 modules, 21 cables, no warnings.
 
