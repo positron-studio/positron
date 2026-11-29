@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="DIMI ballet">
+<meta property="og:description" content="One line across the room plays a chord where a body crosses it, as in the 1971 Yle film.">
+<meta property="og:url" content="https://positron.studio/devices/ballet/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>DIMI ballet</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/concept.css">
+<style>
+  .bl-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .bl-knobs { display: flex; gap: 12px; overflow-x: auto; }
+  .bl-tube { display: block; width: 100%; height: 100%; touch-action: none; }
+  /* Portrait, so the width is capped to keep the whole screen in view on a desk. */
+  .bl-mon { width: min(100%, calc((100svh - 140px) * 3 / 4)); }
+</style>
+<script type="module">
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { createIconButton } from '/shell/icon-button.mjs';
+  import { createKnob } from '/shell/knob.mjs';
+  import { createVideoPanel } from '/shell/video-panel.mjs';
+  import { createCamera } from '/shell/camera.mjs';
+  import { mtof, O_CUTOFF, O_Q, O_ATTACK, O_RELEASE, gate } from '/devices/dimi/dimi.mjs';
+
+  // The DIMI-O as Yle filmed the ballet (1971-09-22, 2:25 to 6:42): the pointer is parked, so one line across the room
+  // is read; 48 cells along it are 48 semitones, a cell sounds where the picture is dark AND its pitch is a tone of the
+  // stored chord, and every sounding note is re-gated on each step. The 1971 camera lay on its side so its column was a
+  // line across the room; an upright camera reading a row gives the same line.
+  // why: plans/plan-dimi-o-gradual.md, research/dimi-o-picture-2026-11-29.md, research/dimi-o-sound-2026-11-29.md
+  const N = 48, LOW = 41;                       // F2 at the left of the picture, E6 at the right
+  const CHORD = [5, 9, 0, 3];                   // F A C Eb, the dominant seventh heard at 2:30
+  const STEP_MS = 190;                          // the film's step, tracked 1:13 to 1:20
+  const tone = Array.from({ length: N }, (_, i) => CHORD.includes((LOW + i) % 12));
+  const W = 120, H = 160;                       // the reading's own picture, portrait: the 1971 monitor stood on its side
+
+  const S = 'web';
+  const P = { CAM: `${S}:camera:video-out`, LINE_IN: `${S}:line:video-in`, LINE_OUT: `${S}:line:midi-out`,
+    ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in` };
+  const bay = createBay();
+  bay.addNode({ id: `${S}:camera`, kind: 'device', label: 'camera', place: 'browser' });
+  bay.addNode({ id: `${S}:line`, kind: 'engine', label: 'reading line', place: 'browser' });
+  bay.addNode({ id: `${S}:organ`, kind: 'engine', label: 'organ', place: 'browser' });
+  bay.addNode({ id: `${S}:speaker`, kind: 'screen', label: 'speakers', place: 'browser' });
+  bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
+  bay.addPort({ id: P.LINE_IN, dir: 'in', medium: 'video' });
+  bay.addPort({ id: P.LINE_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
+  bay.addPort({ id: P.ORG_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (e) => voice(e.d1 - LOW, e.d2 > 0) });
+  bay.addPort({ id: P.ORG_OUT, dir: 'out', medium: 'audio' });
+  bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
+
+  const d = mount({ name: 'DIMI ballet', what: '', readout: null, index: '/', indexLabel: 'positron' });
+  conceptNav('devices/ballet');
+
+  // ── links, held only while it runs ──────────────────────────────────────
+  const held = [];
+  function patch(on) {
+    if (!on) { while (held.length) bay.unlink(held.pop()); pb.refresh(); return; }
+    for (const [a, b] of [[P.CAM, P.LINE_IN], [P.LINE_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK]]) {
+      const r = bay.link(a, b, [], { site: S });
+      if (r.ok) held.push(r.id); else d.log(`${a} -> ${b} refused: ${r.why}`, 'bad');
+    }
+    pb.refresh();
+  }
+
+  // ── the organ: 48 squares through a low-pass, switched ──────────────────
+  let ctx = null, gains = null, bus = null;
+  function organ() {
+    if (gains) return;
+    ctx = new AudioContext();
+    bus = ctx.createGain(); bus.gain.value = 0.5; bus.connect(ctx.destination);
+    gains = [];
+    for (let i = 0; i < N; i++) {
+      const f = mtof(LOW + i), o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+      o.type = 'square'; o.frequency.value = f;
+      lp.type = 'lowpass'; lp.frequency.value = O_CUTOFF * f; lp.Q.value = O_Q;
+      g.gain.value = 0; o.connect(lp); lp.connect(g); g.connect(bus); o.start();
+      gains.push(g);
+    }
+  }
+  const PEAK = 0.12;
+  // A note on is re-gated every step: down in 5 ms, back up 10 ms later, the film's hard edges (2:43.6 to 2:57).
+  function voice(i, on) {
+    if (!gains || i < 0 || i >= N) return;
+    const g = gains[i].gain, t = ctx.currentTime;
+    g.cancelScheduledValues(t);
+    if (on) { g.setTargetAtTime(0, t, 0.005 / 3); g.setTargetAtTime(PEAK, t + 0.015, O_ATTACK / 3); }
+    else gate(g, 0, t);
+  }
+
+  // ── the reading ─────────────────────────────────────────────────────────
+  const camera = createCamera({ log: (l, k) => d.log(l, k) });
+  const small = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const sctx = small.getContext('2d', { willReadFrequently: true });
+  const tube = Object.assign(document.createElement('canvas'), { width: W * 4, height: H * 4, className: 'bl-tube' });
+  const tctx = tube.getContext('2d');
+  const look = { line: 0.82, level: 90 };
+  let lum = new Float32Array(W * H), dark = new Uint8Array(N), sounding = new Uint8Array(N), running = false, timer = 0, raf = 0;
+  // The DIMI-O marks sit in an inset, about a quarter to three quarters across (the 1971 still).
+  const cellX = (i) => Math.round(W * (0.25 + 0.48 * (i + 0.5) / N));
+
+  function grab() {
+    if (camera.video.readyState < 2) return false;
+    const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, want = W / H;
+    const cw = Math.min(vw, vh * want), ch = cw / want;
+    sctx.save(); sctx.translate(W, 0); sctx.scale(-1, 1);          // a mirror, so walking left moves left
+    sctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H);
+    sctx.restore();
+    const px = sctx.getImageData(0, 0, W, H).data;
+    for (let k = 0; k < W * H; k++) lum[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
+    const y0 = Math.round(look.line * (H - 1));
+    for (let i = 0; i < N; i++) {
+      let s = 0, n = 0;
+      for (let y = Math.max(0, y0 - 1); y <= Math.min(H - 1, y0 + 1); y++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { s += lum[y * W + x]; n++; }
+      dark[i] = s / n < look.level ? 1 : 0;
+    }
+    return true;
+  }
+
+  function step() {
+    if (!grab()) return;
+    for (let i = 0; i < N; i++) {
+      const on = dark[i] && tone[i] ? 1 : 0;
+      if (on || sounding[i]) bay.send(P.LINE_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: on ? 100 : 0 });
+      sounding[i] = on;
+    }
+    if (bus) bus.gain.setTargetAtTime(0.5 / Math.sqrt(Math.max(1, sounding.reduce((a, b) => a + b, 0))), ctx.currentTime, 0.02);
+  }
+
+  // The monitor, as the 1971 still: the camera picture in continuous blue tones (dark backdrop, lit floor), the DIMI-O
+  // marks in an inset about half the screen wide (the 48 rows do not fill it), each chord tone a thin double line with a
+  // hook at the top, bright only where the picture is dark, the parked pointer a thick dark band across the inset with
+  // light rungs where a note sounds; then the tube: rounded corners, darker edges, a light reflected on the glass.
+  // why: research/dimi-o-picture-2026-11-29.md
+  const TW = tube.width, TH = tube.height, TOP = 0.2;
+  const shade = (v) => { const t = Math.min(1, Math.max(0, (v - 20) / 200)) ** 1.2; return [14 + 160 * t, 22 + 186 * t, 52 + 200 * t]; };
+  const img = new ImageData(W, H), off = new OffscreenCanvas(W, H), octx = off.getContext('2d');
+  function picture() {
+    for (let k = 0; k < W * H; k++) { const c = shade(lum[k]); img.data[4 * k] = c[0]; img.data[4 * k + 1] = c[1]; img.data[4 * k + 2] = c[2]; img.data[4 * k + 3] = 255; }
+    octx.putImageData(img, 0, 0);
+    tctx.imageSmoothingEnabled = true;
+    tctx.drawImage(off, 0, 0, TW, TH);
+  }
+  function marks(live) {
+    const sx = TW / W, sy = TH / H, yBar = look.line * TH, band = 0.022 * TH;
+    tctx.fillStyle = 'rgb(222 236 255)';
+    for (let i = 0; i < N; i++) {
+      if (!tone[i]) continue;
+      const x = cellX(i) * sx;
+      for (let y = Math.round(TOP * TH); y < yBar; y += 2) {
+        if (live && lum[Math.min(H - 1, Math.floor(y / sy)) * W + cellX(i)] >= look.level) continue;
+        tctx.fillRect(x - 2, y, 1.5, 2); tctx.fillRect(x + 1, y, 1.5, 2);
+      }
+      tctx.fillRect(x - 2, TOP * TH, 7, 1.5);
+    }
+    const x0 = cellX(0) * sx - 0.01 * TW, x1 = cellX(N - 1) * sx + 0.01 * TW;
+    tctx.fillStyle = 'rgb(30 44 92)'; tctx.fillRect(x0, yBar - band / 2, x1 - x0, band);
+    tctx.fillStyle = 'rgb(70 92 150)'; tctx.fillRect(x0, yBar - band / 2, x1 - x0, 1.5); tctx.fillRect(x0, yBar + band / 2 - 1.5, x1 - x0, 1.5);
+    tctx.fillStyle = 'rgb(222 236 255)';
+    for (let i = 0; i < N; i++) if (sounding[i]) { const x = cellX(i) * sx; tctx.fillRect(x - 2, yBar - band / 2, 1.5, band); tctx.fillRect(x + 1, yBar - band / 2, 1.5, band); }
+  }
+  function glass() {
+    const v = tctx.createRadialGradient(TW / 2, TH / 2, TW * 0.35, TW / 2, TH / 2, TH * 0.62);
+    v.addColorStop(0, 'rgba(0 0 0 / 0)'); v.addColorStop(1, 'rgba(0 0 10 / 0.55)');
+    tctx.fillStyle = v; tctx.fillRect(0, 0, TW, TH);
+    const r = tctx.createRadialGradient(TW * 0.7, TH * 0.1, 0, TW * 0.7, TH * 0.1, TW * 0.04);
+    r.addColorStop(0, 'rgba(255 255 255 / 0.95)'); r.addColorStop(0.6, 'rgba(235 240 255 / 0.5)'); r.addColorStop(1, 'rgba(235 240 255 / 0)');
+    tctx.fillStyle = r; tctx.fillRect(0, 0, TW, TH);
+    // The bezel outside a rounded face.
+    tctx.fillStyle = 'rgb(12 13 16)';
+    tctx.beginPath(); tctx.rect(0, 0, TW, TH); tctx.roundRect(TW * 0.02, TH * 0.015, TW * 0.96, TH * 0.97, TW * 0.09); tctx.fill('evenodd');
+  }
+  function draw() {
+    raf = requestAnimationFrame(draw);
+    if (!running || !grab()) { idle(); return; }
+    picture(); marks(true); glass();
+  }
+  function idle() {
+    const g = tctx.createLinearGradient(0, 0, 0, TH);
+    g.addColorStop(0, 'rgb(24 34 70)'); g.addColorStop(0.62, 'rgb(70 100 170)'); g.addColorStop(1, 'rgb(165 195 245)');
+    tctx.fillStyle = g; tctx.fillRect(0, 0, TW, TH);
+    marks(false); glass();
+  }
+
+  // Drag on the monitor to move the line, as the tape line on the stage.
+  tube.addEventListener('pointerdown', (e) => {
+    const move = (ev) => { const r = tube.getBoundingClientRect(); look.line = Math.min(0.97, Math.max(0.03, (ev.clientY - r.top) / r.height)); kLine.set(Math.round(look.line * 100)); };
+    move(e); tube.setPointerCapture(e.pointerId);
+    tube.onpointermove = move; tube.onpointerup = () => { tube.onpointermove = null; };
+  });
+
+  async function start() {
+    organ(); await ctx.resume();
+    await camera.start();
+    running = true; patch(true);
+    timer = setInterval(step, STEP_MS);
+    play.set('stop', 'stop'); d.log('camera and organ on; the line is read every 190 ms');
+  }
+  function stop() {
+    running = false; clearInterval(timer);
+    for (let i = 0; i < N; i++) if (sounding[i]) { bay.send(P.LINE_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: 0 }); sounding[i] = 0; }
+    patch(false); camera.stop();
+    play.set('play', 'start the camera and the organ'); d.log('stopped');
+  }
+  addEventListener('pagehide', () => { if (running) stop(); });
+
+  const play = createIconButton({ icon: 'play', label: 'start the camera and the organ', onPress: () => (running ? stop() : start()) });
+  const kLine = createKnob({ label: 'line', min: 3, max: 97, step: 1, value: Math.round(look.line * 100), unit: '%',
+    title: 'how far down the picture the reading line lies', onInput: (v) => { look.line = v / 100; } });
+  const kLevel = createKnob({ label: 'dark', min: 0, max: 255, step: 1, value: look.level,
+    title: 'a cell darker than this plays', onInput: (v) => { look.level = v; } });
+  const top = el('div', 'bl-top'); top.append(play.el, el('span', 'cc-say', 'Cross the line. Where you cross it is the pitch.'));
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el);
+  const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side') });
+  const pb = createPatchbay(bay, { flowing: (l, medium) => running && (medium === 'audio' || medium === 'video') });
+  panel.el.classList.add('bl-mon');
+  d.stack.add(top, panel.el, knobs, pb.el);
+  draw();
+  window.__demo.ballet = { tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running };
+  d.ready();
+</script>
