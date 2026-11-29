@@ -1,0 +1,508 @@
+/* The stylesheet of `slide.mjs`, apart from `shell.css` so pages that draw no
+   slide do not parse it. The type scale is `SCALE` in `slide.mjs`, written
+   onto `.sl` by `scaleCss()`. */
+/* why: lessons/css-slide.md#file-header */
+
+/* THE FACE: JetBrains Mono, 400 and 600, Latin subset, from @fontsource 5.3.0,
+   SIL OFL 1.1 with its licence beside it, the same files the site's `--mono`
+   reads. `workers/view/build.mjs` lists the three files by name. */
+@font-face { font-family: 'Slide JetBrains Mono'; font-weight: 400; font-style: normal; font-display: block;
+  src: url('/shell/vendor/jetbrains-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Slide JetBrains Mono'; font-weight: 600; font-style: normal; font-display: block;
+  src: url('/shell/vendor/jetbrains-mono-latin-600-normal.woff2') format('woff2'); }
+/* The Greek subset at 600, for the logo's β. Its `unicode-range` means only a
+   page with a Greek letter fetches it. After the Latin face, because the last
+   declared is tried first. */
+/* why: lessons/css-slide.md#font-face-2 */
+@font-face { font-family: 'Slide JetBrains Mono'; font-weight: 600; font-style: normal; font-display: block;
+  src: url('/shell/vendor/jetbrains-mono-greek-600-normal.woff2') format('woff2');
+  unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF; }
+
+/* One 16:9 slide sized off its container: the frame is an inline size
+   container and the slide a size container, so every `cqh` step is a share of
+   this slide's height. */
+/* why: lessons/css-slide.md#sl-frame */
+.sl-frame { container-type: inline-size; }
+.sl {
+  position: relative;
+  width: 100cqw; height: calc(100cqw * 9 / 16);
+  container-type: size;
+  overflow: hidden;
+  color: var(--fg);
+  background: var(--card);
+  border: var(--edge); border-radius: var(--r);
+  font-family: 'Slide JetBrains Mono', var(--mono);
+  /* The slide's one unit, `1cqh` on a 16:9 slide. A slide taller than 16:9
+     pins it to the width, so the type keeps its size and the extra height goes
+     to the slot. */
+  /* why: lessons/css-slide.md#sl */
+  --sl-u: 1cqh;
+}
+.sl[hidden] { display: none; }
+
+/* In a player the stage is the size container and the slide letterboxes 16:9
+   in it, never stretched. The stage draws the edge. (0,2,0) against `.sl`. */
+/* why: lessons/css-slide.md#sl-player-pos-vp-stage */
+.sl-player .pos-vp-stage { container-type: size; }
+.sl-player .sl {
+  position: absolute; inset: 0; margin: auto;
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: min(100cqh, calc(100cqw * 9 / 16));
+  border: 0; border-radius: 0;
+}
+.sl-player .sl[hidden] { display: none; }
+/* Full screen fills the screen with the slide's ground. The slide is centred,
+   so a hard stop at 50 per cent meets a split's darker half exactly. */
+/* why: lessons/css-slide.md#sl-player-data-full-pos-vp-stage */
+.sl-player[data-full] .pos-vp-stage { background: var(--card); }
+.sl-player[data-full] .pos-vp-stage:has(> .sl[data-layout="split"][data-side="left"]:not([hidden])) {
+  background: linear-gradient(to right, var(--bg) 50%, var(--card) 50%);
+}
+.sl-player[data-full] .pos-vp-stage:has(> .sl[data-layout="split"][data-side="right"]:not([hidden])) {
+  background: linear-gradient(to right, var(--card) 50%, var(--bg) 50%);
+}
+.sl-player[data-full] .sl { border: 0; border-radius: 0; }
+/* In full screen the screen's edge is the border: the slide's ground fills it
+   and no edge is drawn. */
+/* why: lessons/css-slide.md#sl-player-focus */
+.sl-player:focus { outline: none; }
+.sl-player:focus-visible { outline: 1px solid var(--hi); outline-offset: 2px; }
+
+/* One slide filling the screen: a class, never `:fullscreen`. The frame
+   becomes a size container so the slide letterboxes 16:9 and steps stay shares
+   of the slide. (0,2,0). */
+/* why: lessons/css-slide.md#sl-frame-pos-full */
+.sl-frame.pos-full {
+  container-type: size;
+  display: grid; place-items: center;
+  width: 100%; height: 100%;
+  background: var(--card);
+}
+.sl-frame.pos-full:has(> .sl[data-layout="split"][data-side="left"]) { background: linear-gradient(to right, var(--bg) 50%, var(--card) 50%); }
+.sl-frame.pos-full:has(> .sl[data-layout="split"][data-side="right"]) { background: linear-gradient(to right, var(--card) 50%, var(--bg) 50%); }
+.sl-frame.pos-full > .sl {
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: min(100cqh, calc(100cqw * 9 / 16));
+  border: 0; border-radius: 0;
+}
+/* Hidden until hover or focus and unpressable while hidden. With no hover it
+   is always shown, top right, because bottom right sits on a long caption and
+   a phone has no other way out. */
+/* why: lessons/css-slide.md#sl-sl-full */
+.sl .sl-full {
+  position: absolute; right: 12px; bottom: 12px; z-index: 2;
+  width: 34px; height: 34px; padding: 0; font-size: 15px; line-height: 1;
+  opacity: 0; pointer-events: none;
+  transition: opacity 140ms ease;
+  touch-action: manipulation; -webkit-touch-callout: none;
+}
+.sl:hover .sl-full, .sl:focus-within .sl-full { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .sl .sl-full { opacity: 1; pointer-events: auto; top: 12px; bottom: auto; } }
+/* A tap on a player's stage in full screen steps it (`tapZone` in slide.mjs),
+   so the stage drops the 300 ms double tap wait and the iOS loupe. */
+.sl-player .pos-vp-stage { touch-action: manipulation; -webkit-touch-callout: none; }
+
+/* The inset is on a box inside the slide, because query units measure the
+   container's content box (a 9 per cent step came out at 7.7 with padding on
+   the slide). */
+/* why: lessons/css-slide.md#sl-in */
+.sl-in {
+  height: 100%;
+  display: flex; flex-direction: column;
+  /* One inset in cqh on all four sides. A split's gap is twice it, so the
+     words stand the same distance off the divide as off the edges. */
+  /* why: lessons/css-slide.md#sl-in-2 */
+  padding: var(--sl-pad);
+}
+/* The words column: the headline and what proves it. */
+.sl-words { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+
+/* THE STEPS. Size, line height and tracking are one decision per step, so
+   they are one class per step. 400 at step 1, which is read as words; 600
+   from step 2 up, which is read as a shape. */
+.sl-t { margin: 0; font-family: inherit; }
+.sl-t1 { font-size: var(--sl-1); font-weight: 400; line-height: var(--sl-1-lh); letter-spacing: var(--sl-1-ls); }
+.sl-t2 { font-size: var(--sl-2); font-weight: 600; line-height: var(--sl-2-lh); letter-spacing: var(--sl-2-ls); }
+.sl-t3 { font-size: var(--sl-3); font-weight: 600; line-height: var(--sl-3-lh); letter-spacing: var(--sl-3-ls); }
+.sl-t4 { font-size: var(--sl-4); font-weight: 600; line-height: var(--sl-4-lh); letter-spacing: var(--sl-4-ls); }
+.sl-t5 { font-size: var(--sl-5); font-weight: 600; line-height: var(--sl-5-lh); letter-spacing: var(--sl-5-ls); }
+.sl-t6 { font-size: var(--sl-6); font-weight: 600; line-height: var(--sl-6-lh); letter-spacing: var(--sl-6-ls); }
+.sl-dim { color: var(--dim); }
+.sl-t3.sl-dim, .sl-t2.sl-dim { font-weight: 400; }
+/* THE ACCENT, on what carries the point. Same face, size and advance, so a
+   character column through it still lines up. */
+.sl-hi { color: var(--hi); }
+/* A hue joins a word to a diagram box: the same `tint(hue, TEXT_TINT,
+   'var(--fg)')` formula, 62 per cent into the ink. The hue is a custom
+   property per span. */
+/* why: lessons/css-slide.md#sl-hue */
+.sl-hue { color: color-mix(in oklab, hsl(var(--sl-hue) 72% 62%) 62%, var(--fg)); }
+/* A name out of a program in slide words: the slide's mono face at the
+   surrounding size and ink (a `<code>` would take the UA's smaller size), hued
+   like `.pos-tk-pvar[data-hue]`. */
+/* why: lessons/css-slide.md#sl-var */
+.sl-var { font-family: 'Slide JetBrains Mono', var(--mono); font-size: 1em; font-weight: inherit;
+  letter-spacing: 0; color: inherit; background: none; padding: 0; }
+.sl-var[data-hue] { color: hsl(var(--param-hue) 75% 72%); }
+/* Two lines of a headline, or of a specimen line, are kept even, so no word
+   is left alone. */
+.sl-say, .sl-line { text-wrap: balance; }
+
+/* THE EVIDENCE REGION takes the height the headline leaves and centres what
+   is in it on both axes: the headline is read first and sits top left, the
+   evidence is looked at and sits in the middle. */
+.sl-ev {
+  flex: 1 1 auto; min-height: 0;
+  margin-top: calc(4 * var(--sl-u));
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  gap: calc(3 * var(--sl-u));
+  text-align: center;
+}
+.sl-ev:first-child { margin-top: 0; }
+/* A STATEMENT is the whole slide, left aligned like every headline. */
+.sl-ev > .sl-st { align-self: stretch; text-align: left; }
+.sl-list { list-style: none; padding: 0; margin: 0; text-align: left; }
+.sl-list li { margin: 0; }
+.sl-text { max-width: 100%; text-wrap: pretty; }
+/* Body text is read, so it is set in the page's sans. Headlines, numbers,
+   tables and code keep the slide face. */
+/* why: lessons/css-slide.md#sl-sl-text-sl-sl-cap-sl-sl-list-sl-sl-under */
+/* Captions, lists and the line under a big figure are read too, so they are
+   sans. A backticked name inside them stays in the slide face (`.sl-var`). */
+/* why: lessons/css-slide.md#sl-sl-text-sl-sl-cap-sl-sl-list-sl-sl-under-2 */
+.sl .sl-text, .sl .sl-cap, .sl .sl-list, .sl .sl-under { font-family: var(--sans); letter-spacing: 0; }
+/* Read words (a sentence, a list) start on the headline's left edge. Things
+   looked at (a number, a table, a picture) stay centred. */
+/* why: lessons/css-slide.md#sl-data-layout-stack-sl-ev-has-sl-list-sl-text */
+.sl[data-layout="stack"] .sl-ev:has(> .sl-list, > .sl-text) { align-items: flex-start; text-align: left; }
+.sl-big + .sl-under { margin-top: calc(-2 * var(--sl-u)); }
+/* THE TITLE SLIDE: the talk's name top left at step 5, who and when on the
+   bottom edge (`top` layout), the date a step under the speaker and held to
+   it, because the two are one fact about the talk. */
+.sl[data-kind="title"] .sl-by + .sl-when { margin-top: calc(-1.5 * var(--sl-u)); }
+
+/* THE CAPTION, STEP 1, BOTTOM LEFT, EVERY SLIDE. The last child of the inset
+   column, so its left and bottom edges ARE the inset; nothing is positioned
+   and no number says where the corner is. */
+.sl-cap { flex: 0 0 auto; margin-top: calc(3 * var(--sl-u)); align-self: stretch; text-align: left; color: var(--dim); }
+
+/* A table of space-padded lines, so a column is a character position. */
+/* why: lessons/css-slide.md#sl-rows */
+.sl-rows { text-align: left; white-space: pre; }
+/* Row rules 1 px `--line`, between rows and under the header, never between
+   columns. Row air in em: 0.3 above and below, 0.6 either side (one
+   character), so columns stay on the grid. */
+/* why: lessons/css-slide.md#sl-2 */
+/* One rule width, 0.4 per cent of the slide's height, so lines scale in full
+   screen. Never under 1 px. */
+/* why: lessons/css-slide.md#sl-3 */
+.sl { --sl-rule: max(1px, calc(0.4 * var(--sl-u))); --sl-pad: calc(8 * var(--sl-u));
+  /* One line from a third strength to full, so the top row dims into the
+     ground rather than reading as a dark band. */
+  /* why: lessons/css-slide.md#sl-4 */
+  --sl-log-fade: linear-gradient(to bottom, rgb(0 0 0 / 0.35), #000 1lh); }
+.sl-rows[data-frame] > .sl-row,
+.sl-log .sl-row { padding: 0.3em 0.6em; }
+.sl-rows[data-frame] > .sl-row + .sl-row { border-top: var(--sl-rule) solid var(--line); }
+/* A log's rule is under each row, so the first row in view never draws a
+   second line under the header's. */
+/* why: lessons/css-slide.md#sl-log-body-sl-row-not-last-child */
+.sl-log-body > .sl-row:not(:last-child) { border-bottom: var(--sl-rule) solid var(--line); }
+/* A ruled table spans the evidence region edge to edge, so its rules do too. */
+/* why: lessons/css-slide.md#sl-rows-data-frame */
+.sl-rows[data-frame] { align-self: stretch; }
+
+/* A live log is a fixed box: it takes the slot's height, never its rows', and
+   scrolls to its foot. The header's rule is its own bottom edge. */
+/* why: lessons/css-slide.md#sl-log */
+.sl-log {
+  align-self: stretch; flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column;
+  white-space: pre; text-align: left; font-weight: 400;
+}
+.sl-log-head { flex: 0 0 auto; border-bottom: var(--sl-rule) solid var(--line); }
+.sl-log-body { flex: 1 1 auto; min-height: 0; overflow: hidden;
+  /* the same fade as the plain log's, so a row leaving is never cut in half */
+  -webkit-mask-image: var(--sl-log-fade);
+  mask-image: var(--sl-log-fade); }
+/* The shell's log at slide scale: the slide face at step 1 on the darker half,
+   no box, as tall as the slot. (0,2,0) against its font shorthand. */
+/* why: lessons/css-slide.md#sl-slot-pos-log */
+.sl-slot > .pos-log {
+  align-self: stretch; flex: 1 1 auto; min-height: 0; max-height: none;
+  font-family: inherit; font-weight: 400;
+  font-size: var(--sl-1); line-height: var(--sl-1-lh); letter-spacing: var(--sl-1-ls);
+  background: none; border: 0; border-radius: 0; padding: 0;
+  overflow: hidden; column-gap: 1.2em;
+  /* Newest at the foot from the first line: otherwise a few lines pack at the
+     top (118.6 px above the foot measured). */
+  /* why: lessons/css-slide.md#sl-slot-pos-log-2 */
+  align-content: end;
+  /* The slot is not a whole number of lines tall, so the oldest line in view
+     fades over the top two lines instead of a hard cut. */
+  /* why: lessons/css-slide.md#sl-slot-pos-log-3 */
+  -webkit-mask-image: var(--sl-log-fade);
+  mask-image: var(--sl-log-fade);
+}
+.sl-stack {
+  display: grid; grid-template-columns: auto auto auto; column-gap: 0.6em;
+  align-items: baseline; text-align: left;
+}
+.sl-stack .sl-num { text-align: right; font-variant-numeric: tabular-nums; white-space: pre; }
+.sl-stack .sl-unit { color: var(--dim); font-weight: 400; }
+
+/* Layouts. `stack` (default): headline top left, evidence centred. `top`:
+   words at the bottom. `left`: everything on the left edge. `split`: slot on
+   `data-side`, words on the other. */
+/* why: lessons/css-slide.md#sl-data-layout-top-sl-ev */
+.sl[data-layout="top"] .sl-ev { justify-content: flex-end; align-items: flex-start; text-align: left; }
+.sl[data-layout="left"] .sl-ev { align-items: flex-start; text-align: left; }
+
+.sl[data-layout="split"] .sl-in {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  /* Twice the slide's inset, so each column stands one inset off the middle,
+     where the darker half ends. */
+  /* why: lessons/css-slide.md#sl-data-layout-split-sl-in */
+  column-gap: calc(2 * var(--sl-pad));
+}
+.sl[data-layout="split"][data-side="left"] .sl-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "slot words" "slot cap"; }
+.sl[data-layout="split"][data-side="right"] .sl-in { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "words slot" "cap slot"; }
+.sl[data-layout="split"] .sl-words { grid-area: words; }
+.sl[data-layout="split"] .sl-slot { grid-area: slot; }
+.sl[data-layout="split"] .sl-cap { grid-area: cap; }
+.sl[data-layout="split"] .sl-ev { align-items: flex-start; text-align: left; }
+/* The interactive side of a split is darker, edge to edge. A pseudo element,
+   because the slot sits inside the inset and the ground must reach the slide's
+   edges. */
+/* why: lessons/css-slide.md#sl-data-layout-split-before */
+.sl[data-layout="split"]::before {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 50%;
+  background: var(--bg); pointer-events: none;
+}
+.sl[data-layout="split"][data-side="left"]::before { left: 0; }
+.sl[data-layout="split"][data-side="right"]::before { right: 0; }
+.sl[data-layout="split"] .sl-in { position: relative; }
+/* `cols: '1:2'`: the divide sits at one third of the slide from the words'
+   edge. Content box C = W - 2 pad, so the words column is (C + 2 pad) / 3 - 2
+   pad. */
+/* why: lessons/css-slide.md#sl-data-layout-split-data-cols-1-2-data-side-rig */
+.sl[data-layout="split"][data-cols="1:2"][data-side="right"] .sl-in {
+  grid-template-columns: calc((100% + 2 * var(--sl-pad)) / 3 - 2 * var(--sl-pad)) minmax(0, 1fr);
+}
+.sl[data-layout="split"][data-cols="1:2"][data-side="left"] .sl-in {
+  grid-template-columns: minmax(0, 1fr) calc((100% + 2 * var(--sl-pad)) / 3 - 2 * var(--sl-pad));
+}
+.sl[data-layout="split"][data-cols="1:2"]::before { width: calc(200% / 3); }
+/* `bottom`: the headline and the words together on the foot of their column. */
+.sl[data-layout="split"][data-bottom] .sl-words { justify-content: flex-end; }
+.sl[data-layout="split"][data-bottom] .sl-ev { flex: 0 0 auto; }
+
+/* `band`: two rows 2:1, the well on top and the words under it, gap twice the
+   inset. The darker ground ends mid gap, at (2H - 2 pad) / 3. */
+/* why: lessons/css-slide.md#sl-data-layout-band-sl-in */
+.sl[data-layout="band"] .sl-in {
+  display: grid; grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
+  row-gap: calc(2 * var(--sl-pad)); position: relative;
+}
+.sl-well { min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
+.sl-well > .sl-slot { flex: 1 1 auto; align-self: stretch; }
+.sl[data-layout="band"] .sl-words { justify-content: center; }
+.sl[data-layout="band"] .sl-ev { flex: 0 0 auto; align-items: flex-start; text-align: left; margin-top: 0; }
+.sl[data-layout="band"] .sl-cap { margin-top: auto; }
+.sl[data-layout="band"]::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0;
+  height: calc((200% - 2 * var(--sl-pad)) / 3);
+  background: var(--bg); pointer-events: none;
+}
+
+/* THE SLOT: any element. In a split it is a whole column; anywhere else it
+   takes what the evidence region has left. Its child is centred in it. */
+.sl-slot {
+  position: relative; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+}
+.sl-ev > .sl-slot { flex: 1 1 auto; align-self: stretch; }
+.sl-slot > canvas { display: block; max-width: 100%; max-height: 100%; }
+/* A component that takes its width from its box (a wave view, a video panel)
+   is stretched across the slot rather than shrunk to its content. */
+.sl-slot > .pos-wave, .sl-slot > .pos-vp { align-self: stretch; }
+
+/* A component sized in px, laid out at a fixed logical width and scaled into
+   the slot. The scale is a custom property `fitBox` writes. */
+.sl-fit { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; align-self: stretch; }
+.sl-fit-in {
+  position: absolute; left: 0; top: 0;
+  width: var(--fit-w, 640px);
+  transform-origin: 0 0;
+  transform: translate(var(--fit-x, 0px), var(--fit-y, 0px)) scale(var(--fit-k, 1));
+}
+.sl-fit-in > .pos-dg { margin: 0; }
+/* A control narrower than its logical width sits in the middle of it, so the
+   scaled box centres the control and not an empty margin beside it. */
+.sl-fit-in > .sl-mid { display: flex; justify-content: center; }
+/* A panel in a fitted box is laid out at its logical width and scaled, so the
+   shell's 560 px viewport query must not apply. The plate keeps its desk
+   arrangement here. */
+/* why: lessons/css-slide.md#sl-fit-in-pos-rows-r-pos-ipanel-plate */
+.sl-fit-in .pos-rows-r.pos-ipanel-plate { justify-content: space-between; }
+.sl-fit-in .pos-rows-r.pos-ipanel-plate > .pos-ipanel-name { justify-content: flex-start; order: 0; }
+/* The diagram's own caption line is page text in px; on a slide its words go
+   under the boxes instead. */
+.sl-fit-in .pos-dg-cap { display: none; }
+/* Thicker lines: the picture is scaled, so a width is a share of the slide (2
+   logical px against 1 and 1.1). Names at 11 px and a 580 px layout make
+   spacing 10 per cent larger. (0,4,0) vs (0,3,0). */
+/* why: lessons/css-slide.md#sl-5 */
+.sl { --sl-dg-edge: 1.5px; --sl-dg-link: 1.5px; --sl-dg-air: 8px; }
+/* 1.5, not 2. */
+/* why: lessons/css-slide.md#sl-pos-dg-pos-dg-n-pos-dg-box */
+.sl .pos-dg .pos-dg-n .pos-dg-box { stroke-width: var(--sl-dg-edge); }
+.sl .pos-dg .pos-dg-svg .pos-dg-link { stroke-width: var(--sl-dg-link); }
+.sl .pos-dg .pos-dg-svg .pos-dg-lab { font-size: 11px; }
+.sl-dgd { position: absolute; left: 0; right: 0; top: var(--dgd-y, 0px); height: 0; }
+.sl-dgd > span {
+  position: absolute; left: var(--dgd-x, 0px); top: 0;
+  width: var(--dgd-w, 10em);
+  transform: translateX(-50%);
+  text-align: center; text-wrap: balance;
+  color: var(--dim);
+}
+
+.sl-count {
+  font: 500 12px/1 var(--mono); color: var(--dim);
+  font-variant-numeric: tabular-nums; min-width: 7ch; text-align: center;
+}
+/* The deck's title in the count's slot: the sans at the count's size and dim,
+   centred. Ink and underline only under a pointer. */
+/* why: lessons/css-slide.md#a-sl-title */
+a.sl-title { font: 400 12px/1 var(--sans); color: var(--dim); text-decoration: none;
+             white-space: nowrap; justify-self: center; text-align: center; }
+a.sl-title:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
+/* `auto 1fr auto` centres the title in the gap between the pager and the full
+   screen button. `1fr auto 1fr` centred it on the row, 16 px off at 1280. */
+/* why: lessons/css-slide.md#sl-player-pos-vp-foot-has-pos-vp-c-a-sl-title */
+.sl-player .pos-vp-foot:has(> .pos-vp-c > a.sl-title) { grid-template-columns: auto minmax(0, 1fr) auto; }
+/* The β+ at the foot of a title slide: content, in the flow and inset, the +
+   raised and smaller as on the logo. */
+/* why: lessons/css-slide.md#sl-mark */
+.sl-mark { margin-top: calc(3 * var(--sl-u)); }
+.sl-mark .sl-hi { font-size: 0.55em; vertical-align: 0.75em; line-height: 0; }
+
+
+/* The decks on the front page (shell/decks.mjs): two players a row, one column
+   below 560 px of the row's own width. The gap is the control gap twice. */
+/* why: lessons/css-slide.md#pos-decks */
+.pos-decks { container-type: inline-size; }
+.pos-decks-in { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(2 * var(--ctl-gap, 10px)); }
+@container (max-width: 560px) { .pos-decks-in { grid-template-columns: minmax(0, 1fr); } }
+/* The frame is drawn before the deck: `groupHTML` writes an empty box from the
+   player's own classes, so it is the same box by construction. The footer
+   reserves a control's 34 px. */
+/* why: lessons/css-slide.md#pos-deck-ph */
+.pos-deck-ph { display: block; height: 34px; }
+/* The synths deck's title set solid, its two lines one block. Brand rules live
+   in `brand-slides.css`. */
+/* why: lessons/css-slide.md#sl-player-sl-aria-label-synths-in-code-sl-ev */
+.sl-player .sl[aria-label="synths in code"] .sl-ev { gap: 0; }
+/* The synths deck's plate (slide-synth.mjs): the note beside FAU says what a
+   press costs, in the plate's small dim type, never wrapping. */
+/* why: lessons/css-slide.md#sl-tone */
+.sl-tone { flex: 0 0 auto; }
+/* Start and Stop in one cell, the absent one hidden but still sizing it */
+.sl-tone-w { display: inline-grid; }
+.sl-tone-w > span { grid-area: 1 / 1; text-align: center; }
+.sl-tone[data-state="start"] .sl-tone-stop, .sl-tone[data-state="stop"] .sl-tone-start { visibility: hidden; }
+/* Full screen is the slide and nothing else: no focus ring, no leave button
+   where a fine pointer can hover (Esc and f leave), and a band's dark top runs
+   to the screen edge. */
+/* why: lessons/css-slide.md#sl-player-pos-full-focus-sl-player-pos-full-focu */
+.sl-player.pos-full:focus, .sl-player.pos-full:focus-visible,
+.sl-player[data-full]:focus, .sl-player[data-full]:focus-visible { outline: none; }
+@media (hover: hover) { .sl-player .pos-fsx { display: none; } }
+.sl-player[data-full] .pos-vp-stage:has(> .sl[data-layout="band"]:not([hidden])),
+.sl-player.pos-full .pos-vp-stage:has(> .sl[data-layout="band"]:not([hidden])) {
+  background: linear-gradient(to bottom, var(--bg) calc(50% + 0.1133 * min(100vh, 56.25vw)), var(--card) 0);
+}
+.sl-frame.pos-full:has(> .sl[data-layout="band"]) {
+  background: linear-gradient(to bottom, var(--bg) calc(50% + 0.1133 * min(100vh, 56.25vw)), var(--card) 0);
+}
+/* A 1:2 split's darker two thirds run to the screen's edge: the slide is w =
+   min(100vw, 177.78vh), so the divide is the middle less or plus w / 6. */
+/* why: lessons/css-slide.md#sl-player-data-full-pos-vp-stage-has-sl-data-lay */
+.sl-player[data-full] .pos-vp-stage:has(> .sl[data-layout="split"][data-cols="1:2"][data-side="right"]:not([hidden])),
+.sl-player.pos-full .pos-vp-stage:has(> .sl[data-layout="split"][data-cols="1:2"][data-side="right"]:not([hidden])),
+.sl-frame.pos-full:has(> .sl[data-layout="split"][data-cols="1:2"][data-side="right"]) {
+  background: linear-gradient(to right, var(--card) calc(50% - min(100vw, 177.78vh) / 6), var(--bg) 0);
+}
+.sl-player[data-full] .pos-vp-stage:has(> .sl[data-layout="split"][data-cols="1:2"][data-side="left"]:not([hidden])),
+.sl-player.pos-full .pos-vp-stage:has(> .sl[data-layout="split"][data-cols="1:2"][data-side="left"]:not([hidden])),
+.sl-frame.pos-full:has(> .sl[data-layout="split"][data-cols="1:2"][data-side="left"]) {
+  background: linear-gradient(to right, var(--bg) calc(50% + min(100vw, 177.78vh) / 6), var(--card) 0);
+}
+
+/* A SWIPE ON A PHONE (slide.mjs `swipeStep`): the stage lets the browser keep
+   vertical scrolling and pinch, and hands a sideways drag to the player. */
+.sl-player .pos-vp-stage { touch-action: pan-y pinch-zoom; }
+
+/* The synth panel: one height on every slide, the code row taking what the
+   scope, knobs and plate leave, so a knob row shortens the code and nothing
+   else moves. */
+/* why: lessons/css-slide.md#sl-slot-sl-synth-slot */
+.sl-slot.sl-synth-slot { padding-inline: var(--sl-pad); }
+.pos-ipanel.sl-synth-panel { height: var(--synth-h); }
+.pos-ipanel.sl-synth-panel > .pos-rows-r { flex: none; }
+.pos-ipanel.sl-synth-panel > .pos-rows-r.sl-synth-code { flex: 1 1 0; min-height: 0; }
+.pos-ipanel.sl-synth-panel > .pos-rows-r.sl-synth-code { align-items: stretch; }
+/* `height: 100%` as well as stretch: the row lays out sideways, so `flex` and
+   `min-height` act on the width and the code overflowed instead of scrolling
+   (418 px in 292 px). */
+/* why: lessons/css-slide.md#sl-synth-code-pos-code */
+.sl-synth-code > .pos-code { align-self: stretch; flex: 1 1 auto; min-height: 0; height: 100%; display: flex; flex-direction: column; }
+.sl-synth-code .pos-code-scroll { flex: 1 1 auto; min-height: 0; max-height: none; height: auto; }
+/* A knob row with a radio in it: the knobs' lattice, each choice in its own
+   cell with its name under it in the knob label type and hue, no taller than a
+   knob. */
+/* why: lessons/css-slide.md#sl-synth-ctls */
+.sl-synth-ctls { display: flex; align-items: stretch; gap: var(--ctl-gap); min-width: 0; }
+.sl-synth-ctls > [hidden] { display: none; }
+.sl-radios { display: flex; gap: var(--ctl-gap); }
+.sl-radio { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.sl-radio .pos-choice { margin-block: auto; }
+.sl-radio-head { visibility: hidden; }
+.sl-radio[data-param] .sl-radio-lab { color: hsl(var(--param-hue) 70% 62%); }
+
+/* A split stacks in full screen on an upright phone, decided by the player's
+   width and the window's. Two columns in 375 px put the panel at a fifth of
+   its size. */
+/* why: lessons/css-slide.md#sl-player */
+.sl-player { container: sl-player / inline-size; }
+@media (max-width: 560px) { @container sl-player (max-width: 560px) {
+  .sl-player[data-full] .sl[data-layout="split"] {
+    width: 100cqw; height: 100cqh;
+    --sl-u: calc(100cqw * 9 / 1600);
+  }
+  .sl-player[data-full] .sl[data-layout="split"] .sl-in,
+  .sl-player[data-full] .sl[data-layout="split"][data-cols] .sl-in {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas: "slot" "words";
+    column-gap: 0; row-gap: var(--sl-pad);
+  }
+  .sl-player[data-full] .sl[data-layout="split"]::before { content: none; }
+  .sl-player[data-full] .sl[data-layout="split"] .sl-slot {
+    margin: calc(-1 * var(--sl-pad)) calc(-1 * var(--sl-pad)) 0;
+    padding: var(--sl-pad);
+    background: var(--bg);
+  }
+  /* the words end clear of the way out, `.pos-fsx`, 34 px square 12 px in
+     from the corner, with the row's 8 px gap beside it; the slide's own inset
+     is already part of that distance */
+  .sl-player[data-full] .sl[data-layout="split"] .sl-words {
+    justify-content: flex-start;
+    padding-inline-end: max(0px, calc(34px + 12px + 8px - var(--sl-pad)));
+  }
+  /* a caption is a row of its own only when there is one: a named empty row
+     still takes a row gap, which showed as an inset of air under the words */
+  .sl-player[data-full] .sl[data-layout="split"] .sl-cap { grid-area: auto / 1; }
+} }

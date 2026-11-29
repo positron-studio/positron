@@ -1,0 +1,266 @@
+/* The stylesheet every `/kit/<part>/` page shares. `/kit/` keeps its own copy
+   in its `<style>` until step 4 of plans/plan-kit-split.md, so a rule changed
+   there is changed here too. */
+/* why: lessons/css-kit-page.md#file-header */
+/* 10 px, not 4: at 10.5 px with `line-height: 1` the box is tight to the
+   letters, so 4 px read as the sentence under it being a second heading line. */
+/* why: lessons/css-kit-page.md#kit-h */
+.kit-h { font: 600 10.5px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase;
+         color: var(--hi); margin: 30px 0 10px; }
+/* Prose is sans and everything else stays mono: a description in the
+   specimen's face competes with the specimen. */
+/* why: lessons/css-kit-page.md#kit-n */
+.kit-n { font: 400 13.5px/1.65 var(--sans);
+         color: var(--dim); margin: 0 0 12px; max-width: 66ch; }
+.kit-n code { font-family: var(--mono); font-size: .92em; }
+.kit-n code { color: var(--fg); }
+/* A heading and the thing it names are one block, so `.pos-stack`'s 40 px gap
+   falls between sections and not between a title and its sentence. */
+/* why: lessons/css-kit-page.md#kit-sec-kit-h */
+.kit-sec > .kit-h { margin-top: 0; }
+/* Air above the box, so the 11 px snippet and the specimen read as a
+   description and the thing described. */
+/* why: lessons/css-kit-page.md#kit-box */
+.kit-box { border: 1px solid var(--line); border-radius: 4px; background: var(--card);
+           padding: 14px; margin: 14px 0 0; display: flex; flex-wrap: wrap;
+           gap: 10px; align-items: center; }
+/* The padding is 14 px on all sides already. The extra bottom air was the last
+   child's own margin. `:not(.kit-out)` because `.kit-out` cancels the padding
+   on purpose. */
+/* why: lessons/css-kit-page.md#kit-box-last-child-not-kit-out */
+.kit-box > :last-child:not(.kit-out) { margin-bottom: 0; }
+/* The three blocks in the layout specimen, so a gap has something to be
+   measured between. They are deliberately plain: what is being shown is the
+   air, not the boxes. */
+/* A dashed specimen edge lighter than `--line2` and darker than `--dim2`.
+   Local to the kit because nothing else draws a specimen edge. */
+/* why: lessons/css-kit-page.md#root-2 */
+:root { --kit-edge: #3a465c; }
+/* A row of specimens inside a titled group: the box holds the group, so the
+   row needs the layout the box gave. */
+/* why: lessons/css-kit-page.md#kit-row */
+.kit-row { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+/* Three panels across, wrapping to one column where a panel gets the full
+   width anyway. `min-width: 0` or they refuse to shrink below their content
+   and drag the page sideways, which is the defect the tab row shipped. */
+.kit-vps { align-items: flex-start; }
+.kit-vp { flex: 1 1 240px; min-width: 0; }
+/* A row of drawn figures, wrapping. `min-width: 0` or a canvas refuses to
+   shrink below its content and drags the page sideways, which is the defect
+   the tab row shipped and is recorded three lines up. */
+.kit-figs { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start;
+            width: 100%; }
+/* A step grid's two halves, written out so no cased panel enters the picture.
+   `min-width: 0` on the scroller or the page drags sideways (141 px measured). */
+/* why: lessons/css-kit-page.md#kit-pg */
+/* Room under the last row only. Left and right are the glue's 1 px seams and
+   the label column, so a symmetric inset would be a padded box inside the
+   glue. */
+/* why: lessons/css-kit-page.md#kit-pg-2 */
+/* Right reads the same number as bottom. On `.kit-pg`, not the scroller,
+   because a scroll container's end padding is not honoured once its content
+   overflows. */
+/* why: lessons/css-kit-page.md#kit-pg-3 */
+.kit-pg { --kit-pg-inset: 10px;
+          display: flex; align-items: flex-start; gap: 6px; width: 100%;
+          padding-bottom: var(--kit-pg-inset); padding-right: var(--kit-pg-inset); }
+.kit-pg-strip { overflow-x: auto; min-width: 0; flex: 1 1 auto; }
+/* No frame where a glue is the specimen: `createGlue` already draws one edge,
+   so `.kit-box`'s would be a box around a box. */
+/* why: lessons/css-kit-page.md#kit-nobox */
+.kit-nobox { border: 0; border-radius: 0; background: none; padding: 0; }
+.kit-fig { flex: 1 1 200px; min-width: 0; }
+/* two surfaces in the kit's phone frame, spaced by the page's one gap */
+.kit-narrow { display: grid; gap: var(--pos-gap); }
+/* One column's worth of a figure and the word naming it, so a row of four can
+   be read without a legend. The word is under the box rather than in it,
+   because what is IN the box is the component's own honesty mark. */
+/* Air above the name, so a figure's caption does not sit on the canvas edge
+   above it. */
+/* why: lessons/css-kit-page.md#kit-fig-l-2 */
+.kit-fig-l { display: block; margin-top: 8px; font: 500 9.5px/1.6 var(--mono);
+             letter-spacing: .1em; text-transform: uppercase; color: var(--dim2); }
+/* Nothing here undoes a component's margin: components carry none, and
+   `.pos-stack` gives the gap. */
+/* why: lessons/css-kit-page.md#kit-phone */
+/* 320 px is narrower than every current phone, so what overflows here
+   overflows everywhere. The border shows where a scroller ends. */
+/* why: lessons/css-kit-page.md#kit-phone-2 */
+.kit-phone { width: 320px; max-width: 100%; border: 1px dashed var(--kit-edge);
+             border-radius: 4px; padding: 8px; }
+/* Centred and not balanced: these labels never wrap (measured at 756 and 390
+   px), and `text-wrap: balance` does nothing to one line. Balance argument:
+   lessons/css-shell.md#pos-lr-say */
+/* why: lessons/css-kit-page.md#kit-blk */
+.kit-blk { border: 1px dashed var(--kit-edge); border-radius: 4px; color: var(--dim2);
+           font: 400 11px/1 var(--mono); text-align: center; padding: 18px 0; }
+/* No `position` on purpose: `createFullscreenExit` gives a static host
+   `position: relative` itself, and setting it here would hide that half from
+   the check. */
+/* why: lessons/css-kit-page.md#kit-cover */
+.kit-cover { width: 260px; height: 146px; background: var(--card2);
+             border: 1px solid var(--line); border-radius: 4px;
+             display: flex; align-items: center; justify-content: center; }
+.kit-cover-p { font: 400 11px/1 var(--mono); color: var(--dim2); }
+/* The defect kept alive on purpose: a page-level `margin` shorthand whose
+   implied `margin-top: 0` beats the stack rhythm. The check below measures the
+   gap above it. */
+/* why: lessons/css-kit-page.md#kit-tight */
+.kit-tight { margin: 0 0 10px; }
+.kit-src { font: 400 11px/1.6 var(--mono); color: var(--dim2); white-space: pre-wrap;
+           margin: 0 0 6px; padding-left: 2px; }
+/* Grey, not `--hi`: a value beside eight reporting controls, and yellow on all
+   of them is no highlight. `align-self: center` because the button rows carry
+   their own height. */
+/* why: lessons/css-kit-page.md#kit-out */
+/* Its own line, always: beside a control a readout reads as part of it. `flex:
+   1 1 100%` in a wrapping row does it. */
+/* why: lessons/css-kit-page.md#kit-out-2 */
+/* The output line is the box's footer, as in `video-panel.mjs`. Negative
+   margins reach the 14 px padding edges. Top margin 4 because the 10 px flex
+   gap adds to it. */
+/* why: lessons/css-kit-page.md#kit-out-3 */
+.kit-out { font: 500 12px/1.6 var(--mono); color: var(--dim); min-height: 1.6em;
+           flex: 1 1 100%;
+           margin: 4px -14px -14px; padding: 10px 14px;
+           border-top: 1px solid var(--line); border-radius: 0 0 4px 4px; }
+/* A diagram block turns the flex row off: `display` must be set, because a
+   flex child of a wrapping row is sized by its content whatever width it asks
+   for. */
+/* why: lessons/css-kit-page.md#kit-wide */
+.kit-wide { display: block; }
+/* A slide has its own edge and ground, so the box gives up its chrome. (0,2,0)
+   against `.kit-box`. */
+/* why: lessons/css-kit-page.md#kit-box-kit-sl */
+.kit-box.kit-sl { display: block; padding: 0; border: 0; background: none; }
+/* HALF WIDTH PLAYERS: two columns that ask the block's OWN width, never the
+   window's, and become one below 560 px of it, as `/cam/` and `/flipper/`
+   do. The gap is the control gap twice, theirs too. */
+.kit-sl-pair { container-type: inline-size; }
+.kit-sl-pair-in { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(2 * var(--ctl-gap)); }
+@container (max-width: 560px) { .kit-sl-pair-in { grid-template-columns: minmax(0, 1fr); } }
+/* Half the box, as a fraction. The media block sits after the plain rule
+   because a media query adds no specificity. Under 560 px the specimen takes
+   the full width. */
+/* why: lessons/css-kit-page.md#kit-half */
+.kit-half { max-width: 50%; }
+@media (max-width: 560px) { .kit-half { max-width: 100%; } }
+/* the phone case. A fixed width so the one-column layout can be seen on a
+   desktop, `max-width` so it is never wider than a real phone. */
+.kit-phone { width: 320px; max-width: 100%; }
+/* The OLED: a 128x64 canvas at a whole number scale `--oled-k` (1 to 4) from
+   its box, `pixelated` so a panel pixel stays square. A custom property, not
+   `style.width`. */
+/* why: lessons/css-kit-page.md#sl-fit-in-kit-sl-fill */
+/* a kit component filling a slide's fit box edge to edge (the instrument panel) */
+.sl-fit-in > .kit-sl-fill { width: 100%; box-sizing: border-box; }
+/* a link in a slide caption keeps the caption's ink; the underline says it is one */
+.kit-sl .sl-cap a { color: inherit; }
+/* THE SCALE set solid so all six steps fit one column: line height 1, no gap
+   between the lines, nothing above them. Same weight as the slide's own rules. */
+.kit-sl .sl[aria-label="the scale"] .sl-ev { gap: 0; margin-top: 0; justify-content: center; }
+.kit-sl .sl[aria-label="the scale"] .sl-line { line-height: 1; margin: 0; }
+/* why: lessons/css-kit-page.md#kit-sl-hw */
+.kit-sl-hw { display: flex; align-items: center; justify-content: center; column-gap: 4cqh; height: 100%; }
+/* the keys: four separate buttons a gap apart, sized in the slide's own
+   units so they shrink with it on a phone the way its type does: 9cqh is
+   the 34 px of a button on a 385 px slide at the desk */
+.kit-sl-keys { display: flex; flex-direction: column; align-items: stretch; gap: 2.6cqh; }
+.kit-sl-keys button { height: 9cqh; font-size: 3.4cqh; padding: 0 4cqh; border-radius: 1cqh; }
+.kit-oled { width: fit-content; max-width: 100%; padding: 10px; background: #000;
+            border: 1px solid var(--line); border-radius: 4px; }
+.kit-oled canvas { display: block; image-rendering: pixelated;
+                   width: calc(128px * var(--oled-k, 2)); height: calc(64px * var(--oled-k, 2)); }
+/* Two panels side by side when there is room for both at a whole scale, and
+   one under the other on a phone, each sized by `oledScreen` off its own box. */
+.kit-oled-pair { display: flex; flex-wrap: wrap; gap: 18px; }
+.kit-oled-fig { flex: 0 0 auto; max-width: 100%; }
+.kit-cut { font: 400 11px/1.6 var(--mono); color: var(--dim); margin-top: 8px;
+           white-space: pre-wrap; }
+.kit-cut b { color: var(--warn); font-weight: 500; }
+/* A real `.pos-body` with no margin: the gaps around a split readout and log
+   are the shell's, and a typed margin would be the page grading its own
+   number. */
+/* why: lessons/css-kit-page.md#kit-mid */
+.kit-mid { border: 1px dashed var(--kit-edge); border-radius: 4px; color: var(--dim2);
+           font: 400 11px/1 var(--mono); text-align: center; padding: 26px 0; }
+/* No rule resetting what follows a caption: the split specimen below is
+   measured at the shell's own 22 px gaps. */
+/* why: lessons/css-kit-page.md#kit-cap */
+/* The caption owns the air under it: at `line-height: 1` and 9.5 px uppercase
+   it otherwise touches the border below (0.0 px measured). */
+/* why: lessons/css-kit-page.md#kit-cap-2 */
+.kit-cap { font: 600 9.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+           color: var(--dim2); margin: 0 0 10px; }
+/* The air goes above the caption, which belongs to the specimen under it. The
+   shell's 44 px above a joined surface moves here, so a label is not 44 px
+   from what it labels. */
+/* why: lessons/css-kit-page.md#kit-box-kit-cap */
+.kit-box > * + .kit-cap { margin-top: 44px; }
+
+/* `.panel-fixed` and `.panel-row` carry no gap on purpose, so every caller,
+   this sandbox included, declares its own. */
+/* why: lessons/css-kit-page.md#kit-panelcol */
+.kit-panelcol { gap: 10px; }
+.kit-panelrow { gap: 10px; }
+
+/* why: lessons/css-kit-page.md#kit-chans */
+/* Wraps first and scrolls only when one strip cannot fit: `flex-wrap` cannot
+   break a single item wider than the box (424 px in 358 px dragged the page 65
+   px). */
+/* why: lessons/css-kit-page.md#kit-chans-2 */
+
+/* The lane divider is `.panel-fixed-l`'s line, on the lane so the last one
+   loses it. Alignment is `--ctl-head` and `--ctl-foot`, and `align-items:
+   center` centres a knob wider than a pad. */
+/* why: lessons/css-kit-page.md#kit-chans-3 */
+.kit-chans { display: flex; align-items: stretch; min-width: 0; overflow-x: auto; }
+.kit-chan {
+  display: flex; flex-direction: column; align-items: center;
+  gap: var(--ctl-gap); flex: 0 0 auto;
+  border-right: 1px solid var(--line);
+  padding: 0 var(--panel-gap, 16px);
+}
+.kit-chan:last-child { border-right: 0; }
+/* The channel's own name, under the lane it names, in the panel's own ink. */
+.kit-chan-l {
+  font: 500 9.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--dim2); padding-top: 2px;
+}
+/* The vertical twins, beside the horizontal ones they are meant to match. */
+.kit-vrow { display: flex; gap: var(--ctl-gap); align-items: flex-end; }
+
+/* A row of segment displays, each captioned above. The column's gap owns the
+   air, so no margin is typed. */
+/* why: lessons/css-kit-page.md#kit-disp */
+.kit-disp { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-end; }
+.kit-dispc { display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
+             min-width: 0; }
+.kit-dispc .kit-cap { margin: 0; }
+/* Two fields in one window, drawn by the page because `segment.mjs` refuses a
+   second field. Reads `--disp-back` off `:root`, since this box is a sibling
+   of both fields. */
+/* why: lessons/css-kit-page.md#kit-disp-window */
+.kit-disp-window {
+  display: inline-flex; align-items: flex-end; gap: 12px; padding: 7px 10px;
+  background: var(--disp-back); border: 1px solid var(--line); border-radius: 3px;
+}
+.kit-cap + .pos-report { margin-top: 0; }
+
+/* Every band's `height` is `var(--ctl-*)`, so no figure is typed twice. Bands
+   differ by ink, not hue: two reserved slots and one real gap. */
+/* why: lessons/css-kit-page.md#kit-step */
+.kit-step { display: flex; gap: 10px; align-items: flex-start; }
+.kit-step-c { width: 130px; }
+.kit-step-b { display: flex; align-items: center; padding-left: 8px;
+              border: 1px dashed var(--kit-edge); border-bottom: 0;
+              background: var(--card2); overflow: hidden; }
+/* the gap is the one band that is not a reserved slot, so it is the one band
+   with nothing painted in it */
+.kit-step-c > .kit-step-b:nth-child(2) { background: none; }
+.kit-step-c > .kit-step-b:last-child { border-bottom: 1px dashed var(--kit-edge); }
+.kit-step-n { font: 400 10px/1 var(--mono); color: var(--dim2); white-space: nowrap; }
+/* Two columns of the same height is the whole claim, so the step band keeps
+   all four of its edges and nothing else does. */
+.kit-step-s { border: 1px dashed var(--kit-edge); background: var(--card2); }
+

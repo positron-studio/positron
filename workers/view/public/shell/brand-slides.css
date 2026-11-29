@@ -1,0 +1,36 @@
+/* The rules only the brand slides need (brand-slides.mjs). Scoped to
+   `.brand-sl` at the `.sl-player` weight, so they still beat the slide's own
+   rules. */
+/* why: lessons/css-brand-slides.md#file-header */
+
+/* THE LOGO set solid, the three lines one mark, and the wordmarks, which are
+   grids of letters, the same way. */
+.brand-sl .sl[aria-label="logo"] .sl-ev,
+.brand-sl .sl[aria-label^="wordmark"] .sl-ev { gap: 0; }
+/* The + as a superscript, a raised smaller span, because the vendored subsets
+   do not carry U+207A. */
+/* why: lessons/css-brand-slides.md#brand-sl-sl-aria-label-logo-sl-line-sl-hi */
+.brand-sl .sl[aria-label="logo"] .sl-line .sl-hi { font-size: 0.55em; vertical-align: 0.75em; line-height: 0; }
+/* One empty line between β+ and the wordmark, a line of the wordmark's own
+   step (`1lh`). */
+/* why: lessons/css-brand-slides.md#brand-sl-sl-aria-label-logo-sl-line-sl-line-not */
+.brand-sl .sl[aria-label="logo"] .sl-line + .sl-line:not(.sl-line + .sl-line + .sl-line) { margin-top: 1lh; }
+
+/* THE ICON SLIDES (`favicon`, `appIcon`), one column per mark shown, each
+   holding canvases drawn at the size they are shown. */
+.dk-icons { display: grid; grid-template-columns: repeat(var(--dk-n, 2), 1fr); width: 100%; height: 100%; align-items: center; justify-items: center; }
+.dk-col { display: flex; flex-direction: column; align-items: center; gap: 4cqh; }
+.dk-icons[data-n="1"] { --dk-n: 1; }
+.dk-sizes { display: flex; align-items: flex-end; gap: 3cqh; }
+/* why: lessons/css-brand-slides.md#dk-apps */
+.dk-apps { gap: 7cqh; }
+.dk-real { display: block; }
+.dk-app { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 400 11px/1 var(--sans); color: var(--fg); }
+
+/* THE HORIZONTAL LOGO (`logoRow`), β+ and the two words side by side, centred
+   on each other, the slide's inset between them, the words left aligned and
+   set solid. The + raised as on the stacked logo. */
+.dk-logo-row { display: flex; align-items: center; gap: var(--sl-pad); text-align: left; }
+.dk-logo-row .sl-t { margin: 0; }
+.dk-logo-row .dk-word { line-height: 1; }
+.dk-logo-row .dk-mark .sl-hi { font-size: 0.55em; vertical-align: 0.75em; line-height: 0; }

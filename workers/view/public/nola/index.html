@@ -1,0 +1,3351 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="nola">
+<meta property="og:description" content="A piano and a 1977 Rhodes you play from one MIDI keyboard, over a roll of chords you type in or teach it by playing">
+<meta property="og:url" content="https://positron.studio/nola/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<link rel="stylesheet" href="/shell/shell.css">
+
+<script type="module">
+  /**
+   * nola: a sampled piano (FluidR3, 30 notes, one layer) and a recorded Rhodes (jRhodes3d,
+   * CC BY-NC-SA 4.0, 15 notes by 5 layers) on plain Web Audio, one buffer source a note.
+   * `?pedal=<n>` picks the sustain controller and `?flip=1` reads an inverted pedal.
+   * See lessons/page-nola.md#nola-1
+   */
+  import { mount, guard, el } from '/shell/shell.mjs';
+  import { SELFCHECK, ifSelfcheck } from '/shell/selfcheck.mjs';
+  import { createKeyboard, keyRange, KEY_SPAN_25, QWERTY_CHROMATIC }
+    from '/shell/keyboard.mjs';
+  import { createMidi, EVOLUTION, offerLoopFor, checkEvolutionLoop } from '/shell/midi.mjs';
+  import { createPedal, PEDAL_SAYS, SUSTAIN_CC, damperSec } from '/shell/pedal.mjs';
+  import { createChoice } from '/shell/choice.mjs';
+  import { createPicker } from '/shell/picker.mjs';
+  import { createNameplate } from '/shell/panel-layout.mjs';
+  import { createField } from '/shell/field.mjs';
+  import { parseChord, parseChords, voiceChord, VOICINGS } from '/shell/chords.mjs';
+  import { nameChord, createSettler, createTally, chordKey, fromKey, notesOf }
+    from '/shell/name.mjs';
+  /* `routeTo` is still exported and tested by suggest.mjs; no page calls it.
+     See lessons/page-nola.md#nola-2 */
+  import { suggest, useTables, tablesIn, mkRandom, mkTake } from '/shell/suggest.mjs';
+  import { createRoll } from '/shell/roll.mjs';
+  /* The roll draws its own rows, so `table.mjs` is not imported.
+     See lessons/page-nola.md#nola-3 */
+  import { createDiagram } from '/shell/diagram.mjs';
+  import { createEngineNode, createEngineUi, memoryRelay, standInAccess } from '/fau/engine-node.mjs';
+  import { createBayNode } from '/shell/bay-node.mjs';
+  import { graphProblem } from '/shell/graph-registry.mjs';
+
+  const q = new URLSearchParams(location.search);
+
+  /**
+   * Thirty notes at minor thirds, 21 to 108 step 3, so every key is at most one
+   * semitone from a recording and `playbackRate` is exercised on two keys in three.
+   * See lessons/page-nola.md#nola-4
+   */
+  const PIANO_NOTES = Array.from({ length: 30 }, (_, i) => 21 + i * 3);
+
+  /**
+   * The Rhodes notes sit at uneven steps (3 to 6 semitones), so the map is a search.
+   * A tie goes down, as the author's SFZ does for keys 32, 57 and 68; the check below
+   * grades this against his key regions on all 88 keys.
+   * See lessons/page-nola.md#nola-5
+   */
+  const RHODES_NOTES = [29, 35, 40, 45, 50, 55, 59, 62, 65, 71, 76, 81, 86, 91, 96];
+
+  /** His `lokey` and `hikey` per region, in the same order, for the check. */
+  const RHODES_KEYS = [[21, 32], [33, 37], [38, 42], [43, 47], [48, 52], [53, 57],
+    [58, 60], [61, 63], [64, 68], [69, 73], [74, 78], [79, 83], [84, 88], [89, 93], [94, 108]];
+
+  /** The recording a note is played from. A tie goes to the lower one. */
+  const nearestIn = (notes, note) => notes.reduce(
+    (best, n) => (Math.abs(n - note) < Math.abs(best - note) ? n : best), notes[0]);
+
+  /**
+   * 64 voices is a guess, not a measurement: a pedalled glissando can exceed it.
+   * See lessons/page-nola.md#nola-6
+   */
+  const VOICES = 64;
+
+  /**
+   * The piano files peak at 0.068 to 0.097 of full scale (about 21 dB down), so the
+   * gain lifts the loudest to a third of full scale, leaving headroom for pedalled
+   * chords with no compressor in the path.
+   * See lessons/page-nola.md#nola-7
+   */
+  const PIANO_PEAK = 0.097;          // the loudest of the thirty, measured
+  const LOUDEST = 0.30;              // where one note played as hard as possible lands
+
+  /**
+   * The Rhodes files peak at 0.27 to 0.998, so it needs its own constant: the piano's
+   * would multiply by 3.09 and clip. One constant, the loudest file, keeps the
+   * instrument's quieter top octave instead of normalising per file.
+   * See lessons/page-nola.md#nola-8
+   */
+  const RHODES_PEAK = 0.9981;
+
+  /**
+   * What one press is worth, before the damper. Level comes from velocity, not from
+   * the files: the Rhodes layers are peak normalised, so harder layers have lower RMS
+   * (median -1.53 dB a step). This curve spans 18.8 dB against 5.5 dB of layer wander.
+   * See lessons/page-nola.md#nola-9
+   */
+  const velGain = (ins, vel) =>
+    (LOUDEST / ins.peak) * Math.pow(Math.max(1, Math.min(127, vel)) / 127, 1.5);
+
+  /**
+   * Layer 1 is the hardest hit and layer 5 the softest. This is the author's crossfade
+   * table from jRhodes3d-mono.sfz (also in PROVENANCE-rhodes.json, `velocity.groups`);
+   * the page plays the layer that is loudest at a velocity.
+   * See lessons/page-nola.md#nola-10
+   */
+  const RHODES_XF = [
+    { layer: 5, lo: 1, hi: 60, in: null, out: [25, 60] },
+    { layer: 4, lo: 25, hi: 84, in: [25, 60], out: [61, 84] },
+    { layer: 3, lo: 61, hi: 103, in: [61, 84], out: [85, 103] },
+    { layer: 2, lo: 85, hi: 119, in: [85, 103], out: [104, 119] },
+    { layer: 1, lo: 104, hi: 127, in: [104, 119], out: null },
+  ];
+
+  /** How loud his crossfade has one layer at a velocity, 0 to 1. */
+  function xfGain(g, vel) {
+    if (vel < g.lo || vel > g.hi) return 0;
+    if (g.in && vel <= g.in[1]) return (vel - g.in[0]) / (g.in[1] - g.in[0]);
+    if (g.out && vel >= g.out[0]) return (g.out[1] - vel) / (g.out[1] - g.out[0]);
+    return 1;
+  }
+
+  /* Read softest first, and a tie goes to the softer layer.
+     See lessons/page-nola.md#nola-11 */
+  function layerFor(vel) {
+    let best = RHODES_XF[0], top = -1;
+    for (const g of RHODES_XF) { const v = xfGain(g, vel); if (v > top) { top = v; best = g; } }
+    return best.layer;
+  }
+
+  /**
+   * Layer 3 stops at note 71 and layer 1 at 76 (65 files, not 75). Above those the
+   * author's own regions play the `_4` and `_2` files, and so does this.
+   * See lessons/page-nola.md#nola-12
+   */
+  const RHODES_ABSENT = new Set(['81-1', '86-1', '91-1', '96-1',
+    '71-3', '76-3', '81-3', '86-3', '91-3', '96-3']);
+  const RHODES_FALLBACK = { 1: 2, 3: 4 };
+  function rhodesLayerAt(note, layer) {
+    let l = layer;
+    while (RHODES_ABSENT.has(`${note}-${l}`)) {
+      const next = RHODES_FALLBACK[l];
+      if (!next || next === l) return null;
+      l = next;
+    }
+    return l;
+  }
+
+  /**
+   * Everything that differs between the two instruments: notes, level, file and layer.
+   * Everything downstream of `press` is shared.
+   * See lessons/page-nola.md#nola-13
+   */
+  /* `name` is what the patch selector draws, so it is title case like every other caller.
+     See lessons/page-nola.md#nola-14 */
+  const PIANO = {
+    id: 'piano', name: 'Piano', say: 'piano',
+    notes: PIANO_NOTES, peak: PIANO_PEAK,
+    file: (note) => `/nola/${note}.mp3`,
+    layerAt: () => null,
+  };
+  const RHODES = {
+    id: 'rhodes', name: 'Rhodes', say: 'Rhodes',
+    notes: RHODES_NOTES, peak: RHODES_PEAK,
+    file: (note, layer) => `/nola/rhodes-${String(note).padStart(3, '0')}-${layer}.m4a`,
+    layerAt: rhodesLayerAt,
+  };
+  const INSTRUMENTS = [PIANO, RHODES];
+
+  /* Which one the keys play. It is read at the moment a key goes DOWN and never
+     after, so a switch under a finger cannot change what that finger started. */
+  let inst = PIANO;
+
+  /* The page's one sentence description; it changes whenever a control or the way the
+     page is worked changes.
+     See lessons/page-nola.md#nola-15 */
+  const ONE = 'a piano and a 1977 Rhodes you play from one MIDI keyboard, over a roll '
+    + 'of chords you type in or teach it by playing';
+
+  const d = mount({
+    name: 'nola',
+    // A page with a diagram gets a one line `what`.
+    // See lessons/page-nola.md#nola-16
+    what: ONE,
+    /**
+     * `null` declares no readout, which `mount()` tells apart from `{}` (six cells promised,
+     * none delivered). The six numbers it held are still measured and asserted.
+     * See lessons/page-nola.md#nola-17
+     */
+    readout: null,
+    /**
+     * No control row: the checks run at load behind `SELFCHECK`, because `demo/verify.mjs`
+     * drives a page by clicking `.pos-controls button` and there is none to click.
+     * See lessons/page-nola.md#nola-18
+     */
+    controls: [],
+  });
+  guard(d);
+
+  // ── nothing is opened on a visit ──
+  // Every URL this page fetches goes through one counted function, so "a visit fetches
+  // nothing" is an assert over a counter.
+  // See lessons/page-nola.md#nola-19
+  /* The URLs are kept, not only counted, so the layer check grades what was fetched
+     rather than the layer the page computed.
+     See lessons/page-nola.md#nola-20 */
+  let gotBytes = 0, gotFiles = 0;
+  const gotUrls = [];
+  async function pull(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url} answered ${res.status}`);
+    const buf = await res.arrayBuffer();
+    gotBytes += buf.byteLength;
+    gotFiles++;
+    gotUrls.push(url);
+    return buf;
+  }
+
+  let ctx = null, master = null, ana = null, anaBuf = null, fine = null, fineBuf = null;
+  /* Keyed by URL, because a Rhodes note has five recordings.
+     See lessons/page-nola.md#nola-21 */
+  const buffers = new Map();      // url -> AudioBuffer
+  const wanted = new Map();       // batch key -> promise, so one chord fetches once
+  const voices = [];              // {note, src, gain, at, damped, inst}
+
+  async function ensureAudio() {
+    if (ctx) return ctx;
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    // `resume()` never rejects and waits on a gesture, so awaiting it would hang.
+    // See lessons/page-nola.md#nola-22
+    ctx.resume().catch(() => {});
+    master = ctx.createGain();
+    master.gain.value = 1;
+    ana = ctx.createAnalyser();
+    /**
+     * 512 samples is 11.6 ms at 44.1 kHz, short enough that a reading 40 ms after a release
+     * holds nothing from before it (2048 is 46 ms and hid the damper). It under-reads bass
+     * notes, so the checks play notes 60 to 67.
+     * See lessons/page-nola.md#nola-23
+     */
+    ana.fftSize = 512;
+    anaBuf = new Float32Array(ana.fftSize);
+    master.connect(ana).connect(ctx.destination);
+    /**
+     * A second, long analyser for pitch: at 512 samples a bin is 86 Hz and notes 60 and 61
+     * are 15.6 Hz apart; at 16384 a bin is 2.7 Hz. The shift check reads the pitch played,
+     * not the `playbackRate` the page computed.
+     * See lessons/page-nola.md#nola-24
+     */
+    fine = ctx.createAnalyser();
+    fine.fftSize = 16384;
+    fineBuf = new Float32Array(fine.frequencyBinCount);
+    master.connect(fine);
+    /**
+     * `outputLatency` is start-to-speaker time; `baseLatency` is the fallback, smaller and so
+     * optimistic, and the log says which one was used.
+     * See lessons/page-nola.md#nola-25
+     */
+    outMs = (ctx.outputLatency ?? ctx.baseLatency ?? 0) * 1000;
+    d.log(`press to sound is measured from the MIDI message to the scheduled start, plus `
+        + `${outMs.toFixed(1)} ms of ${ctx.outputLatency != null ? 'output latency' : 'graph buffer'}`);
+    d.log('what no browser can see is the keyboard scanning its own keys and the USB stack, '
+        + 'which is everything between the felt and the message');
+    return ctx;
+  }
+  let outMs = 0;
+
+  /**
+   * Fetched on the first press that needs it, never on a visit. `wanted` holds the promise
+   * so a chord fetches once.
+   * See lessons/page-nola.md#nola-26
+   */
+  /**
+   * What one press needs, and what else is worth taking while the connection is open.
+   * The piano takes the octave (2 to 4 files, about 60 KB).
+   * See lessons/page-nola.md#nola-27
+   */
+  function planFor(ins, near, layer) {
+    if (ins === PIANO) {
+      const oct = Math.floor(near / 12);
+      return { key: `piano ${oct}`, says: 'this octave',
+        urls: PIANO.notes.filter((n) => Math.floor(n / 12) === oct).map((n) => PIANO.file(n)) };
+    }
+    /* The Rhodes takes every layer of this note (about 200 KB of the 3.1 MB pack), so the
+       same key at another velocity is not a second cold fetch. Still only behind a press.
+       See lessons/page-nola.md#nola-28 */
+    const layers = [1, 2, 3, 4, 5].filter((l) => !RHODES_ABSENT.has(`${near}-${l}`));
+    return { key: `rhodes ${near}`, says: 'this note at every velocity',
+      urls: layers.map((l) => RHODES.file(near, l)) };
+  }
+
+  function fetchPlan(p) {
+    if (wanted.has(p.key)) return wanted.get(p.key);
+    const need = p.urls.filter((u) => !buffers.has(u));
+    const t0 = performance.now();
+    const job = (async () => {
+      await ensureAudio();
+      for (const u of need) buffers.set(u, await ctx.decodeAudioData(await pull(u)));
+      if (need.length) {
+        d.log(`${need.length} recording${need.length === 1 ? '' : 's'} arrived for ${p.says} `
+            + `in ${Math.round(performance.now() - t0)} ms, and nothing was asked for before `
+            + 'the first key was pressed');
+      }
+    })();
+    wanted.set(p.key, job);
+    return job;
+  }
+
+  // ── one note ──────────────────────────────────────────────────────────────
+
+  let lastShift = null, lastPlayed = null, presses = 0, sumMs = 0, worstMs = 0, medians = [];
+
+  /* A no-op kept as the one hook every voice event calls; the counts live on `voices`
+     and `pedal`, where the checks read them.
+     See lessons/page-nola.md#nola-29 */
+  function showVoices() { /* the numbers live on `voices` and `pedal`, and the
+     asserts read them there. */ }
+
+  /**
+   * The damper is a ramp, not `stop()`, which would click. `setTargetAtTime` is within
+   * 5 per cent after three time constants, so the constant is a third of the time and the
+   * source stops at 1.5 times it, at about 1 per cent. demo/shell/pedal.mjs owns the time.
+   * See lessons/page-nola.md#nola-30
+   */
+  function damp(v, sec) {
+    if (v.damped) return;
+    v.damped = true;
+    const now = ctx.currentTime;
+    v.gain.gain.cancelScheduledValues(now);
+    v.gain.gain.setTargetAtTime(0, now, Math.max(0.005, sec / 3));
+    try { v.src.stop(now + sec * 1.5); } catch { /* already stopped */ }
+  }
+
+  function endVoice(v) {
+    const i = voices.indexOf(v);
+    if (i >= 0) voices.splice(i, 1);
+    showVoices();
+  }
+
+  /**
+   * A key went down, by any route. A tapped key, a played key and a looped key all
+   * come through here, so there is one path to keep right.
+   * See lessons/page-nola.md#nola-31
+   */
+  /**
+   * The notes under a finger, for the roll's lit row. Fingers, not voices: a pedalled
+   * chord keeps sounding after the hands have moved on.
+   * See lessons/page-nola.md#nola-32
+   */
+  const heldNotes = new Set();
+  /* The learning mode reads the same set; `heardChange` does nothing unless the roll
+     is in `Played`.
+     See lessons/page-nola.md#nola-33 */
+  const tellRoll = () => { roll.setHeld([...heldNotes]); heardChange(); };
+
+  async function press(note, vel, at, how = 'midi') {
+    /* Under `?rec=1`, every note this page sounds and where it came from (`how`). The
+       take recorder records the wire, which a looped note never touches.
+       See lessons/page-nola.md#nola-34 */
+    if (RECORDING) plays.push({ t: tapeAt(), n: note, down: true, how });
+    if (note < 0 || note > 127) { tapDrop('outside the 0 to 127 a note can be', note); return; }
+    tap.pressed++;
+    pedal.keyDown(note);
+    heldNotes.add(note);
+    tellRoll();
+    keys.lightNote(note, true, 'self', vel);
+    await ensureAudio();
+    /* The instrument is read once: there is an await below, and a switch during a fetch
+       must not change a note that started before it.
+       See lessons/page-nola.md#nola-35 */
+    const ins = inst;
+    const near = nearestIn(ins.notes, note);
+    /* The velocity picks a layer and the layer may be one the author never
+       recorded, in which case `layerAt` hands back the one he plays instead. */
+    const layer = ins.layerAt(near, layerFor(vel));
+    const url = ins.file(near, layer);
+    /* A local, not a module flag: a chord is several overlapping runs of this function.
+       See lessons/page-nola.md#nola-36 */
+    let waitedForFiles = false;
+    if (!buffers.has(url)) { waitedForFiles = true; await fetchPlan(planFor(ins, near, layer)); }
+    const buf = buffers.get(url);
+    /* A missing recording is logged and counted rather than dropped silently.
+       See lessons/page-nola.md#nola-37 */
+    if (!buf) { tapDrop(`no recording arrived for ${url.split('/').pop()}`, note); return; }
+    /* The key may be up by now: a fetch sits above this. The note still sounds, and the
+       damper goes on straight away (below), which is what a quick note is.
+       See lessons/page-nola.md#nola-38 */
+    const alreadyUp = !heldNotes.has(note) && !pedal.down();
+
+    /* A key struck again damps its own ringing voice first, as one key is one string.
+       See lessons/page-nola.md#nola-39 */
+    for (const v of [...voices]) if (v.note === note) damp(v, 0.04);
+
+    /* Past the cap the oldest voice (index 0) is taken, and the log says so.
+       See lessons/page-nola.md#nola-40 */
+    while (voices.length >= VOICES) {
+      const old = voices[0];
+      damp(old, 0.02);
+      endVoice(old);
+      d.log(`${VOICES} voices were already sounding, so the oldest was taken`, 'warn');
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const shift = note - near;
+    src.playbackRate.value = Math.pow(2, shift / 12);
+    const g = ctx.createGain();
+    g.gain.value = velGain(ins, vel);
+    src.connect(g).connect(master);
+    tap.voiced++;
+    const v = { note, src, gain: g, at: ctx.currentTime, damped: false, inst: ins.id };
+    src.onended = () => endVoice(v);
+    src.start();
+    voices.push(v);
+    /* The key came up while this was loading, so the note is already over. It
+       sounds, and the damper goes straight on, which is a short note rather
+       than a missing one or an endless one. */
+    if (alreadyUp) { tap.late++; damp(v, pedal.damper()); }
+
+    lastShift = shift;
+    lastPlayed = { inst: ins.id, note: near, layer, url };
+    showVoices();
+
+    /* Timed from the MIDI message, and only when the recording was already in hand, so a
+       first fetch and decode never lands in `worst`. The fetch has its own log line.
+       See lessons/page-nola.md#nola-41 */
+    if (at != null && !waitedForFiles) {
+      const ms = (performance.now() - at) + outMs;
+      presses++; sumMs += ms;
+      medians.push(ms);
+      if (ms > worstMs) worstMs = ms;
+      medians.sort((a, b) => a - b);
+    }
+  }
+
+  /** A key came up, by any route. The pedal decides whether anything happens. */
+  function lift(note, how = 'midi') {
+    if (RECORDING) plays.push({ t: tapeAt(), n: note, down: false, how });
+    keys.lightNote(note, false);
+    heldNotes.delete(note);
+    tellRoll();
+    pedal.keyUp(note);
+    showVoices();
+  }
+
+  /** What letting go of a note means on this page's graph. */
+  function release(note, sec) {
+    for (const v of [...voices]) if (v.note === note && !v.damped) damp(v, sec);
+    showVoices();
+  }
+
+  /**
+   * Switching instrument damps everything sounding, so no voice outlives the instrument
+   * the control names. One voice list makes that safe. The pedal is left as the foot has it.
+   * See lessons/page-nola.md#nola-42
+   */
+  function setInstrument(id) {
+    const next = INSTRUMENTS.find((x) => x.id === id);
+    if (!next || next === inst) return;
+    inst = next;
+    const stopped = voices.length;
+    for (const v of [...voices]) { damp(v, 0.06); endVoice(v); }
+    d.log(`the keys play the ${next.say} now`
+        + (stopped ? `, and the ${stopped} note${stopped === 1 ? '' : 's'} still sounding `
+                   + 'went with the instrument that made them' : ''));
+    warmUp(next);
+  }
+
+  /**
+   * Fetch the instrument on the press that switched to it, so the first note is not a
+   * cold fetch. Two waves: the keys drawn (`SHOWN()`, 24 semitones, not the 14 of
+   * `REACH`), then the rest of the pack for a MIDI keyboard. Never on load.
+   * See lessons/page-nola.md#nola-43
+   */
+  function warmUp(ins) {
+    if (ins === PIANO) return;
+    const shown = new Set();
+    for (let n = keys.base; n <= keys.base + SHOWN(); n++) shown.add(nearestIn(ins.notes, n));
+    const rest = ins.notes.filter((n) => !shown.has(n));
+    const plans = [...shown].map((near) => planFor(ins, near, 1));
+    const files = plans.reduce((n, p) => n + p.urls.length, 0);
+    d.log(`fetching the ${files} recordings the ${ins.say} needs for the keys on screen, `
+        + 'so the first note you play is not waiting on a download');
+    Promise.all(plans.map(fetchPlan)).then(() => {
+      d.log(`the ${ins.say} is ready across the keys on screen`);
+      /* The second wave is not awaited.
+         See lessons/page-nola.md#nola-44 */
+      Promise.all(rest.map((near) => fetchPlan(planFor(ins, near, 1))))
+        .then(() => d.log(`and across the rest of the ${ins.say}, so any key on a `
+            + 'MIDI keyboard sounds without waiting'));
+    });
+  }
+
+  // ── the foot ──────────────────────────────────────────────────────────────
+
+  /**
+   * `?pedal=<n>` listens to another controller; the log names the one in use.
+   * See lessons/page-nola.md#nola-45
+   */
+  const PEDAL_CC = Math.max(0, Math.min(127, Number(q.get('pedal')) || SUSTAIN_CC));
+  /** `?flip=1`, for a pedal whose polarity was sensed wrong at power up. */
+  const PEDAL_FLIP = q.get('flip') === '1';
+
+  const pedal = createPedal({
+    cc: PEDAL_CC,
+    flip: PEDAL_FLIP,
+    release,
+    onPedal: (down, value, freed) => {
+      d.log(down ? PEDAL_SAYS.down : freed ? PEDAL_SAYS.freed(freed) : PEDAL_SAYS.up);
+      /* The raw value goes in the log beside the reading: the MK-425C senses pedal polarity
+         at power up, and only the number shows an inverted pedal.
+         See lessons/page-nola.md#nola-46 */
+      d.log(PEDAL_SAYS.raw(PEDAL_CC, value, down));
+      const kind = pedal.switchy();
+      if (kind !== null && kind !== saidKind) {
+        saidKind = kind;
+        d.log(kind ? PEDAL_SAYS.switchy : PEDAL_SAYS.continuous);
+      }
+      keys.sustain.set(down, true);
+      showVoices();
+    },
+  });
+  let saidKind = null;
+
+  // ── the keys, and the two ways in ─────────────────────────────────────────
+
+  /**
+   * Twenty five keys is fifteen white ones. `.keys` reads `minmax(var(--k-min, 49px), 1fr)`,
+   * so the floor is set per page by `--k-min`, and on a phone the row scrolls (`pan-x`).
+   * See lessons/page-nola.md#nola-47
+   */
+  /**
+   * 42 px fits all twenty five keys: 668 px of content less fourteen 2 px gaps over fifteen
+   * white keys is 42.7. Under Apple's 44 pt, on purpose: the charts are voiced into two
+   * octaves; on a phone the row scrolls anyway.
+   * See lessons/page-nola.md#nola-48
+   */
+  const KEY_MIN = 42;
+
+  /**
+   * See lessons/page-nola.md#nola-49
+   */
+  /**
+   * Not read: `keyRange` puts the thirteen letters of `QWERTY_CHROMATIC` from the leftmost
+   * key, C3 at base 48.
+   * See lessons/page-nola.md#nola-50
+   */
+  const LOW_KEYS = 12;
+  /** How far the computer keyboard reaches, in semitones above the leftmost
+   *  key. Read off the map, never typed: `QWERTY_CHROMATIC`'s highest value. */
+  const REACH = Math.max(...Object.values(QWERTY_CHROMATIC));
+  /**
+   * How far the drawn keyboard reaches (24 semitones), for asking whether a played chord
+   * fits the picture. `REACH` (14) is where a laptop can play one.
+   * See lessons/page-nola.md#nola-51
+   */
+  const SHOWN = () => Math.max(...Object.values(KEY_MAP));
+  /* The 25 key map is the kit's `keyRange`, which reads letters off `QWERTY_CHROMATIC`'s
+     values rather than its order (`l` is 14, nothing is 13), and keeps the `hi<n>` ids.
+     See lessons/page-nola.md#nola-52 */
+  const { map: KEY_MAP, keys: KEY_ORDER, sharps: KEY_SHARPS, letters: KEY_LETTERS }
+    = keyRange(KEY_SPAN_25);
+
+  const keysHost = el('div', 'nola-keys');
+  keysHost.style.setProperty('--k-min', `${KEY_MIN}px`);
+  const keys = createKeyboard(keysHost, {
+    /* C3, so the two octaves land C3 to C5 with middle C in the middle of the
+       picture rather than at its left edge. */
+    base: 48,
+    map: KEY_MAP, keys: KEY_ORDER, sharps: KEY_SHARPS, letters: KEY_LETTERS,
+    minBase: 24, maxBase: 84,
+    /* The instrument row is the keyboard component's footer; keyboard.mjs owns the row,
+       its line and its air.
+       See lessons/page-nola.md#nola-53 */
+    foot: true,
+    /* A key on screen has no velocity, so a click is worth 100; a looped note keeps its own.
+       See lessons/page-nola.md#nola-54 */
+    onDown: (note, how, vel) => press(note, vel ?? 100, performance.now(), how),
+    onUp: (note, how) => lift(note, how),
+    /* The charts are drawn in the keyboard's window, so they move with an octave press.
+       See lessons/page-nola.md#nola-55 */
+    onOctave: (b) => { d.log(`the keys on screen now start at ${b}`); roll.setBase(b); redrawCharts(); },
+    onPanic: () => {
+      for (const v of [...voices]) { damp(v, 0.02); endVoice(v); }
+      pedal.panic();
+      heldNotes.clear();
+      tellRoll();
+      keys.sustain.set(false, true);
+      showVoices();
+    },
+    /* The keyboard draws the sustain button; `pedal.set`, not `pedal.control`, because the
+       button means dampers up and `?flip=1` must not reverse it.
+       See lessons/page-nola.md#nola-56 */
+    sustain: true,
+    onSustain: (on) => pedal.set(on),
+    /* The keyboard component records and replays its own loops through its press path, so
+       looped notes arrive here as ordinary ones. `log` lends it this page's log.
+       `'evolution'` starts `Loop` withdrawn until `createMidi({ loop: keys })` sees the Evolution.
+       See lessons/page-nola.md#nola-57 */
+    loop: 'evolution',
+    /* Ten takes: the button is slot 1 and the MIDI keyboard's number pad reaches all ten.
+       See lessons/page-nola.md#nola-58 */
+    loops: 10,
+    log: d.log,
+  });
+
+  /**
+   * `Loop` is offered only while the Evolution is plugged in, and starts withdrawn because
+   * the answer waits on `requestMIDIAccess`; a browser with no Web MIDI never shows it.
+   * The name test lives in instruments.mjs (CoreMIDI calls it `MK-425C USB MIDI Keyboard`).
+   * See lessons/page-nola.md#nola-59
+   */
+
+  /**
+   * Transpose moves what arrives over MIDI and nothing else: an on-screen key always plays
+   * the note printed on it, and the key that lights is the note that sounds.
+   * See lessons/page-nola.md#nola-60
+   */
+  /**
+   * No control: `?transpose=<n>` covers a keyboard whose own correction was lost to a
+   * power cycle, and the check below still drives it.
+   * See lessons/page-nola.md#nola-61
+   */
+  let transpose = 0, flatSaid = false;
+  /* `?transpose=-1` for the session after a power cycle puts the keyboard's own
+     fault back. It is read once and never drawn. */
+  function setTranspose(v) {
+    transpose = Math.max(-12, Math.min(12, v));
+    d.log(transpose === 0
+      ? 'a MIDI keyboard now plays the note it sends'
+      : `a MIDI keyboard now plays ${transpose > 0 ? transpose : -transpose} semitone`
+        + `${Math.abs(transpose) === 1 ? '' : 's'} ${transpose > 0 ? 'up' : 'down'} from what it sends`);
+  }
+
+  /**
+   * See lessons/page-nola.md#nola-62
+   */
+  /**
+   * See lessons/page-nola.md#nola-63
+   */
+
+  /**
+   * A line of chords, read by demo/shell/chords.mjs (graded by chords-test.mjs), and a
+   * picture of each under it. No caption, so the top row does not jump 16.5 px when the
+   * mode changes; the name is the box's `aria-label`.
+   * See lessons/page-nola.md#nola-64
+   */
+  const chordField = createField({
+    value: 'Cmaj C9 F/C Fm6/C',
+    placeholder: 'Cmaj C9 F/C Fm6/C',
+    onInput: (v) => drawChords(v),
+  });
+  chordField.input.setAttribute('aria-label', 'chords');
+  const chordList = el('div', 'nola-chords');
+
+  /**
+   * The page reads top down: the field you change, the charts it makes, then the keys.
+   * See lessons/page-nola.md#nola-65
+   */
+  /**
+   * Which instrument the keys play, as the standard patch selector, with no label: it is
+   * the right end of the instrument footer. Not in `.pos-controls`, where demo/verify.mjs
+   * would click it mid-check. `what: 'sound'` is the noun in its hovers.
+   * See lessons/page-nola.md#nola-66
+   */
+  const instPick = createPicker({
+    what: 'sound',
+    prev: () => stepInst(-1),
+    next: () => stepInst(+1),
+    onPick: (i) => chooseInst(INSTRUMENTS[i].id),
+  });
+  /* The arrows are previous and next, not Piano and Rhodes, so they are named here and
+     never indexed; a stale index would still land on the Rhodes and pass.
+     See lessons/page-nola.md#nola-67 */
+  const [instBack, instFwd] = instPick.buttons;
+  const instCell = instPick.el.querySelector('.pos-pick-cell');
+
+  /* The Rhodes licence (CC BY-NC-SA 4.0) needs attribution, and the picker overwrites the
+     cell's title on every draw, so `drawInst`, the only caller of `show()`, writes the
+     credit back each time.
+     See lessons/page-nola.md#nola-68 */
+  const CREDIT = {
+    rhodes: 'Jeff Learman’s own 1977 Rhodes Mark I Stage 73, sampled as jRhodes3d at '
+      + 'five velocities and used here under CC BY-NC-SA 4.0',
+    piano: 'a sampled grand, FluidR3 GM, recorded at one velocity',
+  };
+  function drawInst() {
+    instPick.show(inst.name, INSTRUMENTS.indexOf(inst));
+    instCell.title = CREDIT[inst.id];
+  }
+  const chooseInst = (id) => { setInstrument(id); drawInst(); };
+  /* It wraps: over a list of two, a clamping arrow is dead at one end.
+     See lessons/page-nola.md#nola-69 */
+  const stepInst = (by) => {
+    const i = INSTRUMENTS.indexOf(inst);
+    chooseInst(INSTRUMENTS[(i + by + INSTRUMENTS.length) % INSTRUMENTS.length].id);
+  };
+  instPick.options(INSTRUMENTS.map((x) => x.name), INSTRUMENTS.indexOf(inst));
+  drawInst();
+
+  /* The checks press the control (by name, never by index) rather than calling
+     `setInstrument`, so the control itself stays graded.
+     See lessons/page-nola.md#nola-70 */
+  const pressInst = (id) => {
+    for (let n = 0; n < INSTRUMENTS.length && inst.id !== id; n++) instFwd.click();
+    return inst.id;
+  };
+
+  /**
+   * Where the chord is put, as against what it is. `root` is the symbol's own spelling.
+   * `lead` moves the hand least: 27 semitones over seven chords in chords-test.mjs,
+   * against 57 for close and 46 for root.
+   * See lessons/page-nola.md#nola-71
+   */
+  /* `lead` is the voicing in use. A learned row is drawn as played whatever this says;
+     this decides the typed line and the proposal.
+     See lessons/page-nola.md#nola-72 */
+  let voicing = 'lead';
+  /* The option labels say what each one does; the hover gives the sentence.
+     See lessons/page-nola.md#nola-73 */
+  const VOICE_SAYS = {
+    root: 'the notes exactly as the chord symbol spells them, stacked upward from the root',
+    close: 'the same notes packed as close together as they go, so one hand can hold them',
+    lead: 'each chord put where it moves your hand least from the one before it',
+    split: 'the root on its own for your left hand and the rest of the chord above it for your right',
+  };
+  const voicePick = createChoice({
+    /* `VOICING` is the term for the thing, so it stays; the options say what they do.
+       See lessons/page-nola.md#nola-74 */
+    label: 'VOICING',
+    /* `Split`: the root alone for the left hand and the rest above it (a rootless voicing
+       over a bass root, as chords.mjs names it).
+       See lessons/page-nola.md#nola-75 */
+    options: [['Exact', 'root'], ['Tight', 'close'], ['Smooth', 'lead'], ['Split', 'split']],
+    at: VOICINGS.indexOf('lead'),
+    /* A voicing press re-voices every row, learned ones included.
+       See lessons/page-nola.md#nola-76 */
+    onPick: (id) => { voicing = id; d.log(VOICE_SAYS[id]); redrawCharts({ revoice: true }); },
+    title: (id) => VOICE_SAYS[id],
+  });
+
+  /**
+   * The Rhodes is CC BY-NC-SA 4.0 and attribution is a term of it. LICENSE-jrhodes3d holds
+   * the full text; this line names both instruments.
+   * See lessons/page-nola.md#nola-77
+   */
+  /* Built and not drawn: the attribution a reader reaches is the picker's hover (`CREDIT`)
+     and the log. Appending this brings it back to the face.
+     See lessons/page-nola.md#nola-78 */
+  const credit = el('div', 'nola-credit');
+  credit.append(
+    'The piano is FluidR3 GM and the Rhodes is ',
+    el('a', '', "Jeff Learman's", { href: 'https://github.com/sfzinstruments/jlearman.jRhodes3d',
+      target: '_blank', rel: 'noopener' }),
+    " own 1977 Rhodes Mark I Stage 73, sampled as jRhodes3d and used here under ",
+    el('a', '', 'CC BY-NC-SA 4.0', { href: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+      target: '_blank', rel: 'noopener' }),
+    '.');
+
+  /* Declared above the SAVE control that reads it: a `const` used before its line throws
+     `Cannot access 'RECORDING' before initialization`.
+     See lessons/page-nola.md#nola-79 */
+  const RECORDING = q.get('rec') === '1';
+  /** every note this page sounded, with where it came from. See `press`. */
+  const plays = [];
+  const tape = [];
+  const tapeAt = () => Math.round(performance.now());
+
+  const instrument = el('div', 'nola-inst');
+  /* The voicing picker is built and not drawn, fixed at `lead`, the voicing that moves the
+     hand least. chords.mjs still grades all modes; drawing it again is one line.
+     See lessons/page-nola.md#nola-80 */
+  /* The instrument row is the keyboard's own footer (`keys.foot`), inside `.kbd` so it shares
+     its border and padding; the box is `width: fit-content` and a sibling below would not
+     match it. The plate, the bay button and the sound picker sit in it.
+     See lessons/page-nola.md#nola-81 */
+  const instFoot = keys.foot;
+  /* The nameplate at the left end of the row. `place: 'ends'` directly, not `plateSpec`,
+     which turns one line into `end` and its `margin-left: auto` would push the plate right.
+     See lessons/page-nola.md#nola-82 */
+  const plate = createNameplate({ lines: ['nola'], place: 'ends' });
+
+  /* On the patchbay: an engine node with a MIDI in and a local sound. Building it opens
+     nothing; Join does. A keyboard linked on /patchbay/ plays it alone; with no link every
+     MIDI input does. Its handlers are the four MIDI functions below, by name.
+     See lessons/page-nola.md#nola-83 */
+  const engine = createEngineNode({
+    slug: 'nola', label: 'Nola',
+    handlers: { onDown: midiDown, onUp: midiUp, onControl: midiControl, onProgram: midiProgram },
+    allOff: () => keys.panic(), log: d.log,
+  });
+  const bayUi = createEngineUi(engine, { el, log: d.log });
+  instFoot.append(plate.el, bayUi.el, instPick.el);
+  /* No credit under the keys: attribution is on the sound selector's hover and in the log,
+     and demo/nola/LICENSE-jrhodes3d and PROVENANCE-rhodes.json ship with the recordings.
+     See lessons/page-nola.md#nola-84 */
+  instrument.append(keysHost);
+
+  /* Only under `?rec=1`, so no visitor sees it and no harness press moves. It saves the take
+     and shows how much is in it.
+     See lessons/page-nola.md#nola-85 */
+  if (RECORDING) {
+    const bar = el('div', 'nola-rec');
+    const said = el('span', 'nola-rec-say', 'recording every key from the MIDI keyboard');
+    const save = el('button', 'pos-btn', 'Save take', { type: 'button' });
+    save.onclick = () => {
+      const doc = {
+        what: 'a take off the MIDI keyboard on this desk, raw note numbers before transpose',
+        when: new Date().toISOString(),
+        build: (document.querySelector('.pos-build') || {}).textContent || '',
+        transpose,
+        instrument: inst.id,
+        /* what SOUNDED, against `events` which is what ARRIVED. A timing question
+           about a loop can only be answered from this one. */
+        plays,
+        loops: keys.loops.states().map((state, i) => ({
+          slot: i + 1, state, lap: keys.loops.lap(i), tape: keys.loops.tape(i),
+        })).filter((l) => l.state !== 'empty' || l.tape.length),
+        gate: { LEARN_WINDOW, LEARN_GATE, LEARN_TIMES, minNotes: 3 },
+        events: tape,
+      };
+      const blob = new Blob([JSON.stringify(doc, null, 1)], { type: 'application/json' });
+      const a = el('a', '', '', { href: URL.createObjectURL(blob),
+        download: `nola-take-${Date.now()}.json` });
+      document.body.append(a); a.click(); a.remove();
+      d.log(`wrote a take of ${tape.length} messages and ${plays.length} sounded `
+          + `note(s) over `
+          + `${((tape.length ? tape[tape.length - 1].t - tape[0].t : 0) / 1000).toFixed(1)} s`);
+    };
+    const tick = () => {
+      said.textContent = tape.length
+        ? `${tape.length} messages over ${((tape[tape.length - 1].t - tape[0].t) / 1000)
+            .toFixed(1)} s. Play, then save.`
+        : 'recording every key from the MIDI keyboard. Nothing yet.';
+    };
+    setInterval(tick, 500);
+    bar.append(said, save);
+    instrument.append(bar);
+    d.log('this page is recording what you play, because it was opened with ?rec=1. '
+        + 'Play for a minute or two, press SAVE TAKE, and the file lands in your downloads');
+  }
+  /* The roll's mode sits beside the field it hides, since `Suggested` removes the field.
+     See lessons/page-nola.md#nola-86 */
+  const topRow = el('div', 'nola-top');
+  topRow.append(chordField.el);
+
+  /* See lessons/page-nola.md#nola-87 */
+  d.stack.add(topRow, chordList, instrument);
+
+  // ── the MIDI keyboard ─────────────────────────────────────────────────────
+
+  /**
+   * The MIDI handlers are named functions so the checks can drive them: there is no MIDI
+   * under a harness, and a check that called `press` directly would skip the transpose.
+   * See lessons/page-nola.md#nola-88
+   */
+  /**
+   * The tap: its own model of what is down, from raw MIDI messages, compared with
+   * `heldNotes` through `transpose`. Two independent sources, because the screen-key checks
+   * never touch the MIDI path.
+   * See lessons/page-nola.md#nola-89
+   */
+  const tap = {
+    on: 0, off: 0, pressed: 0, voiced: 0, late: 0, drops: new Map(),
+    /** what the WIRE says is down, raw, before this page touches it */
+    down: new Set(),
+    splits: 0, worst: 0,
+  };
+  const TAP_LOUD = q.get('tap') === '1';
+  let saidLost = false;
+  const tapDrop = (why, note) => {
+    tap.drops.set(why, (tap.drops.get(why) || 0) + 1);
+    d.log(`a note was dropped: ${why} (note ${note})`, 'warn');
+  };
+  /**
+   * Does the page hold what the wire says? Run after every message, since the moment a
+   * divergence appears is when it names a cause.
+   * See lessons/page-nola.md#nola-90
+   */
+  const tapCheck = (what, note) => {
+    const wire = new Set([...tap.down].map((n) => n + transpose));
+    const missing = [...wire].filter((n) => !heldNotes.has(n));
+    const extra = [...heldNotes].filter((n) => !wire.has(n));
+    tap.worst = Math.max(tap.worst, missing.length + extra.length);
+    if (TAP_LOUD) {
+      d.log(`${what} ${note}: wire holds ${[...wire].join(',') || 'nothing'}, `
+          + `page holds ${[...heldNotes].join(',') || 'nothing'}`);
+    }
+    if ((missing.length || extra.length) && !saidLost) {
+      saidLost = true;
+      d.log(`the keyboard and this page disagree about what is down. The wire says `
+          + `${[...wire].join(',') || 'nothing'} and the page says `
+          + `${[...heldNotes].join(',') || 'nothing'}. `
+          + `${missing.length} key(s) the page never took, ${extra.length} it never let go of. `
+          + `Open this page with ?tap=1 for every message`, 'warn');
+    }
+    return { missing, extra };
+  };
+
+  /**
+   * Under `?rec=1`, the raw wire (note numbers before transpose), so `LEARN_GATE`,
+   * `LEARN_WINDOW` and `LEARN_TIMES` can be tried against real playing; they were set from a
+   * synthetic session.
+   * See lessons/page-nola.md#nola-91
+   */
+  function midiDown(note, vel, ch, at) {
+    if (RECORDING) tape.push({ t: tapeAt(), on: note, vel });
+    tap.on++;
+    tap.down.add(note);
+    if (note < 48 && !flatSaid) {
+      flatSaid = true;
+      d.log(`this keyboard sent note ${note}, below the 48 a C to C controller starts at, `
+          + 'so it may be transposed down a semitone like the one on this desk', 'warn');
+    }
+    press(note + transpose, vel, at);
+    tapCheck('down', note);
+  }
+  function midiUp(note) {
+    if (RECORDING) tape.push({ t: tapeAt(), off: note });
+    tap.off++;
+    tap.down.delete(note);
+    lift(note + transpose);
+    tapCheck('up', note);
+  }
+  function midiControl(cc, value) {
+    if (pedal.control(cc, value) || cc === PEDAL_CC || ccSaid.has(cc)) return;
+    ccSaid.add(cc);
+    d.log(`controller ${cc} arrived and this page listens to ${PEDAL_CC} only, `
+        + `so open it with ?pedal=${cc} if that is the foot`);
+  }
+
+  /**
+   * The MK-425C number pad sends bank select LSB and MSB (both 0) then a program change, on
+   * channel 2. Program n is loop slot n, and program 0 is slot 10 as printed on the pad.
+   * The keyboard owns looping; this page only maps the number.
+   * See lessons/page-nola.md#nola-92
+   */
+  function midiProgram(program) {
+    const slot = program === 0 ? 9 : program - 1;
+    if (slot < 0 || slot >= keys.loops.slots) return;
+    keys.loops.press(slot);
+  }
+
+  /* `createMidi` cannot say which input a message came from, so while a /patchbay/ link is
+     open this path is shut and the linked keyboard arrives through `engine`.
+     See lessons/page-nola.md#nola-93 */
+  const omniHandlers = {
+    onDown: (...a) => engine.omni() && midiDown(...a),
+    onUp: (...a) => engine.omni() && midiUp(...a),
+    onControl: (...a) => engine.omni() && midiControl(...a),
+    onProgram: (...a) => engine.omni() && midiProgram(...a),
+  };
+  const midi = createMidi({
+    ...omniHandlers,
+    log: d.log,
+    /* The port names decide `Loop` (plugged in is not the Evolution plugged in) and the count
+       decides the log line. Runs on every port change, so plugging in later works.
+       See lessons/page-nola.md#nola-94 */
+    onPorts: (n, names = []) => {
+      d.log(n ? `${n} MIDI input${n === 1 ? '' : 's'} to listen to`
+              : 'no MIDI keyboard is plugged in, and the keys on screen still play');
+      /* The `Loop` half is `midi.mjs`'s now, through `loop: keys` below, with
+         the same two log lines this page used to write here, said only on a
+         change and after this one. */
+    },
+    loop: keys,
+  });
+  /* The tap is readable from outside for a check or the console. `drops` is a Map and
+     does not copy out, so it goes as an object.
+     See lessons/page-nola.md#nola-95 */
+  d.tap = () => ({ ...tap, down: [...tap.down], held: [...heldNotes],
+                   drops: Object.fromEntries(tap.drops) });
+  const ccSaid = new Set();
+  d.log(`the sustain pedal is read on controller ${PEDAL_CC}`
+      + (PEDAL_FLIP ? ', upside down, so 0 is the foot going down' : ''));
+  if (!PEDAL_FLIP) {
+    d.log('if the pedal works backwards, open this page with ?flip=1, or power the keyboard '
+        + 'up with the pedal unpressed, which is where that fault comes from');
+  }
+
+  // ── a phrase, for somebody with neither a keyboard nor a pedal ────────────
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const peak = () => {
+    if (!ana) return 0;
+    ana.getFloatTimeDomainData(anaBuf);
+    let p = 0;
+    for (let i = 0; i < anaBuf.length; i++) { const a = Math.abs(anaBuf[i]); if (a > p) p = a; }
+    return p;
+  };
+
+  /**
+   * The loudest partial in whatever is sounding, in Hz. Which partial does not matter: two
+   * notes from one recording are one spectrum scaled, so the ratio of readings taken at the
+   * same age is the ratio of rates.
+   * See lessons/page-nola.md#nola-96
+   */
+  function topHz() {
+    if (!fine) return 0;
+    fine.getFloatFrequencyData(fineBuf);
+    let best = -Infinity, at = 0;
+    for (let i = 2; i < fineBuf.length; i++) if (fineBuf[i] > best) { best = fineBuf[i]; at = i; }
+    return at * ctx.sampleRate / fine.fftSize;
+  }
+
+  /**
+   * The chords on screen, one small keyboard each: `pad: false` and `letters: false` make it
+   * a picture, and a press still sounds. Every chart is 25 keys from the C at or below the
+   * lowest note, since a slash bass can put an octave under an eleven semitone chord.
+   * See lessons/page-nola.md#nola-97
+   */
+  const charts = [];
+  let saidKey = null;
+  /* Declared here so `onOctave` above can reach it before `drawChords` exists. It checks the
+     roll's mode, since in `Played` the typed line would replace the learned rows with none.
+     See lessons/page-nola.md#nola-98 */
+  const redrawCharts = (o) => (mode === 'learn'
+    ? rebuildLearnRoll(o)
+    : drawChords(chordField.value()));
+  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+  /**
+   * One roll for all the chords, not a keyboard per chord. chords.mjs parses and voices,
+   * and the chord is moved into the instrument's window, never the window to the chord.
+   * See lessons/page-nola.md#nola-99
+   */
+  /* The roll's host is the keyboard itself, so it shares its width and `--k-min` (roll.mjs).
+     See lessons/page-nola.md#nola-100 */
+  /**
+   * Picking a row puts the chord on the keys as hints. roll.mjs reports and this page
+   * paints; the previous hint is cleared first, since a hint is a class on a key.
+   * See lessons/page-nola.md#nola-101
+   */
+  let hinted = [];
+  const showChord = (row) => {
+    for (const n of hinted) keys.lightNote(n, false, 'hint');
+    hinted = row ? row.notes : [];
+    for (const n of hinted) keys.lightNote(n, true, 'hint');
+  };
+  /* Eight rows of room even when empty (up to six learned plus a proposal), so the roll
+     does not grow while somebody plays.
+     See lessons/page-nola.md#nola-102 */
+  const roll = createRoll(keys.el, {
+    base: keys.base, keys: KEY_ORDER, map: KEY_MAP, sharps: KEY_SHARPS, prepend: true,
+    scroller: keys.keysEl,
+    minRows: 8,
+    onPick: (row) => showChord(row),
+  });
+
+  function drawChords(line) {
+    charts.length = 0;
+    const { chords, bad, key } = parseChords(line);
+    const rows = [];
+    for (const c of chords) {
+      /**
+       * The chord is shifted by octaves into the instrument's window, so a key sits in the
+       * same column in the roll and on the keyboard.
+       * See lessons/page-nola.md#nola-103
+       */
+      /**
+       * The voicing is chords.mjs's arithmetic (graded with no browser). `near` is the row
+       * already voiced before this one, which is what leading means.
+       * See lessons/page-nola.md#nola-104
+       */
+      const base = keys.base;
+      /**
+       * The typed line is voiced into what the letter keys reach (`REACH`, read off
+       * `QWERTY_CHROMATIC`), so it can be played on a laptop. Chords sit in the lower part
+       * and the keys above are left for a melody.
+       * See lessons/page-nola.md#nola-105
+       */
+      /**
+       * `split` gets the whole drawn keyboard: a bass note plus three above needs more than the
+       * fourteen letter semitones (`Fmaj7` would reach E4, 64, two above the top letter key).
+       * See lessons/page-nola.md#nola-106
+       */
+      const { notes: shifted, outside } = voiceChord(c.notes, {
+        mode: voicing, lo: base, hi: base + (voicing === 'split' ? SHOWN() : REACH),
+        near: rows.length ? rows[rows.length - 1].notes : [],
+        bass: c.bass !== null,
+      });
+      const label = [c.name, c.roman, outside.length
+        ? `${outside.length} above` : ''].filter(Boolean).join(' ');
+      rows.push({ label, notes: shifted });
+      charts.push({ chord: c, notes: shifted, outside, label });
+    }
+    showChord(null);
+    roll.setRows(rows);
+    /* A token that did not parse is shown back, never dropped.
+       See lessons/page-nola.md#nola-107 */
+    chordList.querySelector('.nola-bad')?.remove();
+    if (bad.length) {
+      chordList.append(el('div', 'nola-bad',
+        bad.map((b) => `${b.text} is not a chord, because ${b.why}`).join('. ')));
+    }
+    /* The numerals are read against the first chord's root, an inference, so the page says
+       which key it assumed.
+       See lessons/page-nola.md#nola-108 */
+    if (key !== null && key !== saidKey) {
+      saidKey = key;
+      d.log(`the numerals are read in the key of ${NOTE_NAMES[key]}, `
+          + 'taken from the first chord in the line');
+    }
+    return { chords, bad, key };
+  }
+
+  // ── the roll listening instead of reading ──
+  // The learning mode: chords you keep returning to join the roll, and after two it proposes
+  // a next one. Spec: research/chord-learning-2026-09-23.md; arithmetic: demo/shell/name.mjs.
+  // See lessons/page-nola.md#nola-109
+
+  /** How long after the last finger moves before the page decides what it heard.
+   *  A rolled chord is said to spread over 30 to 120 ms and a chord change at
+   *  100 beats a minute is 600 ms apart. Both ends of that are guesses. */
+  /* Notes closer than this are one chord. Measured on a 63 s take: 239 of 246 in-chord gaps
+     are under 60 ms and between-chord gaps start at 120 ms, so 90 sits in the empty valley.
+     See lessons/page-nola.md#nola-110 */
+  const LEARN_WINDOW = 90;
+  /**
+   * The floor only rejects an accidental brush: real holds are one hump (quartiles 269 and
+   * 506 ms), so no floor separates meant from passing chords. 120 ms keeps about 95 per cent
+   * of notes; repetition (`LEARN_TIMES`) does the rest.
+   * See lessons/page-nola.md#nola-111
+   */
+  const LEARN_GATE = 120;
+  /**
+   * Arrivals before a chord is kept. On a real 63 s take, three learns the two chords
+   * actually dwelt on, and two also admits a passing one.
+   * See lessons/page-nola.md#nola-112
+   */
+  const LEARN_TIMES = 3;
+  /** Four to six, per the research. A full roll says so rather than evicting. */
+  const LEARN_SLOTS = 6;
+  /**
+   * Which counted table the suggester reads: `?style=pop`, else jazz. The two disagree on the
+   * first suggestion in 71.2 per cent of shared contexts. A new style is one string here.
+   * See lessons/page-nola.md#nola-113
+   */
+  const LEARN_STYLE = q.get('style') === 'pop' ? 'pop' : 'jazz';
+  /**
+   * One seeded stream for every draw, so a session played the same way twice gives the same
+   * lines and checks do not flake; the stream advances, so repeats differ. `?seed=` changes it.
+   * See lessons/page-nola.md#nola-114
+   */
+  const DRAW_SEED = Number(q.get('seed')) || 20260925;
+  const draw = mkRandom(DRAW_SEED);
+  /**
+   * The table (12,746 bytes) is fetched on a played chord, never on a visit, through `pull`.
+   * Without it `suggest` falls back to a diatonic rule (1.4 per cent top 1 on held-out jazz
+   * against the table's 48.5).
+   * See lessons/page-nola.md#nola-115
+   */
+  let tablesJob = null;
+  function ensureTables() {
+    if (tablesJob) return tablesJob;
+    tablesJob = (async () => {
+      try {
+        const buf = await pull('/resources/chord-tables.json');
+        const got = useTables(JSON.parse(new TextDecoder().decode(buf)));
+        d.log(`the ${got.join(' and ')} chord tables arrived, ${Math.round(buf.byteLength / 1024)} KB `
+            + 'counted off 1,182 jazz standards and 890 pop chart entries, and this page reads the '
+            + `${LEARN_STYLE} one`);
+      } catch (e) {
+        d.log(`the counted chord tables did not arrive, because ${e.message}, so the `
+            + 'suggestions come from a diatonic rule that is much worse and says so', 'warn');
+      }
+    })();
+    return tablesJob;
+  }
+
+  /* `Played` is the default; `?learn=0` opens on the typed line.
+     See lessons/page-nola.md#nola-116 */
+  let mode = q.get('learn') === '0' ? 'type' : 'learn';
+  const settler = createSettler({ windowMs: LEARN_WINDOW, minNotes: 3 });
+  const tally = createTally({ times: LEARN_TIMES, minHoldMs: LEARN_GATE, slots: LEARN_SLOTS });
+  /** chord key -> the notes that were actually under the fingers, last time. */
+  const playedAs = new Map();
+  /** what has been admitted, in admission order. A row never moves and never
+   *  leaves, which is `positron-ui`'s rule arriving as a data structure. */
+  const learned = [];
+  /** the two chords being proposed. The only rows that ever go away. */
+  let guesses = [];
+  let settleTimer = 0, admitTimer = 0, saidKeyLine = '', saidFiat = false, lastGuess = null;
+  const saidUnsure = new Set();
+
+  const rowLabel = (name, outside) =>
+    [name, outside.length ? `${outside.length} above` : ''].filter(Boolean).join(' ');
+
+  /** Put a learned or proposed chord where this keyboard's hands can reach it,
+   *  which is the same arithmetic `drawChords` already uses. A row voiced any
+   *  other way is the one row on the page the player cannot play. */
+  /**
+   * A proposal is voiced into the whole drawn keyboard, beside the last chord played; the
+   * letter-key window (`REACH`) is for the typed line only.
+   * See lessons/page-nola.md#nola-117
+   */
+  /* `split` is wide wherever it is used; see `drawChords`.
+     See lessons/page-nola.md#nola-118 */
+  const voiceRow = (notes, near, { wide = false } = {}) => voiceChord(notes, {
+    mode: voicing, lo: keys.base, hi: keys.base + (wide || voicing === 'split' ? SHOWN() : REACH),
+    near, bass: false });
+
+  /**
+   * The chord name on screen is the keyboard footer's. This is the settled reading (over
+   * `LEARN_WINDOW`) that the tally, the roll and the checks use; null means nothing named,
+   * distinct from an unsure name.
+   * See lessons/page-nola.md#nola-119
+   */
+  let reading = null;
+  function showReading(r) {
+    /* Always one name; the margin decides how sure it looks.
+       See lessons/page-nola.md#nola-120 */
+    reading = r ? { label: r.label, sure: !!r.sure } : null;
+  }
+
+  /**
+   * Two proposals, two jobs: the first is what usually follows here, the second the best
+   * candidate this line has not used. Over 24 four chord loops the rule finds the real
+   * third chord at top 1 nine times and at top 2 fifteen times.
+   * See lessons/page-nola.md#nola-121
+   */
+  /** the proposal's notes, lit small on the keys, so the old one can be cleared */
+  let aiLit = [];
+  const lightGuess = (notes) => {
+    for (const n of aiLit) keys.lightNote(n, false, 'ai');
+    aiLit = notes || [];
+    for (const n of aiLit) keys.lightNote(n, true, 'ai');
+  };
+
+  /** when the proposal on screen was offered, and whether it has been played */
+  let guessAt = 0, guessPlayed = false, guessRedraws = 0, arriveTimer = 0;
+  /** every chord this page has ever proposed, so none of them is ever learned */
+  const proposed = new Set();
+  /**
+   * The current session's chords mixed into the table: +6.32 points of top 1 on 4,351
+   * held-out contexts, at no cost on the other measures (plans/plan-better-chords-2026-09-25.md
+   * section 14.2). A 64 chord window, nothing stored, gone with the tab.
+   * See lessons/page-nola.md#nola-122
+   */
+  const take = mkTake();
+  /**
+   * How long a proposal is left alone, so it is not replaced while you reach for it. A
+   * judgement, not a measurement: chords land every one to three seconds here. Playing the
+   * proposal ends the hold at once.
+   * See lessons/page-nola.md#nola-123
+   */
+  const GUESS_HOLD = 20000;
+
+  function drawGuesses({ force = false } = {}) {
+    /* Keep the one on screen if it is still unplayed and still fresh. It must be
+       re-added rather than left alone, because `addLearned` has already trimmed
+       the rows back to the learned ones by the time this runs. */
+    const keep = !force && guesses.length && !guessPlayed
+      && performance.now() - guessAt < GUESS_HOLD;
+    /* Keeping needs nothing: the proposal row is already on screen.
+       See lessons/page-nola.md#nola-124 */
+    if (keep) return;
+    /* Out with the old proposal, wherever it sits, and every row under it stays
+       exactly where it is. */
+    for (let i = roll.rows().length - 1; i >= 0; i--) {
+      if (roll.rows()[i].kind === 'guess') roll.dropRow(i);
+    }
+    guessRedraws++;
+    guesses = [];
+    lastGuess = null;
+    guessPlayed = false;
+    lightGuess([]);
+    if (mode !== 'learn' || learned.length < 2) return;
+    guessAt = performance.now();
+    const r = suggest({ chords: learned }, { style: LEARN_STYLE, rnd: draw, take });
+    if (!r.ok) return;
+    lastGuess = r;
+    /* The key is a fiat: two chords fit 3.33 of 24 keys on average and a key and its relative
+       minor share chords, so it cannot be inferred. `parseChords` supplies the sentence.
+       See lessons/page-nola.md#nola-125 */
+    if (r.says !== saidKeyLine) { saidKeyLine = r.says; d.log(r.says); }
+    let near = learned.length ? learned[learned.length - 1].notes : [];
+    /* One proposal, the `other` (pointwise mutual information) pick: it names the commonest
+       chord 1.0 per cent of the time against 16.2 for the probability pick, and is still 90.7
+       per cent attested over 251 held-out standards. Not yet judged by ear.
+       See lessons/page-nola.md#nola-126 */
+    /**
+     * Never propose a chord already in the roll. Filtered, not re-ranked, so suggest.mjs's
+     * order stands; if every answer is learned, nothing is proposed.
+     * See lessons/page-nola.md#nola-127
+     */
+    const mine = new Set(learned.map((l) => l.key));
+    const free = r.picks.filter((p) => {
+      const c = parseChord(p.name);
+      return c.ok && !mine.has(chordKey(c.root, c.quality));
+    });
+    const show = free.filter((p) => p.role === 'other').slice(0, 1);
+    for (const p of (show.length ? show : free.slice(0, 1))) {
+      const c = parseChord(p.name);
+      if (!c.ok) continue;
+      const { notes, outside } = voiceRow(c.notes, near, { wide: true });
+      near = notes;
+      guesses.push({ ...p, notes, outside });
+      { const pc = parseChord(p.name); if (pc.ok) proposed.add(chordKey(pc.root, pc.quality)); }
+      const at = roll.addRow({ kind: 'guess', notes, label: rowLabel(p.name, outside) });
+      /* Marked new only on this path, the one that computed a proposal; the mark comes off after.
+         See lessons/page-nola.md#nola-128 */
+      const rowEl = roll.el.querySelectorAll('.roll-row')[at];
+      if (rowEl) {
+        rowEl.dataset.new = '1';
+        keysHost.dataset.aiNew = '1';
+        clearTimeout(arriveTimer);
+        arriveTimer = setTimeout(() => {
+          delete rowEl.dataset.new;
+          delete keysHost.dataset.aiNew;
+        }, 3200);
+      }
+      /* The proposal is also hinted on the keys: the roll says what, the keyboard says where.
+         See lessons/page-nola.md#nola-129 */
+      lightGuess(notes);
+    }
+  }
+
+  function addLearned(key) {
+    /* The table is fetched on the first learned chord, not on the mode, since a visit opens
+       nothing; it arrives before the second chord, when the first proposal is drawn.
+       See lessons/page-nola.md#nola-130 */
+    ensureTables().then(() => { if (mode === 'learn' && learned.length >= 2) drawGuesses(); });
+    const { name, root, quality } = fromKey(key);
+    /* The roll is a log read downward: a new chord lands at the bottom and the proposal above
+       it does not move.
+       See lessons/page-nola.md#nola-131 */
+    /* A learned row is drawn as played if it fits the keys on screen; the voicing control
+       governs only the typed line and the proposal.
+       See lessons/page-nola.md#nola-132 */
+    const near = learned.length ? learned[learned.length - 1].notes : [];
+    const asPlayed = playedAs.get(key);
+    const fits = asPlayed && asPlayed.every((n) => n >= keys.base && n <= keys.base + SHOWN());
+    const { notes, outside } = fits
+      ? { notes: asPlayed, outside: false }
+      : voiceRow(notesOf(key), near);
+    learned.push({ key, name, root, quality, notes });
+    /* No numeral on a learned row: the inferred key can change when a third chord arrives, so
+       the key goes in the log instead.
+       See lessons/page-nola.md#nola-133 */
+    roll.addRow({ kind: 'learned', notes, label: rowLabel(name, outside) });
+    d.log(`${name} is in the roll now, after `
+        + `${(tally.msOf(key, performance.now()) / 1000).toFixed(1)} s of holding it`);
+    drawGuesses();
+  }
+
+  function admitNow(at) {
+    const { admitted, sayFull } = tally.check(at);
+    if (sayFull) {
+      d.log(`the roll is holding ${LEARN_SLOTS} chords already, so it has stopped learning `
+          + 'rather than dropping one you played earlier', 'warn');
+    }
+    for (const key of admitted) addLearned(key);
+  }
+
+  /** the notes of the last reading that counted, so a finger moving inside a
+   *  chord can be told from a chord change. Cleared when the hands come off. */
+  let lastSet = null;
+  /** the timer that gives a smaller chord its second window */
+  let subsetTimer = 0;
+  /**
+   * How long a smaller chord must stand before it is believed. Measured: chords are at least
+   * 120 ms apart and the median hold is 292 ms, so 250 ms is past a lifted finger.
+   * See lessons/page-nola.md#nola-134
+   */
+  const SUBSET_HOLD = 250;
+  function settleNow(at) {
+    const got = settler.settle(at);
+    if (!got) return;
+    /**
+     * A finger lifted is not a new chord: on a 46 s take, 55 of 181 transitions were a subset of
+     * the reading before. A subset keeps the fuller reading and re-tallies nothing; a superset
+     * is the chord arriving fully. Resets when the hands come off.
+     * See lessons/page-nola.md#nola-135
+     */
+    if (lastSet && got.notes.length < lastSet.length
+        && got.notes.every((n) => lastSet.includes(n))) {
+      /* A subset is held, not dropped: a smaller chord can follow (`Amin` after `Fmaj7`). It is read
+         if it is still exactly what is under the hands after `SUBSET_HOLD`; `heardChange` clears it.
+         See lessons/page-nola.md#nola-136 */
+      clearTimeout(subsetTimer);
+      const want = [...got.notes].sort((a, b) => a - b).join(',');
+      subsetTimer = setTimeout(() => {
+        if ([...heldNotes].sort((a, b) => a - b).join(',') !== want) return;
+        lastSet = null;                 // it stood, so it is a chord in its own right
+        settler.reset();
+        settler.held([...heldNotes], performance.now() - LEARN_WINDOW - 1);
+        settleNow(performance.now());
+      }, SUBSET_HOLD);
+      return;
+    }
+    clearTimeout(subsetTimer);
+    lastSet = [...got.notes];
+    const r = nameChord(got.notes);
+    if (!r.ok) { showReading(null); return; }
+    /* Two notes name nothing sure except a bare fifth, which the recogniser reaches by itself.
+       The note count gates the complaint and the margin gates the answer.
+       See lessons/page-nola.md#nola-137 */
+    showReading(got.enough ? r : null);
+    /* Below the margin there are two names. At a margin of 1.0 the recogniser is never wrong
+       on the 66.7 per cent of voicings it is sure of; the rest are genuinely ambiguous.
+       See lessons/page-nola.md#nola-138 */
+    /**
+     * It commits anyway: the margin decides only how loudly. A close reading loses the confident
+     * ink and `alts` keeps the other name. Stopping here left 40 to 108 readings a minute unwritten.
+     * See lessons/page-nola.md#nola-139
+     */
+    if (!got.enough) return;
+    const key = chordKey(r.root, r.quality);
+    /**
+     * The take is fed here, above every early return, with every settled chord including repeats.
+     * `heard` needs a source: a suggester fed its own output cycles 56.8 per cent against 50.2.
+     * `take.refused` is what the negative control reads.
+     * See lessons/page-nola.md#nola-140
+     */
+    take.heard(r, proposed.has(key) ? 'suggested' : 'played');
+    /* Keep where the hands were as well as the key: `chordKey` drops the voicing. The last way
+       a chord was played is the one kept.
+       See lessons/page-nola.md#nola-141 */
+    /* Playing the proposal ends its hold; matched by chord key, so any voicing counts.
+       See lessons/page-nola.md#nola-142 */
+    /**
+     * Trying the proposal does not teach it, so the suggester cannot feed itself.
+     * See lessons/page-nola.md#nola-143
+     */
+    if (guesses.length) {
+      const c = parseChord(guesses[guesses.length - 1].name);
+      if (c.ok && chordKey(c.root, c.quality) === key && !guessPlayed) guessPlayed = true;
+    }
+    /**
+     * Any chord this page has ever proposed, not only the one on screen, so the rule is
+     * predictable. The cost: a suggestion you adopt is never learned.
+     * See lessons/page-nola.md#nola-144
+     */
+    if (proposed.has(key)) { showReading(r); return; }
+    /**
+     * While a proposal is up and unplayed, nothing sharing its root is learned, since hunting
+     * for a chord passes through others on the same root. Played or stale, the root is free again.
+     * See lessons/page-nola.md#nola-145
+     */
+    if (guesses.length && !guessPlayed) {
+      const g = parseChord(guesses[guesses.length - 1].name);
+      if (g.ok && g.root === r.root) { showReading(r); return; }
+    }
+    playedAs.set(key, [...got.notes].sort((a, b) => a - b));
+    tally.hold(key, at);
+    const due = tally.dueAt(at);
+    if (due !== null) {
+      admitTimer = setTimeout(() => admitNow(performance.now()), Math.max(0, due - at));
+    }
+  }
+
+  /**
+   * Called from `tellRoll`: reads `heldNotes` (fingers, not voices), so a pedal cannot teach
+   * a chord. A function declaration reached from an arrow defined above; nothing calls either
+   * until a key is pressed.
+   * See lessons/page-nola.md#nola-146
+   */
+  function heardChange() {
+    if (mode !== 'learn') return;
+    clearTimeout(settleTimer);
+    clearTimeout(admitTimer);
+    clearTimeout(subsetTimer);
+    const now = performance.now();
+    /* The fingers moved, so whatever was being held is no longer being held.
+       The tally banks it and the next settle starts a new one. */
+    tally.release(now);
+    const due = settler.held([...heldNotes], now);
+    if (due === null) { lastSet = null; showReading(null); return; }
+    settleTimer = setTimeout(() => settleNow(performance.now()), Math.max(0, due - now));
+  }
+
+  /**
+   * Re-voice every learned row. An octave press keeps the played voicing; a voicing press
+   * (`revoice`) is a request to move them, so it overrides it.
+   * See lessons/page-nola.md#nola-147
+   */
+  function rebuildLearnRoll({ revoice = false } = {}) {
+    const was = roll.picked();
+    const rows = [];
+    for (const l of learned) {
+      /* As played, unless `revoice` is set or the window has moved off the played notes.
+         See lessons/page-nola.md#nola-148 */
+      const asPlayed = playedAs.get(l.key);
+      const fits = !revoice && asPlayed
+        && asPlayed.every((n) => n >= keys.base && n <= keys.base + SHOWN());
+      const { notes, outside } = fits
+        ? { notes: asPlayed, outside: false }
+        : voiceRow(notesOf(l.key), rows.length ? rows[rows.length - 1].notes : []);
+      l.notes = notes;
+      rows.push({ kind: 'learned', notes, label: rowLabel(l.name, outside) });
+    }
+    showChord(null);
+    roll.setRows(rows);
+    /* `setRows` cancels the selection; put it back, since the player still chose a row.
+       `pick` toggles, so it is called only if something was picked and the row still exists.
+       See lessons/page-nola.md#nola-149 */
+    if (was >= 0 && was < rows.length) roll.pick(was);
+    drawGuesses();
+  }
+
+  /**
+   * `say` is false only on a load into the typed mode, which has nothing to announce.
+   * See lessons/page-nola.md#nola-150
+   */
+  function applyMode(say) {
+    clearTimeout(settleTimer);
+    clearTimeout(admitTimer);
+    settler.reset();
+    tally.release(performance.now());
+    /* The reading is dropped on every mode change, or the last chord of the old mode would
+       sit in the state the checks read.
+       See lessons/page-nola.md#nola-151 */
+    showReading(null);
+    /* In `Played` the chord field leaves the document rather than taking `hidden`, which
+       `.pos-field`'s `display: inline-flex` overrides. It is also disabled, since a detached
+       field can still be typed into through a reference.
+       See lessons/page-nola.md#nola-152 */
+    if (mode === 'learn') chordField.el.remove();
+    else if (!chordField.el.isConnected) topRow.append(chordField.el);
+    chordField.disabled(mode === 'learn');
+    if (mode === 'learn') {
+      showReading(null);
+      rebuildLearnRoll();
+    } else {
+      drawChords(chordField.value());
+    }
+    if (!say) return;
+    if (mode === 'learn') {
+      /* `C6` and `Am7` are the same four notes; this is the one arbitrary choice. Dropping
+         sixths instead takes the confident rate from 32.8 per cent to 72.0.
+         See lessons/page-nola.md#nola-153 */
+      if (!saidFiat) {
+        saidFiat = true;
+        d.log('a sixth chord and a minor seventh a third below it are the same four notes, '
+            + 'so this page always reads C6 as Amin7 rather than guessing between them');
+      }
+      d.log(`play a chord, leave it, and play it again and it goes into the roll for good. `
+          + `A chord is kept when you come back to it ${LEARN_TIMES} times, and touching it on `
+          + `the way past does not count. Once two are in, one more is proposed under them`);
+    } else {
+      d.log('the roll is the line you type again, and the chords it learned are kept for '
+          + 'when you come back to it');
+    }
+  }
+
+  function setMode(id) {
+    if (id === mode) return;
+    mode = id;
+    applyMode(true);
+  }
+
+  /**
+   * Not in `.pos-controls`, where demo/verify.mjs would click it mid-check; the page's own
+   * check presses it. Two named modes is `createChoice`: both names readable, one lit.
+   * See lessons/page-nola.md#nola-154
+   */
+  const modePick = createChoice({
+    label: 'ROLL',
+    /* `Played` first and default. Checks that press by index see `buttons[0]` as `Played`.
+       See lessons/page-nola.md#nola-155 */
+    /* The label is `Suggested`; the value stays `learn`, which the checks and the query use.
+       See lessons/page-nola.md#nola-156 */
+    options: [['Suggested', 'learn'], ['Typed', 'type']],
+    at: mode === 'learn' ? 0 : 1,
+    onPick: (id) => setMode(id),
+    title: (id) => (id === 'learn'
+      ? 'the chords you keep coming back to go into the roll by themselves, and one more '
+        + 'is proposed under them'
+      : 'the roll is the line of chords typed in the field beside this'),
+  });
+  topRow.prepend(modePick.el);
+
+  // ── what only this page can say ──
+  // These run for everybody: they grade data already in hand. Anything that opens a file,
+  // makes a sound, presses a control or moves the picture is behind `SELFCHECK`.
+  // See lessons/page-nola.md#nola-157
+
+  d.assert('one recording every minor third, from the bottom of a piano to the top',
+    PIANO.notes.length === 30 && PIANO.notes[0] === 21 && PIANO.notes[29] === 108
+    && PIANO.notes.every((n, i) => i === 0 || n - PIANO.notes[i - 1] === 3),
+    `${PIANO.notes.length} notes, ${PIANO.notes[0]} to ${PIANO.notes[29]}, three apart`);
+
+  /* The shift assert means something only because the set is sparse: 58 of 88 keys are bent.
+     See lessons/page-nola.md#nola-158 */
+  {
+    let worstShift = 0, bent = 0;
+    for (let n = 21; n <= 108; n++) {
+      const s = Math.abs(n - nearestIn(PIANO.notes, n));
+      if (s > worstShift) worstShift = s;
+      if (s) bent++;
+    }
+    d.assert('every key on a piano is within one semitone of a recording',
+      worstShift <= 1 && bent === 58,
+      `worst bend ${worstShift} semitone across notes 21 to 108, and ${bent} of 88 keys are bent at all`);
+  }
+
+  /* The Rhodes is worse inside its range (gaps of 3 to 6 semitones), and worse still above
+     note 96: the Stage 73 stops at MIDI 100. The assert says so in its detail.
+     See lessons/page-nola.md#nola-159 */
+  {
+    let worst = 0, bent = 0, top = 0;
+    for (let n = 29; n <= 96; n++) {
+      const s = Math.abs(n - nearestIn(RHODES.notes, n));
+      if (s > worst) worst = s;
+      if (s) bent++;
+    }
+    for (let n = 97; n <= 108; n++) top = Math.max(top, n - nearestIn(RHODES.notes, n));
+    d.assert('every key the Rhodes covers is within three semitones of a recording',
+      worst === 3 && bent === 53 && top === 12,
+      `worst bend ${worst} semitones over notes 29 to 96, ${bent} of those 68 keys bent, `
+      + `and ${top} semitones at note 108, which is above the real instrument`);
+  }
+
+  /* Two independent sources: the search against `RHODES_KEYS`, the author's `lokey`/`hikey`.
+     See lessons/page-nola.md#nola-160 */
+  {
+    let same = 0, off = [];
+    for (let n = 21; n <= 108; n++) {
+      const mine = nearestIn(RHODES.notes, n);
+      const his = RHODES.notes[RHODES_KEYS.findIndex(([lo, hi]) => n >= lo && n <= hi)];
+      if (mine === his) same++; else off.push(`${n}: ${mine} not ${his}`);
+    }
+    d.assert('the recording the Rhodes reaches for is the one its author\'s own key map names',
+      same === 88 && off.length === 0,
+      off.length ? off.slice(0, 3).join(', ') : `all 88 keys agree, including 32, 57 and 68 `
+        + 'where two recordings are the same distance away');
+  }
+
+  /* The layer table with no sound: layer 1 is the hardest file and layer 5 the softest.
+     See lessons/page-nola.md#nola-161 */
+  {
+    const seq = [];
+    for (let v = 1; v <= 127; v++) seq.push(layerFor(v));
+    const falls = seq.every((l, i) => i === 0 || l <= seq[i - 1]);
+    const bands = [...new Set(seq)];
+    d.assert('the softest press picks the softest recording and the hardest picks the hardest',
+      layerFor(1) === 5 && layerFor(127) === 1 && falls && bands.length === 5,
+      `velocity 1 to 127 runs through layers ${bands.join(' then ')}, `
+      + `crossing at ${seq.map((l, i) => (i && l !== seq[i - 1] ? i + 1 : 0)).filter(Boolean).join(', ')}`);
+  }
+
+  /* The holes: without the fallback a hard press on the top notes would ask for a missing
+     file.
+     See lessons/page-nola.md#nola-162 */
+  d.assert('a layer that stops short falls back to the one its author plays instead',
+    RHODES.layerAt(81, 1) === 2 && RHODES.layerAt(91, 3) === 4
+    && RHODES.layerAt(76, 1) === 1 && RHODES.layerAt(65, 3) === 3
+    && RHODES.notes.every((n) => [1, 2, 3, 4, 5].every((l) => RHODES.layerAt(n, l) !== null)),
+    `note 81 at the hardest layer plays his layer ${RHODES.layerAt(81, 1)} file and note 91 `
+    + `at layer 3 plays his layer ${RHODES.layerAt(91, 3)}, and every one of the 75 `
+    + 'note and layer pairs resolves to a file that exists');
+
+  d.assert('a visit asks for no audio at all, counted rather than read off the page',
+    gotFiles === 0 && gotBytes === 0,
+    `${gotFiles} files and ${gotBytes} bytes before anything was pressed`);
+
+  /* `__demo.logs`, not `d.logs`: the page's handle can write a line but not read them back.
+     See lessons/page-nola.md#nola-163 */
+  d.assert('the pedal is read on one controller, and the page says which',
+    pedal.cc === PEDAL_CC && pedal.flipped() === PEDAL_FLIP
+    && window.__demo.logs.some((l) => l.msg.includes(`controller ${PEDAL_CC}`)),
+    `controller ${PEDAL_CC}${PEDAL_CC === SUSTAIN_CC ? ', the default' : ', from the query'}`
+    + `, read ${PEDAL_FLIP ? 'upside down' : 'the right way up'}`);
+
+  /* Negative control for `?flip=1`: two pedals, one byte, and they must disagree. The
+     on-page switch is never flipped; it sends what the specification asks for.
+     See lessons/page-nola.md#nola-164 */
+  {
+    const mine = createPedal({ cc: PEDAL_CC, flip: PEDAL_FLIP });
+    const other = createPedal({ cc: PEDAL_CC, flip: !PEDAL_FLIP });
+    mine.control(PEDAL_CC, 127);
+    other.control(PEDAL_CC, 127);
+    d.assert('reading the pedal upside down reaches the opposite conclusion from one byte',
+      mine.down() !== other.down() && mine.down() === !PEDAL_FLIP,
+      `a value of 127 reads ${mine.down() ? 'down' : 'up'} here and `
+      + `${other.down() ? 'down' : 'up'} the other way up`);
+  }
+
+  async function checks() {
+    /**
+     * Driven through `press`, `lift` and `pedal.control`, the real handlers, since there is no
+     * MIDI under a harness.
+     * See lessons/page-nola.md#nola-165
+     */
+    const quiet = async () => { keys.panic(); await sleep(350); };
+
+    await checkPatchbay();
+
+    /* The checks put the page in the typed mode and back after, so `?learn=1` does not change
+       which half of the page is graded.
+       See lessons/page-nola.md#nola-166 */
+    const openedIn = mode;
+    modePick.buttons[1].click();   // TYPED, where the typed-line checks belong
+
+    /**
+     * The cheap checks go first: demo/verify.mjs leaves after about two seconds with no new
+     * assert, and audio checks first cost 18 of 25 asserts while the run read green.
+     * The count is the signal, not the colour.
+     * See lessons/page-nola.md#nola-167
+     */
+    {
+      const { chords, bad } = drawChords('Cmaj C9 F/C Fm6/C');
+      d.assert('the chord line draws one row per chord, with the chord as dots on it',
+        chords.length === 4 && bad.length === 0 && charts.length === 4
+        && keys.el.querySelectorAll('.roll-row').length === 4,
+        `${chords.length} chords, ${keys.el.querySelectorAll('.roll-row').length} rows, `
+        + `${bad.length} refused`);
+
+      /* The numerals read back off the page: the one on screen matches, and `Fm6/C` is lower case
+         where `F/C` is not. chords-test.mjs grades the arithmetic.
+         See lessons/page-nola.md#nola-168 */
+      const drawn = [...keys.el.querySelectorAll('.roll-label')].map((t) => t.textContent);
+      d.assert('each chord is drawn with its numeral, and the case says which third it has',
+        drawn.join(', ') === 'Cmaj I, C9 I, F/C IV, Fmin6/C iv',
+        drawn.join(', '));
+
+      /* The dots are counted off the painted picture, not off the array the page built.
+         See lessons/page-nola.md#nola-169 */
+      const lit = [...keys.el.querySelectorAll('.roll-row')]
+        .map((r) => r.querySelectorAll('.roll-cell.on').length);
+      const want = charts.map((c) => c.chord.notes.length);
+      d.assert('every note of every chord is a dot, and nothing else is',
+        lit.join(',') === want.join(',') && charts.every((c) => c.outside.length === 0),
+        `${lit.join(',')} dots against ${want.join(',')} notes`);
+
+      /* The roll and the keyboard are one window, measured as column positions in pixels; they
+         share only `placeKey`, so this is what keeps them agreeing.
+         See lessons/page-nola.md#nola-170 */
+      const colsOf = (root, pick) => {
+        const box = root.getBoundingClientRect();
+        return [...root.children].filter(pick).slice(0, 5)
+          .map((k) => Math.round(k.getBoundingClientRect().left - box.left));
+      };
+      const white = (el) => !el.classList.contains('sharp');
+      const onRoll = colsOf(keys.el.querySelector('.roll-lane'), white);
+      const onKeys = colsOf(keysHost.querySelector('.keys'), white);
+      d.assert('the roll lines up with the white keys under it, column for column',
+        onRoll.join(',') === onKeys.join(','),
+        `roll at ${onRoll.join(',')} px against ${onKeys.join(',')} px on the instrument`);
+
+      /* The instrument switch is inside `keys.el`, under the component's own footer, its right
+         edge at the box's: three claims, three rects, and inside `.kbd` is what `glued` means.
+         See lessons/page-nola.md#nola-171 */
+      const footBox = instFoot.getBoundingClientRect();
+      const pickBox = instPick.el.getBoundingClientRect();
+      const padBox = keys.el.querySelector('.kpad').getBoundingClientRect();
+      const underPad = Math.round((footBox.top - padBox.bottom) * 10) / 10;
+      const offRight = Math.round((footBox.right - pickBox.right) * 10) / 10;
+      /* The row bleeds to the box's border, so its right-hand control sits `--kbd-pad` in, the
+         inset the keys keep; read off the box, not typed.
+         See lessons/page-nola.md#nola-172 */
+      const kbdPad = parseFloat(getComputedStyle(keys.el).getPropertyValue('--kbd-pad'));
+      d.assert('the instrument switch is a footer inside the keyboard\u2019s own box, hard right',
+        instFoot.parentElement === keys.el
+        && underPad >= 8 && underPad <= 12 && Math.abs(offRight - kbdPad) < 1
+        && pickBox.width < footBox.width,
+        `${underPad} px under the keyboard\u2019s own footer, ${offRight} px in from the `
+        + `right edge against a ${kbdPad} px box inset, and ${Math.round(pickBox.width)} px `
+        + `of control in a ${Math.round(footBox.width)} px row`);
+
+      /* The plate's left edge, which is what tells left from right placement (`data-place="end"`
+         would push it right). `plate.shown()` reads the computed `text-transform`, the render.
+         See lessons/page-nola.md#nola-173 */
+      /* The inset is ink against ink, not padding against a token: a button's border and padding
+         put its letter 10 px past its box. The footer's left inset is
+         `calc(var(--kbd-pad) + var(--kpad-pad) + 1px)`, 1 px being the controls' border.
+         See lessons/page-nola.md#nola-174 */
+      const inkLeft = (e) => {
+        const r = document.createRange(); r.selectNodeContents(e);
+        return r.getBoundingClientRect().left;
+      };
+      const plateBox = plate.el.getBoundingClientRect();
+      /* The reference is the pad row's left edge plus the ink inset of a button with a word in it,
+         not one named control: a missing selector throws, and an icon button centres its glyph.
+         See lessons/page-nola.md#nola-175 */
+      const padRow = keys.el.querySelector('.kpad');
+      const wordBtn = [...padRow.querySelectorAll('button')]
+        .find((b) => (b.textContent || '').trim().length > 1);
+      const inset = inkLeft(wordBtn) - wordBtn.getBoundingClientRect().left;
+      const ctlInk = padRow.getBoundingClientRect().left + inset;
+      const nameInk = inkLeft(plate.el.querySelector('.panel-plate-l'));
+      const between = Math.round(pickBox.left - plateBox.right);
+      d.assert('the page’s own nameplate is at the left end of that footer, its letter under the row above',
+        plate.el.parentElement === instFoot && between > 0
+        && plate.shown().join(' ') === 'NOLA'
+        && Math.abs(nameInk - ctlInk) < 0.6,
+        `it reads ${plate.shown().join(' ')}, its letter at x${nameInk.toFixed(2)} against `
+        + `x${ctlInk.toFixed(2)}, which is the row above starting at `
+        + `x${padRow.getBoundingClientRect().left.toFixed(2)} plus the `
+        + `${inset.toFixed(2)} px "${(wordBtn.textContent || '').trim()}" sits inside its own box, `
+        + `and ${between} px of row between it and the control`);
+
+      /* The two rows are separated by a line drawn in the box's own edge colour, read off the box.
+         It runs border to border at both ends, so it is `--kbd-pad` wider than the pad row above,
+         and that difference is asserted.
+         See lessons/page-nola.md#nola-176 */
+      const footCss = getComputedStyle(instFoot);
+      const boxCss = getComputedStyle(keys.el);
+      const boxBox = keys.el.getBoundingClientRect();
+      const bL = Math.round((footBox.left - boxBox.left) * 10) / 10;
+      const bR = Math.round((boxBox.right - footBox.right) * 10) / 10;
+      const edge = parseFloat(boxCss.borderLeftWidth);
+      d.assert('one line right across the inside of the keyboard’s box, in the box’s own ink',
+        footCss.borderTopStyle === 'solid'
+        && Math.round(parseFloat(footCss.borderTopWidth)) === 1
+        && footCss.borderTopColor === boxCss.borderTopColor
+        && Math.abs(bL - edge) < 0.6 && Math.abs(bR - edge) < 0.6
+        && Math.abs((padBox.left - footBox.left) - kbdPad) < 0.6,
+        `${footCss.borderTopWidth} of ${footCss.borderTopColor} against the box’s own `
+        + `${boxCss.borderTopWidth} ${boxCss.borderTopColor}, reaching the box’s `
+        + `${edge} px border with ${bL} px on the left and ${bR} px on the right, `
+        + `and the pad row above it starting ${Math.round((padBox.left - footBox.left) * 10) / 10} px further in`);
+
+      /* The first row is as far from the top as the rows are from each other, measured as the two
+         distances rather than the padding that produces them.
+         See lessons/page-nola.md#nola-177 */
+      {
+        const rollBox = keys.el.querySelector('.roll').getBoundingClientRect();
+        /* The dot is a pseudo-element centred in the cell's content box, not the cell, so its centre
+           is computed from the content box.
+           See lessons/page-nola.md#nola-178 */
+        const midOf = (row) => {
+          const c = row.querySelector('.roll-cell.on') || row.querySelector('.roll-cell');
+          const b = c.getBoundingClientRect();
+          const pt = parseFloat(getComputedStyle(c).paddingTop) || 0;
+          return b.top + pt + (b.height - pt) / 2 - rollBox.top;
+        };
+        const rws = [...keys.el.querySelectorAll('.roll-row')];
+        const first = midOf(rws[0]);
+        const step = rws.length > 1 ? midOf(rws[1]) - first : 0;
+        d.assert('the first row sits as far from the top as the rows sit from each other',
+          rws.length > 1 && Math.abs(first - step) <= 4,
+          `the first dot is ${first.toFixed(1)} px below the top and the rows are `
+          + `${step.toFixed(1)} px apart`);
+      }
+
+      /* The roll's black-key dots sit on the white-key join, without the keyboard's black-key
+         offset; measured as a distance from the join.
+         See lessons/page-nola.md#nola-179 */
+      const laneBox = keys.el.querySelector('.roll-lane').getBoundingClientRect();
+      const firstSharp = [...keys.el.querySelector('.roll-lane').children]
+        .find((el) => el.classList.contains('sharp'));
+      const sharpMid = firstSharp
+        ? firstSharp.getBoundingClientRect().left + firstSharp.getBoundingClientRect().width / 2
+          - laneBox.left
+        : 0;
+      const joins = colsOf(keys.el.querySelector('.roll-lane'), white);
+      const nearestJoin = joins.reduce((b, j) => (Math.abs(j - sharpMid) < Math.abs(b - sharpMid) ? j : b),
+        joins[0]);
+      d.assert('and a black dot sits on the join between two white keys, not beside it',
+        Math.abs(sharpMid - nearestJoin) <= 2,
+        `the first black dot's centre is ${sharpMid.toFixed(1)} px and the join it `
+        + `straddles is at ${nearestJoin} px, ${Math.abs(sharpMid - nearestJoin).toFixed(1)} px apart`);
+
+      /* The roll's only controls are its rows, one each; no octave pair or `Panic` per chord.
+         See lessons/page-nola.md#nola-180 */
+      d.assert('the roll carries one control per chord and no pad of its own',
+        roll.el.querySelectorAll('button').length === 4
+        && roll.el.querySelectorAll('.kpad').length === 0
+        && keysHost.querySelectorAll('.kpad').length === 1,
+        `${roll.el.querySelectorAll('button').length} rows, `
+        + `${roll.el.querySelectorAll('.kpad').length} pads in the roll`);
+
+      /* Picking a row puts the chord on the keys: driven through `pick`, read off the painted keys.
+         See lessons/page-nola.md#nola-181 */
+      roll.pick(2);                                   // F/C IV
+      const litKeys = keysHost.querySelectorAll('.k.hint').length;
+      const wantKeys = charts[2].notes.filter((n) => n >= keys.base && n <= keys.base + 24).length;
+      d.assert('picking a row puts that chord on the keys under it',
+        litKeys === wantKeys && litKeys > 0 && roll.picked() === 2,
+        `${litKeys} keys lit against ${wantKeys} notes in ${charts[2].label}`);
+      /* The row is painted to the box's edges while its lane stays with the keys. Measured on the
+         roll's box, since a `::before` has no rect; a negative offset inside a scroller is clipped.
+         See lessons/page-nola.md#nola-182 */
+      {
+        const box = keys.el.getBoundingClientRect();
+        const lane = roll.el.querySelector('.roll-lane').getBoundingClientRect();
+        const ground = roll.el.getBoundingClientRect();
+        d.assert('a picked row is painted to the box edges while its lane stays with the keys',
+          ground.left - box.left <= 2 && lane.left - box.left >= 8,
+          `the roll spans from ${(ground.left - box.left).toFixed(1)} px inside the box `
+          + `and its lane sits at ${(lane.left - box.left).toFixed(1)} px, with the keys`);
+      }
+
+      /* Negative control: a second press takes the hint off again.
+         See lessons/page-nola.md#nola-183 */
+      /* The other direction: pressing keys (not `setHeld`) lights the row.
+         See lessons/page-nola.md#nola-184 */
+      for (const n of charts[2].notes) keys.press(keys.keyOf(n));
+      await sleep(40);
+      const litRow = roll.el.querySelectorAll('.roll-row[data-held]').length;
+      const rightRow = roll.el.children[2]?.dataset.held === '1';
+      for (const n of charts[2].notes) keys.release(keys.keyOf(n));
+      await sleep(40);
+      d.assert('playing a chord lights its own row and no other',
+        litRow === 1 && rightRow
+        && roll.el.querySelectorAll('.roll-row[data-held]').length === 0,
+        `${litRow} row lit while held, ${roll.el.querySelectorAll('.roll-row[data-held]').length} after`);
+
+      roll.pick(2);
+      d.assert('and picking it again takes the chord back off them',
+        keysHost.querySelectorAll('.k.hint').length === 0 && roll.picked() === -1,
+        `${keysHost.querySelectorAll('.k.hint').length} keys still lit`);
+
+      /* The voicing control changes what is drawn, read off the picture. The negative half: a
+         picker wired to nothing leaves the dots where they were.
+         See lessons/page-nola.md#nola-185 */
+      {
+        const dotsNow = () => [...keys.el.querySelectorAll('.roll-row')]
+          .map((r) => [...r.querySelectorAll('.roll-cell.on')].length).join(',');
+        const spanNow = () => charts.map((c) => Math.max(...c.notes) - Math.min(...c.notes));
+        /* `set(index)` is choice.mjs's word; `pick(id)` is roll.mjs's and throws here.
+           See lessons/page-nola.md#nola-186 */
+        voicePick.set(VOICINGS.indexOf('root'));
+        const spelled = spanNow(), spelledDots = dotsNow();
+        voicePick.set(VOICINGS.indexOf('lead'));
+        const led = spanNow();
+        d.assert('the voicing control really moves the chords rather than relabelling them',
+          spelled.join(',') !== led.join(',') && dotsNow() === spelledDots,
+          `spelled spans ${spelled.join(',')} against ${led.join(',')} when led, `
+          + `and the same ${spelledDots} dots either way`);
+        d.assert('and every note of every chord lands on the keys under it',
+          charts.every((c) => c.outside.length === 0)
+          && charts.every((c) => c.notes.every((n) => n >= keys.base && n <= keys.base + 24)),
+          charts.map((c) => `${c.label} ${Math.min(...c.notes)}-${Math.max(...c.notes)}`).join(', '));
+
+        /* The split voicing is drawn: its bass note must land on the drawn keys. Read off the
+           picture, and the control is put back after for the checks that follow.
+           See lessons/page-nola.md#nola-187 */
+        voicePick.set(VOICINGS.indexOf('split'));
+        const splitDots = dotsNow(), splitSpans = spanNow();
+        const under = charts.every((c) =>
+          c.notes[0] === Math.min(...c.notes) && c.notes[1] - c.notes[0] >= 1);
+        d.assert('the split voicing puts a note under every chord and the roll draws every one of them',
+          under && charts.every((c) => c.outside.length === 0)
+          && charts.every((c) => c.notes.every((n) => n >= keys.base && n <= keys.base + SHOWN()))
+          && splitDots === spelledDots,
+          `${charts.map((c) => `${c.label} ${c.notes.join(',')}`).join(', ')}, `
+          + `spanning ${splitSpans.join(',')} against ${spelled.join(',')} spelled, `
+          + `the same ${splitDots} dots, and all of it inside `
+          + `${keys.base} to ${keys.base + SHOWN()}`);
+        voicePick.set(VOICINGS.indexOf('lead'));
+      }
+
+      /* The roll is one tab stop and the arrows move inside it: one row at 0 and every other
+         at -1, since a roving tabindex that leaves the old one is as bad as none.
+         See lessons/page-nola.md#nola-188 */
+      {
+        const tabs = () => [...keys.el.querySelectorAll('.roll-row')].map((r) => r.tabIndex);
+        const atRest = tabs();
+        roll.focus(2);
+        const moved = tabs();
+        const landed = document.activeElement === keys.el.querySelectorAll('.roll-row')[2];
+        roll.focus(0);
+        d.assert('the roll is one tab stop, and the arrows move the landing row inside it',
+          atRest.filter((t) => t === 0).length === 1 && atRest[0] === 0
+          && moved.filter((t) => t === 0).length === 1 && moved[2] === 0
+          && moved.filter((t) => t === -1).length === moved.length - 1 && landed,
+          `${atRest.join(',')} at rest became ${moved.join(',')} after moving to row 2, `
+          + `and the browser put focus there`);
+      }
+
+      const refused = drawChords('Cmaj wibble');
+      d.assert('a token that is not a chord is shown back rather than dropped',
+        refused.bad.length === 1 && chordList.querySelector('.nola-bad')?.textContent.includes('wibble'),
+        chordList.querySelector('.nola-bad')?.textContent || 'nothing said');
+      drawChords(chordField.value());
+    }
+
+    /* Twenty five keys, fifteen white, none under `KEY_MIN`. The keyboard's padding makes the
+       row scroll a little at this width; the claim is the key width, the scroll is reported.
+       See lessons/page-nola.md#nola-189 */
+    {
+      const row = keysHost.querySelector('.keys');
+      const whites = keysHost.querySelectorAll('.k:not(.sharp)').length;
+      const w = row.querySelector('.k:not(.sharp)').getBoundingClientRect().width;
+      d.assert('the keyboard is two octaves and no key is under the touch floor',
+        keys.notes().length === 25 && whites === 15 && w >= KEY_MIN - 0.5,
+        `${keys.notes().length} keys, ${whites} white, ${w.toFixed(1)} px each, row `
+        + `${row.scrollWidth} px in ${row.clientWidth} px`);
+
+      /* See lessons/page-nola.md#nola-190 */
+      /* Where `a` lands: C3, the leftmost key.
+         See lessons/page-nola.md#nola-191 */
+      d.assert('the computer keyboard plays from the leftmost key on screen',
+        keys.noteOf('a') === keys.base && keys.base === 48,
+        `a is note ${keys.noteOf('a')}, the keyboard starts at ${keys.base}`);
+      d.assert('and nothing on a resting keyboard is painted at all',
+        keysHost.querySelectorAll('.k.down, .k.remote, .k.hint').length === 0,
+        `${keysHost.querySelectorAll('.k.down, .k.remote, .k.hint').length} keys lit`);
+    }
+
+    /**
+     * The recordings are fetched before any timed check: a mid-block fetch against the deploy
+     * outlasts the harness's two second patience (21 and 34 asserts on two green runs).
+     * See lessons/page-nola.md#nola-192
+     */
+    await ensureAudio();
+    await Promise.all([
+      fetchPlan(planFor(PIANO, 60)),
+      fetchPlan(planFor(PIANO, 72)),
+    ]);
+
+    /* ── the pedal, and the control beside it ────────────────────────────── */
+    // The control is the same gesture with no pedal, read at the same age.
+    // See lessons/page-nola.md#nola-193
+    await quiet();
+    await press(60, 100, performance.now());
+    await sleep(150);
+    lift(60);
+    await sleep(700);
+    const noPedal = peak();
+    /* The no-pedal arm asserted on its own, since the ratio below would pass with both large.
+       It also puts an assert inside the 3.09 s of sleeps (now 1.2 and 1.8), which outlasted
+       the harness's two second patience. The sleeps are the measurement.
+       See lessons/page-nola.md#nola-194 */
+    d.assert('a key let go with no pedal under it really is silent 700 ms later',
+      noPedal < 0.002,
+      `the analyser reads ${noPedal.toFixed(4)} at the age the pedalled reading below is `
+      + 'taken, which is what stops that one being a ratio between two loud numbers');
+
+    await quiet();
+    pedal.control(PEDAL_CC, pedal.wire(true));
+    await press(60, 100, performance.now());
+    await sleep(150);
+    lift(60);
+    const heldByFoot = pedal.held();
+    await sleep(700);
+    const onPedal = peak();
+    pedal.control(PEDAL_CC, pedal.wire(false));
+    await sleep(600);
+    const afterLift = peak();
+
+    d.assert('a key let go with the pedal down keeps sounding, and lifting the pedal ends it',
+      heldByFoot === 1 && onPedal > noPedal * 2 && afterLift < onPedal / 2,
+      `at the same age the peak is ${onPedal.toFixed(4)} with the pedal down against `
+      + `${noPedal.toFixed(4)} without it, and 600 ms after the pedal came up it is `
+      + `${afterLift.toFixed(4)}`);
+
+    /* ── the two sets, which is the bug a first implementation ships ─────── */
+    await quiet();
+    pedal.control(PEDAL_CC, pedal.wire(true));
+    await press(62, 100, performance.now());
+    await sleep(120);
+    lift(62);                                   // 62 is on the foot
+    const onFoot = pedal.held();
+    await press(62, 100, performance.now());                 // and a finger is back on it
+    const backUnderFinger = pedal.held();
+    await sleep(120);
+    pedal.control(PEDAL_CC, pedal.wire(false));
+    await sleep(500);
+    const stillThere = peak();
+    d.assert('a key pressed again while the pedal is down is not taken away when it lifts',
+      onFoot === 1 && backUnderFinger === 0 && stillThere > 0.01,
+      `the foot held ${onFoot} note, then ${backUnderFinger} once the key was pressed again, `
+      + `and 500 ms after the pedal lifted the peak is ${stillThere.toFixed(4)}`);
+    lift(62);
+
+    /* ── the damper is a ramp, read at two times ─────────────────────────── */
+    // Both readings are clear of the analyser's 11.6 ms window. With a time constant of a third
+    // of `damperSec`, 45 ms in is about a third of the start and 130 ms in about a twenty-fifth.
+    // See lessons/page-nola.md#nola-195
+    await quiet();
+    await press(64, 110, performance.now());
+    await sleep(200);
+    lift(64);
+    await sleep(45);
+    const early = peak();
+    await sleep(85);
+    const late = peak();
+    d.assert('a key released is damped over time rather than stopped',
+      early > 0.01 && late < early * 0.4,
+      `45 ms after the key came up the peak is ${early.toFixed(4)} and 130 ms after it is `
+      + `${late.toFixed(4)}, over a damper of ${damperSec(0).toFixed(2)}s`);
+
+    /* ── the switch takes the pedal's own road ───────────────────────────── */
+    await quiet();
+    keys.sustain.button.click();
+    const switchDown = pedal.down();
+    const litDown = keys.sustain.get();
+    await press(67, 100, performance.now());
+    await sleep(120);
+    lift(67);
+    const switchHeld = pedal.held();
+    keys.sustain.button.click();
+    await sleep(500);
+    d.assert('the sustain button goes down the same road a real pedal does',
+      switchDown === true && switchHeld === 1 && pedal.down() === false && pedal.held() === 0,
+      `the button put the pedal down and the foot held ${switchHeld} note, and pressing it `
+      + 'again let go of it');
+
+    /* The lamp follows the pedal, not the press, since a real pedal moves it untouched.
+       See lessons/page-nola.md#nola-196 */
+    pedal.control(PEDAL_CC, pedal.wire(true));
+    const litByPedal = keys.sustain.get();
+    pedal.control(PEDAL_CC, pedal.wire(false));
+    d.assert('the button follows a real pedal, not only its own press',
+      litDown === true && litByPedal === true && keys.sustain.get() === false,
+      `pressed ${litDown}, pedal ${litByPedal}, released ${keys.sustain.get()}`);
+
+    /* ── the pitch shift is real, not a claim ────────────────────────────── */
+    // The pitch, not the computed shift: notes 63 and 64 from one recording, read at the same
+    // age, must differ by a factor of 1.0595.
+    // See lessons/page-nola.md#nola-197
+    await quiet();
+    await press(63, 100, performance.now());                 // 63 has its own recording
+    await sleep(250);
+    const hzFlat = topHz();
+    const flat = lastShift;
+    lift(63);
+    await quiet();
+    await press(64, 100, performance.now());                 // 64 is bent up from 63
+    await sleep(250);
+    const hzBent = topHz();
+    const bent = lastShift;
+    lift(64);
+    await quiet();
+    const ratio = hzFlat ? hzBent / hzFlat : 0;
+    d.assert('a note with no recording really sounds a semitone above the one it came from',
+      bent === 1 && flat === 0 && Math.abs(ratio - Math.pow(2, 1 / 12)) < 0.03,
+      `note 63 came from ${nearestIn(PIANO.notes, 63)} at ${flat} and its loudest partial is `
+      + `${hzFlat.toFixed(1)} Hz, note 64 came from ${nearestIn(PIANO.notes, 64)} at ${bent} and its is `
+      + `${hzBent.toFixed(1)} Hz, a ratio of ${ratio.toFixed(4)} against 1.0595`);
+
+    /* ── transpose, and the half of the keyboard it must not touch ───────── */
+    // Both halves at the same transpose: at 0 the screen half cannot tell a leak from none.
+    // See lessons/page-nola.md#nola-198
+    await quiet();
+    setTranspose(1);
+    midiDown(60, 100, 0, performance.now());    // a flat keyboard's middle C
+    await sleep(80);
+    const soundedFromMidi = voices.length ? voices[voices.length - 1].note : null;
+    midiUp(60);
+    await quiet();
+    keys.press('a');                            // the screen's own leftmost C, still at +1
+    await sleep(80);
+    const fromScreenNote = voices.length ? voices[voices.length - 1].note : null;
+    keys.release('a');
+    setTranspose(0);
+    await quiet();
+    d.assert('transpose moves a MIDI keyboard and leaves the keys on screen where they are',
+      soundedFromMidi === 61 && fromScreenNote === 48 && transpose === 0,
+      `at +1 a keyboard sending 60 sounded ${soundedFromMidi}, and the screen's own C sounded `
+      + `${fromScreenNote} at the same setting`);
+
+    /* ── the octave pad, which no harness can press ──────────────────────── */
+    // The octave pad is in the keyboard, not `.pos-controls`, so no harness presses it; these
+    // asserts are what grade it.
+    // See lessons/page-nola.md#nola-199
+    const was = keys.base;
+    const up = keys.shiftOctave(1);
+    const down = keys.shiftOctave(-1);
+    d.assert('the octave pad moves the keys, and it stops where the keyboard does',
+      up === was + 12 && down === was,
+      `${was} to ${up} and back to ${down}`);
+
+    /* ── notes off, with something actually ringing ──
+       See lessons/page-nola.md#nola-311 */
+    // Three keys and the pedal still down, so the panic has something to stop; a check on a
+    // quiet page passed with `onPanic` emptied.
+    // See lessons/page-nola.md#nola-200
+    await quiet();
+    pedal.control(PEDAL_CC, pedal.wire(true));
+    for (const n of [60, 64, 67]) await press(n, 100, performance.now());
+    await sleep(150);
+    const ringing = voices.length, loud = peak();
+    keys.panic();
+    await sleep(400);
+    d.assert('notes off stops what is ringing and takes the foot off the pedal',
+      ringing === 3 && loud > 0.01 && voices.length === 0 && pedal.held() === 0
+      && pedal.fingers() === 0 && pedal.down() === false && peak() < 0.01,
+      `${ringing} voices at ${loud.toFixed(4)} before it, ${voices.length} at `
+      + `${peak().toFixed(4)} after, and the pedal reads `
+      + `${pedal.down() ? 'still down' : 'up'}`);
+
+    /* ── the fetch really only took the octaves that were played ─────────── */
+    // The piano's files, counted before the Rhodes block; the Rhodes is graded on its URLs.
+    // See lessons/page-nola.md#nola-201
+    d.assert('only the octaves somebody played were asked for',
+      gotFiles > 0 && gotFiles < PIANO.notes.length && buffers.size === gotFiles
+      && gotUrls.every((u) => u.endsWith('.mp3')),
+      `${gotFiles} of ${PIANO.notes.length} recordings, ${Math.round(gotBytes / 1024)} KB, `
+      + `for ${wanted.size} octave${wanted.size === 1 ? '' : 's'}`);
+
+    /* ── the Rhodes, driven through the control a visitor presses ────────── */
+    // Every one goes through `pressInst(<id>)`, which presses the control by name (a picker's
+    // buttons are previous and next), not `setInstrument`, so the control stays graded.
+    // See lessons/page-nola.md#nola-202
+    {
+      /* The fetching part first, read off the wire: which file the page asked for, not the
+         layer it computed.
+         See lessons/page-nola.md#nola-203 */
+      const before = gotUrls.length;
+      pressInst('rhodes');
+      await press(60, 20, performance.now());                 // barely touched
+      await sleep(40);
+      const playedSoft = lastPlayed && lastPlayed.url.split('/').pop();
+      await press(60, 120, performance.now());                // and leaned on
+      await sleep(40);
+      const playedHard = lastPlayed && lastPlayed.url.split('/').pop();
+      await press(81, 127, performance.now());                // above where layer 1 stops
+      await sleep(40);
+      const playedTop = lastPlayed && lastPlayed.url.split('/').pop();
+      keys.panic();
+
+      /* Read off `lastPlayed`, what sounded: a Rhodes press fetches every layer of its note, so
+         the fetch list no longer says which recording a velocity chose.
+         See lessons/page-nola.md#nola-204 */
+      d.assert('a soft press and a hard one really play two different recordings of one note',
+        playedSoft === 'rhodes-059-5.m4a' && playedHard === 'rhodes-059-1.m4a',
+        `note 60 played ${playedSoft} at velocity 20 and ${playedHard} at 120, `
+        + `and layer 1 is the harder of the two`);
+
+      /* The hole crossed for real: note 81 has no layer 1 file, so trusting the computed layer
+         would ask for `rhodes-081-1.m4a` and get a 404.
+         See lessons/page-nola.md#nola-205 */
+      d.assert('a note above the top of a layer plays the file its author plays instead',
+        playedTop === 'rhodes-081-2.m4a',
+        `note 81 at velocity 127 played ${playedTop}, and there is no rhodes-081-1.m4a `
+        + 'in the pack at all');
+
+      /* Fetched before the timed readings, so no fetch distorts one or outlasts the harness.
+         See lessons/page-nola.md#nola-206 */
+      await Promise.all([fetchPlan(planFor(RHODES, 59, 2)), fetchPlan(planFor(RHODES, 65, 2))]);
+
+      /* ── it really sounds, with the silence before it as the control ───── */
+      await quiet();
+      const hush = peak();
+      await press(60, 100, performance.now());
+      await sleep(150);
+      const rhodesLoud = peak();
+      lift(60);
+      d.assert('a Rhodes note really sounds, against the silence a moment before it',
+        hush < 0.002 && rhodesLoud > 0.02,
+        `the analyser read ${hush.toFixed(4)} with nothing playing and `
+        + `${rhodesLoud.toFixed(4)} 150 ms into a Rhodes note at velocity 100`);
+
+      /* Read while the Rhodes is chosen: the credit is on the value cell and follows the
+         selection, so after the switch below it reads the piano's line.
+         See lessons/page-nola.md#nola-207 */
+      const rhodesCredit = instCell.title;
+
+      /* The same key at the same velocity on both instruments: the two level constants differ
+         by about 20 dB, and only this reading says each was applied to its own files.
+         See lessons/page-nola.md#nola-208 */
+      await quiet();
+      pressInst('piano');
+      await press(60, 100, performance.now());
+      await sleep(150);
+      const pianoLoud = peak();
+      lift(60);
+      const apart = 20 * Math.log10(rhodesLoud / (pianoLoud || 1e-9));
+      /* The attribution (a CC BY-NC-SA 4.0 term) is asserted on the sound selector's hover. The
+         piano's title after a switch is the negative control: picker.mjs overwrites the title on
+         every draw, so this shows the credit survives a redraw and follows the selection.
+         See lessons/page-nola.md#nola-209 */
+      const pianoCredit = instCell.title;
+      d.assert('the Rhodes is still credited where a reader can reach it, as the licence requires',
+        /Learman/.test(rhodesCredit) && /CC BY-NC-SA 4\.0/.test(rhodesCredit)
+          && pianoCredit !== rhodesCredit && !/Learman/.test(pianoCredit),
+        `with the Rhodes chosen the control reads "${rhodesCredit.slice(0, 60)}...", and `
+        + `after a redraw on the piano it reads "${pianoCredit.slice(0, 34)}..."`);
+
+      d.assert('the two instruments land within a few dB of each other at one velocity',
+        Math.abs(apart) < 6 && pianoLoud > 0.02,
+        `at velocity 100 the Rhodes reads ${rhodesLoud.toFixed(4)} and the piano `
+        + `${pianoLoud.toFixed(4)}, which is ${apart >= 0 ? '+' : ''}${apart.toFixed(1)} dB apart`);
+
+      /* ── the MIDI path, which nothing here had ever driven ─────────────── */
+      /* The MIDI door: `midiDown` and `midiUp` apply transpose and are where a real keyboard
+         enters, which screen-key checks never touch. Called directly; Web MIDI needs a device.
+         See lessons/page-nola.md#nola-210 */
+      await quiet();
+      pressInst('rhodes');
+      const tap0 = d.tap();
+      for (const n of [60, 64, 67]) midiDown(n - transpose, 96, 0, performance.now());
+      await sleep(80);
+      const midiHeld = d.tap();
+      for (const n of [60, 64, 67]) midiUp(n - transpose);
+      await sleep(80);
+      const midiUpped = d.tap();
+      d.assert('a chord played over MIDI leaves the keyboard and this page holding the same notes',
+        midiHeld.down.length === 3 && midiHeld.held.length === 3
+        && midiHeld.held.slice().sort((a, b) => a - b).join(',') === '60,64,67'
+        && midiUpped.down.length === 0 && midiUpped.held.length === 0,
+        `the wire held ${midiHeld.down.length} and the page held `
+        + `${midiHeld.held.join(',')}, and after the note offs the wire holds `
+        + `${midiUpped.down.length} and the page ${midiUpped.held.length}`);
+
+      /* The counts must balance too: a note down and up leaves both held sets empty whether or
+         not it reached an instrument.
+         See lessons/page-nola.md#nola-211 */
+      d.assert('every MIDI note on reached the instrument, and none was dropped on the way',
+        midiUpped.on - tap0.on === 3 && midiUpped.off - tap0.off === 3
+        && midiUpped.pressed - tap0.pressed === 3
+        && midiUpped.voiced - tap0.voiced === 3
+        && midiUpped.late === tap0.late,
+        `${midiUpped.on - tap0.on} note on(s) became `
+        + `${midiUpped.pressed - tap0.pressed} press(es) and `
+        + `${midiUpped.voiced - tap0.voiced} voice(s), `
+        + `with ${midiUpped.late - tap0.late} arriving after the key came up`);
+
+      /* A chord played over MIDI comes back around through the loop: `on` counts the wire and
+         `voiced` the instrument, independently, so a working loop shows the wire still while
+         voices rise. /kit/ grades the component, not this page's MIDI path.
+         See lessons/page-nola.md#nola-212 */
+      {
+        /**
+         * On a visit, with nothing plugged in, `Loop` is absent, and that is graded first. Then
+         * `offerLoop`, the same call `onPorts` makes, offers it so the checks behind it run. Not
+         * gated on `SELFCHECK`; the whole check block is.
+         * See lessons/page-nola.md#nola-213
+         */
+        d.assert('the Loop control is out of the footer until an Evolution is plugged in',
+          keys.loopOffered() === false && keys.loop !== null
+          && keys.el.querySelector('.kpad-grp-end').contains(keys.loop.el) === false,
+          `nothing on this desk matches ${EVOLUTION.match}, MIDI reads `
+          + `${midi.state()} with ${midi.ports()} input(s) named `
+          + `${JSON.stringify(midi.names())}, so the control is built and out of the row`);
+        /* The shared keyboard-page check, through the same `offerLoopFor` as the port callback,
+           with a Circuit as negative control. `timed: false`: the full check hit the harness ceiling.
+           See lessons/page-nola.md#nola-214 */
+        await checkEvolutionLoop(d, {
+          keys, heard: () => d.tap().voiced, timed: false,
+          ports: (names) => offerLoopFor(keys, names, d.log), real: () => midi.names(),
+        });
+        keys.offerLoop(true);
+
+        /* Pressed, not called: a harness presses the control, so a toggle that stopped reporting
+           its clicks is caught here.
+           See lessons/page-nola.md#nola-215 */
+        const b0 = d.tap();
+        const loopEl = keys.loop.el;
+        keys.loops.forget();
+        loopEl.click(); keys.loops.settle(0);
+        for (const n of [60, 64, 67]) midiDown(n, 96, 0, performance.now());
+        await sleep(60);
+        for (const n of [60, 64, 67]) midiUp(n);
+        const movements = keys.taped();
+        loopEl.click(); keys.loops.settle(0);
+        /* One lap and a margin: the lap is the 250 ms floor, so 350 ms is a whole turn, short of
+           the harness's two second patience.
+           See lessons/page-nola.md#nola-216 */
+        await sleep(350);
+        const b1 = d.tap();
+        loopEl.click(); keys.loops.settle(0);
+        await quiet();
+        d.assert('a chord played over MIDI comes back around while the keyboard is looping',
+          movements === 6 && b1.on - b0.on === 3 && b1.voiced - b0.voiced >= 6,
+          `${movements} movement(s) taped from 3 MIDI notes, and after the loop went `
+          + `round the wire had still sent only ${b1.on - b0.on} note on(s) while the `
+          + `instrument made ${b1.voiced - b0.voiced} voice(s)`);
+
+        /* A loop must not release a note a finger is holding: a note can be held by both at once.
+           Graded on the tap's two sides, wire against page.
+           See lessons/page-nola.md#nola-217 */
+        for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) keys.loops.clear(i);
+        keys.loops.forget();
+        const loopEl2 = keys.loop.el;
+        loopEl2.click(); keys.loops.settle(0);
+        midiDown(60, 96, 0, performance.now());
+        await sleep(40);
+        midiUp(60);
+        loopEl2.click(); keys.loops.settle(0);       // going round, holding note 60
+        await sleep(60);
+        midiDown(60, 96, 0, performance.now());      // and now a finger takes it
+        await sleep(350);                            // a full lap of the loop
+        const stillWire = [...d.tap().down];
+        const stillPage = d.tap().held;
+        midiUp(60);
+        loopEl2.click(); keys.loops.settle(0);
+        for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) keys.loops.clear(i);
+        keys.loops.forget();
+        d.assert('a loop replaying a note does not let go of the one under your finger',
+          stillWire.includes(60) && stillPage.includes(60),
+          `after several laps the wire held ${stillWire.join(',') || 'nothing'} and `
+          + `the page held ${stillPage.join(',') || 'nothing'}`);
+
+        /* A looped note returns at its played velocity, which on the Rhodes picks the recording.
+           Graded on which file sounded; velocities 20 and 120 choose different files of note 60.
+           See lessons/page-nola.md#nola-218 */
+        for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) keys.loops.clear(i);
+        keys.loops.forget();
+        loopEl2.click(); keys.loops.settle(0);
+        midiDown(60, 20, 0, performance.now());      // soft, which is layer 5
+        await sleep(40);
+        midiUp(60);
+        loopEl2.click(); keys.loops.settle(0);
+        await sleep(320);                            // one turn of the loop
+        const loopedFile = lastPlayed && lastPlayed.url.split('/').pop();
+        loopEl2.click(); keys.loops.settle(0);
+        for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) keys.loops.clear(i);
+        keys.loops.forget();
+        d.assert('a loop gives a note back at the velocity it was played with',
+          loopedFile === 'rhodes-059-5.m4a',
+          `a note played at velocity 20 came back as ${loopedFile}, against the `
+          + 'rhodes-059-1.m4a a flat 100 would have chosen');
+
+        /* The number pad reaches the takes, driven through `midiProgram`. The pad sends the number
+           printed on the key: program 2 is the second take, program 0 the tenth.
+           See lessons/page-nola.md#nola-219 */
+        for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) keys.loops.clear(i);
+        keys.loops.forget();
+        midiProgram(2); keys.loops.settle(1);
+        midiProgram(0); keys.loops.settle(9);
+        const two = keys.loops.state(1), ten = keys.loops.state(9);
+        const rest = keys.loops.states().filter((s) => s !== 'empty').length;
+        for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) keys.loops.clear(i);
+        d.assert('the number pad on the keyboard arms the take its key is printed with',
+          two === 'recording' && ten === 'recording' && rest === 2
+            && keys.loops.slots === 10,
+          `program 2 left take 2 ${two} and the pad’s 0 left take 10 ${ten}, `
+          + `with ${rest} of ${keys.loops.slots} armed and the rest untouched`);
+      }
+
+      /* The warm up keeps a note from being late at all: a note played after choosing the Rhodes
+         is an ordinary note, not a late one.
+         See lessons/page-nola.md#nola-220 */
+      /* A4, above the letter keys (`REACH` tops out at 62): a MIDI keyboard reaches it and the
+         letter keys never do, so the warm up must cover the drawn keys.
+         See lessons/page-nola.md#nola-221 */
+      const HIGH = keys.base + SHOWN() - 3;
+      await sleep(900);
+      const warm0 = d.tap();
+      midiDown(HIGH - transpose, 88, 0, performance.now());
+      await sleep(120);
+      const warm1 = d.tap();
+      midiUp(HIGH - transpose);
+      d.assert('a MIDI note above the letter keys is warm too, not a late one',
+        warm1.voiced - warm0.voiced === 1 && warm1.late === warm0.late
+        && HIGH > keys.base + REACH,
+        `note ${HIGH} is ${HIGH - keys.base - REACH} semitone(s) above the letter keys, and `
+        + `gave ${warm1.voiced - warm0.voiced} voice(s) with `
+        + `${warm1.late - warm0.late} arriving after the key came up`);
+      await quiet();
+
+      /* A note let go before its recording arrives: it must still sound, be counted as late, and
+         be damped at once rather than ring to the end of the sample. Needs an unfetched file.
+         See lessons/page-nola.md#nola-222 */
+      await quiet();
+      const tapWas = d.tap();
+      midiDown(96 - transpose, 30, 0, performance.now());      // a note never fetched
+      midiUp(96 - transpose);                                  // let go in the same tick
+      await sleep(700);
+      const after = d.tap();
+      d.assert('a note let go before its recording arrives still sounds, and the damper goes on it',
+        after.voiced - tapWas.voiced === 1 && after.late - tapWas.late === 1
+        && after.held.length === 0 && voices.every((v) => v.damped),
+        `${after.voiced - tapWas.voiced} voice(s) started from a key that was already up, `
+        + `${after.late - tapWas.late} of them damped on arrival, and `
+        + `${voices.filter((v) => !v.damped).length} left ringing with nothing to stop them`);
+      pressInst('piano');
+
+      /* A Rhodes triad against the piano's: three Rhodes notes read about 8 dB above three piano
+         notes, since 64 and 67 share one recording and add almost coherently. A triad reads about
+         0.32 of full scale, inside the headroom `LOUDEST` leaves.
+         See lessons/page-nola.md#nola-223 */
+      await quiet();
+      pressInst('rhodes');
+      for (const n of [60, 64, 67]) await press(n, 100, performance.now());
+      await sleep(150);
+      const chord = peak();
+      keys.panic();
+      await sleep(300);
+      const chordFrom = new Set([60, 64, 67].map((n) => nearestIn(RHODES.notes, n))).size;
+      const pianoFrom = new Set([60, 64, 67].map((n) => nearestIn(PIANO.notes, n))).size;
+      d.assert('a Rhodes chord stacks higher than a piano one, because fewer recordings cover more keys',
+        chord < 1 && chord > loud && chordFrom === 2 && pianoFrom === 3,
+        `notes 60, 64 and 67 come from ${chordFrom} Rhodes recordings and ${pianoFrom} piano ones, `
+        + `and at velocity 100 they peak at ${chord.toFixed(4)} against ${loud.toFixed(4)}, `
+        + 'both inside full scale at 1.0000');
+
+      /* ── switching under a held note, and the control beside it ────────── */
+      // A key still down across a switch is the shape that strands a voice: its release goes
+      // through `pedal`, which knows only a note number. The picker is already on the Rhodes.
+      // See lessons/page-nola.md#nola-224
+      await quiet();
+      await press(64, 100, performance.now());                // and never let go
+      await sleep(150);
+      const underFinger = peak();
+      pressInst('piano');                                     // key still down
+      await sleep(250);
+      const afterSwitch = peak(), stranded = voices.length;
+      lift(64);
+      await quiet();
+      /* The control: the same note held the same way with nobody switching.
+         See lessons/page-nola.md#nola-225 */
+      pressInst('rhodes');
+      await press(64, 100, performance.now());
+      await sleep(400);
+      const unswitched = peak();
+      d.assert('changing instrument under a held key ends its note rather than stranding it',
+        underFinger > 0.02 && afterSwitch < 0.01 && stranded === 0 && unswitched > 0.01,
+        `held at ${underFinger.toFixed(4)}, then ${afterSwitch.toFixed(4)} and ${stranded} voices `
+        + `250 ms after the switch, against ${unswitched.toFixed(4)} at 400 ms with no switch`);
+      lift(64);
+      keys.panic();
+
+      /* The way back is the `‹` arrow, pressed on purpose: `pressInst` only walks forward, and
+         this is the only check that the arrows wrap. It also leaves the page on the piano.
+         See lessons/page-nola.md#nola-226 */
+      const backFrom = inst.id;
+      instBack.click();
+      d.assert('the other arrow really moves, so neither end of a list of two is a dead control',
+        backFrom === 'rhodes' && inst.id === 'piano' && instCell.title === CREDIT.piano,
+        `‹ from the ${backFrom} reached the ${inst.id}, which is where a visitor finds `
+        + 'this page, and the credit on the control came with it');
+    }
+
+    /* ── the roll learning what is played, driven by real key presses ────── */
+    // Through the keys and the control, never the recogniser: name-test.mjs grades the
+    // arithmetic. Sleeps stay under 1.2 s for the harness; each mid-hold assert is the negative
+    // control for the next.
+    // See lessons/page-nola.md#nola-227
+    {
+      await quiet();
+      keys.panic();
+      const rows = () => roll.el.querySelectorAll('.roll-row').length;
+      const kinds = () => [...roll.el.querySelectorAll('.roll-row')]
+        .map((r) => r.dataset.kind || 'plain').join(',');
+      const labels = () => [...roll.el.querySelectorAll('.roll-label')]
+        .map((t) => t.textContent);
+      const hold = (ns) => { for (const n of ns) keys.press(keys.keyOf(n)); };
+      const drop = (ns) => { for (const n of ns) keys.release(keys.keyOf(n)); };
+
+      modePick.buttons[0].click();                            // PLAYED
+      /* `isConnected`, not `hidden`: `.pos-field`'s explicit `display` beats the `[hidden]` rule,
+         and membership of the document cannot be overruled by a stylesheet.
+         See lessons/page-nola.md#nola-228 */
+      d.assert('switching the roll to what you play empties it and takes the typed field away',
+        mode === 'learn' && rows() === 0
+        && chordField.el.isConnected === false
+        && chordField.input.disabled === true,
+        `${rows()} rows, and the typed field is `
+        + `${chordField.el.isConnected ? 'still in the page' : 'out of the page'}`);
+
+      /* As tall empty as full, measured as a height in pixels rather than a row count.
+         See lessons/page-nola.md#nola-229 */
+      const emptyH = roll.el.getBoundingClientRect().height;
+      d.assert('an empty roll still reserves its eight rows, measured in pixels',
+        rows() === 0 && roll.el.querySelectorAll('.roll-rest').length === 8
+        && emptyH > 100,
+        `${emptyH.toFixed(1)} px of roll with nothing in it, across `
+        + `${roll.el.querySelectorAll('.roll-rest').length} rows of reserved room`);
+      /* The reserved room is inert: nothing in it can be tabbed to or is announced.
+         See lessons/page-nola.md#nola-230 */
+      d.assert('NEGATIVE CONTROL: the reserved rows are not rows, and nothing can reach them',
+        roll.el.querySelectorAll('.roll-row').length === 0
+        && [...roll.el.querySelectorAll('.roll-rest')]
+             .every((r) => r.tagName !== 'BUTTON' && r.getAttribute('aria-hidden') === 'true'),
+        `${roll.el.querySelectorAll('.roll-row').length} real row(s) against `
+        + `${roll.el.querySelectorAll('.roll-rest').length} of reserved room`);
+
+      /* ── a confident reading, off three real key presses ───────────────── */
+      hold([60, 64, 67]);
+      await sleep(LEARN_WINDOW + 120);
+      d.assert('holding three keys names the chord they make, and says so where it can be read',
+        reading?.label === 'Cmaj' && reading?.sure === true,
+        `the page reads ${reading?.label ?? 'nothing'} off notes 60, 64 and 67`);
+
+      /* The name a visitor reads is the keyboard footer's, asserted as element and string, read
+         when the chord has stood for a whole `LEARN_WINDOW`, the moment the footer and the
+         settled reading agree.
+         See lessons/page-nola.md#nola-231 */
+      const foot = keys.chord();
+      d.assert('the chord under the fingers is named in the keyboard\u2019s own footer',
+        foot.name === 'Cmaj' && foot.sure === true && !!foot.el?.isConnected,
+        `the footer reads ${foot.name || 'nothing'}`
+        + `${foot.sure ? ' and is sure of it' : ' without the confident ink'}`);
+
+      /* Negative control: named is not learned. One arrival, held well past two seconds, leaves
+         the roll empty.
+         See lessons/page-nola.md#nola-232 */
+      /* Read in two steps rather than one long sleep, because the harness leaves two seconds
+         after the last new assert; a single 2.4 s wait collected 54 of 70 checks.
+         See lessons/page-nola.md#nola-233 */
+      await sleep(LEARN_GATE + 500);
+      const bankedMs = tally.msOf(chordKey(0, 'maj'), performance.now());
+      d.assert('a hold past the floor banks as one arrival, and one arrival admits nothing',
+        rows() === 0 && learned.length === 0
+        && bankedMs > LEARN_GATE
+        && tally.timesOf(chordKey(0, 'maj'), performance.now()) === 1,
+        `${Math.round(bankedMs)} ms banked, which is 1 arrival of the ${LEARN_TIMES} it takes`);
+
+      await sleep(1500);
+      const firstVisits = tally.timesOf(chordKey(0, 'maj'), performance.now());
+      d.assert('NEGATIVE CONTROL: a chord held once is never written down, however long it is held',
+        rows() === 0 && learned.length === 0 && firstVisits === 1,
+        `${Math.round(tally.msOf(chordKey(0, 'maj'), performance.now()))} ms on one chord is `
+        + `still ${firstVisits} arrival of the ${LEARN_TIMES} it takes, so the roll has `
+        + `${rows()} rows`);
+
+      /* And coming back to it is the whole gate. Let go, play it again, and
+         again, and it lands as soon as the last arrival is past the floor. */
+      for (let i = 1; i < LEARN_TIMES; i++) {
+        drop([60, 64, 67]);
+        await sleep(60);
+        hold([60, 64, 67]);
+        await sleep(LEARN_GATE + 200);
+      }
+      /* A learned row is drawn where the hands were, not where a voicing would put it.
+         See lessons/page-nola.md#nola-234 */
+      d.assert('and coming back to it puts it in the roll exactly where you played it',
+        rows() === 1 && learned.length === 1 && labels()[0] === 'Cmaj'
+        && learned[0].notes.join(',') === '60,64,67',
+        `${labels().join(', ')} at notes ${learned[0].notes.join(',')}, against the `
+        + '60,64,67 that were under the fingers');
+
+      /* And a voicing press really moves it.
+         See lessons/page-nola.md#nola-235 */
+      const wasAt = learned[0].notes.join(',');
+      voicePick.buttons[2].click();                           // Smooth
+      const ledTo = learned[0].notes.join(',');
+      voicePick.buttons[0].click();                           // back to Exact
+      /* The claim is that the press moved it off the playing; with one chord, `Exact` and `Smooth`
+         can land in the same place.
+         See lessons/page-nola.md#nola-236 */
+      d.assert('and pressing a voicing moves a learned row, because that is you asking it to',
+        ledTo !== wasAt && ledTo === '48,52,55',
+        `played at ${wasAt} and drawn at ${ledTo} once a voicing was pressed`);
+
+      /* A finger lifted inside a chord is not a new chord.
+         See lessons/page-nola.md#nola-237 */
+      const beforeLift = reading?.label;
+      drop([67]);                                             // one finger off Cmaj
+      await sleep(LEARN_WINDOW + 120);
+      const onLift = reading?.label;
+      const scoredOnLift = tally.scores(performance.now()).length;
+      hold([67]);
+      await sleep(LEARN_WINDOW + 120);
+      d.assert('lifting one finger inside a held chord does not read as a different chord',
+        beforeLift === 'Cmaj' && onLift === 'Cmaj'
+        && tally.scores(performance.now()).length === scoredOnLift,
+        `the page read ${beforeLift} with the chord down and ${onLift} with a finger off it, `
+        + `and the tally still knows ${scoredOnLift} chord(s)`);
+
+      /* A chord half played marks its own dots on the matching rows; graded through key presses,
+         not `setHeld`.
+         See lessons/page-nola.md#nola-238 */
+      const parts = () => roll.el.querySelectorAll('.roll-cell.on[data-part]').length;
+      const row0 = learned[0].notes;
+      /* Let go of the chord that taught the page first: `heldNotes` is fingers.
+         See lessons/page-nola.md#nola-239 */
+      drop([60, 64, 67]);
+      await sleep(40);
+      hold(row0.slice(0, 2));
+      await sleep(40);
+      const halfParts = parts();
+      const halfHeld = roll.el.querySelectorAll('.roll-row[data-held]').length;
+      hold(row0.slice(2));
+      await sleep(40);
+      const fullParts = parts();
+      const fullHeld = roll.el.querySelectorAll('.roll-row[data-held]').length;
+      drop(row0);
+      await sleep(40);
+      const goneParts = parts();
+      d.assert('two notes of a three note chord mark those two dots, and the third finger clears them',
+        halfParts === 2 && halfHeld === 0 && fullParts === 0 && fullHeld === 1 && goneParts === 0,
+        `two of ${row0.length} notes down marks ${halfParts} dot(s) with the row unlit, `
+        + `the whole chord marks ${fullParts} and lights ${fullHeld} row, and letting go `
+        + `leaves ${goneParts}`);
+      /* One note is not reaching for a chord, so a floor stops a root marking every row.
+         See lessons/page-nola.md#nola-240 */
+      hold(row0.slice(0, 1));
+      await sleep(40);
+      const oneParts = parts();
+      drop(row0.slice(0, 1));
+      await sleep(40);
+      d.assert('NEGATIVE CONTROL: one note on its own marks nothing',
+        oneParts === 0,
+        `one note down marks ${oneParts} dot(s)`);
+
+      /* The selection survives the roll growing: the rows are the old ones plus one, unlike the
+         typed mode, where `setRows` rightly cancels it.
+         See lessons/page-nola.md#nola-241 */
+      roll.pick(0);
+      const pickedBefore = roll.picked();
+
+      /* ── a second chord, which is what turns the suggester on ──────────── */
+      drop([60, 64, 67]);
+      hold([65, 69, 72]);
+      await sleep(LEARN_WINDOW + 120);
+      d.assert('a second chord is named while the first stays picked',
+        reading?.label === 'Fmaj' && roll.picked() === 0 && rows() === 1,
+        `the page reads ${reading?.label ?? 'nothing'} and row ${roll.picked()} is still chosen`);
+
+      /* See lessons/page-nola.md#nola-242 */
+
+      await sleep(900);
+      d.assert('NEGATIVE CONTROL: and the second chord is tallied separately rather than added on',
+        rows() === 1 && learned.length === 1
+        && tally.timesOf(chordKey(5, 'maj'), performance.now()) === 1,
+        `the first chord is in and the second is on its first arrival of ${LEARN_TIMES}, `
+        + `so the roll still has ${rows()} row`);
+
+      for (let i = 1; i < LEARN_TIMES; i++) {
+        drop([65, 69, 72]);
+        await sleep(60);
+        hold([65, 69, 72]);
+        await sleep(LEARN_GATE + 200);
+      }
+      d.assert('a second chord appends, keeps the selection, and brings one proposal with it',
+        learned.length === 2 && rows() === 3 && roll.picked() === pickedBefore
+        && kinds() === 'learned,learned,guess',
+        `${rows()} rows reading ${labels().join(', ')}, and row ${roll.picked()} is `
+        + 'still the one that was chosen before the append');
+
+      /* The two proposals are two jobs. On 251 held-out standards slot A finds the next chord
+         48.7 per cent of the time and is the commonest chord 16.2 per cent; slot B finds it 9.9
+         per cent, is the commonest 1.0 per cent, and is 90.7 per cent attested.
+         See lessons/page-nola.md#nola-243 */
+      d.assert('the one proposal is the less obvious of the two the table offers, not the commonest',
+        guesses.length === 1 && guesses[0].role === 'other'
+        && lastGuess.picks.length === 2 && lastGuess.picks[0].role === 'usual'
+        && guesses[0].name !== lastGuess.picks[0].name
+        && guesses.every((g) => g.notes.every((n) => n >= keys.base && n <= keys.base + SHOWN())),
+        `after ${learned.map((l) => l.name).join(' then ')} the table offers `
+        + `${lastGuess.picks[0].name} as the usual one and ${guesses[0].name} as the less `
+        + `obvious one, and the roll draws ${guesses.map((g) => g.name).join(', ')}`);
+
+      /* The proposal is faded until played, measured as computed opacity either side of the
+         chord going down, since a rule that never wins looks the same in the source.
+         See lessons/page-nola.md#nola-244 */
+      /* Put the keyboard down first: `heldNotes` still holds the chord that taught the page.
+         See lessons/page-nola.md#nola-245 */
+      drop([65, 69, 72]);
+      await sleep(60);
+      const guessRow = roll.el.querySelectorAll('.roll-row')[learned.length];
+      const fadedAt = Number(getComputedStyle(guessRow).opacity);
+      hold(guesses[0].notes);
+      await sleep(140);
+      const playedAt = Number(getComputedStyle(guessRow).opacity);
+      drop(guesses[0].notes);
+      /* Read past the 90 ms transition, not into it (at 60 ms it reads 0.944).
+         See lessons/page-nola.md#nola-246 */
+      await sleep(200);
+      const backAt = Number(getComputedStyle(guessRow).opacity);
+      d.assert('the proposed row sits back until you play it, and comes forward when you do',
+        fadedAt < 0.95 && fadedAt > 0.5 && playedAt === 1 && backAt < 0.95,
+        `${fadedAt} when it is only a proposal, ${playedAt} while you are playing it, `
+        + `and ${backAt} once you let go`);
+
+      /* Never a chord already in the roll.
+         See lessons/page-nola.md#nola-247 */
+      d.assert('NEGATIVE CONTROL: the proposal is never a chord already in the roll',
+        !learned.some((l) => {
+          const c = parseChord(guesses[0].name);
+          return c.ok && chordKey(c.root, c.quality) === l.key;
+        }),
+        `the roll holds ${learned.map((l) => l.name).join(', ')} and proposes `
+        + `${guesses[0].name}`);
+
+      /* Proposed near the hands, not at the bottom of the picture: measured as the distance
+         between the middle of the proposal and the middle of the chord it answers.
+         See lessons/page-nola.md#nola-248 */
+      const mid = (ns) => ns.reduce((a, b) => a + b, 0) / ns.length;
+      const apart = Math.abs(mid(guesses[0].notes) - mid(learned[learned.length - 1].notes));
+      /* An octave is the line: further than twelve semitones is another register. It measures 8.2.
+         See lessons/page-nola.md#nola-249 */
+      d.assert('the proposal is voiced beside the chord it answers, not at the bottom of the keys',
+        apart <= 12,
+        `the proposal sits ${apart.toFixed(1)} semitones from the middle of `
+        + `${learned[learned.length - 1].name}, against the ${SHOWN()} the keyboard draws`);
+
+      /* An unplayed proposal is left alone on redraw. Driven by calling the redraw, since learning
+         a third chord would outlast the harness.
+         See lessons/page-nola.md#nola-250 */
+      /* One redraw first, to start from an unplayed proposal: the fade check above played it,
+         which releases the hold.
+         See lessons/page-nola.md#nola-251 */
+      drawGuesses();
+      const offered = guesses[0].name;
+      const redrawsWas = guessRedraws;
+      drawGuesses();
+      drawGuesses();
+      d.assert('a redraw leaves a proposal you have not played where it is',
+        guesses.length === 1 && guesses[0].name === offered
+        && guessRedraws === redrawsWas,
+        `the proposal is still ${guesses[0].name} after two redraws, and it was `
+        + `recomputed ${guessRedraws - redrawsWas} time(s)`);
+
+      /* Playing it releases the hold.
+         See lessons/page-nola.md#nola-252 */
+      const held0 = guessPlayed;
+      /* The take read either side of the two plays of this page's own proposal, so the
+         adaptation must refuse exactly two and count none; a `refused` of 0 would prove nothing.
+         See lessons/page-nola.md#nola-253 */
+      const takeBefore = { counted: take.counted, refused: take.refused };
+      hold(guesses[0].notes);
+      await sleep(LEARN_WINDOW + 140);
+      drop(guesses[0].notes);
+      await sleep(80);
+      const freedAfter = guessPlayed;
+      /* Not counted while it was being tried.
+         See lessons/page-nola.md#nola-254 */
+      const tried = parseChord(guesses[0].name);
+      const triedKey = tried.ok ? chordKey(tried.root, tried.quality) : '';
+      d.assert('NEGATIVE CONTROL: trying the proposal does not teach it to the page',
+        freedAfter === true && tally.msOf(triedKey, performance.now()) === 0
+        && proposed.has(triedKey),
+        `${guesses[0].name} was played and the tally has `
+        + `${Math.round(tally.msOf(triedKey, performance.now()))} ms of it`);
+
+      /* Still unlearnable after the proposal has moved on.
+         See lessons/page-nola.md#nola-255 */
+      const afterMoveOn = tally.msOf(triedKey, performance.now());
+      hold(guesses[0].notes);
+      await sleep(LEARN_GATE + 200);
+      drop(guesses[0].notes);
+      await sleep(80);
+      d.assert('NEGATIVE CONTROL: and a chord this page proposed is never learned, ever',
+        tally.msOf(triedKey, performance.now()) === afterMoveOn,
+        `after playing ${guesses[0].name} again the tally still has `
+        + `${Math.round(tally.msOf(triedKey, performance.now()))} ms of it`);
+      const takeAfter = { counted: take.counted, refused: take.refused };
+      /* A counter on `take.chords`, read once by `suggest` when handed a take: 1 means the take is
+         wired, 0 means it was built and never passed. Wraps the redraw already being made.
+         See lessons/page-nola.md#nola-256 */
+      let takeReads = 0;
+      const chordsProp = Object.getOwnPropertyDescriptor(take, 'chords');
+      Object.defineProperty(take, 'chords', { configurable: true,
+        get() { takeReads++; return chordsProp.get.call(take); } });
+      drawGuesses();
+      Object.defineProperty(take, 'chords', chordsProp);
+      d.assert('and playing it releases the hold, so the next redraw may offer something else',
+        held0 === false && freedAfter === true && guessRedraws > redrawsWas,
+        `the proposal was ${held0 ? 'already' : 'not'} taken up, was `
+        + `${freedAfter ? 'taken up' : 'still waiting'} after playing it, and the next `
+        + `redraw ${guessRedraws > redrawsWas ? 'recomputed' : 'still held'}`);
+
+      /* ── the take, which is what makes the offer above about you ────────── */
+      // The in-session adaptation (+6.32 points of top 1 on held-out jazz) is wired here;
+      // plans/plan-better-chords-2026-09-25.md section 14.2 has the measurement.
+      // See lessons/page-nola.md#nola-257
+      d.assert('the take reaches the offer, so the chord proposed is drawn from what you played',
+        takeReads === 1,
+        `the page read its take ${takeReads} time(s) drawing one proposal, and it is `
+        + `holding ${take.counted} chord(s) of the ${take.window} it keeps`);
+
+      /* The take is fed at the settle, not `addLearned`: the adaptation wants the stream of chord
+         events with repeats, and `learned[]` holds only distinct chords.
+         See lessons/page-nola.md#nola-258 */
+      d.assert('the take is the stream of chords played, repeats and all, not the roll\u2019s rows',
+        take.counted > learned.length && take.counted === take.chords.length,
+        `${take.counted} chord(s) into the take against ${learned.length} row(s) in the roll, `
+        + `which is what a take fed from ${LEARN_SLOTS} learned slots would have been capped at`);
+
+      /* A suggestion must not teach the suggester (fed its own output it cycles 56.8 per cent
+         against 50.2). The holds above played a proposal, so `refused` has something to count.
+         See lessons/page-nola.md#nola-259 */
+      const heardKeys = take.chords.map((c) => chordKey(c.root, c.quality));
+      d.assert('NEGATIVE CONTROL: nothing this page proposed ever taught the suggester',
+        takeAfter.refused === takeBefore.refused + 2
+        && takeAfter.counted === takeBefore.counted
+        && proposed.size > 0 && heardKeys.length > 0
+        && !heardKeys.some((k) => proposed.has(k)),
+        `${take.counted} chord(s) played and ${take.refused} of the page's own refused, `
+        + `${takeAfter.refused - takeBefore.refused} of them the proposal this check played `
+        + `twice, and none of the ${proposed.size} chord(s) this page has proposed is in `
+        + `the take`);
+
+      /* The proposal is on the keys too, smaller and under what you play.
+         See lessons/page-nola.md#nola-260 */
+      const aiKeys = () => keysHost.querySelectorAll('.k.ai').length;
+      const litAi = aiKeys();
+      const dotOf = (sel) => {
+        const el = keysHost.querySelector(sel);
+        return el ? getComputedStyle(el, '::after').width : '';
+      };
+      d.assert('the proposal is lit on the keys as well as in the roll, smaller than a played dot',
+        litAi === guesses[0].notes.length && dotOf('.k.ai .kd') !== '',
+        `${litAi} key(s) carry the proposal against ${guesses[0].notes.length} notes in it, `
+        + `and the mark inside the dot measures ${dotOf('.k.ai .kd')}`);
+
+      /* What you played comes first, by the order `addLearned` appends in; asserted so it holds.
+         See lessons/page-nola.md#nola-261 */
+      d.assert('every chord you played is above everything the page is proposing',
+        kinds().split(',').indexOf('guess') === learned.length
+        && !kinds().split(',').slice(0, learned.length).includes('guess'),
+        `the rows read ${kinds()} for ${learned.length} chord(s) played`);
+
+      /* The proposal came from the counted table, not the 173 byte diatonic fallback (1.4 per
+         cent top 1 on jazz against 48.5). The table was fetched on a played chord: the visit
+         counter above read zero files.
+         See lessons/page-nola.md#nola-262 */
+      d.assert('the proposals are read out of the counted table, fetched on a chord you played',
+        tablesIn() === true && lastGuess?.source === 'corpus'
+        && lastGuess.style === LEARN_STYLE
+        && gotUrls.filter((u) => u.endsWith('.json')).length === 1,
+        `${lastGuess?.source} in the ${lastGuess?.style} table, `
+        + `${gotUrls.filter((u) => u.endsWith('.json')).length} table fetched, and the key it `
+        + `read them in is ${lastGuess?.keyName}`);
+
+      /* The key cannot be deduced (a key and its relative minor share chords), so it is said.
+         See lessons/page-nola.md#nola-263 */
+      d.assert('and the page says which key it read them in, because a key is a guess',
+        window.__demo.logs.some((l) => l.msg.includes('as the key')),
+        window.__demo.logs.filter((l) => l.msg.includes('as the key')).pop()?.msg || 'nothing said');
+
+      /* See lessons/page-nola.md#nola-264 */
+
+      /* The proposal in the roll is drawn too. The shown second slot is chosen from rows the
+         sampled first slot did not take, so it varies (1.69 chords a context in the jazz table).
+         Asked through the page's own call with its own seed, not by redrawing the roll.
+         See lessons/page-nola.md#nola-265 */
+      const offers = new Set();
+      const again = mkRandom(DRAW_SEED);
+      for (let i = 0; i < 12; i++) {
+        const r = suggest({ chords: learned }, { style: LEARN_STYLE, rnd: again });
+        if (r.ok && r.picks.length) offers.add((r.picks[1] || r.picks[0]).name);
+      }
+      d.assert('and the chord it proposes is drawn from the table rather than always the commonest',
+        offers.size > 1,
+        `after ${learned.map((l) => l.name).join(' then ')} the page can offer `
+        + `${[...offers].join(' or ')}`);
+
+      /* ── the chord nothing can name, which is the interesting one ──────── */
+      // `C E G#` is `Caug`, `Eaug` and `G#aug`: an augmented triad is its own inversion, so any
+      // one name is a coin toss, and `setHeld` would confirm a wrong name back to the player.
+      // See lessons/page-nola.md#nola-266
+      drop([65, 69, 72]);
+      hold([60, 64, 68]);
+      await sleep(LEARN_WINDOW + 120);
+      /* Read while the keys are still down; a reading taken after the release reads the clearing.
+         See lessons/page-nola.md#nola-267 */
+      const unsureRead = reading?.label, unsureSure = reading?.sure;
+      const unsureRows = rows();
+      /* Read the tally, not the roll: admission to the roll takes two seconds and this reads at
+         320 ms. `tally.held()` shows whether an unsure chord started accruing.
+         See lessons/page-nola.md#nola-268 */
+      const unsureTallied = tally.held();
+      drop([60, 64, 68]);
+      /* A chord with more than one name is committed to one; a close reading has no `data-sure`,
+         so it looks unsure, and `alts` carries the other name.
+         See lessons/page-nola.md#nola-269 */
+      d.assert('a chord with more than one name is still written down, and still looks unsure',
+        unsureRead === 'Caug' && unsureSure === false
+        && unsureTallied === '0:aug' && unsureRows === 3 && learned.length === 2,
+        `the page read ${unsureRead} while the keys were down without the confident ink, `
+        + `the roll stayed at ${unsureRows} rows, and the tally is holding `
+        + `${unsureTallied ?? 'nothing'}`);
+
+      /* ── and none of it happens when the roll is the typed line ────────── */
+      const scoredBeforeTyped = tally.scores(performance.now()).length;
+      modePick.buttons[1].click();                            // TYPED
+      hold([60, 64, 67]);
+      await sleep(LEARN_WINDOW + 200);
+      const typedRows = rows();
+      /* The tally again: a row count 400 ms after a press cannot see an admission two seconds
+         away, so this checks nothing accrued and no chord beyond the two learned was scored.
+         See lessons/page-nola.md#nola-270 */
+      const typedTallied = tally.held(), everScored = tally.scores(performance.now()).length;
+      drop([60, 64, 67]);
+      keys.panic();
+      /* A delta, not a total: playing in the typed mode adds nothing to what was scored before.
+         See lessons/page-nola.md#nola-271 */
+      d.assert('NEGATIVE CONTROL: playing a chord in the typed mode teaches the page nothing',
+        mode === 'type' && learned.length === 2 && typedRows === 4
+        && typedTallied === null && everScored === scoredBeforeTyped
+        && labels()[0] === 'Cmaj I' && reading === null,
+        `the roll is the typed line again at ${typedRows} rows reading `
+        + `${labels().join(', ')}, and the tally scored ${everScored} chords against the `
+        + `${scoredBeforeTyped} it had before the mode changed`);
+
+      /* The roll's vertical rules run through every lane, reserved ones included. Measured on
+         `.roll-lane`, where the rules are painted, not on rows: the first row is taller and its
+         lane once stopped 6.5 px short at each end.
+         See lessons/page-nola.md#nola-272 */
+      const lanes = [...roll.el.querySelectorAll('.roll-lane')]
+        .map((l) => l.getBoundingClientRect());
+      const joins = lanes.slice(1)
+        .map((r, i) => Math.round((r.top - lanes[i].bottom) * 10) / 10);
+      d.assert('the roll\u2019s vertical rules run the whole way down with no gap in them',
+        lanes.length >= 8 && joins.length >= 7 && joins.every((g) => Math.abs(g) < 0.6),
+        `${lanes.length} ruled lanes and ${joins.length} joins reading `
+        + `${joins.join(', ')} px`);
+
+      /* And back to whatever the visitor asked for, since `?learn=1` is a
+         person saying which mode they came for. */
+      if (openedIn === 'learn') modePick.buttons[0].click();
+    }
+
+    d.assert('the page measured its own press to sound', presses === 0 || worstMs > 0,
+      presses ? `${presses} presses timed, median ${medians[medians.length >> 1].toFixed(1)} ms, `
+              + `worst ${worstMs.toFixed(1)} ms`
+              : 'no press carried a timestamp, which is every press under a harness');
+
+    d.assert('nothing cut and nothing refused in the picture', dg.cuts.length === 0,
+      dg.cuts.map((c) => `${c.where} ${c.id}: ${c.shown}`).join(', ') || 'nothing cut, nothing refused');
+    /* Exactly one bracket: the keys and the footswitch are a set. Losing it would draw an
+       arrow from keys to footswitch; asserting 1 fails in both directions.
+       See lessons/page-nola.md#nola-273 */
+    d.assert('the only headless line in the picture is the one joining a set',
+      dg.ties === 1, `${dg.ties} line${dg.ties === 1 ? '' : 's'} with no head`);
+  }
+
+  /**
+   * The patchbay round trip, first and silent: an in-memory room with a stand-in MIDIAccess,
+   * so nothing leaves the page. First because the harness stops collecting at 24 s; note
+   * offs only, on a note no check plays, so nothing sounds or is fetched.
+   * See lessons/page-nola.md#nola-274
+   */
+  async function checkPatchbay() {
+    const t0 = performance.now();
+    const waitFor = async (f, ms = 3000) => { const t0 = performance.now(); while (!f() && performance.now() - t0 < ms) await sleep(20); return f(); };
+    const shown = () => { bayUi.sync(); return getComputedStyle(bayUi.wrap).display !== 'none'; };
+    d.assert('building the page joined no room and asked for no MIDI for the patchbay',
+      !engine.joined() && !engine.joining() && engine.counts().midiAsked === 0 && !engine.midiStarted(),
+      `${engine.counts().midiAsked} MIDI asks, ${engine.joining() ? 'a socket is open' : 'no socket'}`);
+    d.assert('this tab is a site of its own and the harness is in a room of its own, never the studio’s',
+      /^nola-[a-z0-9]{3}$/.test(engine.site) && engine.room !== 'studio-1', `${engine.site} in ${engine.room}`);
+    const plateR = plate.el.getBoundingClientRect(), joinR = bayUi.el.getBoundingClientRect();
+    const pickR = instPick.el.getBoundingClientRect();
+    d.assert('Join sits next to the nameplate on the keyboard’s foot, outside the row the harness presses, and the badge is not drawn',
+      bayUi.el.parentElement === instFoot && !bayUi.button.closest('.pos-controls') && !shown()
+      && joinR.left - plateR.right > 0 && joinR.left - plateR.right < 20 && pickR.left > joinR.right,
+      `${Math.round(joinR.left - plateR.right)} px after the plate, ${Math.round(pickR.left - joinR.right)} px before the picker`);
+
+    const relay = memoryRelay();
+    const access = standInAccess(['Stand-in keys', 'Stand-in pads']);
+    await engine.join({ access, wire: relay.open });
+    const peer = createBayNode({ room: engine.room, wire: relay.open });
+    await peer.join();
+    const heard = await waitFor(() => peer.registry.merged().sites.some((s) => s.site === engine.site));
+    const g = engine.graph();
+    const keysOut = g.ports.find((p) => p.dir === 'out' && /keys/i.test(p.label))?.id;
+    const kinds = g.ports.filter((p) => p.id.startsWith(`${engine.site}:nola:`)).map((p) => `${p.id.split(':')[2]} ${p.dir}`).sort().join(', ');
+    d.assert('joined, another page hears an engine with a MIDI in and a sound that stays here, beside the keyboards',
+      heard && graphProblem(g) === '' && kinds === 'audio out, midi in'
+      && g.ports.find((p) => p.id === engine.ports.audio).transports.join() === 'webaudio'
+      && g.nodes.filter((n) => n.kind === 'device').length === 2,
+      `${kinds}; ${g.nodes.map((n) => `${n.kind} ${n.id}`).join(', ')}`);
+
+    /* A0 and B flat 0, which no check here plays, and note offs only. */
+    const off0 = tap.off;
+    const yes = await peer.request(keysOut, engine.ports.midi, true);
+    const startWord = (shown(), engine.badge.says());
+    access.emit(0, [0x80, 21, 0]);
+    engine.badge.poll();
+    const linkedArrived = tap.off - off0;
+    d.assert('a keyboard linked on the patchbay reaches the engine, and the badge on the keyboard goes from starting to receiving',
+      yes?.open === true && linkedArrived === 1 && startWord === 'starting' && engine.badge.says() === 'receiving' && shown(),
+      `${JSON.stringify(yes?.open)}, ${linkedArrived} message arrived, the badge said ${startWord} then ${engine.badge.says()}`);
+    const off1 = tap.off;
+    omniHandlers.onUp(22);
+    access.emit(1, [0x80, 22, 0]);
+    d.assert('NEGATIVE CONTROL: while that link is open, every other MIDI input reaches nothing',
+      tap.off === off1 && !engine.omni(), `${tap.off - off1} messages from unlinked inputs`);
+    const no = await peer.request(engine.ports.audio, 'elsewhere:screen:audio', true);
+    d.assert('a request to carry this page\u2019s sound anywhere is refused in words',
+      no?.open === false && /nothing here carries it off this machine/.test(no.why || ''), no?.why);
+    const shut = await peer.request(keysOut, engine.ports.midi, false);
+    const off2 = tap.off;
+    omniHandlers.onUp(22);
+    d.assert('closing the link hands the engine back to every input, and the badge is put away',
+      shut?.open === false && engine.omni() && tap.off === off2 + 1 && !shown(),
+      `${tap.off - off2} message from an ordinary input, badge ${shown() ? 'still drawn' : 'gone'}`);
+    peer.leave();
+    engine.leave();
+    keys.panic();
+    /* The time is in the detail because this page's checks sit at the harness's
+       24 s ceiling, and what this block adds to them is the number to argue with. */
+    d.assert('and leaving stops the re-announce clock', !engine.joined() && !engine.node.stats().ticking,
+      `the whole round trip took ${Math.round(performance.now() - t0)} ms of this page\u2019s checks`);
+  }
+
+  // ── the picture ──
+  // No box for sympathetic resonance or a string model, which the page does not have. The
+  // recordings are served by the site itself, so the box says `workers/view`.
+  // See lessons/page-nola.md#nola-275
+  const dg = createDiagram(d.el, {
+    caption: 'Two ways in and one sampler: a key on screen, a key on a chord chart and a '
+      + 'key on a MIDI keyboard all call the same two functions, so nothing downstream can '
+      + 'tell them apart. Which set of recordings that sampler reaches for is the only thing '
+      + 'the instrument control changes.',
+    nodes: [
+      /* The keyboard is drawn with two parts, keys and footswitch. diagram.mjs gives every top
+         level box the tallest one's height, so parts are kept few to keep the machines alike.
+         See lessons/page-nola.md#nola-276 */
+      /* `set: true`: keys and footswitch do not feed each other, so a bracket, not an arrow.
+         See lessons/page-nola.md#nola-277 */
+      { id: 'kbd', label: 'MIDI keyboard', sub: 'USB MIDI', kind: 'device', tech: 'device',
+        set: true,
+        children: [
+          { id: 'kkeys', label: 'keys', sub: 'notes, velocity', tech: 'device',
+            note: 'A note on at velocity 0 is a note off, and many keyboards never send a real '
+                + 'note off at all. The one on this desk also arrives a semitone flat, which is '
+                + 'what the TRANSPOSE control is for.' },
+          { id: 'foot', label: 'footswitch', sub: 'CC64 by default', tech: 'device',
+            note: 'Which controller a footswitch sends is a setting held inside the keyboard, so '
+                + '64 is a default rather than a measurement. Open the page with **?pedal=67** '
+                + 'for one that sends something else.' },
+        ] },
+      { id: 'br', label: 'Browser', sub: 'phone or laptop', kind: 'here', tech: 'browser',
+        children: [
+          { id: 'keys', label: 'screen keys', sub: 'no MIDI needed', tech: 'browser',
+            note: 'The instrument and every chord chart above it are the same component in the '
+                + 'same window, so a shape carries down the page. Safari has no **Web MIDI** on '
+                + 'any platform, so on an iPhone these are the whole instrument.' },
+          { id: 'damp', label: 'damper', sub: 'CC64, 63/64', tech: 'sound',
+            note: 'The pedal is the ABSENCE of the damper rather than a sustain, so nothing is '
+                + 'added to a note. A value of 63 is off and 64 is on.' },
+          { id: 'smp', label: 'sampler', sub: 'piano or Rhodes', tech: 'sound',
+            note: 'A key plays the nearest recording at a changed **playbackRate**, one semitone '
+                + 'away on the piano and up to three on the Rhodes. Up to 64 '
+                + '**AudioBufferSourceNode**s sound at once, each into its own gain.' },
+        ] },
+      { id: 'cf', label: 'Cloudflare', sub: 'the site itself', kind: 'cloud', tech: 'cloudflare',
+        children: [
+          /* The files come first because the worker reads them and serves them.
+             See lessons/page-nola.md#nola-278 */
+          /* `samples`, not `recordings`: the take under `?rec=1` is the recording of the player. These
+             are recorded instrument files, not demo/shell/rhodes.mjs's synthesised Rhodes; the note
+             keeps `recorded by Jeff Learman` for the licence.
+             See lessons/page-nola.md#nola-279 */
+          { id: 'files', label: 'samples', sub: '95 files, 3.6MB', tech: 'file',
+            note: 'The piano is 30 notes a minor third apart at one velocity layer. The Rhodes '
+                + 'is 15 notes at five layers each, recorded by Jeff Learman and used under '
+                + 'CC BY-NC-SA 4.0.' },
+          { id: 'wrk', label: 'Worker', sub: 'workers/view', tech: 'cloudflare',
+            note: 'The same worker that serves the page serves the recordings beside it. '
+                + 'Nothing here is a bucket yet, and the Salamander pack the plan sizes will '
+                + 'be.' },
+        ] },
+    ],
+    links: [
+      /* Both ways in land on the same box: every key event goes through the pedal's sets first,
+         because the pedal decides whether a release is a release.
+         See lessons/page-nola.md#nola-280 */
+      { from: 'kkeys', to: 'damp', label: 'notes',
+        note: '**requestMIDIAccess**, three bytes a message, and the browser stamps each one '
+            + 'with the time it arrived. That stamp is where press to sound is measured from.' },
+      { from: 'foot', to: 'damp', label: 'CC64',
+        note: 'The polarity is sensed at power up on the keyboard here, so a pedal held down '
+            + 'while it boots is inverted all session. The page prints the raw value so a '
+            + 'player can see it lying.' },
+      { from: 'keys', to: 'damp',
+        note: 'A tap calls the same two functions a MIDI note calls. There is no second route, '
+            + 'which is why the page cannot drift into lighting one key and playing another.' },
+      { from: 'damp', to: 'smp',
+        note: 'Two sets, not one: what is under a finger and what is only under the foot. '
+            + 'Lifting the pedal cannot take away a key somebody is still holding.' },
+      { from: 'files', to: 'wrk',
+        note: 'No build pipeline exists yet and none is needed to play the thing, which is the '
+            + 'whole argument for starting here rather than with an encoder.' },
+      { from: 'wrk', to: 'smp', label: 'mp3 and m4a',
+        note: 'A piano octave at a time and a single Rhodes file per note and velocity layer, '
+            + 'on the first press that needs one. A release is a **setTargetAtTime** over about '
+            + '0.12 s rather than a stop, because a stop is a click.' },
+    ],
+  }, { how: true, atEnd: true });
+
+  /* The chords the field opens with, drawn before anybody types; fetches and sounds nothing.
+     Through `applyMode`, so the default `Played` opens on an empty listening roll.
+     See lessons/page-nola.md#nola-281 */
+  applyMode(mode === 'learn');
+  setTranspose(Number(q.get('transpose')) || 0);
+
+  /**
+   * The checks run at load and are not awaited: there is no control row for verify.mjs to
+   * press.
+   * See lessons/page-nola.md#nola-282
+   */
+  ifSelfcheck(checks, { log: d.log,
+    say: 'the checks this page runs on itself are off for a visitor, because they play notes '
+       + 'and press the controls in front of you' });
+
+  /**
+   * `ready()` goes after the checks start, not after they finish: verify.mjs waits up to six
+   * seconds for `__demo.ready`, so a late ready deadlocks it. The tally log line is early.
+   * See lessons/page-nola.md#nola-283
+   */
+  d.ready();
+</script>
+
+<style>
+  /* The instrument footer has no rule here: `createKeyboard({ foot: true })` gives `api.foot`,
+     and `.kbd-foot` in shell.css carries the line, the bleed and the insets. This page decides
+     only what is in the row.
+     See lessons/page-nola.md#nola-284 */
+
+  /* The mode and the field it hides are one row. With no caption on the field the row is
+     34 px in both modes at 1280; at 375 it wraps and changes height (97.5 to 47.5 px).
+     See lessons/page-nola.md#nola-285 */
+  .nola-top { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+  .nola-top .pos-field { flex: 1 1 220px; min-width: 0; }
+
+  /* See lessons/page-nola.md#nola-286 */
+
+  /* See lessons/page-nola.md#nola-287 */
+
+  /* A proposal is not a chord the page heard you play, so it does not wear the same ink;
+     the dots keep their colour.
+     See lessons/page-nola.md#nola-288 */
+  /* The dot is the cell's `::after`; a background on the cell paints the whole column.
+     See lessons/page-nola.md#nola-289 */
+  .nola-rec { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .nola-rec-say { color: var(--dim); font: 400 11px/1.4 var(--mono); }
+
+  /* A proposal's mark is smaller and grows into a played one. `transform`, not width, so no
+     cell resizes and the columns stay put.
+     See lessons/page-nola.md#nola-290 */
+  /* A ring, not a smaller dot: an outline at the same size reads as an empty slot without a
+     neighbour to compare against. It fills when you play the chord.
+     See lessons/page-nola.md#nola-291 */
+  /* See lessons/page-nola.md#nola-292 */
+  .roll-row[data-kind="guess"] .roll-label { color: var(--ai); }
+  /* Same ring and dot sizes as the keyboard (`--k-ring` is `--k-dot` plus 4 px, from
+     shell.css). A played proposal is a dot inside its ring, a radial gradient in one box.
+     See lessons/page-nola.md#nola-293 */
+  .roll-row[data-kind="guess"] .roll-cell.on::after {
+    width: var(--k-ring); height: var(--k-ring);
+    background: none; box-shadow: inset 0 0 0 1px var(--ai);
+    transition: background 120ms linear;
+  }
+  .roll-row[data-kind="guess"][data-held] .roll-cell.on::after {
+    background: radial-gradient(circle at 50% 50%,
+      var(--ai) 0 calc(var(--k-dot, 6px) / 2), transparent calc(var(--k-dot, 6px) / 2));
+  }
+
+  /* A new proposal animates in, only on a row the page marked `data-new` (a redraw that keeps
+     it does not). `transform` and `opacity` only, so nothing moves the columns.
+     See lessons/page-nola.md#nola-294 */
+  /* One duration for the roll and the keys, which draw one proposal; a custom property so the
+     two cannot disagree.
+     See lessons/page-nola.md#nola-295 */
+  /* It waits, then fades in, so it does not land on the chord just played; `backwards` keeps
+     it invisible through the wait.
+     See lessons/page-nola.md#nola-296 */
+  :root { --nola-arrive: 2200ms; --nola-wait: 700ms; }
+  /* The curve is slow in the middle: an expo-out ease finishes most of its distance in the
+     first fifth, so a 2.2 s fade looked like 0.3 s. Opacity stays near linear.
+     See lessons/page-nola.md#nola-297 */
+  @keyframes nola-arrive {
+    0%   { transform: scale(.45); opacity: 0; }
+    50%  { transform: scale(1.08); opacity: .45; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes nola-arrive-label { 0% { opacity: 0; } 50% { opacity: .35; } 100% { opacity: 1; } }
+  .roll-row[data-new] .roll-cell.on::after {
+    animation: nola-arrive var(--nola-arrive) var(--nola-wait)
+               cubic-bezier(.37, 0, .63, 1) backwards;
+  }
+  .roll-row[data-new] .roll-label {
+    animation: nola-arrive-label var(--nola-arrive) var(--nola-wait) linear backwards;
+  }
+  /* the same arrival on the keys, so the hand is told where as well as what */
+  .nola-keys[data-ai-new] .k.ai .kd::after {
+    animation: nola-arrive var(--nola-arrive) var(--nola-wait)
+               cubic-bezier(.37, 0, .63, 1) backwards;
+  }
+  /* Reduced motion: the mark is drawn, it just does not travel.
+     See lessons/page-nola.md#nola-298 */
+  @media (prefers-reduced-motion: reduce) {
+    .roll-row[data-new] .roll-cell.on::after,
+    .roll-row[data-new] .roll-label,
+    .nola-keys[data-ai-new] .k.ai .kd::after { animation: none; }
+  }
+  /* A proposal is faded until you play it: enough to sit behind the played rows, not enough to
+     read as disabled.
+     See lessons/page-nola.md#nola-299 */
+  /* Light, because the ring is already the quiet form of a dot. No control: the fade is a fact
+     about the row and clears when you play it.
+     See lessons/page-nola.md#nola-300 */
+  .roll-row[data-kind="guess"] { opacity: .85; transition: opacity 90ms linear; }
+  .roll-row[data-kind="guess"][data-held] { opacity: 1; }
+
+  /* A chord half played: `--hi`, the pressed-key ink, at lower strength. roll.mjs marks no
+     dots once the whole chord is down, as the row lights then. Needs (0,3,0) to beat
+     `.roll-row[data-on] .roll-cell.on::after`, which comes later.
+     See lessons/page-nola.md#nola-301 */
+  .roll .roll-cell.on[data-part]::after {
+    background: color-mix(in srgb, var(--hi) 45%, transparent);
+  }
+  /* Controls about the keys sit with the octave pad, not in `.pos-controls`.
+     See lessons/page-nola.md#nola-302 */
+  .nola-pad { display: flex; align-items: center; gap: 10px; margin-top: -4px; }
+
+  /* A chord and its picture. The list wraps, so a long line of chords becomes
+     rows rather than a sideways scroll: `tabs.mjs` already records that a
+     scrolling row drags the whole page sideways on a phone. */
+  /* One chart per row, at the keyboard's own width, so a key is the same size in both.
+     See lessons/page-nola.md#nola-303 */
+  .nola-chords { display: flex; flex-direction: column; gap: 12px; }
+  .nola-chord { width: 100%; min-width: 0; }
+  /* `nowrap` and `tabular-nums`, so a chord name never changes the width of what it sits over.
+     See lessons/page-nola.md#nola-304 */
+  .nola-chord-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  .nola-chord-n { font: 600 12px/1.4 var(--mono); letter-spacing: .06em;
+                  color: var(--fg); white-space: nowrap; overflow: hidden;
+                  text-overflow: ellipsis; }
+  /* A second ink: the numeral is what the name means in this key.
+     See lessons/page-nola.md#nola-305 */
+  .nola-chord-r { font: 600 12px/1.4 var(--mono); color: var(--hi);
+                  white-space: nowrap; }
+  /* A chord with a note the window cannot draw says so beside its name, because
+     a chart with one key missing and nothing said is the silent kind of wrong. */
+  .nola-chord-o { font: 500 11px/1.4 var(--mono); color: var(--warn);
+                  white-space: nowrap; }
+  /* Chart keys are shorter than the playing keyboard's, black keys in proportion.
+     See lessons/page-nola.md#nola-306 */
+  .nola-chord-k .k { height: 44px; }
+  .nola-chord-k .k.sharp { height: 27px; }
+  .nola-chord-k .kbd { margin: 0; }
+  .nola-chord-k .keys { margin: 0; }
+
+  /* A token the parser refused, shown back. `.pos-log` is for things that
+     HAPPENED; this is a standing statement about what is in the field, so it
+     lives beside the charts it is missing from. */
+  .nola-bad { flex: 1 1 100%; font: 500 12px/1.5 var(--mono); color: var(--warn); }
+
+  /* A 2 px gap rather than the component's 3, so fifteen white keys fit at `KEY_MIN` without
+     scrolling on a desktop. Only this page's keyboards.
+     See lessons/page-nola.md#nola-307 */
+  /* The gap is the `--k-gap` property, not a rule on `.keys`, so the roll's grid reads the
+     same number and its columns stay aligned with the keys.
+     See lessons/page-nola.md#nola-308 */
+  .nola-keys { --k-gap: 2px; }
+  .nola-keys { display: block; }
+
+  /* The picker, the keys and the credit are one block (stack.mjs: a tight pair is one block).
+     See lessons/page-nola.md#nola-309 */
+  .nola-inst { display: flex; flex-direction: column; gap: 12px; }
+
+  /* The credit the Rhodes licence requires (CC BY-NC-SA), a standing statement, so it sits
+     with the keys rather than in `.pos-log`.
+     See lessons/page-nola.md#nola-310 */
+  .nola-credit { font: 500 11px/1.5 var(--mono); color: var(--dim); }
+  .nola-credit a { color: var(--dim); text-decoration: underline;
+                   text-underline-offset: 2px; }
+  .nola-credit a:hover, .nola-credit a:focus-visible { color: var(--fg); }
+
+  /* Join and its badge, one cluster next to the nameplate on the keyboard's foot
+     (`/fau/engine-node.mjs`). `margin-right: auto` keeps it beside the plate
+     rather than centred in a row whose two ends are the plate and the picker. */
+  .eng-bay { display: inline-flex; align-items: center; gap: var(--ctl-gap); }
+  .kbd-foot > .eng-bay { margin-right: auto; }
+</style>
+</html>

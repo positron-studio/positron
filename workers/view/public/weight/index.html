@@ -1,0 +1,2090 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="weight">
+<meta property="og:description" content="One sentence broken across four walls, each word as big as it is short and none of them turning to face you, and any word retyped where it stands">
+<meta property="og:url" content="https://positron.studio/weight/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<link rel="stylesheet" href="/shell/shell.css">
+<style>
+  /* Aliases `weight-display` and `weight-text` are all the shader, canvas and text.mjs
+     ask for; swapping the face is two `src` lines and a licence. Estonian spans two
+     unicode-range files (Š Ž in latin-ext), so keep Google's ranges as copied.
+     See lessons/page-weight.md#weight-21 */
+  @font-face {
+    font-family: weight-display; font-style: normal; font-weight: 200 800;
+    font-display: block; font-variation-settings: 'opsz' 96;
+    src: url('/weight/vendor/gabarito-latin-ext.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7,
+      U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+      U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+      U+A720-A7FF;
+  }
+  @font-face {
+    font-family: weight-display; font-style: normal; font-weight: 200 800;
+    font-display: block; font-variation-settings: 'opsz' 96;
+    src: url('/weight/vendor/gabarito-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6,
+      U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
+      U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  @font-face {
+    font-family: weight-text; font-style: normal; font-weight: 200 800;
+    font-display: block; font-variation-settings: 'opsz' 14;
+    src: url('/weight/vendor/gabarito-latin-ext.woff2') format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7,
+      U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+      U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+      U+A720-A7FF;
+  }
+  @font-face {
+    font-family: weight-text; font-style: normal; font-weight: 200 800;
+    font-display: block; font-variation-settings: 'opsz' 14;
+    src: url('/weight/vendor/gabarito-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6,
+      U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122,
+      U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+
+  /* The 16:9, border, corner and full screen rules belong to `.pos-vp-stage`, which
+     this fills.
+     See lessons/page-weight.md#weight-22 */
+  .hd { position: absolute; inset: 0; background: #07090d;
+        overflow: hidden; touch-action: none; cursor: grab; }
+  .hd:active { cursor: grabbing; }
+  .hd canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  /* What drew the picture, in the footer's left slot, styled as `.pos-k`. `/mirror/`'s
+     `.fact` is the same; a third copy would make this a kit part.
+     See lessons/page-weight.md#weight-23 */
+  .hd-gpu { display: flex; align-items: baseline; gap: 5px; min-width: 0;
+            white-space: nowrap; overflow: hidden; }
+  .hd-gpu-k {
+    font: 500 9.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase;
+    color: var(--dim2);
+  }
+  .hd-gpu-v {
+    font: 400 11px/1.4 var(--mono); color: var(--fg);
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  /* The way out of full screen is `.pos-fsx` in shell.css, from createFullscreenExit.
+     See lessons/page-weight.md#weight-24 */
+  /* A real text field, so the device's own text entry (languages, dictation) opens
+     rather than a keyboard drawn in the room. It sets its own touch-action so a tap
+     still places the caret inside `.hd`'s `touch-action: none`.
+     See lessons/page-weight.md#weight-25 */
+  .hd-type { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+             width: min(420px, calc(100% - 28px)); padding: 9px 12px;
+             background: rgba(7, 9, 13, .94); border: 1px solid var(--hi);
+             border-radius: 4px; color: var(--fg); touch-action: auto;
+             /* Line-height 1.4 to make three lines readable; no resize handle to drag it over the
+                picture. The height comes from `rows`.
+                See lessons/page-weight.md#weight-26 */
+             font: 500 15px/1.4 var(--mono); resize: none; display: block; }
+  .hd-type[hidden] { display: none; }
+  /* One border, not two: the field's own 1 px `--hi` border is the focus signal, so
+     the shell's `:focus-visible` outline is the duplicate and goes.
+     See lessons/page-weight.md#weight-27 */
+  .hd-type:focus-visible { outline: none; }
+</style>
+
+<script type="module">
+  import { mount, guard, el } from '/shell/shell.mjs';
+  import { mul, perspective } from '/shell/xr-room.mjs';
+  import { createVideoPanel } from '/shell/video-panel.mjs';
+  import { createDiagram } from '/shell/diagram.mjs';
+  import { buildText, ensureFont, DISPLAY, DISPLAY_WEIGHT, SPREAD } from './text.mjs';
+  import { createXRControllers } from '/shell/xr-controller.mjs';
+  import { mountXRQuit, createQuitHold } from '/shell/xr-quit.mjs';
+  import { createXRRay } from '/shell/xr-ray.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { XR_MODE, xrCaps, onXrCaps, answered, canEnter, reasonFor } from '/shell/xr-caps.mjs';
+  import { createButtonGroup } from '/shell/button-group.mjs';
+
+  // The room, 15 m across. Nothing billboards: a word faces the way its wall faces,
+  // never towards where you stand.
+  // See lessons/page-weight.md#weight-28
+  const R = 7.5;
+  const UP = [0, 1, 0];
+  // The inward normal, and the wall's own left-to-right, so text reads the
+  // right way round from inside. right = UP x normal, checked for all four.
+  const WALLS = {
+    n: { nrm: [0, 0, 1], c: [0, 0, -R], right: [1, 0, 0] },
+    s: { nrm: [0, 0, -1], c: [0, 0, R], right: [-1, 0, 0] },
+    w: { nrm: [1, 0, 0], c: [-R, 0, 0], right: [0, 0, -1] },
+    e: { nrm: [-1, 0, 0], c: [R, 0, 0], right: [0, 0, 1] },
+  };
+
+  // `cap` is the cap height in metres, not the quad height, so an accented word is not
+  // set smaller; `line` is the baseline step for a block. u: along the wall from its
+  // middle; y: middle of the ink off the floor; out: distance off the wall.
+  // See lessons/page-weight.md#weight-29
+  /**
+   * Size comes from length alone: cap height is TALLEST over the letter count, so the
+   * shortest word is biggest and a retyped shorter word grows. Asserted by rendering
+   * each word and measuring pixels, not by re-dividing.
+   * See lessons/page-weight.md#weight-30
+   */
+  /**
+   * The one number that sets a size on this page. At this value `talk` reaches 6.9 m of
+   * the 7.5 m half-wall and `If` stands 6.19 m tall.
+   * See lessons/page-weight.md#weight-31
+   */
+  const TALLEST = 5.5 * 1.5;
+  /**
+   * How tall a capital stands: the shorter the word, the bigger it is drawn.
+   * Measured on the longest line, since breaking a line makes it narrower.
+   * See lessons/page-weight.md#weight-32
+   */
+  /**
+   * Stretch the TALLEST/length hyperbola: the biggest words get 1.5x, the smallest 1.2x.
+   * Anchored on the authored words with a `cap` (not the live set, not the prose block), so
+   * retyping one never resizes the rest. A function, not a const, so it may read ITEMS.
+   * See lessons/page-weight.md#weight-33
+   */
+  const SCALE_BIG = 1.5, SCALE_SMALL = 1.2;
+  const longestLine = (s) => String(s).split('\n')
+    .reduce((n, l) => Math.max(n, [...l.replace(/\s+/g, '')].length), 0);
+  let capRange = null;
+  function capFor(s) {
+    const longest = Math.max(1, longestLine(s));
+    if (!capRange) {
+      const ns = ITEMS.filter((i) => !i.line)
+        .map((i) => longestLine(i.text)).filter((n) => n > 0);
+      capRange = { lo: Math.min(...ns), hi: Math.max(...ns) };
+    }
+    const { lo, hi } = capRange;
+    // 0 at the shortest word this room was written around, 1 at the longest
+    const k = hi === lo ? 0
+      : (Math.min(hi, Math.max(lo, longest)) - lo) / (hi - lo);
+    return (TALLEST / longest) * (SCALE_BIG + k * (SCALE_SMALL - SCALE_BIG));
+  }
+
+  /**
+   * Sentence case: capitals are the visitor's to type. Two font files ship because
+   * Estonian spans Google's unicode-range split; ensureFont() checks an S against a Š.
+   * See lessons/page-weight.md#weight-34
+   */
+  const ITEMS = [
+    // Five words on four walls, and the sentence only closes if you turn all
+    // the way round: `If` and `talk` share a wall, so the last word is waiting
+    // where the first one was.
+    { text: 'If', wall: 'n', u: -3.3, y: 3.5, out: 0 },
+    { text: 'talk', wall: 'n', u: 3.4, y: 1.5, out: 0.35 },
+    { text: 'these', wall: 'e', u: -1.2, y: 2.6, out: 0.5 },
+    { text: 'walls', wall: 's', u: 1.6, y: 3.0, out: 0 },
+    { text: 'could', wall: 'w', u: -2.2, y: 2.1, out: 0.3 },
+
+    // A block is set by its baseline step, not capFor, and wraps into 3.2 m of wall;
+    // a `\n` is a hard break. Its wording must hold in a headset, which may show no keyboard.
+    // See lessons/page-weight.md#weight-35
+    { text: 'Point at a word and click. What you type stands there instead, at '
+      + 'the size its length gives it.',
+      wall: 'n', u: 0.2, y: 1.3, line: 0.2, out: 0.4, weight: 400, px: 96, width: 3.2 },
+  ];
+  for (const it of ITEMS) if (!it.line) it.cap = capFor(it.text);
+
+  // Ink alpha 0.94: enough trace of a word behind another to show depth. Below about 0.85
+  // white on a dark room reads as grey.
+  // See lessons/page-weight.md#weight-36
+  const INK_ALPHA = 0.94;
+  /** What a word is normally set in, and what one the trigger has hold of is. */
+  const INK_RGB = [1, 1, 1];
+  /**
+   * The mark's colour lives here once because the shader and the page's pixel check
+   * both read it.
+   * See lessons/page-weight.md#weight-37
+   */
+  /**
+   * Grey, not a hue: a marked word is the same white turned down, so marking reads as a
+   * state of the word. The check counts mark pixels against ink pixels using this value.
+   * See lessons/page-weight.md#weight-38
+   */
+  const MARK_RGB = [0.62, 0.62, 0.62];
+
+  /**
+   * This page was `/held/`; quotes in lessons that say `held` are about it, and
+   * `/held/` now opens a different demo.
+   * See lessons/page-weight.md#weight-39
+   */
+  const d = mount({
+    name: 'weight',
+    // The index's own line, word for word, since this page has a diagram. Say what the
+    // page does now, including the rule that sizes a word, in one sentence.
+    // See lessons/page-weight.md#weight-40
+    what: 'One sentence broken across four walls, each word as big as it is '
+      + 'short and none of them turning to face you, and any word retyped '
+      + 'where it stands.',
+    // No readout: the walk's numbers are not what this page is for. Frame rate is still
+    // measured and asserted.
+    // See lessons/page-weight.md#weight-41
+    readout: null,
+    // No shell controls: Run in VR and Run in AR are a button group put back into this
+    // row below, and the panel footer owns full screen. An empty array hides the row,
+    // so it is unhidden when the group goes in. See `d.controls`.
+    // See lessons/page-weight.md#weight-42
+    controls: [],
+  });
+  guard(d);
+
+  const wrap = el('div', 'hd');
+  const canvas = el('canvas');
+  // The field a word is retyped in: three lines, since a wall takes a sentence, and
+  // `autocapitalize` off because the case is the visitor's to choose.
+  // See lessons/page-weight.md#weight-43
+  const typeEl = el('textarea', 'hd-type');
+  typeEl.rows = 3;
+  typeEl.hidden = true;
+  typeEl.autocapitalize = 'none';
+  typeEl.autocomplete = 'off';
+  typeEl.spellcheck = false;
+  typeEl.setAttribute('aria-label', 'the word on the wall');
+  wrap.append(canvas, typeEl);
+
+  /**
+   * The picture is a video panel; `hover` keeps the footer off the bottom wall in full
+   * screen. The panel goes full, not the canvas, so its way out stays on top.
+   * See lessons/page-weight.md#weight-44
+   */
+  const gpuEl = el('span', 'hd-gpu');
+  gpuEl.append(el('span', 'hd-gpu-k', 'picture'), el('span', 'hd-gpu-v', ''));
+  const gpuVal = gpuEl.lastChild;
+
+  const panel = createVideoPanel({
+    media: wrap,
+    /**
+     * What drew the picture, where a presence dot would go: nothing feeds this picture
+     * from anywhere, so a presence badge could only ever read online.
+     * See lessons/page-weight.md#weight-45
+     */
+    left: gpuEl,
+    onFull: (full, how) => {
+      d.log(full
+        ? `filling the screen (${how}). The way out is the square in the bottom corner`
+        : 'back to the page', 'hi');
+    },
+  });
+  d.el.append(panel.el);
+
+  // `alpha: true` so passthrough can composite the real room behind transparent pixels;
+  // with `alpha: false` the room is replaced by black.
+  // See lessons/page-weight.md#weight-46
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, xrCompatible: true });
+  if (!gl) { d.fail(new Error('this browser draws no 3-D')); throw new Error('no webgl2'); }
+
+  {
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const rendererName = dbg
+      ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)
+      : gl.getParameter(gl.RENDERER);
+    window.__demo.gl = { renderer: rendererName, ok: true };
+    d.log(`renderer: ${rendererName}`);
+    /**
+     * Name the chip: the part after "Renderer:", not the text before the first comma.
+     * `/mirror/` has the same line. The full string stays on `__demo.gl.renderer`.
+     * See lessons/page-weight.md#weight-47
+     */
+    const short = String(rendererName).match(/Renderer:\s*([^,)]+)/)?.[1]
+      ?? String(rendererName).replace(/^ANGLE \(|\)$/g, '');
+    gpuVal.textContent = short.trim().slice(0, 32);
+  }
+
+  // ── matrices ──────────────────────────────────────────────────────────────
+  const I4 = () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+  function rotY(a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]);
+  }
+  function rotX(a) {
+    const c = Math.cos(a), s = Math.sin(a);
+    return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]);
+  }
+  function translate(x, y, z) {
+    const m = I4(); m[12] = x; m[13] = y; m[14] = z; return m;
+  }
+
+  /**
+   * The room moves, not you: rotY(turn) * translate(-p) maps room to eye space for both
+   * window and headset, a pure function so it can be graded without a GPU. `py` is eye
+   * height on the window; 0 in a headset, where `local-floor` already carries it.
+   * See lessons/page-weight.md#weight-48
+   */
+  function roomToEye(px, py, pz, turn) {
+    return mul(rotY(turn), translate(-px, -py, -pz));
+  }
+  /** Apply a 4x4 (column-major) to a point. Used only by the checks. */
+  const apply = (m, p) => [
+    m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
+    m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+    m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14],
+  ];
+
+  /**
+   * The inverse, room from eye: translation after rotY(-turn), and the rotation alone
+   * for a direction. The check below runs it against roomToEye.
+   * See lessons/page-weight.md#weight-49
+   */
+  function dirToRoom(v) {
+    const c = Math.cos(turn), s = Math.sin(turn);
+    return [c * v[0] - s * v[2], v[1], s * v[0] + c * v[2]];
+  }
+  function pointToRoom(v) {
+    const r = dirToRoom(v);
+    return [pos[0] + r[0], r[1], pos[1] + r[2]];
+  }
+
+  // Room coordinates. `turn` is the facing the locomotion owns; on the window a drag
+  // writes it directly, in a headset the neck owns the rest and the stick steps it.
+  // See lessons/page-weight.md#weight-50
+  const EYE_Y = 1.6;
+  // Arrive in the middle of the room, where every wall is a turn away.
+  // See lessons/page-weight.md#weight-51
+  let pos = [0, 0.6], turn = 0, pitch = 0;
+  let walked = 0;
+  const held = new Set();          // keys down
+
+  // ── the two programs ──────────────────────────────────────────────────────
+  function compile(vs, fs) {
+    const p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        throw new Error(`shader: ${gl.getShaderInfoLog(s)}`);
+      }
+      gl.attachShader(p, s);
+    }
+    // Before linkProgram: after it this is a silent no-op that may still draw correctly
+    // with an error pending, which is why gl.getError() is asserted.
+    // See lessons/page-weight.md#weight-52
+    gl.bindAttribLocation(p, 0, 'aCorner');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      throw new Error(`link: ${gl.getProgramInfoLog(p)}`);
+    }
+    return p;
+  }
+
+  const TEXT_VS = `#version 300 es
+in vec2 aCorner;
+uniform mat4 uVP;
+uniform vec3 uO, uR, uU;
+out vec2 vUV;
+void main() {
+  vec2 c = aCorner * 2.0 - 1.0;
+  vUV = vec2(aCorner.x, 1.0 - aCorner.y);
+  gl_Position = uVP * vec4(uO + uR * c.x + uU * c.y, 1.0);
+}`;
+
+  // The edge is reconstructed from distance: `fwidth` gives texels per pixel, the right
+  // softening at any magnification, clamped for quads seen edge-on. Every draw must set
+  // `uCol` (default is black); the probes read the red channel to find ink.
+  // See lessons/page-weight.md#weight-53
+  const TEXT_FS = `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uTex;
+uniform float uAlpha;
+uniform vec3 uCol;
+out vec4 o;
+void main() {
+  float s = texture(uTex, vUV).r;
+  float w = clamp(fwidth(s), 0.0009, 0.30);
+  float a = smoothstep(0.5 - w, 0.5 + w, s);
+  if (a <= 0.003) discard;
+  o = vec4(uCol, a * uAlpha);
+}`;
+
+  const FLOOR_VS = `#version 300 es
+in vec2 aCorner;
+uniform mat4 uVP;
+uniform vec2 uCentre;
+uniform float uSize;
+out vec2 vXZ;
+void main() {
+  vec2 p = (aCorner * 2.0 - 1.0) * uSize + uCentre;
+  vXZ = p;
+  gl_Position = uVP * vec4(p.x, 0.0, p.y, 1.0);
+}`;
+
+  // The dots come from world position, so the quad can follow the viewer while the
+  // pattern stays put.
+  // See lessons/page-weight.md#weight-54
+  const FLOOR_FS = `#version 300 es
+precision highp float;
+in vec2 vXZ;
+uniform vec2 uEye;
+uniform float uFar, uAlpha;
+out vec4 o;
+const float SP = 0.5;      // one dot every half metre
+const float RAD = 0.062;   // in grid cells, so about 6 cm across
+void main() {
+  vec2 f = abs(fract(vXZ / SP) - 0.5);
+  float r = length(f);
+  float aa = max(fwidth(r), 0.0015);
+  // COVERAGE, NOT A THRESHOLD, OR THE FLOOR IS NOT THERE AT ALL. The first
+  // version thresholded with a smoothstep one pixel wide -- and a 6 cm dot ten
+  // metres away is a THIRD of a pixel, so aa swamped RAD, every dot fell under
+  // the discard below, and the floor rendered as pure black. It read as a
+  // shader that had never been wired up. Keeping the fraction of the pixel the
+  // dot actually covers makes a dot too small to draw FADE instead of vanish,
+  // which is what a floor of dots is supposed to do.
+  // (NOTE: no back-quotes in here. A shader lives inside a JavaScript template
+  // literal, so one back-quote in a comment ends the string and takes the whole
+  // module out at parse time -- the page then reports nothing at all, which
+  // looks like a dead page rather than like a typo in a comment.)
+  float cov = clamp((RAD - r) / aa + 0.5, 0.0, 1.0);
+  float away = length(vXZ - uEye);
+  float fade = 1.0 - smoothstep(uFar * 0.30, uFar, away);
+  float a = cov * fade * uAlpha;
+  if (a <= 0.004) discard;
+  o = vec4(0.64, 0.68, 0.76, a);
+}`;
+
+  const textProg = compile(TEXT_VS, TEXT_FS);
+  const floorProg = compile(FLOOR_VS, FLOOR_FS);
+  const uT = {
+    VP: gl.getUniformLocation(textProg, 'uVP'), O: gl.getUniformLocation(textProg, 'uO'),
+    R: gl.getUniformLocation(textProg, 'uR'), U: gl.getUniformLocation(textProg, 'uU'),
+    tex: gl.getUniformLocation(textProg, 'uTex'), a: gl.getUniformLocation(textProg, 'uAlpha'),
+    col: gl.getUniformLocation(textProg, 'uCol'),
+  };
+  const uF = {
+    VP: gl.getUniformLocation(floorProg, 'uVP'), c: gl.getUniformLocation(floorProg, 'uCentre'),
+    size: gl.getUniformLocation(floorProg, 'uSize'), eye: gl.getUniformLocation(floorProg, 'uEye'),
+    far: gl.getUniformLocation(floorProg, 'uFar'), a: gl.getUniformLocation(floorProg, 'uAlpha'),
+  };
+
+  const quad = gl.createVertexArray();
+  gl.bindVertexArray(quad);
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+
+  // ── building the words ────────────────────────────────────────────────────
+  const built = [];       // {item, t, o, r, u, w, h, mpp}
+  let fontReport = null;
+
+  /**
+   * Room scale: 1 on the page and in VR, AR_SCALE in passthrough, where a 15 m room would
+   * stand outside real walls. Uniform about EYE_Y, so relative sizes hold and nothing is
+   * re-rasterised. AR_SCALE is a guess, not a measurement of your room.
+   * See lessons/page-weight.md#weight-55
+   */
+  const AR_SCALE = 0.30;
+  let roomK = 1;
+
+  function place(item, t) {
+    const wall = WALLS[item.wall];
+    const w = t.wM * roomK, h = t.hM * roomK;
+    const o = [
+      (wall.c[0] + wall.right[0] * item.u + wall.nrm[0] * item.out) * roomK,
+      EYE_Y + (item.y - EYE_Y) * roomK,
+      (wall.c[2] + wall.right[2] * item.u + wall.nrm[2] * item.out) * roomK,
+    ];
+    return {
+      item, t, o,
+      r: [wall.right[0] * w / 2, 0, wall.right[2] * w / 2],
+      up: [0, h / 2, 0],
+      w, h,
+      // one field texel in metres — what the readout's `magnified` is against,
+      // and it comes from the same place the quad's size did
+      texelM: (t.texelM ?? t.mpp) * roomK,
+    };
+  }
+
+  /**
+   * Put the room at a size, in place. It replaces the objects in `built`, so holders
+   * must be caught up (see retext). Returns the factor it is at.
+   * See lessons/page-weight.md#weight-56
+   */
+  function setRoomScale(k) {
+    if (k === roomK) return roomK;
+    roomK = k;
+    for (let i = 0; i < built.length; i++) {
+      const was = built[i];
+      const nb = place(was.item, was.t);
+      built[i] = nb;
+      if (marked === was) marked = nb;
+      if (editing === was) editing = nb;
+      if (xrPending === was) xrPending = nb;
+    }
+    return roomK;
+  }
+
+  async function buildAll() {
+    fontReport = await ensureFont();
+    d.log(`font: ${fontReport.detail}`);
+    for (const item of ITEMS) {
+      const t = buildText(gl, {
+        text: item.text, weight: item.weight || DISPLAY_WEIGHT, px: item.px || 320,
+        cap: item.cap || 0, line: item.line || 0, width: item.width || 0,
+        // 320 px of raster gives enough field texels for a capital filling the screen; it costs
+        // about 2.5 times the transform of 200 px and a quarter megabyte in all.
+        // See lessons/page-weight.md#weight-57
+      });
+      built.push(place(item, t));
+    }
+    d.log(`${built.length} words standing, ${SPREAD}-texel fields`, 'hi');
+    sayWords();
+  }
+
+  // ── drawing ───────────────────────────────────────────────────────────────
+  let clearAlpha = 1;
+
+  function drawScene(vp, eye) {
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    gl.useProgram(floorProg);
+    gl.bindVertexArray(quad);
+    gl.uniformMatrix4fv(uF.VP, false, vp);
+    gl.uniform2f(uF.c, eye[0], eye[2]);
+    gl.uniform1f(uF.size, 60);
+    gl.uniform2f(uF.eye, eye[0], eye[2]);
+    gl.uniform1f(uF.far, 22);
+    // Fainter in passthrough, where a real floor is already there.
+    // See lessons/page-weight.md#weight-58
+    gl.uniform1f(uF.a, clearAlpha === 1 ? 0.62 : 0.34);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    // Back to front, sorted once per frame from the head rather than per eye, so both views
+    // agree on which word is in front.
+    // See lessons/page-weight.md#weight-59
+    gl.useProgram(textProg);
+    // The frame loop sets uVP itself; probe() sets its own, so a check must render through
+    // drawScene to cover this.
+    // See lessons/page-weight.md#weight-60
+    gl.uniformMatrix4fv(uT.VP, false, vp);
+    gl.uniform1i(uT.tex, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    for (const b of order) {
+      gl.uniform3fv(uT.O, b.o);
+      gl.uniform3fv(uT.R, b.r);
+      gl.uniform3fv(uT.U, b.up);
+      gl.uniform1f(uT.a, INK_ALPHA);
+      // What a trigger press does in a headset: the word is repainted as marked where it
+      // stands.
+      // See lessons/page-weight.md#weight-61
+      gl.uniform3fv(uT.col, b === marked ? MARK_RGB : INK_RGB);
+      gl.bindTexture(gl.TEXTURE_2D, b.t.tex);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+
+  let order = [];
+  function sortFor(eye) {
+    order = built.slice().sort((a, b) => dist2(b.o, eye) - dist2(a.o, eye));
+  }
+  const dist2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
+
+  // ── the window ────────────────────────────────────────────────────────────
+  let lastT = performance.now(), fpsAcc = 0, fpsN = 0, frames = 0;
+  const FOV = 1.05;
+
+  function step(dt) {
+    let fx = 0, fz = 0;
+    if (held.has('ArrowUp') || held.has('w')) fz += 1;
+    if (held.has('ArrowDown') || held.has('s')) fz -= 1;
+    if (held.has('a')) fx -= 1;
+    if (held.has('d')) fx += 1;
+    if (held.has('ArrowLeft')) turn -= dt * 1.6;
+    if (held.has('ArrowRight')) turn += dt * 1.6;
+    if (fx || fz) moveBy(fx, fz, dt * 3.2);
+  }
+
+  /** Glide, in the direction `face` is pointing. Shared by the keys and the
+   *  thumbstick so there is one idea of what "forward" means. */
+  function moveBy(fx, fz, amount, face = turn) {
+    const n = Math.hypot(fx, fz) || 1;
+    const c = Math.cos(face), s = Math.sin(face);
+    // forward at face 0 is -Z; right is +X
+    const dx = (fx * c + fz * s) * amount / n;
+    const dz = (fx * s - fz * c) * amount / n;
+    pos[0] += dx; pos[1] += dz;
+    walked += Math.hypot(dx, dz);
+    // A soft wall: reach is capped at three rooms so a viewer cannot wander off into
+    // nothing.
+    // See lessons/page-weight.md#weight-62
+    const lim = R * 3;
+    pos[0] = Math.max(-lim, Math.min(lim, pos[0]));
+    pos[1] = Math.max(-lim, Math.min(lim, pos[1]));
+  }
+
+  // Walking on `w` while a field takes typing: this guard keeps typed letters in the
+  // field instead of moving you.
+  // See lessons/page-weight.md#weight-63
+  const typing = () => document.activeElement === typeEl;
+  addEventListener('keydown', (e) => {
+    if (!wrap.isConnected || typing()) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(k)) {
+      held.add(k); e.preventDefault();
+    }
+  });
+  addEventListener('keyup', (e) => {
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    held.delete(k);
+  });
+  addEventListener('blur', () => held.clear());
+
+  // ── pointing at a word ────────────────────────────────────────────────────
+  /**
+   * Where a ray lands, in room coordinates: a plane crossing on the word's wall, then two
+   * comparisons against half-extents. `r` and `up` are half-vectors, the same three
+   * numbers the shader draws with, so a word is picked exactly where it appears.
+   * See lessons/page-weight.md#weight-64
+   */
+  function aimAt(origin, dir) {
+    let best = null, bestT = Infinity;
+    for (const b of built) {
+      const n = WALLS[b.item.wall].nrm;
+      const denom = dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2];
+      if (Math.abs(denom) < 1e-6) continue;
+      const t = ((b.o[0] - origin[0]) * n[0] + (b.o[1] - origin[1]) * n[1]
+        + (b.o[2] - origin[2]) * n[2]) / denom;
+      if (t <= 0.02 || t >= bestT) continue;
+      const px = origin[0] + dir[0] * t - b.o[0];
+      const py = origin[1] + dir[1] * t - b.o[1];
+      const pz = origin[2] + dir[2] * t - b.o[2];
+      const rl = Math.hypot(b.r[0], b.r[1], b.r[2]);
+      const ul = Math.hypot(b.up[0], b.up[1], b.up[2]);
+      if (!(rl > 0) || !(ul > 0)) continue;
+      const along = (px * b.r[0] + py * b.r[1] + pz * b.r[2]) / rl;
+      const up = (px * b.up[0] + py * b.up[1] + pz * b.up[2]) / ul;
+      if (Math.abs(along) <= rl && Math.abs(up) <= ul) { bestT = t; best = { b, t }; }
+    }
+    return best;
+  }
+
+  /** The ray under a point on the canvas, in room coordinates. `nx`/`ny` are
+   *  normalised: 0,0 is the middle, 1,1 the top right corner. */
+  function rayThrough(nx, ny, aspect) {
+    const tanY = Math.tan(FOV / 2);
+    const inEye = [nx * tanY * aspect, ny * tanY, -1];
+    const m = mul(rotY(-turn), rotX(pitch));
+    const d = apply(m, inEye);
+    const len = Math.hypot(d[0], d[1], d[2]) || 1;
+    return { origin: [pos[0], EYE_Y, pos[1]], dir: [d[0] / len, d[1] / len, d[2] / len] };
+  }
+
+  // ── typing over a word, and marking one to type later ─────────────────────
+  let editing = null;
+  /**
+   * The word the trigger has hold of. A press marks a word rather than ending the session;
+   * the marked word is what the field opens on when you leave. Typing in the room itself
+   * is priced in plans/plan-vr-text-entry.md.
+   * See lessons/page-weight.md#weight-65
+   */
+  let marked = null;
+  /** Mark a word, or clear the mark with `null`. */
+  function markWord(b) {
+    if (marked === (b || null)) return;
+    marked = b || null;
+    sayWords();
+  }
+
+  /** Rebuild one word at the size its NEW length asks for, in place. */
+  function retext(b, raw) {
+    // Newlines survive (buildText honours `\n`); spaces collapse within a line. Blank lines
+    // at the ends go, blank lines in the middle stay.
+    // See lessons/page-weight.md#weight-66
+    const s = String(raw).split('\n').map((l) => l.replace(/[^\S\n]+/g, ' ').trim())
+      .join('\n').replace(/^\n+|\n+$/g, '');
+    if (!s) return null;
+    const item = { ...b.item, text: s };
+    if (!item.line) item.cap = capFor(s);
+    const t = buildText(gl, {
+      text: item.text, weight: item.weight || DISPLAY_WEIGHT, px: item.px || 320,
+      cap: item.cap || 0, line: item.line || 0, width: item.width || 0,
+    });
+    const nb = place(item, t);
+    const i = built.indexOf(b);
+    built[i] = nb;
+    // ITEMS is kept in step with `built`, because a check counts one against the other.
+    // See lessons/page-weight.md#weight-67
+    const j = ITEMS.indexOf(b.item);
+    if (j >= 0) ITEMS[j] = item;
+    /**
+     * An edited word goes back to white: the mark is cleared outright, since retext
+     * replaces the object in `built`. In a headset this fires on the first keystroke.
+     * See lessons/page-weight.md#weight-68
+     */
+    if (marked === b) marked = null;
+    // The word carried out of the session is refreshed too: headset typing retexts per
+    // keystroke, so the stored object is stale and would reopen the old text.
+    // See lessons/page-weight.md#weight-69
+    if (xrPending === b) xrPending = nb;
+    gl.deleteTexture(b.t.tex);
+    sayWords();
+    return nb;
+  }
+
+  // What is on the walls, published so a check that drives a real click can see whether
+  // the wall changed and not only the field.
+  // See lessons/page-weight.md#weight-70
+  function sayWords() {
+    window.__demo.words = built.map((b) => ({
+      text: b.item.text, cap: b.item.cap ?? null, line: b.item.line ?? null,
+      marked: b === marked,
+    }));
+  }
+
+  /**
+   * @param {boolean} [o.keepMark] leave the word lit while it is being typed: false on
+   *   the page, where the field is under the word; true in a session, where the field is
+   *   behind your face and the lit word is the only sign of what is being typed.
+   * See lessons/page-weight.md#weight-71
+   */
+  function openTyping(b, how, { keepMark = false } = {}) {
+    if (!keepMark) markWord(null);
+    editing = b;
+    typeEl.value = b.item.text;
+    typeEl.hidden = false;
+    typeEl.focus();
+    typeEl.select();
+    d.log(`typing over "${b.item.text.slice(0, 28)}" (${how})`, 'hi');
+  }
+  function closeTyping() {
+    editing = null;
+    typeEl.hidden = true;
+    typeEl.blur();
+  }
+  /**
+   * The wall follows each keystroke, since length sets size. Rebuilt once per frame, not
+   * per keydown, so fast typing does not queue uploads; the pending flag clears before
+   * the work so a key pressed meanwhile still lands.
+   * See lessons/page-weight.md#weight-72
+   */
+  let liveWaiting = false;
+  /**
+   * In a session, use the session's rAF: window.requestAnimationFrame does not fire during
+   * an immersive session, and `liveWaiting` would latch true for good. One rebuild per
+   * drawn frame, whichever clock is drawing.
+   * See lessons/page-weight.md#weight-73
+   */
+  const onNextFrame = (fn) => {
+    // Ask for the method: the check's stub `xrSession` has only `end`, and an optional call
+    // on a missing method would schedule nothing and latch liveWaiting.
+    // See lessons/page-weight.md#weight-74
+    if (typeof xrSession?.requestAnimationFrame === 'function') {
+      xrSession.requestAnimationFrame(() => fn());
+    } else requestAnimationFrame(() => fn());
+  };
+  function liveRetext() {
+    if (liveWaiting || !editing) return;
+    liveWaiting = true;
+    onNextFrame(() => {
+      liveWaiting = false;
+      if (!editing) return;
+      const nb = retext(editing, typeEl.value);
+      // An empty field is not an error while somebody is mid-word: it is what a
+      // field looks like a moment after select-all. The wall keeps what it had
+      // and the next keystroke replaces it.
+      if (nb) editing = nb;
+    });
+  }
+  typeEl.addEventListener('input', liveRetext);
+  typeEl.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { closeTyping(); return; }
+    // Return is a newline in a three-line field; only modifier-Return finishes.
+    // See lessons/page-weight.md#weight-75
+    if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+    e.preventDefault();
+    const b = editing;
+    closeTyping();
+    if (!b) return;
+    d.log(`"${b.item.text}" stands at ${(b.item.cap || b.item.line).toFixed(2)} m `
+      + `${b.item.cap ? 'of capital' : 'a line'}`, 'hi');
+  });
+  typeEl.addEventListener('blur', () => { if (editing) closeTyping(); });
+
+  let drag = null;
+  // Only the canvas is the picture: a press on anything else in this box (the full
+  // screen exit, the field) must not start a drag or a pick.
+  // See lessons/page-weight.md#weight-76
+  wrap.addEventListener('pointerdown', (e) => {
+    if (e.target !== canvas) return;
+    drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY };
+    wrap.setPointerCapture(e.pointerId);
+  });
+  wrap.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    turn += (e.clientX - drag.x) * 0.005;
+    pitch = Math.max(-1.2, Math.min(1.2, pitch - (e.clientY - drag.y) * 0.005));
+    drag = { ...drag, x: e.clientX, y: e.clientY };
+  });
+  // A click is a drag that travelled under four pixels: over a tap's wobble, under a
+  // hand tremor.
+  // See lessons/page-weight.md#weight-77
+  wrap.addEventListener('pointerup', (e) => {
+    const was = drag; drag = null;
+    if (!was || Math.hypot(e.clientX - was.x0, e.clientY - was.y0) > 4) return;
+    const r = wrap.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return;
+    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    const ny = 1 - ((e.clientY - r.top) / r.height) * 2;
+    const ray = rayThrough(nx, ny, r.width / r.height);
+    const hit = aimAt(ray.origin, ray.dir);
+    if (hit) openTyping(hit.b, 'clicked');
+    else if (editing) closeTyping();
+  });
+  wrap.addEventListener('pointercancel', () => { drag = null; });
+
+  function windowView() {
+    return mul(rotX(-pitch), roomToEye(pos[0], EYE_Y, pos[1], turn));
+  }
+
+  /** The nearest word, and how far past its own stored size it is being blown
+   *  up on screen. `heightPx` is the drawing surface's height in real pixels. */
+  function readNearest(eye, heightPx) {
+    let best = null, bd = Infinity;
+    for (const b of built) {
+      const dd = dist2(b.o, eye);
+      if (dd < bd) { bd = dd; best = b; }
+    }
+    if (!best) return null;
+    const dist = Math.sqrt(bd);
+    const pxPerM = (heightPx / 2) / (Math.tan(FOV / 2) * Math.max(0.05, dist));
+    return { dist, mag: pxPerM * best.texelM, b: best };
+  }
+
+  // Measured every frame, read by the checks, drawn nowhere.
+  let fps = 0, nearest = null;
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+    frames++;
+    if (dt > 0) { fpsAcc += 1 / dt; fpsN++; }
+    // `fps` is counted for the checks and not displayed: `d.set` throws on an undeclared
+    // key, which would kill the render loop.
+    // See lessons/page-weight.md#weight-78
+    if (fpsN >= 30) { fps = Math.round(fpsAcc / fpsN); fpsAcc = 0; fpsN = 0; }
+    step(dt);
+
+    const r = wrap.getBoundingClientRect();
+    const W = Math.max(2, Math.round(r.width * devicePixelRatio));
+    const H = Math.max(2, Math.round(r.height * devicePixelRatio));
+    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0.027, 0.035, 0.051, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const eye = [pos[0], EYE_Y, pos[1]];
+    sortFor(eye);
+    drawScene(mul(perspective(FOV, W / H, 0.05, 200), windowView()), eye);
+
+    // Still measured, because the checks read them; no longer drawn anywhere.
+    nearest = readNearest(eye, H);
+    if (!xrSession) requestAnimationFrame(frame);
+  }
+
+  // ── in a headset ──────────────────────────────────────────────────────────
+  let xrSession = null, xrRefSpace = null, xrFrames = 0, xrBlend = '';
+  // XR support comes from xr-caps.mjs, whose `absent` answer covers a browser with no
+  // navigator.xr: no capability is information, not a failure. Read xrCaps() where needed.
+  // See lessons/page-weight.md#weight-79
+
+  // Snap turn, latched: the stick must return to centre before it turns you again. Snap,
+  // not smooth, because continuous rotation makes people ill in a headset.
+  // See lessons/page-weight.md#weight-80
+  const SNAP = Math.PI / 6;
+  let snapArmed = true;
+
+  function stickStep(axes, dt, headYaw) {
+    // Axes 2 and 3 are the thumbstick; 0 and 1 are a touchpad these controllers lack.
+    // See lessons/page-weight.md#weight-81
+    const lx = axes[2] || 0, ly = axes[3] || 0;
+    if (Math.hypot(lx, ly) > 0.15) moveBy(lx, -ly, dt * 2.2, headYaw);
+  }
+  function snapStep(x) {
+    if (snapArmed && Math.abs(x) > 0.7) { turn += Math.sign(x) * SNAP; snapArmed = false; }
+    else if (Math.abs(x) < 0.4) snapArmed = true;
+  }
+
+  // The headset's own keyboard, raised by a focused field. Two routes: `dom-overlay`
+  // (optional feature) and `isSystemKeyboardSupported`; where offered, the word is marked
+  // and the field focused. Neither is testable on a laptop, so both go on `__demo.xr`.
+  // See lessons/page-weight.md#weight-82
+  let overlay = false, sysKeyboard = false;
+  /**
+   * What a session says about the runtime's own keyboard: `true`, `false`, or
+   * `'unknown'` where it does not carry the attribute. Named so a check can reach it.
+   * See lessons/page-weight.md#weight-83
+   */
+  const keyboardVerdict = (session) => {
+    const kb = session?.isSystemKeyboardSupported;
+    return kb === undefined ? 'unknown' : !!kb;
+  };
+
+  /** Point at a word, pull the trigger, and type over it. */
+  function xrAim(ev) {
+    if (!xrRefSpace || !ev.frame) return;
+    const p = ev.inputSource?.targetRaySpace
+      && ev.frame.getPose(ev.inputSource.targetRaySpace, xrRefSpace);
+    if (!p) return;
+    const m = p.transform.matrix;
+    const origin = pointToRoom([m[12], m[13], m[14]]);
+    const dir = dirToRoom([-m[8], -m[9], -m[10]]);
+    const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+    const hit = aimAt(origin, [dir[0] / len, dir[1] / len, dir[2] / len]);
+    if (!hit) return;
+    if (overlay) { openTyping(hit.b, 'pointed at'); return; }
+    // It marks; it does not end the session, which from inside reads as a crash.
+    // See lessons/page-weight.md#weight-84
+    xrPending = hit.b;
+    markWord(hit.b);
+    // Mark first, then ask for the keyboard: if the keyboard never comes, the press still
+    // has a visible answer.
+    // See lessons/page-weight.md#weight-85
+    if (sysKeyboard) {
+      openTyping(hit.b, sysKeyboard === 'unknown'
+        ? 'pointed at. This runtime does not say whether it has a keyboard, so the field is focused anyway'
+        : 'pointed at, on the headset\u2019s own keyboard', { keepMark: true });
+      return;
+    }
+    // The log line is for afterwards; in a session it is behind your face, so the colour
+    // on the wall is what the press reports.
+    // See lessons/page-weight.md#weight-86
+    d.log(`"${hit.b.item.text.slice(0, 28)}" is marked. `
+      + 'This runtime keeps its keyboard outside the session, so the field opens '
+      + 'on it when you leave', 'hi');
+  }
+  let xrPending = null;
+
+  async function enterXR(mode) {
+    // One guard for `no` (laptop) and `absent` (phone), logged at plain level: neither is a
+    // fault. `asking` passes through, since requestSession exists there.
+    // See lessons/page-weight.md#weight-87
+    const key = mode === XR_MODE.ar ? 'ar' : 'vr';
+    const state = xrCaps()[key];
+    if (!canEnter(state)) {
+      d.log(`${reasonFor(state, key)} The window above is the same room.`);
+      return;
+    }
+    try {
+      // No await before requestSession: it needs a transient user activation, which an await
+      // can spend. Support answers were taken at load for this reason.
+      // See lessons/page-weight.md#weight-88
+      const session = await navigator.xr.requestSession(mode, {
+        requiredFeatures: ['local-floor'],
+        optionalFeatures: ['dom-overlay'],
+        domOverlay: { root: wrap },
+      });
+      xrSession = session;
+      // The way out is mounted first, before anything that can throw, since the session is
+      // already live. mountXRQuit drives itself off session.requestAnimationFrame and ends the
+      // session itself; its defaults (any button held three seconds) are the site's.
+      // See lessons/page-weight.md#weight-89
+      xrQuit = mountXRQuit(gl, session, { log: (m, k) => d.log(m, k) });
+      await gl.makeXRCompatible();
+      session.updateRenderState({ baseLayer: new XRWebGLLayer(session, gl) });
+      xrRefSpace = await session.requestReferenceSpace('local-floor');
+      // Test the blend mode, not the session name: `immersive-ar` can still composite opaque.
+      // See lessons/page-weight.md#weight-90
+      xrBlend = session.environmentBlendMode || '';
+      clearAlpha = xrBlend === 'opaque' ? 1 : 0;
+      // In passthrough (by blend mode) the room shrinks to fit yours, see AR_SCALE; on an
+      // opaque session it would be a small room in a black void.
+      // See lessons/page-weight.md#weight-91
+      const composited = xrBlend === 'alpha-blend' || xrBlend === 'additive';
+      const k = setRoomScale(composited ? AR_SCALE : 1);
+      if (composited) {
+        d.log(`your room is smaller than this one, so this one is at ${(k * 100).toFixed(0)}%. `
+          + `The walls stand ${(R * k).toFixed(2)} m out instead of ${R}`, 'hi');
+      }
+      // Read granted features from the session (domOverlayState), not optionalFeatures.
+      // See lessons/page-weight.md#weight-92
+      overlay = !!session.domOverlayState;
+      /**
+       * Three answers: `true` tries, `undefined` tries and says it is guessing, only `false`
+       * does not. Unknown never blocks; a wrong try costs only a field behind your face.
+       * See lessons/page-weight.md#weight-93
+       */
+      sysKeyboard = keyboardVerdict(session);
+      d.log(`in ${mode === XR_MODE.ar ? 'AR' : 'VR'}: blend mode `
+        + `${xrBlend || 'unreported'}. A field of the page's own inside the `
+        + `session: ${overlay ? 'yes' : 'no'}. The headset's own keyboard over `
+        + `the session: ${sysKeyboard === 'unknown'
+          ? 'this runtime does not say, so it will be tried' : sysKeyboard ? 'yes' : 'no'}`, 'hi');
+      // Nothing can be read in a session's log, so this line just says what the sticks do.
+      // See lessons/page-weight.md#weight-94
+      d.log('left stick glides, right stick turns in steps, and the trigger '
+        + (overlay || sysKeyboard ? 'types over whatever you are pointing at'
+          : 'marks whatever you are pointing at, to type when you come out')
+        + '; hold any controller button for three seconds to leave', 'hi');
+      // `overlay` is the runtime fact this page needs; `demo/verify-quest.mjs weight` reads
+      // it back on a real headset. `presenting` and `frames` are that harness's contract.
+      // See lessons/page-weight.md#weight-95
+      window.__demo.xr = { mode, blend: xrBlend, entered: true, presenting: true,
+        frames: 0, overlay, sysKeyboard,
+        keyboard: overlay ? 'a field of our own, inside the session'
+          : (sysKeyboard ? 'the runtime raises its own over the session'
+            : 'outside the session, so a word is marked instead') };
+
+      session.addEventListener('select', xrAim);
+      session.addEventListener('end', () => {
+        xrSession = null; clearAlpha = 1; overlay = false; sysKeyboard = false;
+        setRoomScale(1);              // the page's own room is the full-size one
+        // Clear the pending flag: a rebuild queued on the ended session's rAF never runs, and
+        // liveRetext would stop following the field.
+        // See lessons/page-weight.md#weight-96
+        liveWaiting = false;
+        // No xrQuit.reset(): the next enterXR mounts a fresh one on a fresh session.
+        // See lessons/page-weight.md#weight-97
+        xrQuit?.dispose();
+        xrQuit = null;
+        if (window.__demo.xr) window.__demo.xr.presenting = false;
+        d.log('back on the page', 'hi'); requestAnimationFrame(frame);
+        // The word you marked in the room, opened in the field now there is one. openTyping
+        // clears the mark; markWord(null) covers a session ended some other way.
+        // See lessons/page-weight.md#weight-98
+        if (xrPending) { const b = xrPending; xrPending = null; openTyping(b, 'marked in the room'); }
+        else markWord(null);
+      });
+      // A dead man's switch, armed before the first frame, outside the handler it protects,
+      // so a throw there still leaves a way out.
+      // See lessons/page-weight.md#weight-99
+      const entered = xrFrames;
+      setTimeout(() => {
+        if (xrSession === session && xrFrames === entered) {
+          d.log('nothing drew in 6 s. Ending the session rather than leaving you in it', 'bad');
+          session.end().catch(() => {});
+        }
+      }, 6000);
+      session.requestAnimationFrame(xrFrame);
+    } catch (e) { d.log(`${mode} did not start: ${e.message}`, 'bad'); }
+  }
+
+  // One way out: any button held three seconds, a ring dead centre 1.6 m out drawn with
+  // depth test off, so tracked hands get it too. mountXRQuit advances it; only the draw is
+  // here. No controller is drawn; xr-controller.mjs is kept ready to return.
+  // See lessons/page-weight.md#weight-100
+  const xrControllers = createXRControllers(gl, { log: (m) => d.log(m) });
+  const xrAimRay = createXRRay(gl);
+  const aimLand = new Map();
+  let xrQuit = null;
+
+  function xrFrame(now, xframe) {
+    const session = xframe.session;
+    session.requestAnimationFrame(xrFrame);
+    const pose = xframe.getViewerPose(xrRefSpace);
+    if (!pose) return;
+    // baseLayer is null until the next animation frame, since updateRenderState queues.
+    // Read it here.
+    // See lessons/page-weight.md#weight-101
+    const layer = session.renderState.baseLayer;
+    if (!layer) return;
+    const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+    xrFrames++; frames++;
+    // The page's own count, beside the compositor's. `verify-quest.mjs` prints
+    // both and says to compare them rather than average them.
+    if (window.__demo.xr) window.__demo.xr.frames = xrFrames;
+    if (dt > 0) { fpsAcc += 1 / dt; fpsN++; }
+    if (fpsN >= 30) { fps = Math.round(fpsAcc / fpsN); fpsAcc = 0; fpsN = 0; }
+
+    // Each hand only if the runtime answered for it this frame; on a Quest 3 one grip can be
+    // missing. Collected but unread: this is the line hands would come back through.
+    // See lessons/page-weight.md#weight-102
+    const grips = [];
+    // `targetRaySpace` is where you point, `gripSpace` where you hold; about 40 degrees apart
+    // on this hardware.
+    // See lessons/page-weight.md#weight-103
+    const aims = [];
+    for (const src of session.inputSources) {
+      const g = src.gripSpace && xframe.getPose(src.gripSpace, xrRefSpace);
+      const a = src.targetRaySpace && xframe.getPose(src.targetRaySpace, xrRefSpace);
+      if (a) aims.push(a.transform.matrix);
+      if (!g) continue;
+      grips.push({ grip: g.transform.matrix, profile: src.profiles?.[0] || '',
+                   hand: src.handedness || 'none' });
+      if (src.profiles?.[0]) xrControllers.want(src.profiles[0], src.handedness);
+    }
+
+    // Where each pointer lands, worked out ONCE for the frame rather than once
+    // per eye: two eyes must not be able to disagree about what is being
+    // pointed at.
+    aimLand.clear();
+    for (const a of aims) {
+      const origin = pointToRoom([a[12], a[13], a[14]]);
+      const dir = dirToRoom([-a[8], -a[9], -a[10]]);
+      const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+      const land = aimAt(origin, [dir[0] / len, dir[1] / len, dir[2] / len]);
+      if (land) aimLand.set(a, land);
+    }
+
+    const head = pose.transform.matrix;
+    // The head's facing inside the headset's own space, plus whatever the stick
+    // has turned the room by — so "forward" is where the wearer is looking, not
+    // where the page thinks they are.
+    const headYaw = turn + Math.atan2(-head[8], -head[10]);
+    for (const src of session.inputSources) {
+      const ax = src.gamepad?.axes;
+      if (!ax) continue;
+      if (src.handedness === 'left') stickStep(ax, dt, headYaw);
+      if (src.handedness === 'right') snapStep(ax[2] || 0);
+    }
+
+    // No eye height in a headset: `local-floor` puts the floor at y = 0 and the pose
+    // carries the rest.
+    // See lessons/page-weight.md#weight-104
+    const T = roomToEye(pos[0], 0, pos[1], turn);
+    // The wearer, in room coordinates: the head inside the headset's space,
+    // carried back through the inverse of the transform the room is drawn with.
+    const eye = pointToRoom([head[12], head[13], head[14]]);
+    sortFor(eye);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer);
+    let first = true;
+    for (const view of pose.views) {
+      const vp = layer.getViewport(view);
+      gl.viewport(vp.x, vp.y, vp.width, vp.height);
+      if (first) {
+        // gl.clear ignores the viewport and both eyes share one framebuffer: only the first eye
+        // clears colour; the second clears depth inside a scissor.
+        // See lessons/page-weight.md#weight-105
+        gl.clearColor(0.027, 0.035, 0.051, clearAlpha);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        first = false;
+      } else {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(vp.x, vp.y, vp.width, vp.height);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        gl.disable(gl.SCISSOR_TEST);
+      }
+      const eyeView = mul(new Float32Array(view.transform.inverse.matrix), T);
+      const eyeVP = mul(view.projectionMatrix, eyeView);
+      drawScene(eyeVP, eye);
+      // After the words, same pass, so hands and pointer share their depth. Hands would draw
+      // here: `xrControllers.draw(eyeVP, grips);`. The ray is turned per eye in the vertex
+      // shader; oriented on the CPU it is wrong for one eye.
+      // See lessons/page-weight.md#weight-106
+      for (const a of aims) {
+        const land = aimLand.get(a);
+        xrAimRay.draw({
+          vp: eyeVP, view: eyeView, pose: a,
+          len: land ? land.t : 4, held: !!land,
+        });
+      }
+      // The ring is last in the eye, outside the grips guard, using this eye's view matrix.
+      // Last because it draws with depth test off and restores state; idle frames draw nothing.
+      // See lessons/page-weight.md#weight-107
+      xrQuit?.draw(eyeVP, eyeView);
+    }
+  }
+
+  // Two buttons, one group, inside `.pos-controls`, which both harnesses press; a group
+  // elsewhere would drop out of every run. No group label: the buttons say what they are.
+  // See lessons/page-weight.md#weight-108
+  const xrGroup = createButtonGroup({
+    buttons: [
+      { id: 'vr', label: 'Run in VR', onPress: () => enterXR(XR_MODE.vr) },
+      { id: 'ar', label: 'Run in AR', onPress: () => enterXR(XR_MODE.ar) },
+    ],
+  });
+  d.controls.append(xrGroup.el);
+  // Unhidden, because mount() hides a row declaring no controls.
+  // See lessons/page-weight.md#weight-109
+  d.controls.hidden = false;
+
+  // Subscribed, not read once: onXrCaps fires now and on every change. A disabled button
+  // shows xr-caps.mjs's reason.
+  // See lessons/page-weight.md#weight-110
+  onXrCaps((c) => {
+    xrGroup.enable('vr', canEnter(c.vr), reasonFor(c.vr, 'vr'));
+    xrGroup.enable('ar', canEnter(c.ar), reasonFor(c.ar, 'ar'));
+  });
+
+  // The video panel owns full screen and its way out; onFull only logs.
+  // See lessons/page-weight.md#weight-111
+
+  /**
+   * How it works: nothing leaves the machine; the shader compiles here and the headset and
+   * controllers report pose. `how` and `atEnd` are the third argument, not spec keys,
+   * which nothing reads.
+   * See lessons/page-weight.md#weight-112
+   */
+  // The browser is inside the headset and the controllers are outside it. diagram.mjs
+  // nests one level deep, so the page is one box with its contents in the note, and
+  // there is no link back to the container (the router refuses that shape).
+  // See lessons/page-weight.md#weight-113
+  const dg = createDiagram(d.el, {
+    caption: 'Nothing in this picture is on a network, and no part of it is our server.',
+    nodes: [
+      // `set: true` on the controllers, not an arrow: two things one machine reports, not
+      // one producing the other. A container takes no note, so the note is on its children.
+      // See lessons/page-weight.md#weight-114
+      { id: 'hands', label: 'controllers', sub: 'XRInputSource', kind: 'device', tech: 'meta',
+        set: true,
+        children: [
+          { id: 'pos', label: 'position', sub: 'grip, target ray',
+            note: 'Where the controller is held and where it points arrive as two '
+                + 'separate poses a frame. The ray is what picks a word; the grip is '
+                + 'where a hand would be drawn.' },
+          { id: 'press', label: 'presses', sub: 'every button',
+            note: 'Every button is read rather than one named one, because holding any '
+                + 'of them is the way out. Three seconds of a hold ends the session and '
+                + 'letting go cancels it.' },
+        ] },
+      { id: 'headset', label: 'headset', sub: 'WebXR', kind: 'device', tech: 'meta',
+        children: [
+          { id: 'you', label: 'Browser', sub: 'WebGL2',
+            note: 'Each word is kept as the distance to its own edge rather than as a '
+                + 'picture of it, which keeps the letters sharp at any size. One pass a '
+                + 'frame draws them, twice in here, once for each eye.' },
+        ] },
+    ],
+    links: [
+      { from: 'hands', to: 'you', label: 'aim, presses',
+        note: 'The pointing ray picks whichever word it lands on and the trigger marks '
+            + 'it. The same presses advance one hold, and three seconds of it ends the '
+            + 'session.' },
+    ],
+  }, { how: true, atEnd: true });
+
+  // ── what the harness can see ──────────────────────────────────────────────
+  /**
+   * Draw one thing alone at a chosen distance and read the pixels back, so claims about
+   * drawing are graded on pixels rather than the arithmetic that drew them.
+   * See lessons/page-weight.md#weight-115
+   */
+  let probeFB = null, probeTex = null, probeRB = null, probeW = 0, probeH = 0;
+  function probeTarget(W, H) {
+    // A probe draws off screen, never on the page's canvas.
+    // See lessons/page-weight.md#weight-116
+    if (probeFB && probeW === W && probeH === H) return;
+    if (probeFB) { gl.deleteFramebuffer(probeFB); gl.deleteTexture(probeTex); gl.deleteRenderbuffer(probeRB); }
+    probeW = W; probeH = H;
+    probeTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, probeTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    probeRB = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, probeRB);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, W, H);
+    probeFB = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, probeFB);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, probeTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, probeRB);
+  }
+
+  function probe(b, { dist, yaw = 0, W = 640, H = 360 }) {
+    probeTarget(W, H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, probeFB);
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    // Stand in front of the word's own face, then swing round it by `yaw`.
+    const n = [b.item.wall === 'n' ? 0 : (b.item.wall === 's' ? 0 : (b.item.wall === 'w' ? 1 : -1)),
+      0, b.item.wall === 'n' ? 1 : (b.item.wall === 's' ? -1 : 0)];
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const dir = [n[0] * c + n[2] * s, 0, -n[0] * s + n[2] * c];
+    const eye = [b.o[0] + dir[0] * dist, b.o[1], b.o[2] + dir[2] * dist];
+    const face = Math.atan2(-dir[0], dir[2]);
+    // `rotY(face)`, the same way round as roomToEye.
+    // See lessons/page-weight.md#weight-117
+    const view = mul(rotY(face), translate(-eye[0], -eye[1], -eye[2]));
+    const vp = mul(perspective(FOV, W / H, 0.02, 200), view);
+    gl.useProgram(textProg);
+    gl.bindVertexArray(quad);
+    gl.uniform1i(uT.tex, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform3fv(uT.O, b.o); gl.uniform3fv(uT.R, b.r); gl.uniform3fv(uT.U, b.up);
+    gl.uniform1f(uT.a, 1);
+    // Always white here: probes find ink on the red channel, and one word drawn alone has
+    // nothing for a mark to distinguish it from.
+    // See lessons/page-weight.md#weight-118
+    gl.uniform3fv(uT.col, INK_RGB);
+    gl.uniformMatrix4fv(uT.VP, false, vp);
+    gl.bindTexture(gl.TEXTURE_2D, b.t.tex);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    const px = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    // Ink height comes from the lit pixels, not the quad, which carries SPREAD texels of
+    // margin above and below.
+    // See lessons/page-weight.md#weight-119
+    let ink = 0, minX = W, maxX = -1, minY = H, maxY = -1;
+    const mask = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (px[(y * W + x) * 4] > 128) {
+          ink++; mask[y * W + x] = 1;
+          if (x < minX) minX = x; if (x > maxX) maxX = x;
+          if (y < minY) minY = y; if (y > maxY) maxY = y;
+        }
+      }
+    }
+    // The edge's width in pixels: the median run of values neither ink nor ground. A field
+    // keeps it near one at any magnification; a picture spreads it.
+    // See lessons/page-weight.md#weight-120
+    const runs = [];
+    for (let y = 0; y < H; y += 3) {
+      let run = 0;
+      for (let x = 0; x < W; x++) {
+        const v = px[(y * W + x) * 4];
+        if (v > 24 && v < 232) run++;
+        else { if (run > 0 && run < 200) runs.push(run); run = 0; }
+      }
+    }
+    runs.sort((a, z) => a - z);
+    const edge = runs.length ? runs[Math.floor(runs.length / 2)] : 0;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { ink, width: maxX - minX + 1, height: maxY - minY + 1,
+      edge, runs: runs.length, mask, W, H };
+  }
+
+  /** How much of the letterform this got wrong, against a reference drawn the
+   *  same size. Symmetric: a shape that is too fat and one that is too thin are
+   *  both wrong, by the amount they differ. */
+  function disagree(mask, ref) {
+    let diff = 0, ink = 0;
+    for (let i = 0; i < ref.length; i++) {
+      if (ref[i]) ink++;
+      if (mask[i] !== ref[i]) diff++;
+    }
+    return ink ? diff / ink : 1;
+  }
+
+  async function finish() {
+    /**
+     * The loop is still running, counted across a wait: a dead render loop leaves a still
+     * image every other check here would pass.
+     * See lessons/page-weight.md#weight-121
+     */
+    const framesWas = frames;
+    await new Promise((r) => setTimeout(r, 400));
+    const drewSince = frames - framesWas;
+    d.assert('the picture is still being drawn, not frozen on its first frame',
+      drewSince > 5,
+      `${drewSince} frames in 400 ms, ${frames} in all`);
+
+    d.assert('the font arrived, and it is not the browser’s own',
+      !!fontReport && fontReport.loaded,
+      `the page asked for a family no system has and got it; `
+      + `it sets S at ${fontReport?.latin.toFixed(3)}x the fallback’s width`);
+    // Catches a silent half-load: Š and Ž live in a different file from Ä Ö Ü Õ.
+    // See lessons/page-weight.md#weight-122
+    d.assert('...and the Estonian letters came out of the same file as the rest',
+      !!fontReport && fontReport.bothFiles,
+      `S ${fontReport?.latin.toFixed(3)}x against Š ${fontReport?.ext.toFixed(3)}x, `
+      + `${Math.abs((fontReport?.ext ?? 0) - (fontReport?.latin ?? 0)).toFixed(3)} apart`);
+
+    {
+      // A letterform covers some of its own box and not all of it. Blank says
+      // the raster never happened; flooded says the transform inverted.
+      const inks = built.map((b) => b.t.stats.ink);
+      d.assert('every word is a word: ink in its box, and box around its ink',
+        built.length === ITEMS.length && inks.every((v) => v > 0.02 && v < 0.6),
+        `${built.length} of ${ITEMS.length} built, covering `
+        + `${(Math.min(...inks) * 100).toFixed(0)}–${(Math.max(...inks) * 100).toFixed(0)}% of their boxes`);
+    }
+    // A coverage bitmap is nearly binary — a thin antialiased rim and nothing
+    // else. A distance field ramps across SPREAD texels either side of every
+    // edge, so a real share of it sits between the two extremes.
+    {
+      const worst = Math.min(...built.map((b) => b.t.stats.mid));
+      d.assert('...and what is stored is a distance, not a picture of the word',
+        worst > 0.05,
+        `the least graded field is ${(worst * 100).toFixed(1)}% between the two ends`);
+    }
+
+    // The sizing rule on the pair that breaks it, read off the picture: `oo` and `oo` with
+    // umlauts drawn from one distance must have the same letter-body band while the
+    // accented one's total ink is taller.
+    // See lessons/page-weight.md#weight-123
+    /**
+     * Behind the flag from here: every probe, every per-word shot and every retext, which
+     * stall the GPU and change the wall. Above it stays what is read off held state.
+     * See lessons/page-weight.md#weight-124
+     */
+    if (!SELFCHECK) {
+      d.log('the checks that draw this room off screen and type over its words are for '
+          + 'the harness. What is left is read off what the page already holds');
+    }
+    if (SELFCHECK) {
+      const pair = ['oo', 'öö'].map((text) => {
+        const t = buildText(gl, { text, weight: DISPLAY_WEIGHT, px: 320, cap: 0.9 });
+        const b = place({ text, wall: 'n', u: 0, y: 1.6, out: 0, cap: 0.9 }, t);
+        const p = probe(b, { dist: 3 });
+        // readPixels counts rows from the BOTTOM, so the letter bodies are the
+        // first unbroken run of lit rows and a mark is anything above the gap.
+        const lit = [];
+        for (let y = 0; y < p.H; y++) {
+          let n = 0;
+          for (let x = 0; x < p.W; x++) if (p.mask[y * p.W + x]) n++;
+          lit.push(n > 0);
+        }
+        const from = lit.indexOf(true);
+        let to = from;
+        while (to + 1 < lit.length && lit[to + 1]) to++;
+        gl.deleteTexture(t.tex);
+        return { text, body: from < 0 ? 0 : to - from + 1, all: p.height };
+      });
+      const [plain, accented] = pair;
+      const sameBody = Math.abs(accented.body - plain.body) <= Math.max(2, plain.body * 0.03);
+      d.assert('an accent makes a word taller without making its letters smaller',
+        plain.body > 20 && sameBody && accented.all > accented.body + 4
+        && accented.all > plain.all * 1.05,
+        `the letters are ${plain.body} px and ${accented.body} px tall, `
+        + `and the two dots take the ink to ${accented.all} px against ${plain.all}`);
+    }
+
+    {
+      // Sorted as numbers. Two axes: along the wall against the quad (margin included, the
+      // safe direction) and down to the floor against the cap band. No neighbour check:
+      // words may overlap at different depths by design.
+      // See lessons/page-weight.md#weight-125
+      const reach = built.map((b) => ({
+        t: b.item.text.split('\n')[0],
+        m: Math.abs(b.item.u) + b.w / 2,
+        // the paragraph has no `cap`: it is set by its baseline step, and its
+        // box is close to its ink, so the quad is the honest number for it
+        floor: b.item.cap ? b.o[1] - b.item.cap / 2 : b.o[1] - b.h / 2,
+      }));
+      const worst = reach.reduce((a, b) => (b.m > a.m ? b : a));
+      const lowest = reach.reduce((a, b) => (b.floor < a.floor ? b : a));
+      d.assert('every word fits on the wall it is on, side to side and off the floor',
+        reach.every((r) => r.m <= R + 0.01) && lowest.floor >= 0,
+        `${worst.t} reaches ${worst.m.toFixed(1)} m of the ${R} m half-wall, `
+        + `and ${lowest.t} stands ${lowest.floor.toFixed(2)} m off it`);
+    }
+
+    // The page's rule read off the picture: every word drawn head-on from one distance,
+    // shorter must be taller and equal lengths must match. These words have no descenders,
+    // so lit height tracks set size.
+    // See lessons/page-weight.md#weight-126
+    if (SELFCHECK) {
+      const rows = built.filter((b) => b.item.cap).map((b) => {
+        const p = probe(b, { dist: 6 });
+        return { text: b.item.text, n: [...b.item.text].length,
+          tall: p.height, wide: p.width, framed: p.width < p.W - 4 && p.height < p.H - 4 };
+      }).sort((a, z) => a.n - z.n);
+      window.__demo.sized = rows;
+      let holds = rows.length >= 3 && rows.every((r) => r.framed && r.tall > 8);
+      for (let i = 1; i < rows.length; i++) {
+        const a = rows[i - 1], z = rows[i];
+        if (z.n === a.n) { if (Math.abs(z.tall - a.tall) > Math.max(2, a.tall * 0.05)) holds = false; }
+        else if (!(z.tall < a.tall * 0.95)) holds = false;
+      }
+      d.assert('a shorter word is drawn bigger, and two of a length the same',
+        holds, rows.map((r) => `${r.text} (${r.n}) ${r.tall} px`).join(', '));
+    }
+
+    // The rule holds for a typed word too: draw, type a shorter one over it, draw again,
+    // put the first back.
+    // See lessons/page-weight.md#weight-127
+    if (SELFCHECK) {
+      const before = built.find((b) => b.item.text === 'could');
+      const was = probe(before, { dist: 6 }).height;
+      const typed = retext(before, 'oh');
+      const now = probe(typed, { dist: 6 }).height;
+      const back = retext(typed, 'could');
+      const again = probe(back, { dist: 6 }).height;
+      window.__demo.typed = { was, now, again };
+      d.assert('typing a shorter word over a longer one makes it bigger',
+        now > was * 1.8 && Math.abs(again - was) <= 2 && built.length === ITEMS.length,
+        `could is ${was} px tall, oh is ${now} px, and could typed back is ${again}`);
+
+      /**
+       * A typed line break survives and sizes on the longest line: `What is going / on?`
+       * sizes on 11 characters, not 14. Both halves graded.
+       * See lessons/page-weight.md#weight-128
+       */
+      const oneLine = retext(back, 'What is going on?');
+      const flat = probe(oneLine, { dist: 6 }).height;
+      const broken = retext(oneLine, 'What is going\non?');
+      const tall = probe(broken, { dist: 6 }).height;
+      const kept = (broken?.item?.text || '').includes('\n');
+      retext(broken, 'could');            // put the room back as it was found
+      d.assert('a line break typed into a word survives, and sizes on its longest line',
+        kept && tall > flat,
+        `${kept ? 'the break survived' : 'THE BREAK WAS FLATTENED'}. `
+        + `One line is ${flat} px tall, two lines ${tall} px`);
+    }
+
+    // Eye back to room, where a pointed hand arrives; a wrong sign mirrors the ray at any
+    // nonzero turn. Graded by round trip through roomToEye, itself graded by rendering.
+    // See lessons/page-weight.md#weight-129
+    {
+      const keepPos = pos.slice(), keepTurn = turn;
+      pos = [2.4, -1.3]; turn = 0.9;
+      const inHeadset = [0.35, 1.5, -0.8];
+      const back = apply(roomToEye(pos[0], 0, pos[1], turn), pointToRoom(inHeadset));
+      const off = Math.hypot(back[0] - inHeadset[0], back[1] - inHeadset[1],
+        back[2] - inHeadset[2]);
+      d.assert('a hand the headset reports comes back to the same spot it started',
+        off < 1e-5,
+        `${off.toExponential(1)} m apart after the round trip, `
+        + `standing 2.8 m out and turned ${(0.9 * 180 / Math.PI).toFixed(0)}°`);
+      pos = keepPos; turn = keepTurn;
+    }
+    // The pure function, graded with nothing in the loop.
+    // See lessons/page-weight.md#weight-130
+    {
+      // Two claims: the spot you stand on is under the camera, and the way you face comes out
+      // as straight ahead, (0, 0, -1) in eye coordinates, whatever the turn.
+      // See lessons/page-weight.md#weight-131
+      const t = 0.7;
+      const m = roomToEye(3, EYE_Y, -2, t);
+      // The spot you stand on is EYE_Y below the camera, not at it; a camera on the floor
+      // would put it at the origin.
+      // See lessons/page-weight.md#weight-132
+      const under = apply(m, [3, 0, -2]);
+      const faceDir = apply(m, [3 + Math.sin(t), 0, -2 - Math.cos(t)]);
+      const off = Math.hypot(under[0], under[1] + EYE_Y, under[2]);
+      const ahead = Math.hypot(faceDir[0], faceDir[1] + EYE_Y, faceDir[2] + 1);
+      d.assert('the floor is under your feet and what you face is straight ahead',
+        off < 1e-5 && ahead < 1e-5 && Math.abs(under[1] + EYE_Y) < 1e-5,
+        `the spot you stand on lands ${(-under[1]).toFixed(2)} m below the camera `
+        + `and ${off.toExponential(1)} m off it; facing lands `
+        + `${ahead.toExponential(1)} from straight ahead`);
+    }
+    {
+      // Snap turn is a step, and it cannot repeat until the stick comes back.
+      turn = 0; snapArmed = true;
+      snapStep(1); snapStep(1); snapStep(1);
+      const once = turn;
+      snapStep(0); snapStep(1);
+      d.assert('the stick turns you in steps, one per push',
+        Math.abs(once - SNAP) < 1e-9 && Math.abs(turn - 2 * SNAP) < 1e-9,
+        `held over: ${(once * 180 / Math.PI).toFixed(0)}°, `
+        + `pushed twice: ${(turn * 180 / Math.PI).toFixed(0)}°`);
+      turn = 0;
+    }
+    {
+      const before = [...pos], w0 = walked;
+      moveBy(0, 1, 2);                      // two metres forward, facing 0
+      d.assert('walking forward moves you and looking does not',
+        Math.abs(pos[1] - (before[1] - 2)) < 1e-6 && Math.abs(pos[0] - before[0]) < 1e-6
+        && walked - w0 > 1.99,
+        `from ${before[0].toFixed(1)},${before[1].toFixed(1)} `
+        + `to ${pos[0].toFixed(1)},${pos[1].toFixed(1)}`);
+      pos = before; walked = w0;
+    }
+
+    // What only a GPU can answer. Words are found by size, not spelling, since any can be
+    // retyped: `big` is the largest, `five` a full-length one.
+    // See lessons/page-weight.md#weight-133
+    const big = built.filter((b) => b.item.cap)
+      .reduce((a, b) => (b.item.cap > a.item.cap ? b : a));
+    const five = built.find((b) => b.item.cap && [...b.item.text].length === 5);
+    // `big` and `five` stay outside the gate; the probes are what cost.
+    // See lessons/page-weight.md#weight-134
+    if (SELFCHECK) {
+      const head = probe(big, { dist: 6 });
+      d.assert('a word is drawn', head.ink > 2000 && head.width > 80,
+        `${head.ink} lit pixels, ${head.width} across at 6 m`);
+    }
+
+    // The picture must get narrower: a word fixed to its wall narrows when seen at 70
+    // degrees, a billboard would not. Every probe requires the whole word inside the frame.
+    // See lessons/page-weight.md#weight-135
+    if (SELFCHECK) {
+      const turns = [0, 35, 70].map((deg) => ({
+        deg, p: probe(five, { dist: 12, yaw: deg * Math.PI / 180 }),
+      }));
+      const inside = turns.every((t) => t.p.ink > 200
+        && t.p.width < t.p.W - 4 && t.p.width > 4);
+      const [a, b2, c2] = turns.map((t) => t.p.width);
+      window.__demo.turned = turns.map((t) => ({ deg: t.deg, width: t.p.width, ink: t.p.ink }));
+      d.assert('a word does not turn to face you',
+        inside && c2 < b2 && b2 < a && c2 / a < 0.6,
+        `${a} px across head-on, ${b2} at 35°, ${c2} at 70°, `
+        + `${((c2 / a) * 100).toFixed(0)}% of it, all of it still in frame`);
+    }
+
+    // Sharpness, with a control: the same word, raster, shader and distance, stored as a
+    // distance and as a picture. Points are magnifications, with distance derived from
+    // texel size; too close and the camera sits inside a letter and finds no edge.
+    // See lessons/page-weight.md#weight-136
+    if (SELFCHECK) {
+      const rows = [];
+      const PW = 640;                    // the frame the probe draws into
+      for (const want of [3, 10, 23, 60]) {
+        const dist = (PW / 2) * big.texelM / (Math.tan(FOV / 2) * want);
+        const f = probe(big, { dist, W: PW });
+        rows.push({ dist, mag: (f.W / 2) / (Math.tan(FOV / 2) * dist) * big.texelM, edge: f.edge });
+      }
+      window.__demo.sharp = rows;
+      d.assert('the edge stays about a pixel wide however far it is blown up',
+        rows.every((r) => r.edge > 0 && r.edge <= 3),
+        `blown up ${rows.map((r) => `${r.mag.toFixed(0)}x`).join(', ')}, and the edge takes `
+        + `${rows.map((r) => `${r.edge}px`).join(', ')}`);
+    }
+
+    // The control counts wrong pixels against a full-resolution reference at equal texels,
+    // not edge width, which fwidth re-sharpens for both arms. The field is half its raster,
+    // so `raw` is given the same texel count.
+    // See lessons/page-weight.md#weight-137
+    if (SELFCHECK) {
+      // A five-letter word: `disagree` divides by the reference's ink, noisy for two letters.
+      // See lessons/page-weight.md#weight-138
+      const word = five.item.text, capM = five.item.cap;
+      const ref = probe(five, { dist: 0.9 }).mask;
+      const rows = [];
+      for (const px of [60, 30, 16]) {
+        const fT = buildText(gl, { text: word, weight: DISPLAY_WEIGHT, px, cap: capM });
+        const pT = buildText(gl, { text: word, weight: DISPLAY_WEIGHT, px: px / 2, cap: capM, raw: true });
+        rows.push({
+          // The ink's own height, not the texture's, which carries SPREAD texels of margin.
+          // See lessons/page-weight.md#weight-139
+          tall: fT.h - 2 * SPREAD,
+          field: disagree(probe(place(five.item, fT), { dist: 0.9 }).mask, ref),
+          picture: disagree(probe(place(five.item, pT), { dist: 0.9 }).mask, ref),
+        });
+        gl.deleteTexture(fT.tex); gl.deleteTexture(pT.tex);
+      }
+      window.__demo.fidelity = rows;
+      // The last row is where it stops being true, and is kept: at six ink texels the field
+      // is 47% wrong against the picture's 44%.
+      // See lessons/page-weight.md#weight-140
+      const real = rows.filter((r) => r.tall >= 10);
+      d.assert('at the same number of texels, a distance beats a picture of the word',
+        real.length >= 2 && real.every((r) => r.picture > r.field),
+        rows.map((r) => `${r.tall} texels of ink: ${(r.field * 100).toFixed(0)}% wrong `
+          + `against ${(r.picture * 100).toFixed(0)}%${r.tall < 10 ? ' (past the floor)' : ''}`)
+          .join('; '));
+    }
+
+    // Through the page's own drawScene, not around it like the probes: the result must look
+    // like a room, a few words and a floor.
+    // See lessons/page-weight.md#weight-141
+    if (SELFCHECK) {
+      probeTarget(640, 360);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, probeFB);
+      gl.viewport(0, 0, 640, 360);
+      gl.clearColor(0.027, 0.035, 0.051, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const eye = [pos[0], EYE_Y, pos[1]];
+      sortFor(eye);
+      drawScene(mul(perspective(FOV, 640 / 360, 0.05, 200), windowView()), eye);
+      const px = new Uint8Array(640 * 360 * 4);
+      gl.readPixels(0, 0, 640, 360, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let lit = 0;
+      for (let i = 0; i < 640 * 360; i++) if (px[i * 4] > 128) lit++;
+      const share = lit / (640 * 360);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      window.__demo.firstView = share;
+      d.assert('the view you arrive at is a room with words in it',
+        share > 0.008 && share < 0.35,
+        `${(share * 100).toFixed(1)}% of the first frame is ink. `
+        + `under 1% is an empty room, over 35% is a letter you are standing inside`);
+
+      // Pointer and picture in the same frame: every eighth pixel becomes a ray, and wherever
+      // there is ink it must land on a word, while most of the frame comes back empty. `> 128`
+      // on red is words only; the floor peaks near 104.
+      // See lessons/page-weight.md#weight-142
+      {
+        let ink = 0, orphan = 0, onWord = 0, taken = 0;
+        for (let y = 4; y < 360; y += 8) {
+          for (let x = 4; x < 640; x += 8) {
+            taken++;
+            // readPixels counts rows from the bottom, the same way the
+            // projection's +Y does, so the row index needs no flip.
+            const r = rayThrough((x + 0.5) / 640 * 2 - 1, (y + 0.5) / 360 * 2 - 1, 640 / 360);
+            const land = aimAt(r.origin, r.dir);
+            if (land) onWord++;
+            if (px[(y * 640 + x) * 4] > 128) { ink++; if (!land) orphan++; }
+          }
+        }
+        window.__demo.aimed = { taken, ink, orphan, onWord };
+        d.assert('pointing lands where the picture is',
+          ink > 30 && orphan <= Math.max(1, ink * 0.05) && onWord < taken * 0.5,
+          `${ink} of ${taken} sampled pixels have ink and ${ink - orphan} of those `
+          + `land on a word; ${onWord} of ${taken} rays find one at all`);
+      }
+
+      // There is a floor under you: count anything above background in the bottom third.
+      // See lessons/page-weight.md#weight-143
+      let floorLit = 0;
+      for (let y = 0; y < 120; y++) {
+        for (let x = 0; x < 640; x++) {
+          const i = (y * 640 + x) * 4;
+          if (px[i] > 24 || px[i + 2] > 30) floorLit++;
+        }
+      }
+      window.__demo.floorLit = floorLit;
+      d.assert('there is a floor under you, and it is made of dots',
+        floorLit > 300 && floorLit < 640 * 120 * 0.5,
+        `${floorLit} lit pixels in the bottom third of the first frame, of ${640 * 120}`);
+    }
+
+    /**
+     * What a trigger press does, read off the picture through drawScene: the mark is
+     * found by colour, not position or by reading `marked`.
+     * See lessons/page-weight.md#weight-144
+     */
+    if (SELFCHECK) {
+      const shot = () => {
+        probeTarget(640, 360);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, probeFB);
+        gl.viewport(0, 0, 640, 360);
+        gl.clearColor(0.027, 0.035, 0.051, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        const eye = [pos[0], EYE_Y, pos[1]];
+        sortFor(eye);
+        drawScene(mul(perspective(FOV, 640 / 360, 0.05, 200), windowView()), eye);
+        const px = new Uint8Array(640 * 360 * 4);
+        gl.readPixels(0, 0, 640, 360, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        /**
+         * `> 128` on red is the words, not the floor (which cannot pass 104). The mark is the
+         * dim band, with the threshold halfway between INK_RGB and MARK_RGB as rendered.
+         * See lessons/page-weight.md#weight-145
+         */
+        const MID = 255 * ((MARK_RGB[0] + INK_RGB[0]) / 2) * INK_ALPHA;
+        let ink = 0, lit = 0;
+        for (let i = 0; i < 640 * 360; i++) {
+          if (px[i * 4] > 128) { ink++; if (px[i * 4] < MID) lit++; }
+        }
+        return { ink, lit };
+      };
+      markWord(null);
+      const plain = shot();
+      // Every word in turn, because which of them the arrival view happens to
+      // show is not something this check should be asserting about. One that
+      // lights up AND leaves other ink white is what the claim needs.
+      const tries = [];
+      let pick = null;
+      for (const b of built) {
+        markWord(b);
+        const s = shot();
+        tries.push({ text: b.item.text.split('\n')[0].slice(0, 12), ...s });
+        if (!pick && s.lit > plain.lit + 400 && s.ink - s.lit > 200) pick = { b, s };
+      }
+      markWord(null);
+      const off = shot();
+      window.__demo.marking = { plain, tries, off };
+      /**
+       * Compares shots rather than demanding zero: the grey band also holds the antialiased
+       * edges of white letters. Marking adds many dim pixels, unmarking removes them, and
+       * total ink holds; the return half is the negative control.
+       * See lessons/page-weight.md#weight-146
+       */
+      const rose = pick ? pick.s.lit - plain.lit : 0;
+      const back = Math.abs(off.lit - plain.lit);
+      d.assert('the trigger repaints the word it landed on, and leaves the rest white',
+        !!pick && rose > 400 && back < Math.max(40, plain.lit * 0.25)
+        && Math.abs(pick.s.ink - plain.ink) < plain.ink * 0.1,
+        pick
+          ? `nothing marked: ${plain.ink} pixels of ink, ${plain.lit} of them in the `
+            + `mark's band (the edges of white type). Marking `
+            + `"${pick.b.item.text.split('\n')[0]}" puts ${rose} more there, leaving `
+            + `${pick.s.ink - pick.s.lit} white; unmarking comes back to within ${back}`
+          : `no word changed colour where the picture could see it: `
+            + tries.map((t) => `${t.text} ${t.lit}/${t.ink}`).join(', '));
+    }
+
+    /**
+     * Drives the trigger handler with a runtime-like pose against a stub session that counts
+     * being ended, on both settings of `overlay`. The ray is input, not the claim.
+     * Synchronous, because the window loop stops while `xrSession` is non-null.
+     * See lessons/page-weight.md#weight-147
+     */
+    if (SELFCHECK) {
+      const keepPos = pos.slice(), keepTurn = turn;
+      const keepRef = xrRefSpace, keepSession = xrSession;
+      const keepOverlay = overlay, keepSys = sysKeyboard;
+      // Standing at the origin facing 0, the headset's space and the room's are
+      // the same space, so a pose can be written down in room metres.
+      pos = [0, 0]; turn = 0;
+      const target = big, w = WALLS[target.item.wall];
+      // Column-major, the way a runtime hands one over: right, up, back,
+      // position. A pose's forward is its NEGATIVE z, so the back column is the
+      // wall's own outward normal and the pose stands 2 m off the wall.
+      const m = new Float32Array([
+        w.right[0], 0, w.right[2], 0,
+        0, 1, 0, 0,
+        w.nrm[0], 0, w.nrm[2], 0,
+        target.o[0] + w.nrm[0] * 2, target.o[1], target.o[2] + w.nrm[2] * 2, 1,
+      ]);
+      const ev = { frame: { getPose: () => ({ transform: { matrix: m } }) },
+        inputSource: { targetRaySpace: {} } };
+      let ended = 0;
+      xrRefSpace = { standIn: true };
+      xrSession = { end: () => { ended++; return Promise.resolve(); } };
+
+      // 1. Neither way to a keyboard. The case that was reported, and the one
+      //    every runtime measured so far actually lands in.
+      overlay = false; sysKeyboard = false; markWord(null); xrPending = null;
+      xrAim(ev);
+      const markedIt = marked === target, carried = xrPending === target;
+      const endedNoOverlay = ended;
+
+      // 2. No field of our own, but the runtime says it will raise its own
+      //    keyboard over the session. Both things have to happen: the field is
+      //    focused where nobody can see it, so the word must light up as well.
+      overlay = false; sysKeyboard = true; markWord(null); xrPending = null;
+      xrAim(ev);
+      const sysOpened = editing === target && typeEl.hidden === false;
+      const sysLit = marked === target;
+      closeTyping();
+      const endedSys = ended;
+
+      // 2b. The runtime does not say (`undefined`): must behave like yes. Unknown never blocks.
+      // See lessons/page-weight.md#weight-148
+      overlay = false; sysKeyboard = 'unknown'; markWord(null); xrPending = null;
+      xrAim(ev);
+      const unkOpened = editing === target && typeEl.hidden === false;
+      const unkLit = marked === target;
+      closeTyping();
+      const endedUnk = ended;
+
+      // 3. A field of our own, inside the session.
+      overlay = true; sysKeyboard = false; markWord(null); xrPending = null;
+      xrAim(ev);
+      const opened = editing === target && typeEl.hidden === false;
+      // And it must not also mark: a lit word behind a field editing it cannot be cleared.
+      // See lessons/page-weight.md#weight-149
+      const markedToo = marked !== null;
+      closeTyping();
+
+      xrSession = keepSession; xrRefSpace = keepRef;
+      // The decision, not the branch: keyboardVerdict maps `undefined` to try. The branch
+      // below passes for `true` and `'unknown'` alike, so it is graded here.
+      // See lessons/page-weight.md#weight-150
+      const vUnknown = keyboardVerdict({});
+      const vNo = keyboardVerdict({ isSystemKeyboardSupported: false });
+      const vYes = keyboardVerdict({ isSystemKeyboardSupported: true });
+      d.assert('a runtime that will not say is treated as maybe, never as no',
+        vUnknown === 'unknown' && !!vUnknown && vNo === false && vYes === true,
+        `undefined -> ${vUnknown}, false -> ${vNo}, true -> ${vYes}`);
+
+      d.assert('...and where the runtime will not say, it tries anyway rather than refusing',
+        unkOpened && unkLit && endedUnk === 0,
+        `${unkOpened ? 'the field was focused' : 'THE FIELD WAS NOT FOCUSED'} and `
+        + `${unkLit ? 'the word lit' : 'THE WORD DID NOT LIGHT'}, `
+        + `session ended ${endedUnk} time(s)`);
+
+      /**
+       * Inside a session the wall follows the keystroke on the session's rAF. The stub counts
+       * then runs the calls, so both scheduling and the wall changing are graded; `winFrames`
+       * must stay zero.
+       * See lessons/page-weight.md#weight-151
+       */
+      {
+        const keepWord = target.item.text;
+        let sessFrames = 0, winFrames = 0;
+        const realRaf = window.requestAnimationFrame;
+        window.requestAnimationFrame = (fn) => { winFrames++; return realRaf.call(window, fn); };
+        const queued = [];
+        xrSession = { end: () => Promise.resolve(),
+          requestAnimationFrame: (fn) => { sessFrames++; queued.push(fn); return 1; } };
+        openTyping(target, 'the check', { keepMark: true });
+        typeEl.value = 'ELK';
+        liveRetext();                       // one keystroke
+        typeEl.value = 'ELKS';
+        liveRetext();                       // ...and another, before the first ran
+        const coalesced = sessFrames;
+        for (const fn of queued.splice(0)) fn(0, null);
+        const wallNow = built.find((b) => b.item.text === 'ELKS') || null;
+        // ...and a third, to prove the flag cleared rather than latching.
+        typeEl.value = 'ELM';
+        liveRetext();
+        const again = sessFrames;
+        for (const fn of queued.splice(0)) fn(0, null);
+        const wallAfter = built.find((b) => b.item.text === 'ELM') || null;
+        const editingNow = editing;
+        closeTyping();
+        window.requestAnimationFrame = realRaf;
+        d.assert('typing inside a headset session changes the wall, on the session’s own clock',
+          coalesced === 1 && winFrames === 0 && !!wallNow
+          && again === 2 && !!wallAfter && editingNow === wallAfter,
+          `two keystrokes asked the session for ${coalesced} frame and the window for ${winFrames}. `
+          + `The wall read "${wallNow ? wallNow.item.text : 'UNCHANGED'}". `
+          + `A third keystroke asked for ${again - coalesced} more and the wall read `
+          + `"${wallAfter ? wallAfter.item.text : 'UNCHANGED'}". `
+          + `The field is on ${editingNow ? `"${editingNow.item.text}"` : 'nothing'}, `
+          + `${editingNow === wallAfter ? 'the same object the wall has' : 'a DIFFERENT object from the wall’s'}`);
+        // Put the word back, through the same path that changed it.
+        if (editingNow) retext(editingNow, keepWord);
+      }
+
+      overlay = keepOverlay; sysKeyboard = keepSys;
+      pos = keepPos; turn = keepTurn;
+      markWord(null); xrPending = null;
+      window.__demo.trigger = { markedIt, carried, sysOpened, sysLit, opened, markedToo, ended };
+
+      d.assert('the trigger in a headset marks a word and never ends the session',
+        markedIt && carried && endedNoOverlay === 0 && ended === 0,
+        ended === 0
+          ? `pointing at "${target.item.text}" from 2 m marked it and kept it for `
+            + 'the field, across all three ways a runtime can answer about a keyboard, '
+            + 'and not one of them asked the session to end'
+          : 'A TRIGGER PRESS ENDED THE SESSION, which is the bug this was reported for');
+      // The system keyboard route a Quest offers: the field opens and the word is lit, since
+      // the field is invisible in there.
+      // See lessons/page-weight.md#weight-152
+      d.assert('...and where the runtime raises its own keyboard, the press does both',
+        sysOpened && sysLit && endedSys === 0,
+        sysOpened && sysLit
+          ? `the field took focus on "${target.item.text}" and the word stayed lit, `
+            + 'which is the only part of it anybody in the room can see'
+          : `field focused: ${sysOpened}, word lit: ${sysLit}`);
+      // The other half of the same branch. A runtime that DOES put a field in
+      // the session must type in the session, and a check that only ever ran the
+      // refused side would be green about half the code.
+      d.assert('...and where the runtime allows a field in the session, it types there instead',
+        opened && !markedToo,
+        opened
+          ? `with a field allowed, the same press opened it on "${target.item.text}" `
+            + `rather than marking, and left ${markedToo ? 'a word lit as well' : 'nothing lit'}`
+          : 'the press did not open the field on the word it landed on');
+    }
+
+    /**
+     * In passthrough the room fits a room: words come inside, sizes with them, scaled about
+     * eye height. Graded both ways and back to exactly as it was; whether 30% is right
+     * needs a headset.
+     * See lessons/page-weight.md#weight-153
+     */
+    {
+      const before = built.map((b) => ({ o: [...b.o], w: b.w, h: b.h }));
+      setRoomScale(AR_SCALE);
+      const small = built.map((b, i) => ({ b, was: before[i] }));
+      // Measured against the room's own reach before the shrink, which is out at a corner,
+      // hypot(u, R + out), not against R.
+      // See lessons/page-weight.md#weight-154
+      const reachWas = Math.max(...before.map((w) => Math.hypot(w.o[0], w.o[2])));
+      const reach = Math.max(...small.map(({ b }) => Math.hypot(b.o[0], b.o[2])));
+      const sized = small.every(({ b, was }) => Math.abs(b.w - was.w * AR_SCALE) < 1e-6
+        && Math.abs(b.h - was.h * AR_SCALE) < 1e-6);
+      const eyeKept = small.every(({ b, was }) =>
+        Math.abs(b.o[1] - (EYE_Y + (was.o[1] - EYE_Y) * AR_SCALE)) < 1e-6);
+      const lowest = Math.min(...small.map(({ b }) => b.o[1]));
+      setRoomScale(1);
+      const back = built.every((b, i) => Math.abs(b.o[0] - before[i].o[0]) < 1e-9
+        && Math.abs(b.o[1] - before[i].o[1]) < 1e-9 && Math.abs(b.o[2] - before[i].o[2]) < 1e-9
+        && Math.abs(b.w - before[i].w) < 1e-9 && Math.abs(b.h - before[i].h) < 1e-9);
+      d.assert('in passthrough the whole room fits inside a real one, type and all',
+        Math.abs(reach - reachWas * AR_SCALE) < 1e-6 && reach < 3 && sized && eyeKept
+        && lowest > 0.9 && back,
+        `the furthest word stands ${reach.toFixed(2)} m out instead of ${reachWas.toFixed(2)} m,`
+        + ` which is inside an ordinary room. `
+        + `Every quad is ${(AR_SCALE * 100).toFixed(0)}% of its size: ${sized}. `
+        + `The lowest word is at ${lowest.toFixed(2)} m, so it scaled about eye height and not the floor. `
+        + `Coming back out restored every word exactly: ${back}`);
+    }
+
+    /**
+     * The way out of a headset, graded on a laptop: shader compile and arithmetic only,
+     * drawing nothing, so it is not behind SELFCHECK. No other page grades it on load.
+     * See lessons/page-weight.md#weight-155
+     */
+    {
+      /**
+       * `session: null` builds the badge without driving it; prepare() compiles its shader.
+       * `driven` must be false. Shipped defaults, no label or button passed. Proved by
+       * breaking getShaderParameter.
+       * See lessons/page-weight.md#weight-156
+       */
+      const quit = mountXRQuit(gl, null);
+      const built = quit.prepare();
+      d.assert('the way out of a headset compiles its ring here, not on a first headset frame',
+        built && !quit.why && quit.driven === false,
+        built
+          ? `the ring built, ${quit.holdMs} ms on any button, and nothing is driving it: `
+            + `driven ${quit.driven}, ${quit.frames} frames`
+          : `it would not build: ${quit.why}`);
+      // The page's own ring belongs to a session; this one was built to be
+      // asked a question and has had it.
+      quit.dispose();
+
+      /**
+       * The gesture through createQuitHold, the shipped arithmetic. It needs one frame with
+       * nothing down first, and takes at most 0.1 s per frame, so feed real frames.
+       * See lessons/page-weight.md#weight-157
+       */
+      let fired = 0;
+      const hold = createQuitHold({ onQuit: () => { fired++; } });
+      const pad = (down) => [{ gamepad: { buttons: [{ pressed: down }], axes: [0, 0, 0, 0] } }];
+      const feed = (ms) => {
+        let p = 0;
+        for (let left = ms; left > 0; left -= 100) p = hold.update(pad(true), Math.min(100, left) / 1000);
+        return p;
+      };
+      hold.update([], 0.016);
+      const half = feed(hold.holdMs / 2);
+      const letGo = hold.update(pad(false), 0.01);
+      const early = fired;
+      const whole = feed(hold.holdMs + 200);
+      d.assert('...and it takes a HOLD: letting go part way does nothing, holding through fires once',
+        half > 0.4 && half < 0.6 && letGo === 0 && early === 0 && whole === 1 && fired === 1,
+        `half way the ring read ${(half * 100).toFixed(0)}%, letting go took it to `
+        + `${(letGo * 100).toFixed(0)}% having fired ${early} times. `
+        + `Held the whole ${hold.holdMs} ms it read ${(whole * 100).toFixed(0)}% `
+        + `and fired ${fired} time${fired === 1 ? '' : 's'}`);
+    }
+
+    // Both eyes share a framebuffer and a clear ignores the viewport (headset only), but a
+    // pending GL error is checkable. After the ring compile, the newest GL work here.
+    // See lessons/page-weight.md#weight-158
+    d.assert('nothing was left pending on the graphics card',
+      gl.getError() === gl.NO_ERROR, 'getError is NO_ERROR after a full pass');
+
+    // The headset half is human-verified; demo/verify-quest.mjs grades it. `absent` is an
+    // answer, and the detail is in plain words, not `null` or mode names.
+    // See lessons/page-weight.md#weight-159
+    const caps = xrCaps();
+    const SAID = { yes: 'yes', no: 'no', absent: 'no', asking: 'no answer yet' };
+    const noXr = caps.vr === 'absent' && caps.ar === 'absent';
+    d.assert('a headset was asked about, both ways',
+      answered(caps.vr) && answered(caps.ar),
+      noXr
+        ? 'this browser cannot open a headset at all, which is the ordinary answer on a phone'
+        : `can it open a headset: ${SAID[caps.vr]}. `
+          + `Can it lay the page over the room you are in: ${SAID[caps.ar]}`);
+
+    /**
+     * The diagram reports its own damage (shortened labels, long notes, unrouted links, a
+     * misplaced title), which nothing else can see. Read it.
+     * See lessons/page-weight.md#weight-160
+     */
+    d.assert('nothing in the picture was cut, shortened or left undrawn',
+      dg.cuts.length === 0,
+      dg.cuts.length === 0 ? `${dg.ties} tie(s), nothing reported`
+        : dg.cuts.map((c) => `${c.id}: ${c.shown}`).join(', '));
+    /**
+     * Last, under the standing heading. `how` and `atEnd` are createDiagram's third
+     * argument; inside the spec they are keys nothing reads, with no error.
+     * See lessons/page-weight.md#weight-161
+     */
+    const kids = [...document.body.children].map((e) => e.className.split(' ')[0]);
+    const fig = kids.lastIndexOf('pos-dg');
+    d.assert('the picture is the last thing on the page, under the standing heading',
+      fig === kids.length - 1 && kids[fig - 1] === 'pos-how'
+        && document.querySelector('.pos-how')?.textContent === 'How it works',
+      `${kids.join(' -> ')}, heading "${document.querySelector('.pos-how')?.textContent || 'none'}"`);
+
+    d.ready();
+  }
+
+  buildAll()
+    .then(() => { requestAnimationFrame(frame); return finish(); })
+    .catch((e) => d.fail(e));
+</script>
+</html>

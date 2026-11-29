@@ -85,7 +85,7 @@ export function createCable({ seed = 1 } = {}) {
         let bits = f.bits;
         if (set.noise > 0) {
           bits = Uint8Array.from(bits);
-          for (let i = 0; i < CELLS; i++) if (rand() < set.noise) { bits[i] ^= 1; counts.flipped++; }
+          for (let i = 0; i < bits.length; i++) if (rand() < set.noise) { bits[i] ^= 1; counts.flipped++; }
         }
         counts.passed++;
         counts.lagMs = Math.round(now - f.at);
