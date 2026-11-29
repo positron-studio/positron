@@ -197,6 +197,13 @@ const FILES = [
   ['demo/muta/vendor/LICENSE-plaits', 'muta/vendor/LICENSE-plaits'],
   ['demo/muta/vendor/warp.wasm', 'muta/vendor/warp.wasm'],
   ['demo/muta/vendor/LICENSE-warps', 'muta/vendor/LICENSE-warps'],
+  // MediaPipe's person segmenter for /devices/dimi/'s body mode (Apache 2.0, Google), under the page since
+  // one page reads it; loaded only when body mode is first used. The wasm is 14.7 MB.
+  ['demo/devices/dimi/vendor/vision_bundle.mjs', 'devices/dimi/vendor/vision_bundle.mjs'],
+  ['demo/devices/dimi/vendor/vision_wasm_internal.js', 'devices/dimi/vendor/vision_wasm_internal.js'],
+  ['demo/devices/dimi/vendor/vision_wasm_internal.wasm', 'devices/dimi/vendor/vision_wasm_internal.wasm'],
+  ['demo/devices/dimi/vendor/selfie_segmenter.tflite', 'devices/dimi/vendor/selfie_segmenter.tflite'],
+  ['demo/devices/dimi/vendor/LICENSE-mediapipe', 'devices/dimi/vendor/LICENSE-mediapipe'],
 
   // The Faust compiler for /fau/: 6,162,473 bytes, fetched on the first press. The .data is served
   // as

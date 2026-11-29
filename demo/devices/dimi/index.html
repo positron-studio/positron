@@ -23,6 +23,13 @@
   .dm-cell.head { box-shadow: inset 0 0 0 3px var(--hi); }
   .dm-cell.head.on { background: var(--hi); box-shadow: none; }
   .dm-media { width: 100%; height: 100%; }
+  /* The pads over the camera they read: the picture is 2:1 and so are 8 x 4 cells, so each cell sits on its own patch. */
+  .dm-eye { position: relative; }
+  .dm-eye > .dm-grid { position: absolute; inset: 0; grid-template-rows: repeat(4, 1fr); gap: 3px; padding: 3px;
+    background: none; border: 0; }
+  .dm-eye .dm-cell { aspect-ratio: auto; background: rgb(22 27 36 / 0.25); }
+  .dm-eye .dm-cell.on { background: rgb(255 255 255 / 0.45); }
+  .dm-eye .dm-cell.head.on { background: color-mix(in srgb, var(--hi) 55%, transparent); }
   .dm-media canvas, .dm-media video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
   .dm-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   /* Shared as one Zoom tab: on a desk the page takes 1200 px so the grid and the view of the Circuit read large. */
@@ -194,11 +201,65 @@
     const { bits } = gridFrom(ev.px, ev.w, ev.h, look);
     bay.send(P.BIT_OUT, { bits, at: ev.at });
   }
+  // Body mode: MediaPipe's person segmenter, so a lit wall behind the player does not play. It loads on the
+  // first camera press (14.7 MB of wasm, from this site), and only the 32 bits it yields leave the page.
+  const VENDOR = '/devices/dimi/vendor';
+  let segmenter = null, segLoading = null, bodyOn = true;
+  const mask = new Float32Array(64 * 32);   // person confidence, mirrored and cropped like the picture
+  const SW = 256, SH = 128, fine = new Float32Array(SW * SH);   // the same, finer, only for dimming the picture
+  let maskAt = 0;
+  async function loadSegmenter() {
+    if (segmenter || segLoading) return segLoading;
+    d.log('body mode: loading the person segmenter', 'info');
+    segLoading = (async () => {
+      const { FilesetResolver, ImageSegmenter } = await import(`${VENDOR}/vision_bundle.mjs`);
+      const files = { wasmLoaderPath: `${VENDOR}/vision_wasm_internal.js`, wasmBinaryPath: `${VENDOR}/vision_wasm_internal.wasm` };
+      const opts = (delegate) => ({ baseOptions: { modelAssetPath: `${VENDOR}/selfie_segmenter.tflite`, delegate },
+        runningMode: 'VIDEO', outputCategoryMask: false, outputConfidenceMasks: true });
+      try { segmenter = await ImageSegmenter.createFromOptions(files, opts('GPU')); }
+      catch { segmenter = await ImageSegmenter.createFromOptions(files, opts('CPU')); }
+      d.log('body mode: the segmenter is ready', 'ok');
+    })().catch((e) => { segLoading = null; d.log(`body mode failed, reading light instead: ${e.message}`, 'warn'); });
+    return segLoading;
+  }
+  /** The segmenter's mask for this frame, sampled into the 64 x 32 crop. False when there is none. */
+  function readMask(video, at, sx, cw, sy, ch) {
+    let res;
+    try { res = segmenter.segmentForVideo(video, at); } catch { return false; }
+    const m = res?.confidenceMasks?.[0];
+    if (!m) { res?.close?.(); return false; }
+    const mw = m.width, mh = m.height, conf = m.getAsFloat32Array(), vw = video.videoWidth, vh = video.videoHeight;
+    for (let y = 0; y < 32; y++) {
+      const my = Math.min(mh - 1, Math.floor(((sy + ((y + 0.5) / 32) * ch) / vh) * mh));
+      for (let x = 0; x < 64; x++) {
+        const mx = Math.min(mw - 1, Math.floor(((sx + ((63 - x + 0.5) / 64) * cw) / vw) * mw));
+        mask[y * 64 + x] = conf[my * mw + mx];
+      }
+    }
+    for (let y = 0; y < SH; y++) {
+      const my = Math.min(mh - 1, Math.floor(((sy + ((y + 0.5) / SH) * ch) / vh) * mh));
+      for (let x = 0; x < SW; x++) {
+        const mx = Math.min(mw - 1, Math.floor(((sx + ((SW - 1 - x + 0.5) / SW) * cw) / vw) * mw));
+        fine[y * SW + x] = conf[my * mw + mx];
+      }
+    }
+    res.close(); maskAt = at;
+    return true;
+  }
+  const bodyPx = new Uint8ClampedArray(64 * 32 * 4);
   /** One frame of the camera, centre cropped to 2:1, into the threshold. */
   function readCamera(video, at) {
     const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return;
     const want = 2, cw = Math.min(vw, vh * want), ch = cw / want;
+    if (bodyOn && segmenter && readMask(video, at, (vw - cw) / 2, cw, (vh - ch) / 2, ch)) {
+      for (let i = 0; i < 64 * 32; i++) { const g = mask[i] * 255; bodyPx[i * 4] = bodyPx[i * 4 + 1] = bodyPx[i * 4 + 2] = g; bodyPx[i * 4 + 3] = 255; }
+      bay.send(P.EYE, { px: bodyPx, w: 64, h: 32, at });
+      return;
+    }
+    // Mirrored like a mirror, so a hand moving right lights the column on its right.
+    sctx.setTransform(-1, 0, 0, 1, 64, 0);
     sctx.drawImage(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, 64, 32);
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
     bay.send(P.EYE, { px: sctx.getImageData(0, 0, 64, 32).data, w: 64, h: 32, at });
   }
   const feedPattern = (pattern, at = performance.now()) => bay.send(P.EYE, { px: patternImage(pattern), w: 64, h: 32, at });
@@ -391,15 +452,23 @@
   let raf = 0, lastRead = 0;
   const eyeCv = Object.assign(document.createElement('canvas'), { width: 640, height: 320 });
   const ectx = eyeCv.getContext('2d', { alpha: false });
+  const shadeCv = Object.assign(document.createElement('canvas'), { width: 256, height: 128 });
+  const shadeCtx = shadeCv.getContext('2d'), shade = shadeCtx.createImageData(256, 128);
   const eyeName = el('span', 'cc-say', '');
   const camera = createCamera({ log: (l, k) => d.log(l, k),
-    onOn: ({ label }) => { eyeName.textContent = label; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); pb.refresh(); },
+    onOn: ({ label }) => { if (bodyOn) loadSegmenter(); eyeName.textContent = label; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); pb.refresh(); },
     onOff: () => { cancelAnimationFrame(raf); eyeName.textContent = ''; ectx.fillStyle = '#0b0e14'; ectx.fillRect(0, 0, 640, 320); pb.refresh(); } });
   function frame(t) {
     const v = camera.video;
     if (camera.on() && v.videoWidth) {
       const cw = Math.min(v.videoWidth, v.videoHeight * 2), ch = cw / 2;
+      ectx.setTransform(-1, 0, 0, 1, 640, 0);
       ectx.drawImage(v, (v.videoWidth - cw) / 2, (v.videoHeight - ch) / 2, cw, ch, 0, 0, 640, 320);
+      ectx.setTransform(1, 0, 0, 1, 0, 0);
+      if (bodyOn && segmenter && performance.now() - maskAt < 500) {
+        for (let i = 0; i < SW * SH; i++) shade.data[i * 4 + 3] = Math.round(190 * (1 - fine[i]));
+        shadeCtx.putImageData(shade, 0, 0); ectx.imageSmoothingEnabled = true; ectx.drawImage(shadeCv, 0, 0, 640, 320);
+      }
       if (t - lastRead > 1000 / 30) { lastRead = t; readCamera(v, performance.now()); }
     }
     if (camera.on()) raf = requestAnimationFrame(frame);
@@ -441,6 +510,8 @@
   const kNoise = knob({ label: 'noise', min: 0, max: 0.5, step: 0.01, value: 0, title: 'each bit flips with this chance, every frame' }, P.BENDS_OUT, 'noise');
   const kSeed = knob({ label: 'seed', min: 1, max: 99, step: 1, value: 1, title: 'the same seed bends the same way' }, P.BENDS_OUT, 'seed');
   const knobs = createKnobGrid([kLevel, kTempo, kDrop, kDelay, kNoise, kSeed], { row: true });
+  const bodyT = createToggle({ label: 'body', checked: true, title: 'only a person plays, not the room behind them',
+    onChange: (on) => { bodyOn = on; if (on && camera.on()) loadSegmenter(); } });
   const invert = createToggle({ label: 'invert', onChange: (on) => bay.send(P.KNOBS_OUT, { of: 'param', name: 'invert', value: on }) });
   const freeze = createToggle({ label: 'freeze', title: 'the grid stops changing and the steps loop the last picture',
     onChange: (on) => bay.send(P.BENDS_OUT, { of: 'param', name: 'freeze', value: on }) });
@@ -467,12 +538,13 @@
 
   const top = el('div', 'cc-top');
   top.append(camera.transport.el, camera.picker.el, seqBtns.el, midiBtns.el, pairBtns.el);
-  const eyePanel = createVideoPanel({ media: eyeCv, left: eyeName, aspect: '2 / 1' });
+  const eyeBox = el('div', 'dm-media dm-eye'); eyeBox.append(eyeCv, gridEl);
+  const eyePanel = createVideoPanel({ media: eyeBox, left: eyeName, aspect: '2 / 1' });
   const viewPanel = createVideoPanel({ media: viewBox, left: phoneLink });
-  const left = el('div', 'dm-col'); left.append(gridEl, eyePanel.el);
+  const left = el('div', 'dm-col'); left.append(eyePanel.el);
   const right = el('div', 'dm-col'); right.append(viewPanel.el);
   const stage = el('div', 'dm-stage'); stage.append(left, right);
-  const sw = el('div', 'dm-row'); sw.append(invert.el, freeze.el, rows.el);
+  const sw = el('div', 'dm-row'); sw.append(bodyT.el, invert.el, freeze.el, rows.el);
   const snd = el('div', 'dm-row'); snd.append(voiceT.el, lineBtns.el, linePick.el, muteT.el);
   const note = el('p', 'dm-note', 'Turn Record off on the Circuit before playing. Our light adds to the Circuit\'s own, so pads it lights show through.');
   d.stack.add(top, note, stage, knobs.el, sw, snd, pb.el);
