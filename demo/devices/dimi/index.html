@@ -34,7 +34,6 @@
   .dm-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   /* Shared as one Zoom tab: on a desk the page takes 1200 px so the grid and the view of the Circuit read large. */
   @media (min-width: 1100px) { body { max-width: 1200px; } }
-  .dm-row > .pos-pick[hidden] { display: none; }
   .dm-link { font: 400 12px/1.5 var(--mono); color: var(--dim); overflow-wrap: anywhere; }
 </style>
 <script type="module">
@@ -44,9 +43,7 @@
   import { createBay } from '/shell/bay.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
   import { createButtonGroup } from '/shell/button-group.mjs';
-  import { createChoice } from '/shell/choice.mjs';
   import { createToggle } from '/shell/toggle.mjs';
-  import { createPicker } from '/shell/picker.mjs';
   import { createKnob } from '/shell/knob.mjs';
   import { createKnobGrid } from '/shell/knob-grid.mjs';
   import { createVideoPanel } from '/shell/video-panel.mjs';
@@ -56,13 +53,14 @@
   import { createMesh } from '/room/mesh.mjs';
   import { isPadLight, padLightBytes, PAD_LED_BASE } from '/shell/circuit-led.mjs';
   import { ROWS, COLS, CELLS, ROW_MAPS, gridFrom, stepNotes, noteOn, noteOff, createCable, createPadLights,
-    LED_CAP, LED_BURST, LIT, patternImage, bitsText, RHYTHM_TAPE, SCAPE_TAPE, tapeList, findOnsets, scapeTarget, glide } from '/devices/dimi/dimi.mjs';
+    LED_CAP, LED_BURST, LIT, patternImage, bitsText, RHYTHM_TAPE, SCAPE_TAPE, findOnsets, scapeTarget, glide } from '/devices/dimi/dimi.mjs';
   import { mulberry32 } from '/shell/seed.mjs';
 
   // A camera reduced to 1 bit, read as 4 x 8 = the Circuit's 32 pads, after Kurenniemi's DIMI-O (1971): columns are
   // 8 steps, rows 4 voices. The grid plays the Circuit over Web MIDI and lights its pads. Between the picture and the
-  // grid sits a cable that can break. The steps also play slices of a Kurenniemi recording, and the lit cells steer
-  // grains of another. A visit opens nothing: camera, MIDI, line in, phone and each tape wait for a press.
+  // grid sits a cable that can break. The steps also play slices of Andromatic (Antropoidien tanssi, 1968), and the lit
+  // cells steer grains of Noise (Sähkösoittimen ääniä, 1971). A visit opens nothing: camera, MIDI, line in, phone and
+  // each tape wait for a press. `?seed=`, `?rows=synth`, `?rhythm=<id>` and `?scape=<id>` (corpus ids) change defaults.
   const q = new URLSearchParams(location.search);
   // Under a check every request is seen: a full timing buffer (250 by default) drops entries silently, so an observer collects them.
   const requests = [];
@@ -80,9 +78,7 @@
   const d = PHONE
     ? mount({ name: 'DIMI phone', what: '', joined: false, readout: { link: '', round: 'ms' }, index: '/', indexLabel: 'positron' })
     : mount({ name: 'DIMI', what: '', joined: false, index: '/', indexLabel: 'positron',
-      // Twelve cells, two rows of six. `held` counts frames a frozen cable kept back.
-      readout: { circuit: '', notes: '', 'LEDs a second': '', dropped: '', flipped: '', held: '',
-        lag: 'ms', phone: '', 'phone round': 'ms', 'line in': 'dB', 'rhythm tape': '', 'noise tape': '' } });
+      readout: { Circuit: '', phone: '', Andromatic: '', Noise: '', dropped: '', lag: 'ms' } });
   if (!PHONE) conceptNav('devices/dimi');
 
   // ── the phone: a sender view of this page, its camera to the laptop's view over WebRTC ──
@@ -135,13 +131,12 @@
     GRID_IN: `${S}:grid:video-in`, GRID_V: `${S}:grid:value-in`, SEQ_OUT: `${S}:grid:midi-out`, GRID_OUT: `${S}:grid:video-out`,
     LIGHTS_IN: `${S}:lights:video-in`, LIGHTS_OUT: `${S}:lights:midi-out`,
     CIRCUIT_IN: `${S}:circuit:midi-in`, PADS_IN: `${S}:pads:midi-in`,
-    VOICE_IN: `${S}:voice:midi-in`, VOICE_OUT: `${S}:voice:audio-out`, LINE_OUT: `${S}:linein:audio-out`, SPEAKER_IN: `${S}:speaker:audio-in`,
+    LINE_OUT: `${S}:linein:audio-out`, SPEAKER_IN: `${S}:speaker:audio-in`,
     KNOBS_OUT: `${S}:knobs:value-out`, BIT_V: `${S}:bit:value-in`, BENDS_OUT: `${S}:bends:value-out`,
     PHONE_OUT: 'phone:camera:video-out', VIEW_IN: `${S}:view:video-in`,
     RTAPE_OUT: 'tapes:rhythm:file-out', STAPE_OUT: 'tapes:scape:file-out',
-    RHY_FILE: `${S}:rhythm:file-in`, RHY_IN: `${S}:rhythm:midi-in`, RHY_V: `${S}:rhythm:value-in`, RHY_OUT: `${S}:rhythm:audio-out`,
-    SCAPE_FILE: `${S}:scape:file-in`, SCAPE_IN: `${S}:scape:video-in`, SCAPE_V: `${S}:scape:value-in`, SCAPE_OUT: `${S}:scape:audio-out`,
-    TK_OUT: `${S}:tapeknobs:value-out`,
+    RHY_FILE: `${S}:rhythm:file-in`, RHY_IN: `${S}:rhythm:midi-in`, RHY_OUT: `${S}:rhythm:audio-out`,
+    SCAPE_FILE: `${S}:scape:file-in`, SCAPE_IN: `${S}:scape:video-in`, SCAPE_OUT: `${S}:scape:audio-out`,
   };
   const bay = createBay();
   const node = (id, kind, label, place = 'browser') => bay.addNode({ id, kind, label, place });
@@ -152,7 +147,6 @@
   node(`${S}:lights`, 'engine', 'pad lights');
   node(`${S}:circuit`, 'device', 'Circuit');
   node(`${S}:pads`, 'device', 'Circuit pads');
-  node(`${S}:voice`, 'engine', 'browser voice');
   node(`${S}:linein`, 'device', 'line in');
   node(`${S}:speaker`, 'device', 'tab sound');
   node(`${S}:knobs`, 'person', 'level and tempo');
@@ -160,15 +154,15 @@
   node('phone:camera', 'device', 'phone camera', 'phone');
   node(`${S}:view`, 'screen', 'view of the Circuit');
   // Kurenniemi's recordings, read through the tapes proxy (workers/tapes/worker.mjs) on a press.
-  node('tapes:rhythm', 'store', 'rhythm recording', 'tapes');
-  node('tapes:scape', 'store', 'noisescape recording', 'tapes');
-  node(`${S}:rhythm`, 'engine', 'rhythm slices');
-  node(`${S}:scape`, 'engine', 'noisescape grains');
-  node(`${S}:tapeknobs`, 'person', 'tape knobs');
+  node('tapes:rhythm', 'store', 'Antropoidien tanssi 1968', 'tapes');
+  node('tapes:scape', 'store', 'Sähkösoittimen ääniä 1971', 'tapes');
+  node(`${S}:rhythm`, 'engine', 'Andromatic slices');
+  node(`${S}:scape`, 'engine', 'Noise grains');
 
   const GRID = { w: COLS, h: ROWS, bits: 1 };
   let grid = new Uint8Array(CELLS), gridAt = 0, gridFrames = 0;
-  const cable = createCable({ seed: 1 });
+  const SEED = Math.max(1, Math.floor(Number(q.get('seed')) || 1));
+  const cable = createCable({ seed: SEED });
   let out = null;                         // the Web MIDI output, or the stand-in under a check
   const wire = [];                        // every byte list handed to `out`, for the checks
   const counts = { notes: 0, offs: 0, refused: 0 };
@@ -191,8 +185,6 @@
     deliver: (ev) => toCircuit(ev.off || ev.d2 === 0 ? noteOff(ev.ch, ev.d1) : noteOn(ev.ch, ev.d1, ev.d2), ev.at) });
   port({ id: P.PADS_IN, dir: 'in', medium: 'midi', label: 'pads:midi-in', accepts: ['sysex'],
     deliver: (ev) => { if (isPadLight(ev.bytes)) toCircuit(ev.bytes); else counts.refused++; } });
-  port({ id: P.VOICE_IN, dir: 'in', medium: 'midi', label: 'voice:midi-in', accepts: ['note'], deliver: (ev) => voice(ev) });
-  port({ id: P.VOICE_OUT, dir: 'out', medium: 'audio', label: 'voice:audio-out' });
   port({ id: P.LINE_OUT, dir: 'out', medium: 'audio', label: 'linein:audio-out' });
   port({ id: P.SPEAKER_IN, dir: 'in', medium: 'audio', label: 'speaker:audio-in' });
   port({ id: P.KNOBS_OUT, dir: 'out', medium: 'value', label: 'knobs:value-out', shape: { of: 'param' } });
@@ -203,13 +195,10 @@
   port({ id: P.STAPE_OUT, dir: 'out', medium: 'file', label: 'scape:file-out', transports: ['https'] });
   port({ id: P.RHY_FILE, dir: 'in', medium: 'file', label: 'rhythm:file-in' });
   port({ id: P.RHY_IN, dir: 'in', medium: 'midi', label: 'rhythm:midi-in', accepts: ['note'], deliver: (ev) => slice(ev) });
-  port({ id: P.RHY_V, dir: 'in', medium: 'value', label: 'rhythm:value-in', shape: { of: 'param' }, deliver: (ev) => tapeParam(rhythm, ev) });
   port({ id: P.RHY_OUT, dir: 'out', medium: 'audio', label: 'rhythm:audio-out' });
   port({ id: P.SCAPE_FILE, dir: 'in', medium: 'file', label: 'scape:file-in' });
   port({ id: P.SCAPE_IN, dir: 'in', medium: 'video', label: 'scape:video-in', shape: GRID, deliver: (ev) => { scape.bits = ev.bits; } });
-  port({ id: P.SCAPE_V, dir: 'in', medium: 'value', label: 'scape:value-in', shape: { of: 'param' }, deliver: (ev) => tapeParam(scape, ev) });
   port({ id: P.SCAPE_OUT, dir: 'out', medium: 'audio', label: 'scape:audio-out' });
-  port({ id: P.TK_OUT, dir: 'out', medium: 'value', label: 'tapeknobs:value-out', shape: { of: 'param' } });
 
   const held = new Map();
   function hold(a, b, opts) {
@@ -297,7 +286,7 @@
   const feedPattern = (pattern, at = performance.now()) => bay.send(P.EYE, { px: patternImage(pattern), w: 64, h: 32, at });
 
   // ── the sequencer ──
-  const seq = { tempo: 110, rows: 'drums' };
+  const seq = { tempo: 110, rows: q.get('rows') === 'synth' ? 'synth' : 'drums' };
   let playing = false, step = 0, nextAt = 0, head = -1;
   const heads = [];                        // [time, step] waiting to become the playing column
   const stepMs = () => 30000 / seq.tempo; // a step is an eighth note
@@ -335,14 +324,15 @@
   }
   function pickOutput() {
     const found = [...(access?.outputs?.values() || [])].find((o) => /circuit/i.test(o.name || ''));
-    if (found !== out) { out = found || null; lights.forget(); if (!soundPicked) setSound(out ? 'both' : 'tapes'); }
-    d.set('circuit', out ? out.state : 'not found');
+    if (found !== out) { out = found || null; lights.forget(); if (!circuitPicked || !out) circuitT.set(!!out, true); relink(); }
+    d.set('Circuit', out ? out.state : 'not found');
   }
   async function connectMidi() {
     if (SELFCHECK) return;
-    if (!navigator.requestMIDIAccess) { d.set('circuit', 'no Web MIDI'); return; }
+    if (access) { pickOutput(); return; }
+    if (!navigator.requestMIDIAccess) { d.set('Circuit', 'no Web MIDI'); return; }
     try { access = await navigator.requestMIDIAccess({ sysex: true }); }
-    catch (e) { d.set('circuit', 'refused'); d.log(`MIDI refused: ${e.message}`, 'warn'); return; }
+    catch (e) { d.set('Circuit', 'refused'); d.log(`MIDI refused: ${e.message}`, 'warn'); return; }
     access.onstatechange = () => pickOutput();
     pickOutput();
     d.log(out ? `Circuit found: ${out.name}` : 'No MIDI output called Circuit', out ? 'ok' : 'warn');
@@ -352,9 +342,9 @@
   // ── the pad lights ──
   const lights = createPadLights({ send: (bytes) => bay.send(P.LIGHTS_OUT, { cls: 'sysex', bytes }) });
 
-  // ── sound in the tab: a voice per row, and the line in ──
+  // ── sound in the tab: the two tapes and the line in ──
   // Everything this tab plays meets at `sum`, then a gentle limiter, so a shared tab carries one mix that does not clip.
-  let ctx = null, bus = null, sum = null, limiter = null;
+  let ctx = null, sum = null, limiter = null;
   function audio() {
     if (!ctx) {
       ctx = new AudioContext({ latencyHint: 'interactive' });
@@ -362,74 +352,44 @@
       limiter = ctx.createDynamicsCompressor();
       limiter.threshold.value = -6; limiter.knee.value = 6; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.25;
       sum.connect(limiter); limiter.connect(ctx.destination);
-      bus = ctx.createGain(); bus.gain.value = 0.5; bus.connect(sum);
     }
     ctx.resume().catch(() => {});
     return ctx;
   }
-  let noise = null;
-  function voice(ev) {
-    if (!ctx || ev.off || ev.d2 === 0) return;
-    const t = Math.max(ctx.currentTime, ctx.currentTime + ((ev.at ?? performance.now()) - performance.now()) / 1000);
-    const map = ROW_MAPS[seq.rows], r = map.notes.indexOf(ev.d1), g = ctx.createGain();
-    g.connect(bus);
-    if (seq.rows === 'synth') {
-      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = 440 * 2 ** ((ev.d1 - 69) / 12);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
-      o.connect(g); o.start(t); o.stop(t + 0.3);
-    } else if (r === 0) {
-      const o = ctx.createOscillator(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.15);
-      g.gain.setValueAtTime(0.8, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(g); o.start(t); o.stop(t + 0.32);
-    } else {
-      if (!noise) { noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const c = noise.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = Math.random() * 2 - 1; }
-      const s = ctx.createBufferSource(); s.buffer = noise;
-      const f = ctx.createBiquadFilter(); f.type = r === 1 ? 'bandpass' : 'highpass'; f.frequency.value = r === 1 ? 1800 : 7000;
-      const len = r === 3 ? 0.35 : r === 1 ? 0.18 : 0.05;
-      g.gain.setValueAtTime(r === 1 ? 0.6 : 0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-      s.connect(f); f.connect(g); s.start(t); s.stop(t + len + 0.02);
-    }
-  }
-  const voiceOn = (on) => { if (on) { audio(); hold(P.SEQ_OUT, P.VOICE_IN); hold(P.VOICE_OUT, P.SPEAKER_IN); } else { drop(P.SEQ_OUT, P.VOICE_IN); drop(P.VOICE_OUT, P.SPEAKER_IN); } pb.refresh(); };
 
   // The line in: the Circuit's line out through an interface, into this tab's output so a shared tab carries it.
-  // Every voice processing flag off, two channels.
+  // Every voice processing flag off, two channels, the Fast Track when there is one. Off is the mute.
   const lineConstraints = (deviceId) => ({ audio: { ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
     echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 }, video: false });
-  let line = null, lineSrc = null, lineGain = null, meter = null, lineDevices = [], lineId = '', muted = false;
-  async function lineStart(id = lineId) {
+  let line = null, lineSrc = null, lineGain = null, meter = null;
+  async function lineStart(id = '') {
     audio();
-    lineStop(true);
+    lineStop();
     if (SELFCHECK) {
       const o = ctx.createOscillator(); o.frequency.value = 220; o.start(); lineSrc = o;   // the stand-in for an interface
     } else {
       try { line = await navigator.mediaDevices.getUserMedia(lineConstraints(id)); }
       catch (e) { d.log(`line in did not start: ${e.name}`, 'warn'); return false; }
-      lineDevices = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === 'audioinput');
+      const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === 'audioinput');
       const now = line.getAudioTracks()[0]?.getSettings().deviceId;
-      const fast = lineDevices.find((x) => /fast ?track/i.test(x.label));
+      const fast = inputs.find((x) => /fast ?track/i.test(x.label));
       if (!id && fast && fast.deviceId !== now) return lineStart(fast.deviceId);
-      lineId = now || id;
-      linePick.options(lineDevices.map((x, i) => x.label || `input ${i + 1}`));
-      linePick.show(Math.max(0, lineDevices.findIndex((x) => x.deviceId === lineId)));
-      linePick.el.hidden = lineDevices.length < 2;
       const set = line.getAudioTracks()[0]?.getSettings() || {};
       d.log(`line in: ${line.getAudioTracks()[0]?.label}, echo ${set.echoCancellation}, noise ${set.noiseSuppression}, gain ${set.autoGainControl}, ${set.channelCount ?? '?'} ch`, 'ok');
       lineSrc = ctx.createMediaStreamSource(line);
     }
-    lineGain = ctx.createGain(); lineGain.gain.value = muted ? 0 : 1;
+    lineGain = ctx.createGain();
     meter = ctx.createAnalyser(); meter.fftSize = 1024;
     lineSrc.connect(meter); lineSrc.connect(lineGain); lineGain.connect(sum);
     hold(P.LINE_OUT, P.SPEAKER_IN); pb.refresh();
-    lineBtns.setIcon('line', 'stop', 'stop the line in');
     return true;
   }
-  function lineStop(quiet = false) {
+  function lineStop() {
     try { lineSrc?.disconnect(); lineSrc?.stop?.(); } catch { /* gone */ }
     try { lineGain?.disconnect(); } catch { /* gone */ }
     line?.getTracks().forEach((t) => t.stop());
     line = null; lineSrc = null; lineGain = null; meter = null;
     drop(P.LINE_OUT, P.SPEAKER_IN); pb?.refresh();
-    if (!quiet) { lineBtns.setIcon('line', 'mic', 'play the line in into this tab'); d.set('line in', ''); }
   }
   const level = () => {
     if (!meter) return null;
@@ -438,17 +398,16 @@
     return Math.max(-90, Math.round(10 * Math.log10(s / a.length + 1e-12)));
   };
 
-  // ── Kurenniemi's tapes: slices played by the steps, and grains steered by the picture ──
+  // ── Kurenniemi's tapes: Andromatic sliced by the steps, Noise as grains steered by the picture ──
   // Read through the same-origin proxy /tapes/ uses (workers/tapes/worker.mjs), only on a press, and kept decoded.
   // Under a self-check the buffers are made here and nothing is fetched.
   const PROXY = (q.get('proxy') ?? 'https://tapes.positron.studio').replace(/\/+$/, '');
   const proxiedOf = (id) => `${PROXY}/tape?id=${encodeURIComponent(id)}`;
-  let tapes = [];                                   // the picker's list, from corpus.json
   const decoded = new Map();                        // id to a promise of an AudioBuffer
-  const rhythm = { name: 'rhythm', cell: 'rhythm tape', id: RHYTHM_TAPE, on: false, buf: null, state: '', vol: 0.8, shift: 0, starts: [],
-    gain: null, store: P.RTAPE_OUT, file: P.RHY_FILE };
-  const scape = { name: 'scape', cell: 'noise tape', id: SCAPE_TAPE, on: false, buf: null, state: '', vol: 0.6, bits: new Uint8Array(CELLS),
-    gain: null, store: P.STAPE_OUT, file: P.SCAPE_FILE, level: 0, pos: 0.5, rate: 1, nextAt: 0, rand: mulberry32(5) };
+  const tapeId = (k, dflt) => (/^ia:[^\0]+$/.test(q.get(k) || '') ? q.get(k) : dflt);
+  const rhythm = { cell: 'Andromatic', id: tapeId('rhythm', RHYTHM_TAPE), on: false, buf: null, state: '', vol: 0.8, starts: [], gain: null };
+  const scape = { cell: 'Noise', id: tapeId('scape', SCAPE_TAPE), on: false, buf: null, state: '', vol: 0.6, bits: new Uint8Array(CELLS),
+    gain: null, level: 0, pos: 0.5, rate: 1, nextAt: 0, rand: mulberry32(5) };
   const sliced = [];                                // every slice scheduled, for the checks
   /** A stand-in recording under a self-check: a noise floor with a click in each quarter, at known places. */
   const CLICKS = [0.7, 2.9, 4.4, 7.1];
@@ -485,22 +444,15 @@
       d.log(`${titleOf(id)} did not load: ${e.message}`, 'warn');
     });
   }
-  const tapeAt = (id) => tapes.findIndex((x) => x.id === id);
-  const titleOf = (id) => tapes.find((x) => x.id === id)?.label || id.split('/').pop();
+  const titleOf = (id) => id.split('/').pop();
   const chansOf = (buf) => Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
   function placeSlices() {
     if (!rhythm.buf) return;
-    rhythm.starts = findOnsets(chansOf(rhythm.buf), { n: ROWS, shift: rhythm.shift });
+    rhythm.starts = findOnsets(chansOf(rhythm.buf), { n: ROWS });
   }
   function layerGain(t) {
     if (!t.gain) { t.gain = ctx.createGain(); t.gain.gain.value = t === rhythm ? t.vol : 0; t.gain.connect(sum); }
     return t.gain;
-  }
-  /** The tape knobs: `rhythm` and `slices` reach the rhythm, `noise` the noisescape. */
-  function tapeParam(t, ev) {
-    if (t === rhythm && ev.name === 'rhythm') { t.vol = ev.value; if (t.gain) t.gain.gain.setTargetAtTime(ev.value, ctx.currentTime, 0.03); }
-    if (t === rhythm && ev.name === 'shift') { t.shift = ev.value; placeSlices(); }
-    if (t === scape && ev.name === 'noise') t.vol = ev.value;
   }
   /** A performance.now() time on the context's clock, the one the MIDI notes are stamped with. */
   function ctxTime(at) {
@@ -552,15 +504,14 @@
       grains++;
     }
   }
-  /** The tape links follow the layers and the sound choice, so the patchbay says what plays. */
-  let sound = 'both', soundPicked = false;
+  /** The links follow the Circuit switch and the two tapes, so the patchbay says what plays. */
+  let circuitPicked = false;
   function relink() {
-    if (sound === 'tapes') drop(P.SEQ_OUT, P.CIRCUIT_IN); else hold(P.SEQ_OUT, P.CIRCUIT_IN);
     const set = (on, a, b) => (on ? hold(a, b) : drop(a, b));
-    set(rhythm.on && sound !== 'circuit', P.SEQ_OUT, P.RHY_IN);
-    set(rhythm.on, P.TK_OUT, P.RHY_V); set(rhythm.on, P.RHY_OUT, P.SPEAKER_IN);
+    set(!!out && circuitT.get(), P.SEQ_OUT, P.CIRCUIT_IN);
+    set(rhythm.on, P.SEQ_OUT, P.RHY_IN); set(rhythm.on, P.RHY_OUT, P.SPEAKER_IN);
     set(rhythm.on && (!!rhythm.buf || rhythm.state === 'loading'), P.RTAPE_OUT, P.RHY_FILE);
-    set(scape.on, P.GRID_OUT, P.SCAPE_IN); set(scape.on, P.TK_OUT, P.SCAPE_V); set(scape.on, P.SCAPE_OUT, P.SPEAKER_IN);
+    set(scape.on, P.GRID_OUT, P.SCAPE_IN); set(scape.on, P.SCAPE_OUT, P.SPEAKER_IN);
     set(scape.on && (!!scape.buf || scape.state === 'loading'), P.STAPE_OUT, P.SCAPE_FILE);
     pb?.refresh();
   }
@@ -570,29 +521,25 @@
     relink();
     if (!on) { if (t.gain) t.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.03); if (t === scape) scape.level = 0; return; }
     layerGain(t);
-    bay.send(P.TK_OUT, { of: 'param', name: t === rhythm ? 'rhythm' : 'noise', value: t.vol });
     if (t === rhythm) t.gain.gain.setTargetAtTime(t.vol, ctx.currentTime, 0.03);
     if (!t.buf) return loadTape(t);
   }
-  async function loadList() {
-    try {
-      const [c, du] = await Promise.all(['/resources/corpus.json', '/resources/durations.json'].map((u) => fetch(u).then((r) => r.json())));
-      tapes = tapeList(c.items, du.items);
-    } catch (e) { d.log(`the list of recordings did not load: ${e.message}`, 'warn'); tapes = []; }
-    for (const [t, pick] of [[rhythm, rhythmPick], [scape, scapePick]]) {
-      pick.options(tapes.map((x) => x.label), Math.max(0, tapes.findIndex((x) => x.id === t.id)));
-    }
+  /** Andromatic is heard on its own press: the sound wakes and the steps start. */
+  function playAndromatic(on) {
+    const loading = layerOn(rhythm, on);
+    if (on && !playing) start();
+    return loading;
   }
-  function pickTape(t, i) {
-    const x = tapes[(i + tapes.length) % tapes.length]; if (!x) return;
-    t.id = x.id; t.buf = null;
-    (t === rhythm ? rhythmPick : scapePick).show(x.label, tapes.indexOf(x));
-    if (t.on) loadTape(t); else { setTapeState(t, ''); relink(); }
+  /** Noise follows the picture, so its press starts the camera when it is off. */
+  function playNoise(on) {
+    const loading = layerOn(scape, on);
+    if (on && !camera.on()) camera.start();
+    return loading;
   }
 
   // ── camera B: the phone, paired by a short room code ──
   const SITE = randomSite('dimi');
-  let room = ROOM_CODE, phoneNode = null, mesh = null, phoneSite = '', phoneState = '';
+  let room = ROOM_CODE, phoneNode = null, mesh = null, phoneState = '';
   const viewVideo = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
   const viewCv = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
   const viewBox = el('div', 'dm-media'); viewBox.append(viewVideo);
@@ -625,19 +572,12 @@
   }
   function meet() {
     const phones = phoneNode?.registry.graphs().filter((g) => g.label === 'phone').map((g) => g.site) || [];
-    phoneSite = phones[0] || '';
     mesh?.want(phones);
   }
   function unpair() {
-    mesh?.leave(); phoneNode?.leave(); mesh = null; phoneNode = null; phoneSite = '';
-    viewVideo.srcObject = null; d.set('phone', ''); d.set('phone round', '');
+    mesh?.leave(); phoneNode?.leave(); mesh = null; phoneNode = null;
+    viewVideo.srcObject = null; d.set('phone', '');
     pairBtns.setIcon('pair', 'link', 'show the view from a phone');
-  }
-  async function phoneRound() {
-    const pc = mesh?.pc(phoneSite); if (!pc) return;
-    const s = await pc.getStats(); let rtt = null;
-    s.forEach((r) => { if (r.type === 'candidate-pair' && r.nominated && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime; });
-    d.set('phone round', rtt == null ? '' : Math.round(rtt * 1000));
   }
 
   // ── camera A: the DIMI-O's eye, local ──
@@ -696,52 +636,36 @@
 
   // ── controls ──
   const knob = (o, to, name) => createKnob({ ...o, onInput: (v) => bay.send(to, { of: 'param', name, value: v }) });
-  const kLevel = knob({ label: 'level', min: 0, max: 255, step: 1, value: look.level, title: 'a cell brighter than this is lit' }, P.KNOBS_OUT, 'level');
   const kTempo = knob({ label: 'tempo', min: 40, max: 220, step: 1, value: seq.tempo, unit: 'bpm' }, P.KNOBS_OUT, 'tempo');
+  const kLevel = knob({ label: 'level', min: 0, max: 255, step: 1, value: look.level, title: 'a cell brighter than this is lit' }, P.KNOBS_OUT, 'level');
   const kDrop = knob({ label: 'drop', min: 0, max: 1, step: 0.01, value: 0, title: 'each frame is lost with this chance' }, P.BENDS_OUT, 'drop');
   const kDelay = knob({ label: 'delay', min: 0, max: 2000, step: 10, value: 0, unit: 'ms', title: 'the grid lags the camera by this much' }, P.BENDS_OUT, 'delayMs');
-  const kNoise = knob({ label: 'noise', min: 0, max: 0.5, step: 0.01, value: 0, title: 'each bit flips with this chance, every frame' }, P.BENDS_OUT, 'noise');
-  const kSeed = knob({ label: 'seed', min: 1, max: 99, step: 1, value: 1, title: 'the same seed bends the same way' }, P.BENDS_OUT, 'seed');
-  const knobs = createKnobGrid([kLevel, kTempo, kDrop, kDelay, kNoise, kSeed], { row: true });
+  // The cable's own param is still `noise`; the knob says flip so it is not taken for the Noise tape.
+  const kFlip = knob({ label: 'flip', min: 0, max: 0.5, step: 0.01, value: 0, title: 'each bit flips with this chance, every frame' }, P.BENDS_OUT, 'noise');
+  const knobs = createKnobGrid([kTempo, kLevel, kDrop, kDelay, kFlip], { row: true });
   const bodyT = createToggle({ label: 'body', checked: true, title: 'only a person plays, not the room behind them',
     onChange: (on) => { bodyOn = on; if (on && camera.on()) loadSegmenter(); } });
-  const invert = createToggle({ label: 'invert', onChange: (on) => bay.send(P.KNOBS_OUT, { of: 'param', name: 'invert', value: on }) });
   const freeze = createToggle({ label: 'freeze', title: 'the grid stops changing and the steps loop the last picture',
     onChange: (on) => bay.send(P.BENDS_OUT, { of: 'param', name: 'freeze', value: on }) });
-  const rows = createChoice({ label: 'rows', options: [['drums', 'drums'], ['synth 1', 'synth']], at: 0,
-    title: (v) => (v === 'drums' ? 'Drum 1 to 4, channel 10, notes 60 62 64 65' : 'Synth 1, channel 1, C minor'),
-    onPick: (v) => { allOff(); bay.send(P.KNOBS_OUT, { of: 'param', name: 'rows', value: v }); } });
-  const voiceT = createToggle({ label: 'browser voice', title: 'a sound per row in this tab', onChange: (on) => voiceOn(on) });
-  const muteT = createToggle({ label: 'mute', onChange: (on) => { muted = on; if (lineGain) lineGain.gain.value = on ? 0 : 1; } });
   const seqBtns = createButtonGroup({ buttons: [{ id: 'play', icon: 'play', label: 'play the steps', onPress: () => (playing ? stop() : start()) }] });
-  const midiBtns = createButtonGroup({ buttons: [{ id: 'midi', label: 'Circuit', title: 'find the Circuit over USB MIDI', onPress: () => connectMidi() }] });
-  const lineBtns = createButtonGroup({ buttons: [{ id: 'line', icon: 'mic', label: 'play the line in into this tab', onPress: () => (meter ? lineStop() : lineStart()) }] });
+  const midiBtns = createButtonGroup({ buttons: [{ id: 'midi', label: 'Circuit', title: 'find the Circuit over USB MIDI',
+    onPress: () => { circuitPicked = false; return connectMidi(); } }] });
   const pairBtns = createButtonGroup({ buttons: [{ id: 'pair', icon: 'link', label: 'show the view from a phone', onPress: () => pair() }] });
-  const linePick = createPicker({ what: 'input',
-    prev: () => lineStart(lineDevices[(lineDevices.findIndex((x) => x.deviceId === lineId) - 1 + lineDevices.length) % lineDevices.length]?.deviceId),
-    next: () => lineStart(lineDevices[(lineDevices.findIndex((x) => x.deviceId === lineId) + 1) % lineDevices.length]?.deviceId),
-    onPick: (i) => lineStart(lineDevices[i]?.deviceId) });
-  linePick.el.hidden = true;
-  const SOUNDS = [['Circuit', 'circuit'], ['tapes', 'tapes'], ['both', 'both']];
-  const soundChoice = createChoice({ label: 'steps play', options: SOUNDS, at: out ? 2 : 1,
-    title: (v) => (v === 'circuit' ? 'notes to the Circuit only' : v === 'tapes' ? 'slices of the rhythm tape only' : 'the Circuit and the rhythm tape'),
-    onPick: (v) => { soundPicked = true; setSound(v); } });
-  function setSound(v) { sound = v; soundChoice.set(SOUNDS.findIndex((o) => o[1] === v), true); relink(); }
-  const rhythmT = createToggle({ label: 'rhythm tape', title: 'each row plays a slice of a Kurenniemi recording on its steps', onChange: (on) => layerOn(rhythm, on) });
-  const scapeT = createToggle({ label: 'noise tape', title: 'grains of a Kurenniemi recording, as loud as the lit cells', onChange: (on) => layerOn(scape, on) });
-  const tapePick = (t) => createPicker({ what: 'recording',
-    prev: () => pickTape(t, tapes.findIndex((x) => x.id === t.id) - 1), next: () => pickTape(t, tapes.findIndex((x) => x.id === t.id) + 1),
-    onPick: (i) => pickTape(t, i) });
-  const rhythmPick = tapePick(rhythm), scapePick = tapePick(scape);
-  const tknob = (o, name) => createKnob({ ...o, onInput: (v) => bay.send(P.TK_OUT, { of: 'param', name, value: v }) });
-  const kRhy = tknob({ label: 'rhythm', min: 0, max: 1, step: 0.01, value: rhythm.vol, title: 'the rhythm tape\'s level' }, 'rhythm');
-  const kShift = tknob({ label: 'slices', min: 0, max: 31, step: 1, value: 0, title: 'another four onsets in the recording, the same ones for the same number' }, 'shift');
-  const kScape = tknob({ label: 'noise', min: 0, max: 1, step: 0.01, value: scape.vol, title: 'the noise tape\'s level when every cell is lit' }, 'noise');
+  // The sound row: what the steps play (the Circuit, Andromatic), what the picture plays (Noise), and the line in.
+  const circuitT = createToggle({ label: 'Circuit', checked: !!out, title: 'the steps play the Circuit',
+    onChange: (on) => {
+      circuitPicked = true; relink();
+      if (on && !out) connectMidi().then(() => { if (!out) circuitT.set(false, true); relink(); });
+    } });
+  const rhythmT = createToggle({ label: 'Andromatic', title: 'the steps play slices of Antropoidien tanssi, 1968', onChange: (on) => playAndromatic(on) });
+  const scapeT = createToggle({ label: 'Noise', title: 'grains of Sähkösoittimen ääniä, 1971, as loud as the lit cells', onChange: (on) => playNoise(on) });
+  const lineT = createToggle({ label: 'line in', title: 'the Fast Track line in, into this tab',
+    onChange: (on) => (on ? lineStart().then((ok) => { if (!ok) lineT.set(false, true); }) : lineStop()) });
 
   const pb = createPatchbay(bay, { flowing: (l) => (l.from === P.EYE || l.from === P.BIT_OUT ? camera.flowing()
     : l.from === P.CABLE_OUT ? performance.now() - gridAt < 300
     : l.to === P.SCAPE_IN ? scape.on : l.from === P.GRID_OUT ? playing : l.from === P.PHONE_OUT ? phoneState.startsWith('connected')
-    : l.from === P.LINE_OUT ? !!meter : l.from === P.VOICE_OUT ? playing
+    : l.from === P.LINE_OUT ? !!meter
     : l.from === P.RTAPE_OUT ? rhythm.state === 'loading' : l.from === P.STAPE_OUT ? scape.state === 'loading'
     : l.to === P.RHY_IN || l.from === P.RHY_OUT ? playing && !!rhythm.buf
     : l.from === P.SCAPE_OUT ? scape.level > 0.01 : false) });
@@ -755,29 +679,22 @@
   const left = el('div', 'dm-col'); left.append(eyePanel.el);
   const right = el('div', 'dm-col'); right.append(viewPanel.el);
   const stage = el('div', 'dm-stage'); stage.append(left, right);
-  const sw = el('div', 'dm-row'); sw.append(bodyT.el, invert.el, freeze.el, rows.el);
-  const snd = el('div', 'dm-row'); snd.append(voiceT.el, lineBtns.el, linePick.el, muteT.el);
-  const tapeRow = el('div', 'dm-row'); tapeRow.append(soundChoice.el, rhythmT.el, rhythmPick.el, scapeT.el, scapePick.el);
-  const tapeKnobs = createKnobGrid([kRhy, kShift, kScape], { row: true });
-  const note = el('p', 'dm-note', 'Turn Record off on the Circuit before playing. Our light adds to the Circuit\'s own, so pads it lights show through.');
-  d.stack.add(top, note, stage, knobs.el, sw, snd, tapeRow, tapeKnobs.el, pb.el);
-  setSound(out ? 'both' : 'tapes');
-  const listed = loadList();
+  const snd = el('div', 'dm-row'); snd.append(circuitT.el, rhythmT.el, scapeT.el, lineT.el);
+  const knobRow = el('div', 'dm-row dm-knobs'); knobRow.append(knobs.el, bodyT.el, freeze.el);
+  const note = el('p', 'dm-note', 'Turn Record off on the Circuit before playing.');
+  d.stack.add(top, note, stage, snd, knobRow, pb.el);
+  relink();
 
   setInterval(() => {
-    d.set('notes', out ? counts.notes : '');
-    d.set('LEDs a second', out ? lights.rate() : '');
-    d.set('dropped', cable.counts.dropped); d.set('flipped', cable.counts.flipped); d.set('held', cable.counts.frozen);
+    d.set('dropped', cable.counts.dropped);
     d.set('lag', cable.counts.passed ? cable.counts.lagMs : '');
-    const lv = level(); d.set('line in', lv == null ? '' : lv);
-    if (mesh) phoneRound();
   }, 500);
 
   window.__demo.bay = bay;
   window.__demo.probe = () => ({ grid: bitsText(grid), head, playing, counts: { ...counts }, cable: { ...cable.counts, ...cable.set },
     lights: { ...lights.counts, rate: lights.rate() }, out: out?.name || '', phone: phoneState, wire: wire.length,
-    sound, rhythm: { id: rhythm.id, on: rhythm.on, state: rhythm.state, starts: rhythm.starts, sliced: sliced.length },
-    scape: { id: scape.id, on: scape.on, state: scape.state, level: scape.level, pos: scape.pos, rate: scape.rate, grains }, tapes: tapes.length });
+    circuit: circuitT.get(), line: !!meter, rhythm: { id: rhythm.id, on: rhythm.on, state: rhythm.state, starts: rhythm.starts, sliced: sliced.length },
+    scape: { id: scape.id, on: scape.on, state: scape.state, level: scape.level, pos: scape.pos, rate: scape.rate, grains } });
 
   if (SELFCHECK) {
     const T = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -865,11 +782,11 @@
     const n1 = feedN(50, 5000), f1 = cable.counts.flipped;
     cable.zero(); cable.tune('seed', 3);
     const n2 = feedN(50, 5000), f2 = cable.counts.flipped;
-    d.assert('noise 0.1, seed 3: bits flip, the same ones again', f1 > 50 && f1 === f2 && n1.map((x) => x.join('')).join() === n2.map((x) => x.join('')).join(), `${f1} then ${f2} flipped`);
+    d.assert('flip 0.1, seed 3: bits flip, the same ones again', f1 > 50 && f1 === f2 && n1.map((x) => x.join('')).join() === n2.map((x) => x.join('')).join(), `${f1} then ${f2} flipped`);
     cable.tune('noise', 0); cable.zero();
     feedN(20, 6000);
     d.assert('NEGATIVE CONTROL: with every bend at zero nothing is lost or flipped', cable.counts.dropped === 0 && cable.counts.flipped === 0 && cable.counts.passed === 20);
-    cable.tune('seed', 1); cable.zero();
+    cable.tune('seed', SEED); cable.zero();
 
     // A knob is a port: the tempo arrives at the grid over the bay.
     kTempo.set(140); bay.send(P.KNOBS_OUT, { of: 'param', name: 'tempo', value: 140 });
@@ -880,28 +797,24 @@
     const c = lineConstraints('x').audio;
     d.assert('line in asks for no echo cancelling, no noise suppression, no gain control, two channels',
       c.echoCancellation === false && c.noiseSuppression === false && c.autoGainControl === false && c.channelCount === 2);
-    await lineStart(); await T(300);
+    lineT.button.click(); await T(300);
     const lv = level();
-    d.assert('the stand-in line in plays into the tab and the meter reads it', lv > -30 && linkOf(P.LINE_OUT, P.SPEAKER_IN), `${lv} dB`);
-    muteT.button.click(); await T(50);
-    d.assert('mute silences the line in output', lineGain.gain.value === 0);
-    muteT.button.click(); lineStop();
+    d.assert('the line in switch plays the stand-in line in into the tab and the meter reads it', lv > -30 && linkOf(P.LINE_OUT, P.SPEAKER_IN) && lineT.get(), `${lv} dB`);
+    lineT.button.click(); await T(50);
+    d.assert('line in off is the mute: the input stops and its link to the tab sound goes', !lineGain && !meter && !linkOf(P.LINE_OUT, P.SPEAKER_IN));
 
     // Kurenniemi's tapes, on stand-in buffers made here: nothing is fetched under a check.
     const HOP = 512, SR = 44100, clicks = CLICKS.map((x) => Math.floor(x * SR));
     const found = findOnsets([synthTape(SR)], { hop: HOP, n: ROWS });
     d.assert('onsets in a synthetic tape land within one hop of each of its four clicks',
       found.length === 4 && found.every((o, k) => Math.abs(clicks[k] - o) < HOP), `${found.join(',')} for ${clicks.join(',')}`);
-    const s1 = findOnsets([synthTape(SR)], { hop: HOP, n: ROWS, shift: 1 }), s1b = findOnsets([synthTape(SR)], { hop: HOP, n: ROWS, shift: 1 });
-    d.assert('the slices knob moves the four starts, and the same number gives the same starts', s1.join() !== found.join() && s1.join() === s1b.join(), s1.join(','));
-    await listed;
-    const files = tapes.map((x) => x.label.toLowerCase());
-    d.assert('the pickers list 11 Kurenniemi recordings, no file twice, both defaults among them',
-      tapes.length === 11 && new Set(tapes.map((x) => x.id)).size === 11 && new Set(files).size === 11
-      && tapeAt(RHYTHM_TAPE) >= 0 && tapeAt(SCAPE_TAPE) >= 0 && rhythmPick.select.options.length === 11, tapes.map((x) => x.label).join(' | '));
-    rhythmT.set(true, true); await layerOn(rhythm, true);
-    d.assert('the rhythm tape loads (a stand-in) and the patchbay holds tape to slices to tab sound',
-      rhythm.state === 'ready' && !!linkOf(P.RTAPE_OUT, P.RHY_FILE) && !!linkOf(P.SEQ_OUT, P.RHY_IN) && !!linkOf(P.RHY_OUT, P.SPEAKER_IN), rhythm.state);
+    // Andromatic on its own press: the sound is resumed and the steps start, with nothing else pressed first.
+    await ctx.suspend();
+    rhythmT.button.click(); await decoded.get(rhythm.id); await T(50);
+    d.assert('pressing Andromatic loads the tape (a stand-in), resumes the sound and starts the steps',
+      rhythm.state === 'ready' && ctx.state === 'running' && playing && !!linkOf(P.RTAPE_OUT, P.RHY_FILE) && !!linkOf(P.SEQ_OUT, P.RHY_IN) && !!linkOf(P.RHY_OUT, P.SPEAKER_IN),
+      `${rhythm.state}, sound ${ctx.state}, playing ${playing}`);
+    stop();
     const bitsOf = (pat) => gridFrom(patternImage(pat), 64, 32, { level: 120 }).bits;
     bay.send(P.CABLE_OUT, { bits: bitsOf(PAT) });
     sliced.length = 0;
@@ -914,14 +827,23 @@
     sliced.length = 0; for (let k = 0; k < COLS; k++) playStep(k, performance.now() + 100);
     d.assert('an empty grid schedules no slice in a whole bar', sliced.length === 0, `${sliced.length}`);
     bay.send(P.CABLE_OUT, { bits: bitsOf(PAT) });
-    setSound('circuit'); sliced.length = 0; wire.length = 0; playStep(0, performance.now() + 100);
-    d.assert('NEGATIVE CONTROL: with the steps on the Circuit only, lit cells send notes and play no slice',
+    circuitT.button.click(); sliced.length = 0; wire.length = 0; playStep(0, performance.now() + 100);
+    d.assert('Circuit off: lit cells play their slices and send the Circuit nothing',
+      !circuitT.get() && sliced.length === 2 && wire.length === 0 && !linkOf(P.SEQ_OUT, P.CIRCUIT_IN), `${sliced.length} slices, ${wire.length} sent`);
+    circuitT.button.click();
+    rhythmT.button.click(); sliced.length = 0; wire.length = 0; playStep(0, performance.now() + 100);
+    d.assert('NEGATIVE CONTROL: with Andromatic off, lit cells send notes and play no slice',
       sliced.length === 0 && wire.length === 4 && !linkOf(P.SEQ_OUT, P.RHY_IN), `${sliced.length} slices, ${wire.length} bytes`);
-    setSound('both');
+    rhythmT.set(true, true); await playAndromatic(true); stop();
 
     const litOf = (cells) => { const b = new Uint8Array(CELLS); cells.forEach((i) => { b[i] = 1; }); return b; };
     const levels = [0, 4, 16, 32].map((n) => scapeTarget(litOf(Array.from({ length: n }, (_, i) => i))).level);
-    scapeT.set(true, true); await layerOn(scape, true);
+    // Noise needs the picture, so its press asks for the camera; here the camera is stood in by a counter.
+    const realStart = camera.start; let asked = 0; camera.start = () => { asked++; };
+    scapeT.button.click(); await decoded.get(scape.id); await T(0);
+    camera.start = realStart;
+    d.assert('pressing Noise with the camera off starts the camera, and the tape loads (a stand-in)',
+      asked === 1 && scape.state === 'ready' && !!linkOf(P.GRID_OUT, P.SCAPE_IN), `camera asked ${asked}, ${scape.state}`);
     // On the page's own 20 ms step, so the context clock moves and grains fall due.
     const glideFor = async (bits, n = 40) => { for (let k = 0; k < n; k++) { bay.send(P.GRID_OUT, { bits, head: -1 }); scapeStep(); await T(20); } return scape.level; };
     const g0 = grains, quiet = await glideFor(new Uint8Array(CELLS)), quietGrains = grains - g0;
@@ -935,7 +857,7 @@
     d.assert('grains play from the stand-in tape while cells are lit', grains > g0 && linkOf(P.GRID_OUT, P.SCAPE_IN) && linkOf(P.SCAPE_OUT, P.SPEAKER_IN), `${grains - g0} grains, sound ${ctx.state}`);
     scapeT.button.click(); rhythmT.button.click();
     d.assert('with both tapes off the bay is back to its 10 links', bay.links().length === 10, bay.links().map((l) => `${l.from}>${l.to}`).join(' '));
-    rhythmT.button.click();
+    rhythmT.set(true, true); layerOn(rhythm, true);
 
     // The phone's view stood in by a test pattern on the view canvas.
     const vc = viewCv.getContext('2d'); vc.fillStyle = '#e07a5f'; vc.fillRect(0, 0, 1280, 720);
@@ -947,7 +869,7 @@
     wire.length = 0; setInterval(tick, 20); lights.forget(); start(); await T(700); stop();
     d.assert('playing for 0.7 s sends notes and lights the playing column', wire.some((b) => (b[0] & 0xF0) === 0x90) && wire.some((b) => b[0] === 0xF0 && b[8] === 63 && b[9] === 18), `${wire.length} messages`);
     d.assert('every byte handed to the output was a note or a valid pad light', wire.every((b) => isPadLight(b) || ((b[0] & 0xE0) === 0x80 && b.length === 3)));
-    d.assert('the rhythm tape played slices on the page clock too', sliced.length > 0, `${sliced.length} slices`);
+    d.assert('Andromatic played slices on the page clock too', sliced.length > 0, `${sliced.length} slices`);
     await T(50);
     const ext = requests.filter((n) => /archive\.org|tapes\.positron\.studio/.test(n));
     d.assert('nothing was asked of archive.org or the tapes proxy during this check', ext.length === 0,
