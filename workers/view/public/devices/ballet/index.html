@@ -180,7 +180,6 @@
     }
     const x0 = cellX(0) * sx - 0.01 * TW, x1 = cellX(N - 1) * sx + 0.01 * TW;
     tctx.fillStyle = 'rgb(38 52 104)'; tctx.fillRect(x0, yBar - band / 2, x1 - x0, band);
-    tctx.fillStyle = 'rgb(70 92 150)'; tctx.fillRect(x0, yBar - band / 2, x1 - x0, 1.5); tctx.fillRect(x0, yBar + band / 2 - 1.5, x1 - x0, 1.5);
     tctx.fillStyle = 'rgb(232 242 255)';
     for (let i = 0; i < N; i++) if (sounding[i]) { const x = cellX(i) * sx; tctx.fillRect(x - lw / 2, yBar - band / 2, lw, band); }
   }
