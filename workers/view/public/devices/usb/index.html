@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Circuit over USB">
+<meta property="og:description" content="Play the Circuit plugged into this laptop and hear it back through a microphone or a line in.">
+<meta property="og:url" content="https://positron.studio/devices/usb/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>Circuit over USB</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/concept.css">
+<style>
+  .cc-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+</style>
+<script type="module">
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
+  import { createButtonGroup } from '/shell/button-group.mjs';
+  import { createChoice } from '/shell/choice.mjs';
+  import { createToggle } from '/shell/toggle.mjs';
+  import { createPicker } from '/shell/picker.mjs';
+  import { createPadGrid } from '/shell/pad.mjs';
+  import { createWaveShape } from '/shell/synth-view.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { CIRCUIT_CC } from '/shell/circuit-cc.mjs';
+  import { DRUM_MAPS } from '/shell/drum-maps.mjs';
+  import { isPadLight, padLightBytes, padLed } from '/shell/circuit-led.mjs';
+  import { createKnob } from '/shell/knob.mjs';
+  import { createKnobGrid } from '/shell/knob-grid.mjs';
+
+  // The Circuit plugged into this computer over USB, played with Web MIDI, its sound back through any audio input.
+  // /remote/circuit/ is the same instrument through the Pi; its macro map, CC pacing and key to sound measure are
+  // copied here. Only notes, CC 80 to 87 and the pad light SysEx (isPadLight) can leave this page.
+  const d = mount({ name: 'Circuit over USB', what: '', joined: false,
+    readout: { 'key to sound': 'ms', worst: 'ms', level: 'dB', Circuit: '' }, index: '/', indexLabel: 'positron' });
+  conceptNav('devices/usb');
+
+  const S = 'web';
+  const id = (n, p) => `${S}:${n}:${p}`;
+  // Synth 1 on channel 1, Synth 2 on 2, drums on 10 at notes 60, 62, 64, 65 (drum-maps.mjs, the Drum Notes Table).
+  const DRUMS = DRUM_MAPS.circuit;
+  const DRUM_NOTES = Object.values(DRUMS.map);
+  if (DRUMS.channel !== 10 || DRUM_NOTES.join() !== '60,62,64,65') throw new Error('the Circuit drums are notes 60, 62, 64, 65 on channel 10 and the map says otherwise');
+  let synthCh = 1;
+  const MACROS = CIRCUIT_CC.filter((r) => r.ch === '1/2' && r.sec === 'Macro Knob')
+    .map((r, i) => ({ n: i + 1, cc: r.cc, name: `macro ${i + 1}` }));
+  if (MACROS.length !== 8 || MACROS.some((m, i) => m.cc !== 80 + i)) throw new Error('the macro knobs are CC 80 to 87 and the table says otherwise');
+  // The four drum pads light the bottom left four pads of the Circuit (row 3, columns 0 to 3).
+  const DRUM_LEDS = DRUM_NOTES.map((_, i) => padLed(3, i));
+
+  // ── the bay ─────────────────────────────────────────────────────────────
+  const bay = createBay();
+  const node = (n, kind, label) => bay.addNode({ id: `${S}:${n}`, kind, label, place: 'browser' });
+  node('keys', 'person', 'keyboard');
+  node('pads', 'person', 'drum pads');
+  for (const m of MACROS) node(`knob-macro-${m.n}`, 'person', m.name);
+  node('circuit', 'device', 'Circuit over USB');
+  node('lights', 'engine', 'pad lights');
+  node('leds', 'device', 'Circuit pads');
+  node('input', 'device', 'audio input');
+  node('scope', 'screen', 'scope');
+  node('timer', 'engine', 'key to sound');
+
+  const P = {
+    KEYS: id('keys', 'midi-out'), PADS: id('pads', 'midi-out'),
+    CIRCUIT: id('circuit', 'midi-in'), CIRCUIT_V: id('circuit', 'value-in'), CIRCUIT_A: id('circuit', 'audio-out'),
+    LIGHTS_IN: id('lights', 'midi-in'), LIGHTS_OUT: id('lights', 'midi-out'), LEDS: id('leds', 'midi-in'),
+    INPUT_IN: id('input', 'audio-in'), INPUT_OUT: id('input', 'audio-out'),
+    SCOPE: id('scope', 'audio-in'), TIMER_M: id('timer', 'midi-in'), TIMER_A: id('timer', 'audio-in'),
+  };
+  const knobOut = (m) => id(`knob-macro-${m.n}`, 'value-out');
+  const port = (p) => bay.addPort({ label: p.id.split(':').slice(1).join(':'), ...p });
+  port({ id: P.KEYS, dir: 'out', medium: 'midi', emits: ['note'] });
+  port({ id: P.PADS, dir: 'out', medium: 'midi', emits: ['note'] });
+  for (const m of MACROS) port({ id: knobOut(m), dir: 'out', medium: 'value', shape: { of: 'param' } });
+  port({ id: P.CIRCUIT, dir: 'in', medium: 'midi', accepts: ['note', 'cc'], never: ['sysex'], deliver: toCircuit });
+  port({ id: P.CIRCUIT_V, dir: 'in', medium: 'value', shape: { of: 'param', names: MACROS.map((m) => m.name) },
+    deliver: (e) => {
+      const m = e?.of === 'param' && MACROS.find((x) => x.name === e.name);
+      if (m && Number.isFinite(e.v)) queueCc(m.cc, Math.max(0, Math.min(127, e.v)));
+    } });
+  port({ id: P.CIRCUIT_A, dir: 'out', medium: 'audio' });
+  port({ id: P.LIGHTS_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (ev) => lightFor(ev) });
+  port({ id: P.LIGHTS_OUT, dir: 'out', medium: 'midi', emits: ['sysex'] });
+  // The pads take the one LED message and nothing else, checked again on the way out.
+  port({ id: P.LEDS, dir: 'in', medium: 'midi', accepts: ['sysex'],
+    deliver: (ev) => { if (isPadLight(ev.bytes)) sendRaw(ev.bytes); else counts.refused++; } });
+  port({ id: P.INPUT_IN, dir: 'in', medium: 'audio' });
+  port({ id: P.INPUT_OUT, dir: 'out', medium: 'audio' });
+  port({ id: P.SCOPE, dir: 'in', medium: 'audio' });
+  port({ id: P.TIMER_M, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (ev) => { if (ev.d2 > 0) pressed(ev.d1); } });
+  port({ id: P.TIMER_A, dir: 'in', medium: 'audio' });
+
+  const held = new Map();   // link key -> id, so links can follow the switches
+  function hold(a, b) {
+    const k = `${a}>${b}`;
+    if (held.has(k)) return;
+    const r = bay.link(a, b, [], { site: S });
+    if (r.ok) held.set(k, r.id); else d.log(`${a} -> ${b} refused: ${r.why}`, 'warn');
+  }
+  function drop(a, b) { const k = `${a}>${b}`; if (held.has(k)) { bay.unlink(held.get(k)); held.delete(k); } }
+  for (const [a, b] of [[P.KEYS, P.CIRCUIT], [P.PADS, P.CIRCUIT], ...MACROS.map((m) => [knobOut(m), P.CIRCUIT_V]),
+    [P.KEYS, P.TIMER_M], [P.PADS, P.TIMER_M], [P.CIRCUIT_A, P.INPUT_IN]]) hold(a, b);
+
+  // ── the Circuit over Web MIDI ───────────────────────────────────────────
+  const counts = { notes: 0, offs: 0, cc: 0, lights: 0, refused: 0 };
+  const wire = [];          // what left, for a check
+  let access = null, out = null, lightsWanted = false;
+  // The one place bytes leave: three byte notes and CCs, or a pad light. Anything else, a patch, a session,
+  // a firmware block or a command 01 message, is refused here whatever asked for it.
+  function sendRaw(bytes) {
+    const st = bytes[0] & 0xF0;
+    const plain = bytes.length === 3 && (st === 0x80 || st === 0x90 || st === 0xB0) && bytes[1] <= 127 && bytes[2] <= 127;
+    if (!plain && !isPadLight(bytes)) { counts.refused++; d.log(`not sent: ${bytes.slice(0, 8).join(' ')} is not a note, a CC or a pad light`, 'warn'); return false; }
+    if (!out) return false;
+    if (bytes[0] === 0xF0 && !(access?.sysexEnabled ?? true)) return false;
+    wire.push(bytes);
+    if (wire.length > 500) wire.shift();
+    if (st === 0x90 && bytes[2] > 0) counts.notes++;
+    else if (st === 0x80 || st === 0x90) counts.offs++;
+    else if (st === 0xB0) counts.cc++;
+    else counts.lights++;
+    try { out.send(bytes); return true; } catch (e) { d.log(`MIDI send failed: ${e.message}`, 'warn'); return false; }
+  }
+  const down = new Map();   // `${ch}:${note}` held, released on stop and on leaving
+  function toCircuit(ev) {
+    if (ev.cls === 'note') {
+      const k = `${ev.ch}:${ev.d1}`;
+      if (ev.d2 > 0) down.set(k, [ev.ch, ev.d1]); else down.delete(k);
+      sendRaw(ev.d2 > 0 ? [0x90 | (ev.ch - 1), ev.d1, ev.d2] : [0x80 | (ev.ch - 1), ev.d1, 0]);
+    } else if (ev.cls === 'cc') queueCc(ev.d1, ev.d2);
+  }
+  function releaseAll() { for (const [ch, n] of down.values()) sendRaw([0x80 | (ch - 1), n, 0]); down.clear(); }
+
+  // At most 30 a second per controller, and the last value always goes (as /remote/circuit/).
+  const CC_GAP_MS = Math.ceil(1000 / 30);
+  const ccq = new Map();
+  function sendCc(cc) {
+    const q = ccq.get(cc);
+    if (!q || q.v == null) return;
+    const bytes = [0xB0 | (synthCh - 1), cc, q.v];
+    q.v = null; q.last = performance.now();
+    sendRaw(bytes);
+  }
+  function queueCc(cc, v) {
+    const q = ccq.get(cc) ?? { v: null, last: -Infinity, timer: null };
+    ccq.set(cc, q);
+    q.v = Math.round(v);
+    if (q.timer) return;
+    const due = q.last + CC_GAP_MS - performance.now();
+    if (due <= 0) sendCc(cc);
+    else q.timer = setTimeout(() => { q.timer = null; sendCc(cc); }, due);
+  }
+
+  // Found by name: the original Circuit's port is called Circuit; a Circuit Tracks is said, not taken.
+  function pickOutput() {
+    const all = [...(access?.outputs?.values() || [])].filter((o) => /circuit/i.test(o.name || '') && o.state !== 'disconnected');
+    const found = all.find((o) => !/tracks/i.test(o.name)) || null;
+    if (!found && all.length) d.log(`${all[0].name} is a Circuit Tracks, and this page plays the original Circuit`, 'warn');
+    if (found !== out) {
+      if (out) releaseAll();
+      out = found;
+      d.log(out ? `Circuit found: ${out.name}. Turn Record off on it before playing` : 'No MIDI output called Circuit', out ? 'ok' : 'warn');
+    }
+    d.set('Circuit', out ? 'found' : 'not found');
+    knobsOn(!!out);
+    pb?.refresh();
+  }
+  async function connectMidi() {
+    if (SELFCHECK) { standIn(); return; }
+    if (!navigator.requestMIDIAccess) { d.set('Circuit', 'no MIDI'); d.log('This browser has no Web MIDI', 'warn'); return; }
+    if (access && (!lightsWanted || access.sysexEnabled)) { pickOutput(); return; }
+    try { access = await navigator.requestMIDIAccess({ sysex: lightsWanted }); }
+    catch (e) { d.set('Circuit', 'refused'); d.log(`MIDI refused: ${e.message}`, 'warn'); return; }
+    access.onstatechange = () => pickOutput();
+    pickOutput();
+  }
+
+  // ── the pad lights: a drum note lights its pad, and the light goes out 150 ms later ──
+  const lightT = new Map();
+  function lightFor(ev) {
+    const i = DRUM_NOTES.indexOf(ev.d1);
+    if (i < 0 || ev.ch !== DRUMS.channel || ev.d2 === 0) return;
+    const led = DRUM_LEDS[i];
+    bay.send(P.LIGHTS_OUT, { cls: 'sysex', bytes: padLightBytes(led, 0, 40, 63) });
+    clearTimeout(lightT.get(led));
+    lightT.set(led, setTimeout(() => bay.send(P.LIGHTS_OUT, { cls: 'sysex', bytes: padLightBytes(led, 0, 0, 0) }), 150));
+  }
+  function darkAll() { for (const led of DRUM_LEDS) { clearTimeout(lightT.get(led)); bay.send(P.LIGHTS_OUT, { cls: 'sysex', bytes: padLightBytes(led, 0, 0, 0) }); } }
+  async function setLights(on) {
+    if (!on) darkAll();
+    lightsWanted = on;
+    if (on) { hold(P.PADS, P.LIGHTS_IN); hold(P.LIGHTS_OUT, P.LEDS); } else { drop(P.PADS, P.LIGHTS_IN); drop(P.LIGHTS_OUT, P.LEDS); }
+    // The pad lights are SysEx, so the browser is asked again with SysEx once they are wanted.
+    if (on && access && !access.sysexEnabled) await connectMidi();
+    pb?.refresh();
+  }
+
+  // ── sound back: any audio input, asked for on a press, every voice processing flag off ──
+  let ctx = null, stream = null, src = null, analyser = null, buf = null, devices = [], devAt = 0;
+  function audio() {
+    if (!ctx) {
+      ctx = new AudioContext({ latencyHint: 'interactive' });
+      analyser = ctx.createAnalyser(); analyser.fftSize = 2048; buf = new Float32Array(analyser.fftSize);
+      // An analyser nothing pulls reads silence, so it drains into a silent gain. Nothing is played back:
+      // a microphone hearing its own output would howl.
+      const sink = ctx.createGain(); sink.gain.value = 0;
+      analyser.connect(sink); sink.connect(ctx.destination);
+      wave.listen(analyser);
+      requestAnimationFrame(frame);
+    }
+    ctx.resume().catch(() => {});
+    return ctx;
+  }
+  async function openInput(deviceId) {
+    audio();
+    stream?.getTracks().forEach((t) => t.stop());
+    try { src?.disconnect(); } catch { /* gone */ }
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
+    src = ctx.createMediaStreamSource(stream);
+    src.connect(analyser);
+    const track = stream.getAudioTracks()[0], set = track?.getSettings() || {};
+    devices = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === 'audioinput');
+    devAt = Math.max(0, devices.findIndex((x) => x.deviceId === set.deviceId));
+    inputs.options(devices.map((x) => x.label || 'input'), devAt);
+    inputs.el.hidden = devices.length < 2;
+    d.log(`input: ${track?.label || 'an input'}, echo ${set.echoCancellation}, noise ${set.noiseSuppression}, gain ${set.autoGainControl}`, 'ok');
+    hold(P.INPUT_OUT, P.SCOPE); hold(P.INPUT_OUT, P.TIMER_A); pb?.refresh();
+  }
+  function closeInput() {
+    stream?.getTracks().forEach((t) => t.stop());
+    try { src?.disconnect(); } catch { /* gone */ }
+    stream = null; src = null;
+    drop(P.INPUT_OUT, P.SCOPE); drop(P.INPUT_OUT, P.TIMER_A); pb?.refresh();
+    d.set('level', '');
+  }
+  const pickDev = (i) => {
+    if (!devices.length) return;
+    devAt = (i + devices.length) % devices.length;
+    inputs.show(devices[devAt].label, devAt);
+    openInput(devices[devAt].deviceId).catch((e) => d.log(`that input did not open: ${e.message}`, 'warn'));
+  };
+  const inputs = createPicker({ what: 'input', prev: () => pickDev(devAt - 1), next: () => pickDev(devAt + 1), onPick: pickDev });
+  inputs.el.hidden = true;
+
+  // The scope scales to the sound as /remote/circuit/'s does: wide at once, narrow over about 2 s.
+  const WINDOW = 512, SPAN_MIN = 0.02, SPAN_FALL = 0.992;
+  let span = 0.25, peak = 0;
+  const wave = createWaveShape({ reason: null, colour: '--hi', height: 120, name: '' });
+  function frame() {
+    if (src || SELFCHECK) {
+      analyser.getFloatTimeDomainData(buf);
+      let i0 = 0, hi = 0;
+      for (let i = 1; i < buf.length - WINDOW; i++) if (buf[i - 1] < 0 && buf[i] >= 0) { i0 = i; break; }
+      for (const v of buf) { const a = v < 0 ? -v : v; if (a > hi) hi = a; }
+      peak = hi;
+      span = Math.max(hi / 0.9, span * SPAN_FALL, SPAN_MIN);
+      wave.set({ points: Array.from(buf.subarray(i0, i0 + WINDOW), (v) => Math.max(-1, Math.min(1, v / span))), reason: '', name: '' });
+      listen();
+    }
+    requestAnimationFrame(frame);
+  }
+  const levelDb = () => {
+    if (!analyser || !(src || SELFCHECK)) return null;
+    let s = 0; for (const v of buf) s += v * v;
+    return Math.max(-90, Math.round(10 * Math.log10(s / buf.length + 1e-12)));
+  };
+
+  // Key to sound, /remote/circuit/'s measure: from the note on leaving this page to the first 1 ms block of the
+  // input over ONSET and three times the 30 ms before it, on the audio clock mapped to performance time.
+  const KEEP_MS = 200, ONSET = 0.02, WAIT_MS = 1500;
+  const env = [], pending = [], lags = [];
+  let readUpTo = 0;
+  function pressed(note) {
+    if (!out || !ctx) return;
+    pending.push({ note, at: performance.now() });
+    while (pending.length > 8) pending.shift();
+  }
+  function listen() {
+    const ts = ctx.getOutputTimestamp?.();
+    if (!ts || !ts.performanceTime) return;
+    const sr = ctx.sampleRate, N = buf.length, blk = Math.round(sr / 1000);
+    // The input's newest sample is now, not when it would reach the speaker, so the output's own delay comes off.
+    const tEnd = ts.performanceTime + (ctx.currentTime - ts.contextTime) * 1000 - (ctx.outputLatency || 0) * 1000;
+    const t0 = tEnd - (N / sr) * 1000;
+    for (let i = 0; i + blk <= N; i += blk) {
+      const at = t0 + (i / sr) * 1000;
+      if (at <= readUpTo) continue;
+      let pk = 0;
+      for (let j = i; j < i + blk; j++) { const a = buf[j] < 0 ? -buf[j] : buf[j]; if (a > pk) pk = a; }
+      env.push({ at, peak: pk });
+      readUpTo = at;
+      let before = 0;
+      for (let k = env.length - 31; k < env.length - 1; k++) if (k >= 0 && env[k].peak > before) before = env[k].peak;
+      if (pk > ONSET && pk > before * 3) {
+        const p = pending.find((x) => x.at < at);
+        if (p) { pending.splice(pending.indexOf(p), 1); lags.push(at - p.at); if (lags.length > 20) lags.shift(); }
+      }
+    }
+    const now = performance.now();
+    while (env.length && env[0].at < now - KEEP_MS) env.shift();
+    for (let k = pending.length - 1; k >= 0; k--) if (now - pending[k].at > WAIT_MS) pending.splice(k, 1);
+  }
+  const median = () => (lags.length ? [...lags].sort((x, y) => x - y)[lags.length >> 1] : null);
+  setInterval(() => {
+    const med = median();
+    d.set('key to sound', med == null ? '' : Math.round(med));
+    d.set('worst', lags.length ? Math.round(Math.max(...lags)) : '');
+    const lv = levelDb();
+    d.set('level', lv == null ? '' : lv);
+  }, 250);
+  function hint(k, text) {
+    for (const c of d.readoutEl?.querySelectorAll('.pos-cell') || []) if (c.querySelector('.pos-k')?.textContent === k) c.title = text;
+  }
+  hint('key to sound', 'note on sent to the sound in the input\nmedian of the last 20 presses\nincludes the input\'s own delay');
+  hint('worst', 'the slowest of the last 20 presses');
+  hint('level', 'what the input hears, RMS');
+  hint('Circuit', 'is a MIDI port called Circuit there');
+
+  // ── the controls ────────────────────────────────────────────────────────
+  const knobs = new Map(MACROS.map((m) => [m.name, createKnob({
+    label: `M${m.n}`, title: `macro ${m.n}, CC ${m.cc}`, min: 0, max: 127, step: 1, value: 64, disabled: true,
+    onInput: (v) => bay.send(knobOut(m), { of: 'param', name: m.name, v }),
+  })]));
+  const knobGrid = createKnobGrid(knobs, { row: true });
+  function knobsOn(yes) { for (const k of knobs.values()) k.enable(yes); }
+
+  const pads = createPadGrid({ cols: 4, rows: 1,
+    pad: (x) => ({ latch: false, bottom: DRUMS.labels[DRUM_NOTES[x]], title: `note ${DRUM_NOTES[x]} on channel 10` }),
+    onPress: (_, x) => hit(x) });
+  function hit(x) {
+    const n = DRUM_NOTES[x];
+    bay.send(P.PADS, { cls: 'note', ch: DRUMS.channel, d1: n, d2: 100 });
+    setTimeout(() => bay.send(P.PADS, { cls: 'note', ch: DRUMS.channel, d1: n, d2: 0 }), 100);
+  }
+
+  const host = el('div');
+  const kb = createKeyboard(host, {
+    ...keyRange(21), base: 48,
+    onDown: (note, how) => { if (how === 'midi') return; bay.send(P.KEYS, { cls: 'note', ch: synthCh, d1: note, d2: 100 }); },
+    onUp: (note, how) => { if (how === 'midi') return; bay.send(P.KEYS, { cls: 'note', ch: synthCh, d1: note, d2: 0 }); },
+  });
+
+  const synth = createChoice({ label: 'keys', options: [['synth 1', 1], ['synth 2', 2]], at: 0,
+    onPick: (ch) => { releaseAll(); kb.panic?.(); synthCh = ch; d.log(`the keys and macros play Synth ${ch} on channel ${ch}`); } });
+  const lightsT = createToggle({ label: 'lights', checked: false, title: 'a drum pad lights its pad on the Circuit',
+    onChange: (on) => setLights(on) });
+  const btns = createButtonGroup({ buttons: [
+    { id: 'midi', label: 'Circuit', title: 'find the Circuit over USB MIDI', onPress: () => connectMidi() },
+    { id: 'input', label: 'input', title: 'hear the Circuit through an audio input',
+      onPress: () => (stream ? closeInput() : openInput(null).catch((e) => d.log(`no input: ${e.message}`, 'warn'))) },
+  ] });
+  addEventListener('pagehide', () => { releaseAll(); if (lightsWanted) darkAll(); });
+
+  // ── the patchbay ────────────────────────────────────────────────────────
+  const pb = createPatchbay({ nodes: () => bay.nodes(), ports: () => bay.ports(), links: () => bay.links() },
+    { flowing: (l) => (l.medium === 'audio' || l.from.endsWith('audio-out') ? !!src && peak > 0.002 : !!out) });
+
+  const top = el('div', 'cc-top');
+  top.append(btns.el, synth.el, lightsT.el, inputs.el);
+  d.stack.add(top, wave.el, knobGrid.el, pads.el, host, pb.el);
+  window.__demo.bay = bay;
+  window.__demo.probe = () => ({ out: out?.name || '', sysex: !!access?.sysexEnabled, input: !!stream, synthCh,
+    counts: { ...counts }, lags: [...lags], wire: wire.map((b) => b.join(' ')), lights: lightsWanted, ctx: ctx ? { state: ctx.state, t: ctx.currentTime, ts: ctx.getOutputTimestamp?.() } : null, peak });
+
+  // ── checks, against a stand-in Circuit that answers each note with a tone 25 ms later ──
+  function standIn() {
+    audio();
+    const osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.frequency.value = 220; g.gain.value = 0; osc.connect(g); g.connect(analyser); osc.start();
+    src = g;
+    access = { sysexEnabled: true, outputs: new Map() };
+    out = { name: 'Circuit (stand-in)', state: 'connected', send: (b) => {
+      if ((b[0] & 0xF0) !== 0x90 || !b[2]) return;
+      const t = ctx.currentTime + 0.025;
+      g.gain.cancelScheduledValues(0); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5, t + 0.002); g.gain.setTargetAtTime(0, t + 0.05, 0.02);
+    } };
+    d.set('Circuit', 'stand-in'); knobsOn(true);
+    hold(P.INPUT_OUT, P.SCOPE); hold(P.INPUT_OUT, P.TIMER_A); pb.refresh();
+  }
+  if (SELFCHECK) {
+    const T = (ms) => new Promise((r) => setTimeout(r, ms));
+    d.assert('a visit opens nothing: no MIDI, no input, no sound', !access && !stream && !ctx);
+    await connectMidi();
+    await T(300);
+    wire.length = 0; hit(0); await T(150);
+    d.assert('drum 1 is note 60 on channel 10, on and off', wire[0]?.join() === '153,60,100' && wire[1]?.join() === '137,60,0', wire.map((b) => b.join(' ')).join(', '));
+    wire.length = 0; bay.send(knobOut(MACROS[0]), { of: 'param', name: 'macro 1', v: 99 });
+    d.assert('macro 1 sends CC 80 on Synth 1\'s channel along its link', wire[0]?.join() === '176,80,99', wire.map((b) => b.join(' ')).join(', '));
+    synth.set(1); wire.length = 0; bay.send(P.KEYS, { cls: 'note', ch: synthCh, d1: 60, d2: 100 }); bay.send(P.KEYS, { cls: 'note', ch: synthCh, d1: 60, d2: 0 });
+    d.assert('Synth 2 plays on channel 2', wire[0]?.join() === '145,60,100', wire.map((b) => b.join(' ')).join(', '));
+    synth.set(0);
+    const before = counts.refused;
+    d.assert('NEGATIVE CONTROL: a patch message, command 01, is refused at the one place bytes leave',
+      !sendRaw([0xF0, 0x00, 0x20, 0x29, 0x01, 0x60, 0x01, 0, 0xF7]) && counts.refused === before + 1);
+    const bad = bay.link(P.LIGHTS_OUT, P.CIRCUIT);
+    d.assert('NEGATIVE CONTROL: the pad lights cannot be linked into the Circuit\'s note input', !bad.ok, bad.why);
+    await setLights(true); wire.length = 0; hit(1); await T(250);
+    const sys = wire.filter((b) => b[0] === 0xF0);
+    d.assert('with lights on, drum 2 lights LED 62 and puts it out again, every byte a pad light', sys.length === 2 && sys.every(isPadLight) && sys[0][7] === 62 && sys[0][10] === 63 && sys[1][10] === 0, sys.map((b) => b.join(' ')).join(', '));
+    wire.length = 0; bay.send(P.LIGHTS_OUT, { cls: 'sysex', bytes: padLightBytes(69, 1, 1, 1) });
+    d.assert('NEGATIVE CONTROL: LED 69 is refused at the pads and never sent', !wire.length);
+    await setLights(false);
+    // The audio clock runs only after a gesture, so a run without one says what it left out.
+    window.__demo.latencyCheck = async () => {
+      await ctx.resume().catch(() => {});
+      lags.length = 0;
+      for (let i = 0; i < 5; i++) { hit(i % 4); await T(300); }
+      const med = median();
+      d.assert('key to sound reads the stand-in\'s 25 ms answer', med != null && med >= 20 && med < 150, `${lags.length} presses, median ${med == null ? '' : med.toFixed(1)} ms`);
+      return med;
+    };
+    if (ctx.state === 'running') await window.__demo.latencyCheck();
+    else d.log('left for a run with a gesture: key to sound against the stand-in, __demo.latencyCheck()');
+  }
+  d.ready();
+</script>
