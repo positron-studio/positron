@@ -38,7 +38,7 @@ claim here was checked against the files that day; check again before quoting.
   createPatchbay demo | grep -v archive | wc -l`).
 - **A broken cable draws a broken wire**: `createPatchbay(bay, { damage: (link) => null | { drop, delayMs, freeze, ... } })`,
   read from the cable's own knobs and counts every frame; `null` or all zeros draws the wire exactly as without it, so
-  the picture never says a patch is fine while the page shows it failing (`/devices/cable/`, `/devices/dimi/`).
+  the picture never says a patch is fine while the page shows it failing (`/archive/cable/`; `/devices/dimi/` until 2026-11-29, see `archive/dimi-cables/`).
   Fields and drawing: `lessons/kit-bay-damage.md`.
 - **A control is usually a node's port.** A knob is a node of its own with a
   `value-out` port, linked to the `value-in` of the thing it changes:

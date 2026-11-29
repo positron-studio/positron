@@ -7,7 +7,7 @@ The reasons behind `demo/shell/bay-damage.mjs` and the `damage` option of `creat
 ## bay-damage.mjs, file header
 
 Asked 2026-11-29: the patchbay's own wires should look broken when a cable is broken. Until then a broken cable on
-/devices/cable/ looked identical to a healthy one in the patchbay block, so the picture said the patch was fine while
+/archive/cable/ looked identical to a healthy one in the patchbay block, so the picture said the patch was fine while
 the page above it showed it failing. The owner said "go" to this design, animated but gentle (slow waves, brief
 flashes, no strobing), readable in a shared Zoom tab:
 
@@ -45,7 +45,7 @@ link, the original, not the hop), so it must be cheap: read the cable's own sett
 0..1, `delayMs` is ms, `freeze` is a flag, and `lost` and `flipped` are RUNNING TOTALS (a counter the page already
 keeps), because a rise between two frames is what makes a flash or a spark; a fraction alone cannot say a frame was
 really lost. Every field is optional. Answer `null`, or all zeros, and the wire is drawn exactly as without the
-option: /devices/cable/'s self-check compares every wire's `d`, class and visibility before and after.
+option: /archive/cable/'s self-check compares every wire's `d`, class and visibility before and after.
 
 Flow marks on a stream wire move while `flowing(link, medium)` says so; on an event wire, for 1.5 s after `sent` rose.
 
@@ -55,4 +55,4 @@ Flow marks on a stream wire move while `flowing(link, medium)` says so; on an ev
 
 The drift ends at `#f2453a`, not the kit's `--bad` (`#e0908a`). `--bad` is a salmon that sits next to the video
 medium's own `#e07a5f`, so a video wire at full damage drifted back to looking like a healthy video wire. Seen on
-the first screenshot of /devices/cable/'s patchbay, 2026-11-29.
+the first screenshot of /archive/cable/'s patchbay, 2026-11-29.
