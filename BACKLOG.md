@@ -2,7 +2,7 @@
 
 - ~~**/devices/ballet/: no border on the black bar**~~ DONE 2026-11-29 (asked: *"rm border from black bar"*).
 
-- **/devices/ballet/: a feedback loop that makes it more interesting musically** (2026-11-29). Asked: *"some kind of feedback loop to make it more interesting?"*, after the video feedback was removed as adding nothing musically. Answered in chat with options; waiting on a pick.
+- **/devices/ballet/: a feedback loop that makes it more interesting musically** (2026-11-29). Asked: *"some kind of feedback loop to make it more interesting?"*, after the video feedback was removed as adding nothing musically. Answered in chat with options; waiting on a pick. Then *"any animated feedback how sound is \"picked\" from video?"* (a flash per step on each sounding rung, its line glowing above the bar) and *"go"* on option 1: gesture memory, the DIMI-O's 32 columns written by the line under a running head and played back one turn later, KEEP thinning the repeats, seeded. DONE 2026-11-29: MEMORY toggle and KEEP knob, the stored columns fall onto the bar in amber and sound as they land; the pick flash on every step.
 
 - ~~**/devices/ballet/: remove the feedback**~~ DONE 2026-11-29. Asked: *"does not really add something musically. remove"*. The page is back to 21df3909 (no colour work); the WebGL camera-at-the-tube loop is in 3eefc3ec if wanted again.
 
