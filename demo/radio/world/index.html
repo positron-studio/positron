@@ -36,8 +36,13 @@
   const LOCUS_LIST = 'https://locusonus.org/soundmap/list/active/json/name';
   const S = 'web', SPK_IN = `${S}:speaker:audio-in`;
   const MIC = 'locus:mic', RX = 'kiwi:rx';
-  // An http mount cannot play inside an https page, so it opens in a tab.
-  const here = (url) => url.startsWith('https:') || location.protocol === 'http:';
+  // An http mount cannot play inside an https page: a listed one comes through workers/kiwi /mic,
+  // an unlisted one (from a refreshed list) opens in a tab.
+  const HTTP_MICS = new Set(savedMics.map((m) => m.url).filter((u) => u.startsWith('http:')));
+  const KIWI_HTTPS = KIWI.replace(/^ws/, 'http');
+  const srcOf = (url) => (url.startsWith('https:') || location.protocol === 'http:' ? url
+    : HTTP_MICS.has(url) ? `${KIWI_HTTPS}/mic?u=${encodeURIComponent(url)}` : null);
+  const here = (url) => !!srcOf(url);
 
   // Frequencies in kHz worth trying from Finland. NAVTEX and VOLMET are data and voice on USB.
   const TUNES = [
@@ -108,7 +113,7 @@
     if (!here(m.url)) { window.open(m.url, '_blank', 'noopener'); d.log(`${m.name} is http, opened in a tab`); return; }
     if (playing?.url === m.url) return close();
     if (!open(MIC, m.name, { kind: 'mic', ...m }, 'https')) return;
-    audio.src = m.url;
+    audio.src = srcOf(m.url);
     audio.play().catch((e) => d.log(`${m.name}: ${e.message}`, 'bad'));
     d.log(`opening ${m.url}`);
   }

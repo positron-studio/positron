@@ -6,6 +6,9 @@
 import sources from '../../demo/radio/world/sources.json';
 
 const RX = new Map(sources.kiwis.map((k) => [new URL(k.url).host, k]));
+// /mic: the same for a Locus Sonus mount on plain http, which an https page may not play.
+// The body is handed through unread; one page is one listener at the mount.
+const MICS = new Set(sources.mics.map((m) => m.url).filter((u) => u.startsWith('http:')));
 const ORIGINS = new Set(['https://positron.studio', 'https://www.positron.studio',
   'https://positron.kristjan-jansen.workers.dev', 'http://127.0.0.1:8890', 'http://localhost:8890']);
 
@@ -14,6 +17,21 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === '/') {
       return new Response(`KiwiSDR pass-through for https://positron.studio/radio/world/, ${RX.size} receivers\n`);
+    }
+    if (url.pathname === '/mic') {
+      const u = url.searchParams.get('u') || '';
+      if (!MICS.has(u)) return new Response('not a listed microphone\n', { status: 403 });
+      let up;
+      try {
+        up = await fetch(u, { headers: { 'User-Agent': 'positron.studio mic pass-through' } });
+      } catch (e) {
+        return new Response(`microphone did not answer: ${e.message}\n`, { status: 502 });
+      }
+      if (up.status >= 300 || !up.body) return new Response(`microphone answered ${up.status}\n`, { status: 502 });
+      const h = new Headers({ 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+      const type = up.headers.get('content-type');
+      if (type) h.set('content-type', type);
+      return new Response(up.body, { headers: h });
     }
     if (url.pathname !== '/snd') return new Response('not found\n', { status: 404 });
     const host = url.searchParams.get('rx') || '';
