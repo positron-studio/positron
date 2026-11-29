@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/devices/ballet/: organ off while Rack plays**~~ DONE 2026-11-30 (asked: *"turn off organ when rack is playing"*): the organ bus and the hum and hiss go to 0 while Rack's sound comes back, and return when it stops.
+
 - **/devices/ballet/: hear Rack** (2026-11-30). Said: *"yes i can hear. but not on ballet"*. With RACK on the ballet page asks the agent for Rack's sound (audio.start, source rack) and plays it, as /remote/vcv/ does; m1:rack:audio-out to the speakers in the bay. Not yet heard by the owner.
 
 - ~~**VCV: no Notes module in the musical patch**~~ DONE 2026-11-30 (asked: *"rm notes from rack"*), reloaded on the M1.
