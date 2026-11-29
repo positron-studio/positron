@@ -31,7 +31,7 @@ play.tick();
 check('nothing plays before its delay', got.length === 0 && play.pending() === 10, `${play.pending()} pending`);
 const due0 = 10_000 - 9 - TRANSIT + TRANSIT + CV_DELAY_MS;   // first stamp + measured transit + delay
 clock = due0 - 1; play.tick();
-check('the first sample waits until its stamp plus transit plus 60 ms', sentAt.length === 0, `due ${due0 - 10_000} ms after arrival`);
+check(`the first sample waits until its stamp plus transit plus ${CV_DELAY_MS} ms`, sentAt.length === 0, `due ${due0 - 10_000} ms after arrival`);
 clock = due0; play.tick();
 check('and plays exactly then', sentAt.length === 1 && sentAt[0] === due0, String(sentAt[0] - 10_000));
 clock = due0 + 9; play.tick();
@@ -52,11 +52,11 @@ clock = 20_000;
 play.take('page-a', batch(clock + PAGE - 9 - 50, () => [2, 5, 0, 10]));
 const s1 = play.stats();
 check('a batch 30 ms slower than the fastest is not late', s1.late === 0, `late ${s1.late}`);
-clock += 100; play.tick();
-// One 100 ms slower than the fastest, beyond the 60 ms cushion: its samples are due before they arrive.
-play.take('page-a', batch(clock + PAGE - 9 - 120, () => [3, 5, 0, 10]));
+clock += CV_DELAY_MS + 40; play.tick();
+// One slower than the fastest by more than the cushion: its samples are due before they arrive.
+play.take('page-a', batch(clock + PAGE - 9 - (20 + CV_DELAY_MS + 40), () => [3, 5, 0, 10]));
 const s2 = play.stats();
-check('a batch 100 ms slower than the fastest counts as late', s2.late === 10, `late ${s2.late}, worst ${s2.lateMs} ms`);
+check(`a batch ${CV_DELAY_MS + 40} ms slower than the fastest counts as late`, s2.late === 10, `late ${s2.late}, worst ${s2.lateMs} ms`);
 play.tick();
 await settle();
 check('and its samples still play, at once, as the newest values', got.length >= 1 && got.at(-1)[0].args[0] === 3,
@@ -66,12 +66,12 @@ check('and its samples still play, at once, as the newest values', got.length >=
 got.length = 0;
 clock = 30_000;
 play.take('page-b', [[clock + PAGE - 20, 4, null, null, null]]);
-clock += 100; play.tick();
+clock += CV_DELAY_MS + 40; play.tick();
 await settle();
 check('NEGATIVE CONTROL: a null channel is never sent as 0', got.length === 1 && got[0].length === 1 && got[0][0].addr === '/ch/1',
   JSON.stringify(got[0]));
 check('NEGATIVE CONTROL: a junk batch is refused, not queued', !play.take('page-b', 'nonsense') && !play.take('page-b', [['x']]) && play.pending() === 0);
-check('NEGATIVE CONTROL: a value past 10 V is clamped', (() => { play.take('page-c', [[clock + PAGE, 99, -99, 0, 0]]); clock += 200; got.length = 0; play.tick(); return true; })());
+check('NEGATIVE CONTROL: a value past 10 V is clamped', (() => { play.take('page-c', [[clock + PAGE, 99, -99, 0, 0]]); clock += CV_DELAY_MS + 100; got.length = 0; play.tick(); return true; })());
 await settle();
 check('to +10 and -10', got[0]?.[0]?.args[0] === 10 && got[0]?.[1]?.args[0] === -10, JSON.stringify(got[0]));
 

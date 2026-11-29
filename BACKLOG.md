@@ -1,5 +1,7 @@
 ## Open
 
+- **/remote/vcv/: noisy sound** (2026-11-30). Said: *"got some noisy sound"*. MEASURED from the deployed page over the relay: 13,687 of 432,392 samples (3 %) arrived past the 60 ms playout, 94 ms late on average, and played at once (steps in the CV). Playout raised to 150 ms (rig/m1/cv-rack.mjs), tests follow the constant (22 ok). A headless check of mine overlapped the owner's play for about 12 s.
+
 - ~~**/devices/usb/: invisible hands on the Circuit macros**~~ DONE 2026-11-30 (asked: *"add ivisible hands to circuit macros"*): `hand: true` on the 8 macro knobs.
 
 - **/devices/usb/: play the Circuit from the MK-425** (2026-11-30). Said: *"also i have mk425 connected"*, after *"can not hear circuit. how i should do it?"* and *"should i conenct to m1?"* (answered: no, this M2; hear it through the Fast Track Pro with direct monitor). A keyboard picker: MIDI from the chosen input (never the Circuit's own) forwarded to the Circuit on the keys channel. A listen switch offered, not asked yet. DONE 2026-11-30: a KEYBOARD picker of MIDI inputs other than the Circuit, forwarded on the keys channel and timed for key to sound; a LISTEN switch, off by default.

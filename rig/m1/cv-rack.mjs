@@ -8,8 +8,9 @@
 export const RACK_RX = 7401;
 export const RACK_TX = 7400;
 export const CV_CHANNELS = 4;
-/** The playout delay, plans/plan-cv-app.md: 60 ms took a 0 to 30 ms jitter line to 1.3 ms gate spread. */
-export const CV_DELAY_MS = 60;
+/** The playout delay. 60 ms (plans/plan-cv-app.md, a 0 to 30 ms jitter line) left 3 % of samples late over the relay
+ * from the M2, 94 ms late on average (MEASURED 2026-11-30), so 150. */
+export const CV_DELAY_MS = 150;
 /** How long the fastest transit is remembered; a line that slows down lets the estimate rise after this. */
 const OFFSET_WINDOW_MS = 3000;
 /** A channel that has not changed is restated this often, so a Rack that started late still gets every value. */
