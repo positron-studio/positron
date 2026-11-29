@@ -92,3 +92,31 @@ Sonus source node; it needs the CORS check (Locus Sonus) or a proxy (Kiwi), both
 - **Locus Sonus history:** 1,338 mics ever listed (`/soundmap/list/all/json/name`), 41 live. Finnish ones exist and
   were offline: Helsinki Sipoonkorpi, Iisalmi, Kainuu Mustarinda. The live list answers `access-control-allow-origin:
   *`, so the page's refresh button asks it directly.
+
+## More live sources, checked (2026-11-29 evening)
+
+Read by a background agent: docs and list pages, at most one request per JSON endpoint with `Origin:
+https://positron.studio`, no audio or video stream opened. MEASURED = request made, READ = docs.
+
+| source | verdict | endpoint | CORS | licence or terms |
+| --- | --- | --- | --- | --- |
+| Digitraffic AIS (ships) | open, best of the set | `https://meri.digitraffic.fi/api/ais/v1/locations?latitude=60.1&longitude=24.95&radius=20`, MQTT `wss://meri.digitraffic.fi:443/mqtt` `vessels-v2/#` | `*` MEASURED | CC BY 4.0; gzip required; send `Digitraffic-User` (no personal data); 60 req/min per IP without it |
+| HSL vehicles (Helsinki buses, trams, metro, ferries) | open, about 1 Hz per vehicle | MQTT `wss://mqtt.hsl.fi:443/` `/hfp/v2/journey/#` | browser MQTT, READ | no auth, READ |
+| Digitraffic trains | open | `https://rata.digitraffic.fi/api/v1/train-locations/latest/` (train 11 at 152 km/h when read) | `*` MEASURED, max-age 5 | CC BY 4.0 |
+| FMI magnetometers (aurora, 12 stations) | open, per minute | `https://opendata.fmi.fi/wfs?...storedquery_id=fmi::observations::magnetometer::simple` (use `bbox` or `place`; a guessed fmisid returned 0 rows) | `*` MEASURED | CC BY 4.0 |
+| FMI lightning | open, under a minute late | same WFS, `fmi::observations::lightning::simple` | `*` | CC BY 4.0 |
+| adsb.lol (aircraft) | needs the proxy | `https://api.adsb.lol/v2/lat/60.3172/lon/24.9633/dist/25` (a Finnair A319 descending, MEASURED) | none | ODbL; 500 req/day per IP without a key |
+| OpenSky (aircraft) | needs the proxy | `https://opensky-network.org/api/states/all?lamin=59.9&lomin=24.3&lamax=60.6&lomax=25.6` | own origin only | 400 credits/day anonymous |
+| websdr.fi (OH1E, Ulvila/Pori) | list via proxy, audio only in its own page | list `http://websdr.ewi.utwente.nl/~~websdrlistk?v=1&fmt=2&chseq=0` (128 receivers) | none, http | no protocol or terms published; ask PA3FWM before using the audio elsewhere |
+| OpenWebRX in Finland | directory only | rx.oh6ah.fi (Seinäjoki), rx.oh6ac.net (Lapua), vuhf.haapapelto.net, OH6KK, OH1CIN | | per receiver |
+| Orcasound (hydrophones, Salish Sea) | usable | `https://live.orcasound.net/api/json/feeds`, HLS `<node>/hls/<ts>/live.m3u8` on S3 | list `*`, bucket not checked | CC BY-NC-SA 4.0 |
+| radio aporee | one archive stream, no live mic list, no API | | | per recording CC |
+| LiveATC EFHK | NO: no feed, and Finnish law protects aviation radio from listening and forwarding (Fintraffic) | | | |
+| Broadcastify | NO: forbids relay, re-streaming, embedding | | | |
+| Blitzortung | NO for this: not from frequented sites or apps | | | use FMI lightning |
+| Raspberry Shake | NO live: FDSN is 30 min late, real-time redistribution forbidden | | | |
+| airplanes.live | 403 until written to | | | |
+
+Top five for Finland: Digitraffic ships, HSL vehicles, FMI magnetometers, Digitraffic trains, websdr.fi (only with the
+operator's yes). The Finnish non-public radio rule also limits what a Kiwi or WebSDR may be tuned to on stage:
+broadcast and amateur bands, not aviation or other non-public traffic.
