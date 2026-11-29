@@ -1,6 +1,6 @@
 ## Open
 
-- **/devices/dimi/: the voice as Kurenniemi's, not an organ** (2026-11-29, *"look deeper of kureniemis sounds at that time, organ is getting to nerves"*). research/kurenniemi-sound-2026-11-29.md: square through a low-pass, switched (no swell), and a chords preset in memory for product mode, as the 1971 film's triads suggest. After the 1971 screen agent lands (same file).
+- ~~**/devices/dimi/: the voice as Kurenniemi's, not an organ**~~ DONE 2026-11-29. (2026-11-29, *"look deeper of kureniemis sounds at that time, organ is getting to nerves"*). research/kurenniemi-sound-2026-11-29.md: square through a low-pass, switched (no swell), and a chords preset in memory for product mode, as the 1971 film's triads suggest. After the 1971 screen agent lands (same file).
 
 - ~~**/devices/dimi/: the camera view looks like the 1971 film's monitor**~~ DONE 2026-11-29. (2026-11-29, *"i want video be more yt-like"*, meaning the 1971 DIMI-O film, youtube -k1vEyIPB5o). Blue-tinted mono, hard contrast, scanlines, glow, vignette with rounded corners; lit cells as thin bars and the pointer as one line as on that monitor. With the analog video cable, after the four-node split lands.
 

@@ -66,7 +66,7 @@
   import { isPadLight, padLightBytes, PAD_LED_BASE } from '/shell/circuit-led.mjs';
   import { ROWS, COLS, CELLS, ROW_MAPS, gridFrom, stepNotes, noteOn, noteOff, createCable, createPadLights,
     LED_CAP, LED_BURST, LIT, patternImage, bitsText, RHYTHM_TAPE, SCAPE_TAPE, findOnsets, scapeTarget, glide,
-    O_STEPS, O_NOTES, O_CELLS, organMidi, mtof, ORGAN_PARTIALS, O_ATTACK, O_RELEASE, lumOf, maskToOrgan, organBits, organColumn, organText,
+    O_STEPS, O_NOTES, O_CELLS, organMidi, mtof, O_CUTOFF, O_Q, O_ATTACK, O_RELEASE, gate, CHORDS, chordOf, chordBits, lumOf, maskToOrgan, organBits, organColumn, organText,
     columnTargets, columnRows, rowOfNote, SPEEDS_MS, RUN_EVERY, createMemory, createClockCable, createColumnCable } from '/devices/dimi/dimi.mjs';
   import { mulberry32 } from '/shell/seed.mjs';
   import { createChoice } from '/shell/choice.mjs';
@@ -299,6 +299,7 @@
     else if (ev.name === 'run') mem.run = ev.value;
     else if (ev.name === 'store') mem.store();
     else if (ev.name === 'clear') mem.clear();
+    else if (ev.name === 'chords') { mem.load(chordBits()); if (mem.mode === 'camera') pickMode('product'); }
   } });
   port({ id: P.MEM_OUT, dir: 'out', medium: 'video', label: 'memory:video-out', shape: COLUMN });
   port({ id: P.SQ_OUT, dir: 'out', medium: 'clock', label: 'seq:clock-out', emits: ['tick', 'reset'] });
@@ -498,7 +499,7 @@
   }
   function sqStop() {
     if (!sq.playing) return;
-    sq.playing = false; mem.heads.length = 0; mem.head = -1; organ.heads.length = 0; organ.head = -1; organHush(O_RELEASE);
+    sq.playing = false; mem.heads.length = 0; mem.head = -1; organ.heads.length = 0; organ.head = -1; organHush();
     sqBtns.setIcon('play', 'play', 'play the sequencer');
   }
   /** The step button: one column by hand, stopped or playing. It wakes the organ, not the camera. */
@@ -540,12 +541,13 @@
   // ── sound in the tab: the two tapes and the line in ──
   // Everything this tab plays meets at `sum`, then a gentle limiter, so a shared tab carries one mix that does not clip.
   let ctx = null, sum = null, limiter = null;
+  const limiterOn = (ac) => { const l = ac.createDynamicsCompressor();
+    l.threshold.value = -6; l.knee.value = 6; l.ratio.value = 12; l.attack.value = 0.003; l.release.value = 0.25; return l; };
   function audio() {
     if (!ctx) {
       ctx = new AudioContext({ latencyHint: 'interactive' });
       sum = ctx.createGain();
-      limiter = ctx.createDynamicsCompressor();
-      limiter.threshold.value = -6; limiter.knee.value = 6; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.25;
+      limiter = limiterOn(ctx);
       sum.connect(limiter); limiter.connect(ctx.destination);
     }
     ctx.resume().catch(() => {});
@@ -710,29 +712,36 @@
     }
   }
   // ── the DIMI-O organ: 48 chromatic pitches held open by the lit cells of the pointer's column ──
-  // 48 oscillators run from the switch's press to its release, each behind its own gain at 0; a step only moves gains.
-  const organ = { on: false, oscs: null, gains: null, bus: null, live: 0, frames: 0, columns: 0,
+  // 48 square oscillators, each through its own low-pass and its own gain at 0, run from the switch's press to its
+  // release; a step only moves gains. why: research/kurenniemi-sound-2026-11-29.md
+  const organ = { on: false, started: false, oscs: null, filters: null, gains: null, bus: null, live: 0, frames: 0, columns: 0,
     steps: 0, heads: [], head: -1, col: new Uint8Array(O_NOTES), targets: new Float32Array(O_NOTES), lit: 0, played: [] };
-  let organWave = null;
+  /** The 48 voices on any context, into `out`: the page's and, under a check, an offline one rendered to measure. */
+  function voices(ac, out) {
+    const v = { oscs: [], filters: [], gains: [] };
+    for (let r = 0; r < O_NOTES; r++) {
+      const f = mtof(organMidi(r)), o = ac.createOscillator(), lp = ac.createBiquadFilter(), g = ac.createGain();
+      o.type = 'square'; o.frequency.value = f;
+      lp.type = 'lowpass'; lp.frequency.value = O_CUTOFF * f; lp.Q.value = O_Q;
+      g.gain.value = 0; o.connect(lp); lp.connect(g); g.connect(out); o.start();
+      v.oscs.push(o); v.filters.push(lp); v.gains.push(g);
+    }
+    return v;
+  }
   function organBuild() {
     if (organ.oscs) return;
     audio();
-    const real = new Float32Array(ORGAN_PARTIALS.length);
-    organWave ||= ctx.createPeriodicWave(real, Float32Array.from(ORGAN_PARTIALS));
+    // The first sound is the stored harmony picked by the body, unless something was already put in the memory.
+    if (!organ.started && !mem.kept) { mem.load(chordBits()); pickMode('product'); }
+    organ.started = true;
     organ.bus = ctx.createGain(); organ.bus.gain.value = 0.5; organ.bus.connect(sum);
-    organ.gains = []; organ.oscs = [];
-    for (let r = 0; r < O_NOTES; r++) {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.setPeriodicWave(organWave); o.frequency.value = mtof(organMidi(r));
-      g.gain.value = 0; o.connect(g); g.connect(organ.bus); o.start();
-      organ.oscs.push(o); organ.gains.push(g); organ.live++;
-    }
+    Object.assign(organ, voices(ctx, organ.bus)); organ.live += O_NOTES;
     organ.targets.fill(0);
   }
   function organTeardown() {
     if (!organ.oscs) return;
     const { oscs, gains, bus } = organ;
-    organ.oscs = null; organ.gains = null; organ.bus = null; organ.targets.fill(0); organ.lit = 0;
+    organ.oscs = null; organ.filters = null; organ.gains = null; organ.bus = null; organ.targets.fill(0); organ.lit = 0;
     bus.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
     setTimeout(() => {
       for (const o of oscs) { try { o.stop(); o.disconnect(); } catch { /* gone */ } organ.live--; }
@@ -741,13 +750,13 @@
     }, 200);
   }
   /** Every pitch let go, from now. */
-  function organHush(tc) {
+  function organHush() {
     if (!organ.gains) return;
     const now = ctx.currentTime;
-    for (const g of organ.gains) { g.gain.cancelScheduledValues(now); g.gain.setTargetAtTime(0, now, tc); }
+    for (const g of organ.gains) { g.gain.cancelScheduledValues(now); gate(g.gain, 0, now); }
     organ.targets.fill(0); organ.lit = 0;
   }
-  const organHushStuck = () => organHush(O_RELEASE);
+  const organHushStuck = () => organHush();
   /** One column at `at` (performance.now() time): its lit cells open their pitches, the rest release. */
   function organPlay(col, at, step = -1) {
     organ.heads.push([at, step, col]); organ.steps++;
@@ -756,7 +765,7 @@
     const want = columnTargets(col), t = ctxTime(at);
     for (let r = 0; r < O_NOTES; r++) {
       if (want[r] === organ.targets[r]) continue;
-      organ.gains[r].gain.setTargetAtTime(want[r], t, want[r] > 0 ? O_ATTACK : O_RELEASE);
+      gate(organ.gains[r].gain, want[r], t);
     }
     organ.targets = want; organ.lit = columnRows(col).length;
   }
@@ -1027,9 +1036,14 @@
     title: (v) => ({ camera: 'the memory follows the picture', keyboard: 'keys write their pitch under the pointer',
       product: 'a tone is heard only where the memory and the picture are both lit' })[v],
     onPick: (v) => { panel('mode', v); if (v === 'keyboard') keysConnect(); } });
+  const MODES = ['camera', 'keyboard', 'product'];
+  /** A mode chosen by the page, not a press: the choice shows it and the memory hears it along the panel's link. */
+  function pickMode(v) { modeC.set(MODES.indexOf(v), true); panel('mode', v); }
   const memBtns = createButtonGroup({ buttons: [
     { id: 'store', label: 'store', title: 'copy the picture into the memory', onPress: () => panel('store', 1) },
-    { id: 'clear', label: 'clear', title: 'empty the memory', onPress: () => panel('clear', 1) }] });
+    { id: 'clear', label: 'clear', title: 'empty the memory', onPress: () => panel('clear', 1) },
+    { id: 'chords', label: 'chords', title: `write the chords ${CHORDS.map((c) => c.name).join(' ')} into the memory, for product mode to pick from`,
+      onPress: () => panel('chords', 1) }] });
   const kTrans = pknob({ label: 'shift', min: -12, max: 12, step: 1, value: 0, unit: 'st', title: 'what the memory plays, shifted by semitones' }, 'transpose');
   const runC = createChoice({ label: 'run', options: [['down', -1], ['off', 0], ['up', 1]], at: 1,
     title: (v) => (v ? `the memory turns a row ${v > 0 ? 'up' : 'down'} every ${RUN_EVERY} steps` : ''), onPick: (v) => panel('run', v) });
@@ -1074,6 +1088,12 @@
   const lineT = createToggle({ label: 'line in', title: 'the Fast Track line in, into this tab',
     onChange: (on) => (on ? lineStart().then((ok) => { if (!ok) lineT.set(false, true); }) : lineStop()) });
 
+  // Each DIMI-O cable breaks the patchbay wire leaving it, from its own knobs and counts. why: lessons/kit-bay-damage.md#option
+  const wireDamage = (l) => (l.from === P.VC_OUT ? { hold: vcable.set.hold, roll: vcable.set.roll, dropout: vcable.set.dropout }
+    : l.from === P.EYE && l.to === P.MEM_IN ? { drop: organCable.set.drop, delayMs: organCable.set.delayMs, flip: organCable.set.noise,
+      freeze: organCable.set.freeze, lost: organCable.counts.dropped, flipped: organCable.counts.flipped }
+    : l.from === P.SQ_OUT ? { miss: clockCable.set.miss, double: clockCable.set.double, wobble: clockCable.set.wobble }
+    : l.from === P.MEM_OUT ? { drop: colCable.set.drop, stick: colCable.set.stick, lost: colCable.counts.dropped } : null);
   // With only the DIMI-O on show the patchbay draws only its parts: the 4 x 8 chain is still held underneath.
   const shown = DIMI_ONLY ? {
     nodes: () => bay.nodes().filter((n) => DIMI_NODES.has(n.id) && (n.id !== `${S}:keys` || !!linkOf(P.KEYS_OUT, P.MEM_KEYS))
@@ -1089,7 +1109,7 @@
     : l.from === P.RTAPE_OUT ? rhythm.state === 'loading' : l.from === P.STAPE_OUT ? scape.state === 'loading'
     : l.to === P.RHY_IN || l.from === P.RHY_OUT ? playing && !!rhythm.buf
     : l.from === P.SCAPE_OUT ? scape.level > 0.01
-    : l.from === P.ORGAN_OUT ? organ.lit > 0 : false) });
+    : l.from === P.ORGAN_OUT ? organ.lit > 0 : false), damage: wireDamage });
   setInterval(() => pb.refresh?.(), 250);
 
   const top = el('div', 'cc-top');
@@ -1330,6 +1350,38 @@
       organ.on && organ.live === O_NOTES && organ.oscs?.length === O_NOTES && sq.playing && ctx.state === 'running' && dimiAsked === 1
       && !!linkOf(P.MEM_OUT, P.ORGAN_IN) && !!linkOf(P.ORGAN_OUT, P.SPEAKER_IN), `${organ.live} oscillators, sequencer ${sq.playing}, sound ${ctx.state}, camera asked ${dimiAsked}`);
     sqStop();
+    const firstChords = organText(mem.stored).join('') === organText(chordBits()).join('');
+    d.assert('the first DIMI-O press with nothing kept in the memory loads the chords and selects product mode',
+      firstChords && mem.mode === 'product' && modeC.value() === 'product' && organ.started, `chords ${firstChords}, mode ${mem.mode}`);
+    modeC.set(0); mem.clear();
+    { const fl = organ.filters || [], os = organ.oscs || [];
+      const ok = os.length === O_NOTES && fl.length === O_NOTES && os.every((o) => o.type === 'square')
+        && fl.every((f, r) => f.type === 'lowpass' && Math.abs(f.frequency.value - O_CUTOFF * os[r].frequency.value) < 0.01 && Math.abs(f.Q.value - O_Q) < 1e-6);
+      d.assert(`every voice is a square through a low-pass at ${O_CUTOFF} times its pitch, Q ${O_Q}`, ok,
+        `${os[0]?.type}, ${fl[0]?.type} at ${fl[0]?.frequency.value.toFixed(0)} Hz for ${os[0]?.frequency.value.toFixed(0)} Hz`); }
+    // The voice and its gate rendered offline, so the numbers are the audio's and not the parameters'.
+    { const SRO = 48000, row = rowOfNote(57), f0 = mtof(57);
+      const oc = new OfflineAudioContext(1, SRO / 2, SRO), v = voices(oc, oc.destination); v.gains[row].gain.value = 1;
+      const buf = (await oc.startRendering()).getChannelData(0).subarray(SRO / 4);
+      const amp = (f) => { let re = 0, im = 0; for (let i = 0; i < buf.length; i++) { const w = Math.sin((Math.PI * i) / (buf.length - 1)) ** 2, ph = (2 * Math.PI * f * i) / SRO; re += buf[i] * w * Math.cos(ph); im += buf[i] * w * Math.sin(ph); } return Math.hypot(re, im); };
+      const h3 = 20 * Math.log10(amp(3 * f0) / amp(f0)), h5 = 20 * Math.log10(amp(5 * f0) / amp(f0));
+      window.__demo.voiceDb = { h3, h5 };
+      d.assert('the voice\'s third harmonic sits 15 to 25 dB under its fundamental, as in the 1971 film (a raw square: 9.5)',
+        h3 < -15 && h3 > -25 && h5 < h3, `third ${h3.toFixed(1)} dB, fifth ${h5.toFixed(1)} dB at ${f0.toFixed(0)} Hz`); }
+    { const SRO = 48000, oc = new OfflineAudioContext(1, Math.round(SRO * 0.6), SRO), one = oc.createConstantSource(), g = oc.createGain();
+      g.gain.value = 0; one.connect(g); g.connect(oc.destination); one.start();
+      gate(g.gain, 1, 0.05); gate(g.gain, 0, 0.3);
+      const e = (await oc.startRendering()).getChannelData(0), at = (t) => e[Math.round(t * SRO)];
+      const vals = [at(0.0505), at(0.05 + O_ATTACK), at(0.32), at(0.3 + O_RELEASE), at(0.55)];
+      d.assert(`a switched note: in ${O_ATTACK * 1000} ms, not a step, and out in ${O_RELEASE * 1000} ms, a short tail and no swell`,
+        vals[0] < 0.6 && vals[1] > 0.9 && vals[2] > 0.3 && vals[3] > 0.03 && vals[3] < 0.08 && vals[4] < 0.002, vals.map((x) => x.toFixed(3)).join(' ')); }
+    { const SRO = 48000, oc = new OfflineAudioContext(1, SRO, SRO), bus = oc.createGain(), lim = limiterOn(oc);
+      bus.gain.value = 0.5; bus.connect(lim); lim.connect(oc.destination);
+      const v = voices(oc, bus), full = columnTargets(new Uint8Array(O_NOTES).fill(1));
+      v.gains.forEach((g, r) => gate(g.gain, full[r], 0.01));
+      const b = (await oc.startRendering()).getChannelData(0); let pk = 0; for (const x of b) pk = Math.max(pk, Math.abs(x));
+      window.__demo.fullPeak = pk;
+      d.assert('a full column, all 48 voices through the organ\'s bus and the limiter, peaks under full scale', pk > 0.05 && pk < 1, `peak ${pk.toFixed(3)}`); }
     const freqs = organ.oscs.map((o) => o.frequency.value);
     d.assert('row 0 at the top is the highest pitch (MIDI 90) and row 47 is G2, MIDI 43, 98 Hz, a semitone a row',
       Math.abs(freqs[0] - mtof(90)) < 0.01 && Math.abs(freqs[47] - 97.999) < 0.01 && freqs.every((f, r) => r === 0 || Math.abs(freqs[r - 1] / f - 2 ** (1 / 12)) < 1e-4),
@@ -1356,8 +1408,8 @@
     d.assert('a column with 3 lit rows opens exactly those 3 pitches at 1/sqrt(3) and the rest are let go',
       openRows.join(',') === '0,10,47' && [0, 10, 47].every((r) => Math.abs(gv[r] - peak) < 0.02 && Math.abs(organ.targets[r] - peak) < 1e-6)
       && gv.every((v, r) => [0, 10, 47, 1, 2].includes(r) || v < 1e-3), `open ${openRows.join(',')}, gains ${[0, 10, 47].map((r) => gv[r].toFixed(3)).join(' ')}`);
-    d.assert('the two pitches the last column held release with a tail, not a cut',
-      [1, 2].every((r, k) => organ.targets[r] === 0 && gv[r] > 0.3 * was[k] && gv[r] < 0.85 * was[k]), `${was.map((x) => x.toFixed(3)).join(' ')} to ${[1, 2].map((r) => gv[r].toFixed(3)).join(' ')}`);
+    d.assert('the two pitches the last column held are let go within the release',
+      [1, 2].every((r, k) => organ.targets[r] === 0 && was[k] > 0.2 && gv[r] < 0.05 * was[k]), `${was.map((x) => x.toFixed(3)).join(' ')} to ${[1, 2].map((r) => gv[r].toFixed(4)).join(' ')}`);
     organPlay(new Uint8Array(O_NOTES), performance.now());
     d.assert('NEGATIVE CONTROL: an empty column opens no pitch', organ.targets.every((v) => v === 0) && organ.lit === 0);
     // The sequencer: still while stopped; while it plays a pulse a step at the chosen speed.
@@ -1412,6 +1464,18 @@
     const heardProd = columnRows(organ.played.at(-1) || new Uint8Array(O_NOTES));
     d.assert('product mode: a cell lit in the memory but not in the picture is silent, lit in both it sounds',
       prodCol.join(',') === '7' && heardProd.join(',') === '7' && mem.addr === 2, `memory column ${prodCol.join(',')}, organ ${heardProd.join(',')}`);
+    const chordTones = (rows, c) => rows.every((r) => chordOf(c).pcs.includes(organMidi(r) % 12));
+    modeC.set(1); memBtns.button('clear').click(); memBtns.button('chords').click();
+    const perCol = Array.from({ length: O_STEPS }, (_, c) => columnRows(mem.column(c)));
+    d.assert(`chords writes ${CHORDS.map((c) => c.name).join(' ')}, 8 columns each: every lit row is a tone of its column's chord, all 4 octaves of it`,
+      perCol.every((rows, c) => rows.length === 12 && chordTones(rows, c)) && mem.mode === 'keyboard' && chordOf(0).name === 'C' && chordOf(31).name === 'G',
+      `column 0 ${perCol[0].map((r) => organMidi(r)).join(',')}, lit per column ${[...new Set(perCol.map((x) => x.length))].join(',')}`);
+    modeC.set(2); pic(new Uint8Array(O_CELLS).fill(1)); dirC.set(0); run(O_STEPS);
+    const heardCh = organ.played.map((col) => columnRows(col));
+    d.assert('product mode with the chords stored: a full white picture plays only chord tones, 12 a column',
+      heardCh.length === O_STEPS && heardCh.every((rows, k) => rows.length === 12 && chordTones(rows, mem.log[k][1])), `${heardCh.length} columns, first ${heardCh[0]?.map((r) => organMidi(r)).join(',')}`);
+    modeC.set(0); memBtns.button('chords').click();
+    d.assert('chords pressed in camera mode selects product, so the picture does not wipe them', mem.mode === 'product' && modeC.value() === 'product' && organText(mem.stored).join('') === organText(chordBits()).join(''), mem.mode);
     modeC.set(1); memBtns.button('clear').click(); mem.addr = 3; mem.key(70);
     kTrans.set(2); panel('transpose', 2); const up2 = columnRows(mem.column(3));
     panel('transpose', -3); const down3 = columnRows(mem.column(3));
@@ -1580,6 +1644,26 @@
     d.assert('the reading takes the broken picture: threshold and body cutout both read the cable\'s canvas, and a roll of 15 lines moves the 32 x 48 bits 3 rows down',
       thrOk && segGot === bentCv && bodyRolled !== bodyFlat && follow >= O_NOTES - 2, `threshold ${thrOk}, segmenter got ${segGot === bentCv ? 'the cable' : 'elsewhere'}, ${follow} of 48 rows follow`);
     for (const [k] of VIDEO_KNOBS) panel(`video ${k}`, 0); vcable.zero();
+    // The patchbay's wires are broken by their cables' knobs, and drawn as before when every knob is at 0.
+    { const keyOf = (a, b) => [...pb.view.wires.keys()].find((k) => k === `${a} -> ${b}`);
+      const KNOBS0 = ['picture drop', 'picture delayMs', 'picture noise', 'clock miss', 'clock double', 'clock wobble', 'column drop', 'column stick', ...VIDEO_KNOBS.map(([k]) => `video ${k}`)];
+      const look = (set = {}) => { for (const k of KNOBS0) panel(k, 0); panel('picture freeze', false); for (const [k, v] of Object.entries(set)) panel(k, v); pb.refresh(); pb.damage.draw(1000); };
+      look(); const K = { pic: keyOf(P.EYE, P.MEM_IN), vid: keyOf(P.VC_OUT, P.EYE_IN), clk: keyOf(P.SQ_OUT, P.MEM_CLK) };
+      const wires = [...pb.view.wires.values()];
+      d.assert('NEGATIVE CONTROL: every cable knob at 0, no patchbay wire is drawn damaged',
+        K.pic && K.vid && K.clk && pb.damage.active() === 0 && !pb.el.querySelector('.lv-dmg') && wires.length > 5 && wires.every((w) => w.style.visibility === ''),
+        `${wires.length} wires, ${pb.damage.active()} damaged, keys ${Object.values(K).join(' | ')}`);
+      look({ 'picture drop': 0.4 }); const dr = pb.damage.inspect(K.pic);
+      d.assert('picture drop 0.4: the wire from the reading into the memory is dashed, and it alone is damaged',
+        !!dr?.dash && pb.view.wires.get(K.pic).style.visibility === 'hidden' && pb.damage.active() === 1, JSON.stringify(dr?.dash));
+      look({ 'picture freeze': true }); const fz = pb.damage.inspect(K.pic);
+      d.assert('picture freeze: the wire into the memory is cut and grey', !!fz?.cut && !!fz.grey && fz.colour === pb.damage.colours.grey, `cut ${fz?.cut}, ${fz?.colour}`);
+      look({ 'video hold': 0.5 }); const vh = pb.damage.inspect(K.vid);
+      d.assert('video hold: the wire leaving the video cable is drawn damaged, the picture cable\'s is not',
+        !!vh && pb.view.wires.get(K.vid).style.visibility === 'hidden' && !pb.damage.inspect(K.pic), `${pb.damage.active()} damaged`);
+      look({ 'clock miss': 0.5 });
+      d.assert('clock miss: the sequencer\'s wire into the memory is drawn damaged', !!pb.damage.inspect(K.clk) && pb.damage.active() === 1, `${pb.damage.active()} damaged`);
+      look(); }
     // The monitor draws the 1971 way, on the bright ground: the pointer a dark line about a step wide and short of the
     // ends, a stored note a dark dash one step long (a held note joins into a line), the organ's notes light rungs on
     // the pointer, dash and rung one thickness.

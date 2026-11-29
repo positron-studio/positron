@@ -36,6 +36,10 @@ claim here was checked against the files that day; check again before quoting.
   lit while the page's `flowing(link, medium)` says so. 41 non archived files
   under `demo/` call `createPatchbay` (counted 2026-10-14 with `grep -rl
   createPatchbay demo | grep -v archive | wc -l`).
+- **A broken cable draws a broken wire**: `createPatchbay(bay, { damage: (link) => null | { drop, delayMs, freeze, ... } })`,
+  read from the cable's own knobs and counts every frame; `null` or all zeros draws the wire exactly as without it, so
+  the picture never says a patch is fine while the page shows it failing (`/devices/cable/`, `/devices/dimi/`).
+  Fields and drawing: `lessons/kit-bay-damage.md`.
 - **A control is usually a node's port.** A knob is a node of its own with a
   `value-out` port, linked to the `value-in` of the thing it changes:
   `/shader/mirror/` has `web:knob-segments:value-out` to `web:shader:value-in`,
