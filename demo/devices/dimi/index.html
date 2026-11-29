@@ -14,7 +14,12 @@
   /* The grid and the view of the Circuit side by side on a desk, each half; a phone stacks them. */
   .dm-stage { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
   @media (max-width: 760px) { .dm-stage { grid-template-columns: 1fr; } }
-  .dm-stage.dm-solo { grid-template-columns: 1fr; }
+  .dm-stage.dm-split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; }
+  .dm-split .dm-sticky { position: sticky; top: 16px; }
+  .dm-side { gap: 20px; }
+  @media (max-width: 900px) { .dm-stage.dm-split { grid-template-columns: 1fr; } .dm-split .dm-sticky { position: static; } }
+  /* Shared as one Zoom tab: the split view takes the whole width of a desk screen. */
+  @media (min-width: 1100px) { body:has(.dm-split) { max-width: 1600px; } }
   .dm-eye > .dm-grid[hidden] { display: none; }
   .dm-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   /* 4 x 8 cells, large enough to read in a shared Zoom tab. */
@@ -1077,8 +1082,11 @@
   const note = el('p', 'dm-note', 'Turn Record off on the Circuit before playing.');
   if (DIMI_ONLY) {
     top.replaceChildren(camera.transport.el, camera.picker.el);
-    gridEl.hidden = true; stage.replaceChildren(left); stage.classList.add('dm-solo');
-    d.stack.add(top, stage, ...dimiRows, pb.el);
+    // The monitor on the left, held in view; what breaks it on the right, scrolling past it.
+    gridEl.hidden = true;
+    const side = el('div', 'dm-col dm-side'); side.append(...dimiRows);
+    left.classList.add('dm-sticky'); stage.replaceChildren(left, side); stage.classList.add('dm-split');
+    d.stack.add(top, stage, pb.el);
   } else d.stack.add(top, note, stage, snd, knobRow, ...dimiRows, pb.el);
   relink();
 
