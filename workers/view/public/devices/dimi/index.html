@@ -1102,6 +1102,23 @@
     ['dropout', 'a line repeats the one above it'],
   ];
   const vKnobs = VIDEO_KNOBS.map(([k, title]) => pknob({ label: k, min: 0, max: 1, step: 0.01, value: 0, title }, `video ${k}`));
+  // Reset: every break back to 0, the reading and sequencer to their defaults, the 1971 chords stored again.
+  function resetAll() {
+    const knobs = [[kTrail, 'trail', 0.6], [kCam, 'level', 120], [kPDrop, 'picture drop', 0], [kPDelay, 'picture delayMs', 0],
+      [kPFlip, 'picture noise', 0], [kMiss, 'clock miss', 0], [kDouble, 'clock double', 0], [kWobble, 'clock wobble', 0],
+      [kCDrop, 'column drop', 0], [kStick, 'column stick', 0], [kSlip, 'column slip', 0],
+      ...VIDEO_KNOBS.map(([k], i) => [vKnobs[i], `video ${k}`, 0])];
+    for (const [k, name, v] of knobs) { k.set(v); panel(name, v); }
+    if (pFreeze.get()) pFreeze.set(false);
+    if (darkT.get()) darkT.set(false);
+    if (motionT.get()) motionT.set(false);
+    if (!bodyT.get()) bodyT.set(true);
+    dirC.set(0); speedC.set(3); runC.set(1);
+    vcable.zero(); organCable.zero(); clockCable.zero?.(); colCable.zero?.();
+    mem.load(chordBits()); pickMode('product'); filmOn(true);
+    d.log('reset', 'ok');
+  }
+  const resetBtns = createButtonGroup({ buttons: [{ id: 'reset', label: 'reset', title: 'every break to 0, the reading and steps to their defaults, the 1971 chords back', onPress: () => resetAll() }] });
   const freeze = createToggle({ label: 'freeze', title: 'the grid stops changing and the steps loop the last picture',
     onChange: (on) => bay.send(P.BENDS_OUT, { of: 'param', name: 'freeze', value: on }) });
   const seqBtns = createButtonGroup({ buttons: [{ id: 'play', icon: 'play', label: 'play the steps',
@@ -1182,7 +1199,7 @@
   const dimiRows = [camRow, memRow, sqRow, vidRow, clkRow, colRow];
   const note = el('p', 'dm-note', 'Turn Record off on the Circuit before playing.');
   if (DIMI_ONLY) {
-    top.replaceChildren(camera.transport.el, camera.picker.el);
+    top.replaceChildren(camera.transport.el, camera.picker.el, resetBtns.el);
     // The monitor on the left, held in view; what breaks it on the right, scrolling past it.
     gridEl.hidden = true;
     const side = el('div', 'dm-col dm-side'); side.append(camRow, memRow, sqRow, vidRow);   // the clock and column cables add little to the sound; ?all shows them
@@ -1768,6 +1785,14 @@
       const longest = Math.max(0, ...runs);
       d.assert('a dropped frame empties the memory (heard as a gap), and a dropout repeats a band of at least a note row',
         before === O_CELLS && after === 0 && longest >= Math.round(VH / O_NOTES), `lit ${before} then ${after} after a drop, longest dropout run ${longest} lines (a note row is ${Math.round(VH / O_NOTES)})`); }
+    // Reset puts every break back to 0 and the defaults back.
+    { kPDrop.set(0.5); panel('picture drop', 0.5); vKnobs[0].set(0.7); panel('video hold', 0.7); motionT.set(true); darkT.set(true); kTrans.set(3); panel('transpose', 3);
+      resetBtns.button('reset').click();
+      const zero = organCable.set.drop === 0 && vcable.set.hold === 0 && kPDrop.value() === 0 && vKnobs[0].value() === 0;
+      const defaults = !motion.on && !camLook.invert && mem.mode === 'product' && film.on && mem.transpose === 5;
+      filmOn(false);
+      d.assert('reset: every break back to 0, motion and dark off, product mode with the 1971 chords from F',
+        zero && defaults, `breaks zero ${zero}, motion ${motion.on}, dark ${camLook.invert}, mode ${mem.mode}, film ${film.on}`); }
     await T(50);
     const ext = requests.filter((n) => /archive\.org|tapes\.positron\.studio|positron-tapes\./.test(n));
     d.assert('nothing was asked of archive.org or the tapes proxy during this check', ext.length === 0,
