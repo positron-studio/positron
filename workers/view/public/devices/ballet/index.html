@@ -64,7 +64,7 @@
   const P = { CAM: `${S}:camera:video-out`, LINE_IN: `${S}:line:video-in`, LINE_OUT: `${S}:line:midi-out`,
     ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in`,
     MEM_IN: `${S}:memory:midi-in`, MEM_OUT: `${S}:memory:midi-out`,
-    LINE_CV: `${S}:line:value-out`, RACK_IN: `${MAC_SITE}:rack:value-in` };
+    LINE_CV: `${S}:line:value-out`, RACK_IN: `${MAC_SITE}:rack:value-in`, RACK_OUT: `${MAC_SITE}:rack:audio-out` };
   const bay = createBay();
   bay.addNode({ id: `${S}:camera`, kind: 'device', label: 'camera', place: 'browser' });
   bay.addNode({ id: `${S}:line`, kind: 'engine', label: 'reading line', place: 'browser' });
@@ -87,6 +87,7 @@
   bay.addNode({ id: `${MAC_SITE}:rack`, kind: 'engine', label: 'VCV Rack on the Mac', place: RACK_ROOM });
   bay.addPort({ id: P.LINE_CV, dir: 'out', medium: 'value', shape: CV });
   bay.addPort({ id: P.RACK_IN, dir: 'in', medium: 'value', shape: CV, deliver: (ev) => cvFrame.take(ev) });
+  bay.addPort({ id: P.RACK_OUT, dir: 'out', medium: 'audio' });
 
   const d = mount({ name: 'DIMI ballet', what: '', readout: null, index: '/', indexLabel: 'positron' });
   conceptNav('devices/ballet');
@@ -199,7 +200,7 @@
   // is dark, 0 to 7 V (one step to eight in SEQ-3); ch4 = 10 V for the first half of the step, then 0. An empty line
   // sends nothing but a few batches holding the gate at 0 V, so Rack's sequence waits and goes quiet.
   const PITCH_V = 2, DENS_V = 7, GATE_V = 10, GATE_MS = STEP_MS / 2, TAIL_MS = 300;
-  const rack = { on: false, board: null, open: false, link: null, sent: 0, last: null, steps: [], seenAt: -Infinity };
+  const rack = { on: false, board: null, open: false, link: null, sound: null, sent: 0, last: null, steps: [], seenAt: -Infinity };
   const MAY_SEND = !SELFCHECK || q.get('board') === '1';
   const cvFrame = createCvFrame();
   function toCv() {
@@ -243,6 +244,14 @@
     if (!on && rack.link) { bay.unlink(rack.link); rack.link = null; }
     pb?.refresh();
   }
+  function rackSound(on) {
+    if (on && !rack.sound) {
+      const r = bay.link(P.RACK_OUT, P.SPK, [], { site: S, via: 'relay' });
+      if (r.ok) rack.sound = r.id; else d.log(`${P.RACK_OUT} -> ${P.SPK} refused: ${r.why}`, 'warn');
+    }
+    if (!on && rack.sound) { bay.unlink(rack.sound); rack.sound = null; }
+    pb?.refresh();
+  }
   async function rackOn() {
     rack.on = true; rackLink(true);
     if (!MAY_SEND) d.log('A check is running, so nothing goes to the Mac. Add ?board=1 to let it through', 'warn');
@@ -258,13 +267,21 @@
       if (!rack.on) return;
       if (MAY_SEND && !st) d.log(`Nothing answers cv.get in ${RACK_ROOM}: the studio Mac is away`, 'warn');
       else if (st && !st.rack) d.log('VCV Rack is not open on the Mac: open it from /remote/vcv/, then the body plays it', 'warn');
-      else if (st) d.log('VCV Rack is open on the Mac: cross the line');
+      else if (st) {
+        d.log('VCV Rack is open on the Mac: cross the line');
+        await rack.board.startAudio();
+        const r = await rack.board.ask({ type: 'audio.start', node: 'rack', source: 'rack' }, 'audio.started', 8000);
+        if (!rack.on) return;
+        if (r?.ok) { rackSound(true); d.log('Rack\'s sound comes back here'); }
+        else d.log(`The Mac could not send Rack's sound${r?.reason ? `: ${r.reason}` : ''}`, 'warn');
+      }
     }
   }
   function rackOff(why = 'Rack off') {
     if (!rack.on) return;
     rack.on = false; rackLink(false);
-    if (rack.board) { rackQuiet(); const b = rack.board; setTimeout(() => b.close(), 200); }
+    if (rack.board) { rackQuiet(); const b = rack.board; if (rack.sound) b.send({ type: 'audio.stop', node: 'rack' }); setTimeout(() => b.close(), 300); }
+    rackSound(false);
     rack.board = null; rack.open = false;
     vals.set('pitch', ''); vals.set('dens', '');
     d.log(`${why}: the gate is at 0 V and the room is left`);
