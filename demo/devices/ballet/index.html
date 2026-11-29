@@ -128,7 +128,14 @@
       for (let y = Math.max(0, y0 - 1); y <= Math.min(H - 1, y0 + 1); y++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { s += lum[y * W + x]; n++; }
       dark[i] = s / n < look.level ? 1 : 0;
     }
+    if (fx.on && fx.hear && loop) hearLoop(y0);
     return true;
+  }
+  const heard = Object.assign(document.createElement('canvas'), { width: W, height: H }), hctx = heard.getContext('2d', { willReadFrequently: true });
+  function hearLoop(y0) {
+    hctx.drawImage(glCv, 0, 0, W, H);
+    const px = hctx.getImageData(0, y0, W, 1).data;
+    for (let i = 0; i < N; i++) { const x = cellX(i); dark[i] = 0.299 * px[4 * x] + 0.587 * px[4 * x + 1] + 0.114 * px[4 * x + 2] < look.level ? 1 : 0; }
   }
 
   function step() {
@@ -153,14 +160,10 @@
     const t = Math.min(1, Math.max(0, (v - 12) / 215)) * (TONES.length - 1), i = Math.min(TONES.length - 2, Math.floor(t)), k = t - i;
     return TONES[i].map((c, j) => c + (TONES[i + 1][j] - c) * k);
   };
-  // The colouriser of the film's third part (6:42 on): brightness cut into bands, each a flat colour over dark blue.
-  // why: research/dimi-o-picture-2026-11-29.md
-  const BANDS = [[18, 16, 72], [40, 30, 150], [235, 70, 60], [240, 110, 210], [110, 225, 240], [245, 215, 240]];
-  const band = (v) => BANDS[Math.min(BANDS.length - 1, Math.floor(Math.max(0, v - 10) / 220 * BANDS.length))];
-  const fx = { on: false, trail: 0.85, zoom: 2, shift: 4 };
+  const fx = { on: false, hear: false, zoom: 1.5, turn: 0.6, focus: 1.0, gain: 1.04, glow: 0.93, mix: 0.3, colour: 0.5 };
   const img = new ImageData(W, H), off = new OffscreenCanvas(W, H), octx = off.getContext('2d');
   function picture() {
-    for (let k = 0; k < W * H; k++) { const c = fx.on ? band(lum[k]) : shade(lum[k]); img.data[4 * k] = c[0]; img.data[4 * k + 1] = c[1]; img.data[4 * k + 2] = c[2]; img.data[4 * k + 3] = 255; }
+    for (let k = 0; k < W * H; k++) { const c = shade(lum[k]); img.data[4 * k] = c[0]; img.data[4 * k + 1] = c[1]; img.data[4 * k + 2] = c[2]; img.data[4 * k + 3] = 255; }
     octx.putImageData(img, 0, 0);
     tctx.imageSmoothingEnabled = true;
     tctx.drawImage(off, 0, 0, TW, TH);
@@ -206,27 +209,76 @@
     const bezel = new Path2D(); bezel.rect(0, 0, TW, TH); bezel.addPath(FACE);
     tctx.fillStyle = 'rgb(14 15 19)'; tctx.fill(bezel, 'evenodd');
   }
-  const now = new OffscreenCanvas(TW, TH), nctx = now.getContext('2d');
-  const chans = ['#f00', '#0f0', '#00f'].map((c) => { const cv = new OffscreenCanvas(TW, TH); return { c, cv, x: cv.getContext('2d') }; });
-  const fb = new OffscreenCanvas(TW, TH), fctx = fb.getContext('2d'), tmp = new OffscreenCanvas(TW, TH), mctx = tmp.getContext('2d');
-  function feedback() {
-    // Split the frame into its three channels and add them back side by side.
-    for (const ch of chans) {
-      ch.x.globalCompositeOperation = 'source-over'; ch.x.drawImage(tube, 0, 0);
-      ch.x.globalCompositeOperation = 'multiply'; ch.x.fillStyle = ch.c; ch.x.fillRect(0, 0, TW, TH);
-    }
-    nctx.globalCompositeOperation = 'source-over'; nctx.fillStyle = '#000'; nctx.fillRect(0, 0, TW, TH);
-    nctx.globalCompositeOperation = 'lighter';
-    nctx.drawImage(chans[0].cv, fx.shift, 0); nctx.drawImage(chans[1].cv, 0, 0); nctx.drawImage(chans[2].cv, -fx.shift, 0);
-    // The last output, zoomed about the centre and fading, under the new frame (brightest wins).
-    mctx.clearRect(0, 0, TW, TH); mctx.drawImage(fb, 0, 0);
-    const z = 1 + fx.zoom / 100;
-    fctx.globalCompositeOperation = 'source-over'; fctx.fillStyle = '#000'; fctx.fillRect(0, 0, TW, TH);
-    fctx.globalAlpha = fx.trail;
-    fctx.setTransform(z, 0, 0, z, TW * (1 - z) / 2, TH * (1 - z) / 2); fctx.drawImage(tmp, 0, 0); fctx.setTransform(1, 0, 0, 1, 0, 0);
-    fctx.globalAlpha = 1; fctx.globalCompositeOperation = 'lighten'; fctx.drawImage(now, 0, 0);
-    tctx.drawImage(fb, 0, 0);
-  }
+  // ── the loop: a camera filming the tube, every frame, on the GPU ─────────
+  // Each pass the previous picture on the tube is filmed again: the lens zooms, turns and blurs it, the camera's gain
+  // lifts it and clips softly, each gun lands a little off (misconvergence), the phosphor keeps some of the last frame,
+  // and a mixer takes the camera and the monitor's own picture. Gain times glow above 1 lets the loop feed itself. The colour comes out of the loop:
+  // the three channels clip at slightly different points and drift a little in hue each pass.
+  // why: plans/plan-screens-odd.md (plan-camera-feedback), research/video-art-2026-09.md
+  const glCv = new OffscreenCanvas(TW, TH);
+  const gl = glCv.getContext('webgl', { premultipliedAlpha: false, preserveDrawingBuffer: true });
+  const loop = gl && (() => {
+    const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    const prog = (fsrc) => {
+      const p = gl.createProgram();
+      gl.attachShader(p, sh(gl.VERTEX_SHADER, 'attribute vec2 a; varying vec2 v; void main(){ v = a * 0.5 + 0.5; gl_Position = vec4(a, 0., 1.); }'));
+      gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fsrc)); gl.linkProgram(p); return p;
+    };
+    const STEP = prog(`precision mediump float; varying vec2 v;
+      uniform sampler2D prev, src; uniform vec2 px; uniform float zoom, turn, focus, gain, glow, mixin, colour;
+      vec3 lens(vec2 q) {
+        vec3 c = vec3(0.);
+        for (int i = 0; i < 8; i++) { float a = float(i) * 0.785398; c += texture2D(prev, q + focus * px * vec2(cos(a), sin(a))).rgb; }
+        return (c + 2. * texture2D(prev, q).rgb) / 10.;
+      }
+      void main() {
+        vec2 p = v - 0.5; float cs = cos(turn), sn = sin(turn);
+        vec2 q = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) / zoom + 0.5;
+        vec2 d = colour * 2.5 * px;
+        vec3 c = vec3(lens(q + d).r, lens(q).g, lens(q - d * vec2(1., -0.6)).b);
+        float h = colour * 0.06, ch = cos(h), shh = sin(h);
+        mat3 hue = mat3(0.299 + 0.701 * ch + 0.168 * shh, 0.299 - 0.299 * ch - 0.328 * shh, 0.299 - 0.3 * ch + 1.25 * shh,
+                        0.587 - 0.587 * ch + 0.330 * shh, 0.587 + 0.413 * ch + 0.035 * shh, 0.587 - 0.588 * ch - 1.05 * shh,
+                        0.114 - 0.114 * ch - 0.497 * shh, 0.114 - 0.114 * ch + 0.292 * shh, 0.114 + 0.886 * ch - 0.203 * shh);
+        c = hue * c;
+        vec3 g = gain * vec3(1. + 0.08 * colour, 1., 1. - 0.06 * colour);
+        c = c * g; c = min(c, 0.7 + (c - 0.7) * 0.35);
+        if (q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1.) c = vec3(0.);
+        vec3 s = texture2D(src, vec2(v.x, 1. - v.y)).rgb;
+        vec3 o = mix(c * glow, s, mixin);
+        gl_FragColor = vec4(o, 1.);
+      }`);
+    const SHOW = prog('precision mediump float; varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor = vec4(texture2D(t, v).rgb, 1.); }');
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const tex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, TW, TH, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); return t; };
+    const pp = [0, 1].map(() => { const t = tex(), fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, fbo }; });
+    const srcT = tex();
+    let at = 0;
+    const draw = (p) => { const l = gl.getAttribLocation(p, 'a'); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
+    return {
+      step(source) {
+        gl.viewport(0, 0, TW, TH);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, srcT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        const from = pp[at], to = pp[1 - at]; at = 1 - at;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo); gl.useProgram(STEP);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, from.t);
+        const u = (n) => gl.getUniformLocation(STEP, n);
+        gl.uniform1i(u('prev'), 0); gl.uniform1i(u('src'), 1); gl.uniform2f(u('px'), 1 / TW, 1 / TH);
+        gl.uniform1f(u('zoom'), 1 + fx.zoom / 100); gl.uniform1f(u('turn'), fx.turn * Math.PI / 180); gl.uniform1f(u('focus'), fx.focus);
+        gl.uniform1f(u('gain'), fx.gain); gl.uniform1f(u('glow'), fx.glow); gl.uniform1f(u('mixin'), fx.mix); gl.uniform1f(u('colour'), fx.colour);
+        draw(STEP);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(SHOW);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, to.t); gl.uniform1i(gl.getUniformLocation(SHOW, 't'), 0);
+        draw(SHOW);
+      },
+      clear() { for (const b of pp) { gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); } gl.bindFramebuffer(gl.FRAMEBUFFER, null); },
+    };
+  })();
+  function feedback() { loop.step(tube); tctx.drawImage(glCv, 0, 0); }
   function draw() {
     raf = requestAnimationFrame(draw);
     if (!running || !grab()) { idle(); return; }
@@ -269,17 +321,27 @@
   const kLevel = createKnob({ label: 'dark', min: 0, max: 255, step: 1, value: look.level,
     title: 'a cell darker than this plays', onInput: (v) => { look.level = v; } });
   const top = el('div', 'bl-top'); top.append(play.el, el('span', 'cc-say', 'Cross the line. Where you cross it is the pitch.'));
-  const fxT = createToggle({ label: 'colour', checked: false, title: 'the colour feedback of the film\'s third part, after the monitor',
-    onChange: (on) => { fx.on = on; if (running) { patch(false); patch(true); } d.log(on ? 'colour feedback on' : 'colour feedback off'); } });
-  const kTrail = createKnob({ label: 'trail', min: 0, max: 0.97, step: 0.01, value: fx.trail, title: 'how much of the last frame stays', onInput: (v) => { fx.trail = v; } });
-  const kZoom = createKnob({ label: 'zoom', min: -4, max: 6, step: 0.1, value: fx.zoom, unit: '%', title: 'how much the fed back frame grows each time', onInput: (v) => { fx.zoom = v; } });
-  const kShift = createKnob({ label: 'shift', min: 0, max: 16, step: 1, value: fx.shift, unit: 'px', title: 'how far apart red, green and blue are drawn', onInput: (v) => { fx.shift = v; } });
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, fxT.el, kTrail.el, kZoom.el, kShift.el);
+  const fxT = createToggle({ label: 'feedback', checked: false, disabled: !loop,
+    title: loop ? 'a camera filming the tube, every frame (the film\'s third part)' : 'no WebGL in this browser',
+    onChange: (on) => { fx.on = on; if (on) loop.clear(); if (running) { patch(false); patch(true); } d.log(on ? 'feedback on' : 'feedback off'); } });
+  const hearT = createToggle({ label: 'hear', checked: false, title: 'the reading line reads the loop, not the camera (1971 did not)',
+    onChange: (on) => { fx.hear = on; d.log(on ? 'the line reads the loop' : 'the line reads the camera'); } });
+  const fk = (label, key, min, max, step, unit, title) => createKnob({ label, min, max, step, value: fx[key], unit, title, onInput: (v) => { fx[key] = v; } });
+  const loopKnobs = [
+    fk('distance', 'zoom', -6, 8, 0.1, '%', 'the camera nearer (grows each pass) or further (shrinks)'),
+    fk('turn', 'turn', -8, 8, 0.1, '°', 'the camera turned against the screen'),
+    fk('focus', 'focus', 0, 4, 0.1, 'px', 'out of focus blurs each pass'),
+    fk('gain', 'gain', 0.5, 1.8, 0.01, '', 'above 1 the loop feeds itself'),
+    fk('glow', 'glow', 0, 0.99, 0.01, '', 'how much of the last frame the phosphor keeps'),
+    fk('mix', 'mix', 0, 1, 0.01, '', 'how much of the monitor enters the loop'),
+    fk('colour', 'colour', 0, 1, 0.01, '', 'the guns land apart and the hue drifts'),
+  ];
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, fxT.el, hearT.el, ...loopKnobs.map((k) => k.el));
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side') });
   const pb = createPatchbay(bay, { flowing: (l, medium) => running && (medium === 'audio' || medium === 'video') });
   panel.el.classList.add('bl-mon');
   d.stack.add(top, panel.el, knobs, pb.el);
   draw();
-  window.__demo.ballet = { tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, fx: (on) => fxT.set(on) };
+  window.__demo.ballet = { tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, fx: (on) => fxT.set(on), hear: (on) => hearT.set(on) };
   d.ready();
 </script>
