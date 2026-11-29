@@ -250,6 +250,12 @@
       if (r.ok) rack.sound = r.id; else d.log(`${P.RACK_OUT} -> ${P.SPK} refused: ${r.why}`, 'warn');
     }
     if (!on && rack.sound) { bay.unlink(rack.sound); rack.sound = null; }
+    // While Rack plays here the organ and its hum and hiss are silent; they come back when Rack stops.
+    if (ctx) {
+      const t = ctx.currentTime, quiet = !!rack.sound;
+      bus.gain.setTargetAtTime(quiet ? 0 : 0.8, t, 0.05);
+      floor.gain.setTargetAtTime(quiet || !running ? 0 : FLOOR, t, 0.05);
+    }
     pb?.refresh();
   }
   async function rackOn() {
