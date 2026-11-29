@@ -34,6 +34,7 @@
   import { createVideoPanel } from '/shell/video-panel.mjs';
   import { announceOn } from '/shell/announce.mjs';
   import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
+  import { createCvFrame, createCvClock, cvMessage } from '/remote/cv-send.mjs';
 
   const d = mount({ name: 'Rack on Mac', what: '', index: '/', indexLabel: 'positron',
     // The lag cells under the title, the log alone at the foot, as /remote/live/.
@@ -52,7 +53,7 @@
   const id = (n, p) => `${S}:${n}:${p}`;
   const RACK = (p) => `${MAC_SITE}:rack:${p}`;
   const CV = { of: 'cv' };
-  const SOURCES = [['pitch', 'pitch slider', 'person'], ['level', 'level slider', 'person'], ['ramp', 'ramp', 'engine'], ['gate', 'gate 2 Hz', 'engine']];
+  const SOURCES = [['pitch', 'pitch slider', 'person'], ['level', 'steps slider', 'person'], ['ramp', 'ramp', 'engine'], ['gate', 'gate 2 Hz', 'engine']];
   const bay = createBay();
   for (const [n, label, kind] of SOURCES) {
     bay.addNode({ id: `${S}:${n}`, kind, label });
@@ -63,13 +64,12 @@
 
   let board = null, armed = false, quiet = false;
   // What reaches m1:rack:value-in is one frame of ten samples per source; a source with no link stays null.
-  let frame = [null, null, null, null], frameT = null;
-  function toRack(ev) { if (Array.isArray(ev.v) && ev.ch >= 1 && ev.ch <= 4) { frame[ev.ch - 1] = ev.v; frameT = ev.t; } }
+  const cvFrame = createCvFrame();
+  const toRack = (ev) => cvFrame.take(ev);
   function flush() {
-    const f = frame, t = frameT;
-    frame = [null, null, null, null]; frameT = null;
-    if (!t || !board || !armed && !quiet || f.every((x) => x == null)) return;
-    board.send({ type: 'cv', node: 'rack', cv: t.map((ti, i) => [Math.round(ti * 1000) / 1000, ...f.map((x) => (x ? x[i] : null))]) });
+    const rows = cvFrame.rows();
+    if (!rows || !board || !armed && !quiet) return;
+    board.send(cvMessage(rows));
     sentBatches++;
   }
   // What reaches web:timing is cvOSCcv's echo: the gate after Rack, timed against the edge that made it.
@@ -106,18 +106,13 @@
   }
 
   // ── the sources: volts at 1 kHz on this page's clock, ten to a message, only while something moves ──
-  let pitchV = 0, levelV = 4, test = 'gate', t0 = performance.now(), movedAt = 0, lastT = null, gateWas = null;
+  let pitchV = 0, levelV = 4, test = 'gate', t0 = performance.now(), movedAt = 0, gateWas = null;
   const ramp = (t) => (test === 'ramp' || test === 'both' ? ((t - t0) % 2000) / 2000 : 0);
   const gate = (t) => (quiet ? 0 : test === 'gate' || test === 'both' ? ((t - t0) % 500 < 250 ? 10 : 0) : 10);
   const value = { pitch: () => pitchV, level: () => (quiet ? 0 : levelV), ramp, gate };
-  setInterval(() => {
-    const now = performance.now();
-    const active = (armed && (test !== 'off' || now - movedAt < 300)) || quiet;
-    if (!active || !board) { lastT = null; return; }
-    if (lastT == null || now - lastT > 100) lastT = now - 10;
-    while (now - lastT >= 10) {
-      const ts = Array.from({ length: 10 }, (_, i) => lastT + i + 1);
-      lastT += 10;
+  createCvClock({
+    active: () => !!board && ((armed && (test !== 'off' || performance.now() - movedAt < 300)) || quiet),
+    onBatch: (ts) => {
       for (const ti of ts) {
         const g = gate(ti);
         if (gateWas != null && g !== gateWas) {
@@ -128,13 +123,13 @@
       }
       SOURCES.forEach(([n], c) => bay.send(id(n, 'value-out'), { of: 'cv', ch: c + 1, t: ts, v: ts.map((ti) => value[n](ti)) }));
       flush();
-    }
-    if (quiet) quiet = false;
-  }, 10);
+    },
+    onTick: () => { if (quiet) quiet = false; },
+  });
 
   const pitch = createSlider({ label: 'pitch', min: 0, max: 2, step: 0.01, value: pitchV, unit: 'V',
     onInput: (v) => { pitchV = v; movedAt = performance.now(); }, onChange: (v) => { pitchV = v; movedAt = performance.now(); } });
-  const level = createSlider({ label: 'level', min: 0, max: 10, step: 0.1, value: levelV, unit: 'V',
+  const level = createSlider({ label: 'steps', min: 0, max: 10, step: 0.1, value: levelV, unit: 'V',
     onInput: (v) => { levelV = v; movedAt = performance.now(); }, onChange: (v) => { levelV = v; movedAt = performance.now(); } });
   const sliders = createSliderGroup([pitch, level]);
   const testChoice = createChoice({ label: 'test', options: [['off', 'off'], ['gate', 'gate'], ['ramp', 'ramp'], ['both', 'both']],

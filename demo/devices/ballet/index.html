@@ -27,6 +27,10 @@
   import { createVideoPanel } from '/shell/video-panel.mjs';
   import { createCamera } from '/shell/camera.mjs';
   import { mtof, O_ATTACK } from '/devices/dimi/dimi.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { createBoard } from '/shell/board.mjs';
+  import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
+  import { createCvFrame, createCvClock, cvMessage } from '/remote/cv-send.mjs';
 
   // The DIMI-O as Yle filmed the ballet (1971-09-22, 2:25 to 6:42): the pointer is parked, so one line across the room
   // is read; 48 cells along it are 48 semitones, a cell sounds where the picture is dark AND its pitch is a tone of the
@@ -45,7 +49,8 @@
   const S = 'web';
   const P = { CAM: `${S}:camera:video-out`, LINE_IN: `${S}:line:video-in`, LINE_OUT: `${S}:line:midi-out`,
     ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in`,
-    MEM_IN: `${S}:memory:midi-in`, MEM_OUT: `${S}:memory:midi-out` };
+    MEM_IN: `${S}:memory:midi-in`, MEM_OUT: `${S}:memory:midi-out`,
+    LINE_CV: `${S}:line:value-out`, RACK_IN: `${MAC_SITE}:rack:value-in` };
   const bay = createBay();
   bay.addNode({ id: `${S}:camera`, kind: 'device', label: 'camera', place: 'browser' });
   bay.addNode({ id: `${S}:line`, kind: 'engine', label: 'reading line', place: 'browser' });
@@ -60,6 +65,14 @@
   bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
   bay.addPort({ id: P.MEM_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: () => {} });
   bay.addPort({ id: P.MEM_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
+  // The body as CV into VCV Rack on the studio Mac, as /remote/vcv/ sends it (rig/m1/vcv/cv-music.vcv): ch1 pitch,
+  // ch2 how many steps SEQ-3 plays, ch4 a gate per step that clocks it; ch3 is not linked.
+  const CV = { of: 'cv' };
+  const q = new URLSearchParams(location.search);
+  const RACK_ROOM = q.get('room') || MAC_ROOM;
+  bay.addNode({ id: `${MAC_SITE}:rack`, kind: 'engine', label: 'VCV Rack on the Mac', place: RACK_ROOM });
+  bay.addPort({ id: P.LINE_CV, dir: 'out', medium: 'value', shape: CV });
+  bay.addPort({ id: P.RACK_IN, dir: 'in', medium: 'value', shape: CV, deliver: (ev) => cvFrame.take(ev) });
 
   const d = mount({ name: 'DIMI ballet', what: '', readout: null, index: '/', indexLabel: 'positron' });
   conceptNav('devices/ballet');
@@ -151,6 +164,7 @@
   const back = new Uint8Array(N), live = new Uint8Array(N);
   function step() {
     if (!grab()) return;
+    toCv();
     for (let i = 0; i < N; i++) live[i] = dark[i] && tone[i] ? 1 : 0;
     back.fill(0);
     if (mem.on) {
@@ -164,6 +178,82 @@
       if (on && !sounding[i]) picked[i] = performance.now();
       sounding[i] = on;
     }
+  }
+
+  // ── VCV Rack: where along the line the body is sets pitch, how much of the line it covers sets the step count ──
+  // Each step: ch1 = the centre of the dark cells, 0 V at the left to 2 V at the right; ch2 = the share of the line that
+  // is dark, 0 to 7 V (one step to eight in SEQ-3); ch4 = 10 V for the first half of the step, then 0. An empty line
+  // sends nothing but a few batches holding the gate at 0 V, so Rack's sequence waits and goes quiet.
+  const PITCH_V = 2, DENS_V = 7, GATE_V = 10, GATE_MS = STEP_MS / 2, TAIL_MS = 300;
+  const rack = { on: false, board: null, open: false, link: null, sent: 0, last: null, steps: [], seenAt: -Infinity };
+  const MAY_SEND = !SELFCHECK || q.get('board') === '1';
+  const cvFrame = createCvFrame();
+  function toCv() {
+    let n = 0, sum = 0;
+    for (let i = 0; i < N; i++) if (dark[i]) { n++; sum += (i + 0.5) / N; }
+    const at = performance.now();
+    const s = n ? { at, on: true, pitch: PITCH_V * sum / n, dens: DENS_V * n / N } : { at, on: false, pitch: null, dens: null };
+    if (n) rack.seenAt = at;
+    rack.steps.push(s); while (rack.steps.length > 3) rack.steps.shift();
+    if (rack.on) { vals.set('pitch', n ? `${s.pitch.toFixed(2)} V` : ''); vals.set('dens', n ? `${s.dens.toFixed(2)} V` : ''); }
+  }
+  const stepAt = (t) => { for (let k = rack.steps.length - 1; k >= 0; k--) if (rack.steps[k].at <= t) return rack.steps[k]; return null; };
+  createCvClock({
+    active: () => rack.on && rack.open && MAY_SEND && running && performance.now() - rack.seenAt < TAIL_MS,
+    onBatch: (ts) => {
+      const at = ts.map(stepAt);
+      const v = (f) => at.map((s) => (s?.on ? f(s) : null));
+      if (at.some((s) => s?.on)) {
+        bay.send(P.LINE_CV, { of: 'cv', ch: 1, t: ts, v: v((s) => s.pitch) });
+        bay.send(P.LINE_CV, { of: 'cv', ch: 2, t: ts, v: v((s) => s.dens) });
+      }
+      bay.send(P.LINE_CV, { of: 'cv', ch: 4, t: ts, v: ts.map((t, i) => (at[i]?.on && t - at[i].at < GATE_MS ? GATE_V : 0)) });
+      rackSend(cvFrame.rows());
+    },
+  });
+  function rackSend(rows) {
+    if (!rows || !rack.board || !rack.open || !MAY_SEND) return;
+    rack.board.send(cvMessage(rows));
+    rack.sent++; rack.last = rows;
+  }
+  // One batch with the gate at 0 V, so a stop mid-step never leaves 10 V on SEQ-3's clock.
+  function rackQuiet() {
+    const t = performance.now();
+    rackSend(Array.from({ length: 10 }, (_, i) => [Math.round((t + i) * 1000) / 1000, null, null, null, 0]));
+  }
+  function rackLink(on) {
+    if (on && !rack.link) {
+      const r = bay.link(P.LINE_CV, P.RACK_IN, [], {});
+      if (r.ok) { rack.link = r.id; d.log(`${P.LINE_CV} -> ${P.RACK_IN} via relay, room ${RACK_ROOM}`); } else d.log(`${P.LINE_CV} -> ${P.RACK_IN} refused: ${r.why}`, 'bad');
+    }
+    if (!on && rack.link) { bay.unlink(rack.link); rack.link = null; }
+    pb?.refresh();
+  }
+  async function rackOn() {
+    rack.on = true; rackLink(true);
+    if (!MAY_SEND) d.log('A check is running, so nothing goes to the Mac. Add ?board=1 to let it through', 'warn');
+    if (!rack.board) {
+      let open; const opened = new Promise((r) => { open = r; });
+      rack.board = createBoard({ room: RACK_ROOM, of: 'studio Mac', showName: false, log: (l, k) => d.log(l, k), onOpen: () => open(true) });
+      d.log(`Reaching ${RACK_ROOM}`);
+      const ok = await Promise.race([opened, new Promise((r) => setTimeout(() => r(false), 8000))]);
+      if (!rack.on) return;
+      if (!ok) { d.log(`The relay did not open ${RACK_ROOM} within eight seconds`, 'warn'); return; }
+      rack.open = true;
+      const st = MAY_SEND ? await rack.board.ask({ type: 'cv.get' }, 'cv.state', 6000) : null;
+      if (!rack.on) return;
+      if (MAY_SEND && !st) d.log(`Nothing answers cv.get in ${RACK_ROOM}: the studio Mac is away`, 'warn');
+      else if (st && !st.rack) d.log('VCV Rack is not open on the Mac: open it from /remote/vcv/, then the body plays it', 'warn');
+      else if (st) d.log('VCV Rack is open on the Mac: cross the line');
+    }
+  }
+  function rackOff(why = 'Rack off') {
+    if (!rack.on) return;
+    rack.on = false; rackLink(false);
+    if (rack.board) { rackQuiet(); const b = rack.board; setTimeout(() => b.close(), 200); }
+    rack.board = null; rack.open = false;
+    vals.set('pitch', ''); vals.set('dens', '');
+    d.log(`${why}: the gate is at 0 V and the room is left`);
   }
 
   // The monitor, as the 1971 still: the camera picture in continuous blue tones (dark backdrop, lit floor), the DIMI-O
@@ -266,10 +356,11 @@
     running = false; clearInterval(timer);
     if (floor) floor.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     for (let i = 0; i < N; i++) if (sounding[i]) { bay.send(P.LINE_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: 0 }); sounding[i] = 0; }
+    if (rack.on) rackQuiet();
     patch(false); camera.stop();
     play.set('play', 'start the camera and the organ'); d.log('stopped');
   }
-  addEventListener('pagehide', () => { if (running) stop(); });
+  addEventListener('pagehide', () => { if (running) stop(); rackOff('page closed'); });
 
   const play = createIconButton({ icon: 'play', label: 'start the camera and the organ', onPress: () => (running ? stop() : start()) });
   const kLine = createKnob({ label: 'line', min: 3, max: 97, step: 1, value: Math.round(look.line * 100), unit: '%',
@@ -280,12 +371,18 @@
   const memT = createToggle({ label: 'memory', checked: false, title: 'the line is written into 32 columns and comes back one turn later',
     onChange: (on) => { mem.on = on; if (!on) for (const c of mem.cols) c.fill(0); mem.head = 0; if (running) { patch(false); patch(true); } d.log(on ? 'memory on, 32 steps' : 'memory off and cleared'); } });
   const kKeep = createKnob({ label: 'keep', min: 0, max: 1, step: 0.01, value: mem.keep, title: 'the chance a remembered note survives the next turn', onInput: (v) => { mem.keep = v; } });
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el);
-  const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side') });
-  const pb = createPatchbay(bay, { flowing: (l, medium) => running && (medium === 'audio' || medium === 'video') });
+  const rackT = createToggle({ label: 'rack', checked: false, title: 'send the body as CV to VCV Rack on the studio Mac (joins room m1-1)',
+    onChange: (on) => (on ? rackOn() : rackOff()) });
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el);
+  const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
+    values: [{ key: 'pitch', label: 'pitch', reserve: 6 }, { key: 'dens', label: 'density', reserve: 6 }] });
+  const vals = panel.values;
+  const pb = createPatchbay(bay, {
+    flowing: (l, medium) => running && (medium === 'audio' || medium === 'video' || (l.to === P.RACK_IN && rack.open && rack.sent > 0)) });
   panel.el.classList.add('bl-mon');
   d.stack.add(top, panel.el, knobs, pb.el);
   draw();
-  window.__demo.ballet = { tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
+  window.__demo.ballet = { rack: (on) => rackT.set(on), rackOn: () => rack.on, rackOpen: () => rack.open, sent: () => rack.sent, last: () => rack.last,
+    steps: () => rack.steps.map((s) => ({ ...s })), links: () => bay.links().map((l) => `${l.from} -> ${l.to}`), dark: () => Array.from(dark), look: (o) => Object.assign(look, o), tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
   d.ready();
 </script>

@@ -1,7 +1,7 @@
 // node rig/m1/vcv/make-music.mjs: writes cv-music.vcv, the musical patch for /remote/vcv/, beside cv-demo.vcv.
 // Fundamental and Core only. Port and param ids from VCVRack/Fundamental v2 sources (enums read 2026-11-30).
-// The page's four CVs: /ch/1 pitch transposes the melody, /ch/2 level opens the filter, /ch/3 ramp feeds the delay,
-// /ch/4 gate clocks the sequencer. cvOSCcv's value outputs are 1, 3, 5, 7 (channels 1 to 4), its echo inputs 1 and 3.
+// The page's four CVs: /ch/1 pitch transposes the melody, /ch/2 sets how many of SEQ-3's eight steps play (0 V one,
+// 7 V all eight), /ch/3 ramp feeds the delay, /ch/4 gate clocks the sequencer. /devices/ballet/ sends ch2 as density. cvOSCcv's value outputs are 1, 3, 5, 7 (channels 1 to 4), its echo inputs 1 and 3.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,9 +19,10 @@ const adsr = (ms) => Math.log(ms / 1) / Math.log(1e4);            // ADSR: time 
 
 const mods = [
   { ...osc, id: 1, pos: [0, 0] },
-  // SEQ-3: clocked by the gate, row 1 is the melody, all gates on, running.
+  // SEQ-3: clocked by the gate, row 1 is the melody, all gates on, running. Steps = TRIG_PARAM (3) + STEPS_INPUT
+  // volts * STEPS_CV_PARAM (37, after the eight GATE_PARAMS 28 to 35), clamped 1 to 8: 0 V one step, 7 V all eight.
   { id: 10, ...FUND, model: 'SEQ3', pos: [12, 0], data: { running: true, gates: Array(8).fill(1), clockPassthrough: false },
-    params: P({ 3: 8, ...Object.fromEntries(MELODY.map((v, i) => [4 + i, v])), ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [28 + i, 1])) }) },
+    params: P({ 3: 1, ...Object.fromEntries(MELODY.map((v, i) => [4 + i, v])), ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [28 + i, 1])), 37: 1 }) },
   // Mixer A: the melody plus the pitch slider, before the quantizer, so a transposition stays on the scale.
   { id: 11, ...FUND, model: 'Mixer', pos: [34, 0], params: P({ 0: 1 }) },
   { id: 12, ...FUND, model: 'Quantizer', pos: [38, 0], params: P({ 0: 0 }),
@@ -31,8 +32,8 @@ const mods = [
   { id: 14, ...FUND, model: 'VCO', pos: [52, 0], params: P({ 2: -11.9, 7: 0, 5: 0.5 }) },
   // Mixer B: saw and square at half level each.
   { id: 15, ...FUND, model: 'Mixer', pos: [62, 0], params: P({ 0: 0.5 }) },
-  // VCF: cutoff from about 130 Hz, opened by the level CV, some resonance.
-  { id: 16, ...FUND, model: 'VCF', pos: [66, 0], params: P({ 0: 0.4, 2: 0.35, 3: 0.5, 4: 0 }) },
+  // VCF: cutoff fixed at about 1 kHz (8.18 Hz * 1024^0.7), no CV since ch2 moved to SEQ-3, some resonance.
+  { id: 16, ...FUND, model: 'VCF', pos: [66, 0], params: P({ 0: 0.7, 2: 0.35, 3: 0.5, 4: 0 }) },
   // ADSR: a pluck, attack 2 ms, decay 300 ms, no sustain, release 300 ms.
   { id: 17, ...FUND, model: 'ADSR', pos: [0, 1], params: P({ 0: adsr(2), 1: adsr(300), 2: 0, 3: adsr(300) }) },
   { id: 18, ...FUND, model: 'VCA', pos: [9, 1], params: P({ 0: 1, 1: 1 }) },
@@ -53,7 +54,7 @@ const cables = [
   C(12, 0, 13, 0), C(12, 0, 14, 0),   // -> both VCOs' 1V/oct
   C(13, 2, 15, 0, '#f3374b'), C(14, 3, 15, 1, '#f3374b'),   // saw, square -> mixer B
   C(15, 0, 16, 3, '#f3374b'),    // -> VCF in
-  C(1, 3, 16, 0, '#3695ef'),     // level -> cutoff
+  C(1, 3, 10, 3, '#3695ef'),     // ch2 -> SEQ-3 steps
   C(10, 0, 17, 4, '#00b56e'),    // SEQ-3 trig -> ADSR gate
   C(16, 0, 18, 2, '#f3374b'),    // VCF low-pass -> VCA in 1
   C(17, 0, 18, 1, '#00b56e'),    // envelope -> VCA linear CV 1
