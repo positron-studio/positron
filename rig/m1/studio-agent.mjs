@@ -1,7 +1,7 @@
 // The studio Mac on the patchbay: site `m1` in room `m1-1`, its apps as nodes (macGraph). Speaks the board's
 // wire, so a page opens it with createBoard: notes into Ableton Live over CoreMIDI (midisend), Live's sound back
 // through a Core Audio process tap (audiotap) only while a page asks, transport and tempo over AbletonOSC. Opening
-// an app or loading an instrument needs the owner's key. Replaces live-agent.mjs.
+// an app or loading an instrument needs the owner's key. CV into VCV Rack over OSC for /remote/vcv/ (cv-rack.mjs).
 // node rig/m1/studio-agent.mjs [--relay wss://...] [--room m1-1] [--tap <audiotap>] [--midisend <midisend>]
 // why: lessons/rig-m1.md#studio-agent
 
@@ -16,6 +16,8 @@ import { macGraph, MAC_ROOM } from '../../demo/shell/graph-registry.mjs';
 import { createMainDirect } from '../board/rtc.mjs';
 import { ObsClient } from './obs-control.mjs';
 import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createCvPlayout, createEchoReader, RACK_RX, RACK_TX } from './cv-rack.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const RELAY = arg('relay', 'wss://ws.positron.studio');
@@ -28,11 +30,14 @@ const KEY_FILE = join(homedir(), '.positron', 'studio-key');
 const RATE = 48000, FRAME = RATE / 50, FRAME_MS = 20, CH = 1;
 // Sound stops when no page has said anything for this long: nobody listening costs 50 relay messages a second.
 const QUIET_MS = 20_000;
-const APPS = { live: { proc: 'Live', open: 'Ableton Live 11 Standard' }, obs: { proc: 'OBS', open: 'OBS' } };
+// The patch Rack opens with is a file beside this one, never a path a page names (rig/m1/vcv/cv-demo.vcv).
+const RACK_PATCH = fileURLToPath(new URL('./vcv/cv-demo.vcv', import.meta.url));
+const APPS = { live: { proc: 'Live', open: 'Ableton Live 11 Standard' }, obs: { proc: 'OBS', open: 'OBS' },
+  rack: { proc: 'Rack', open: 'VCV Rack 2 Free', args: ['--args', RACK_PATCH] } };
 
 const FROM = `m1-${randomId(6)}`, ID = randomId(8), SINCE = Date.now();
 let ws = null, seq = 0, aseq = 0, sent = 0, lastHeard = Date.now(), backoff = 500;
-let midi = null, tap = null, running = { live: false, obs: false };
+let midi = null, tap = null, tapOf = null, running = { live: false, obs: false, rack: false };
 const held = new Set();
 let ranges = new Map();   // Live parameter index -> { min, max }, from the last live.params
 const clientSeen = new Map();   // from -> last message time
@@ -56,10 +61,10 @@ function signedOk(m, what) {
 const isRunning = (proc) => new Promise((ok) => execFile('/usr/bin/pgrep', ['-x', proc], (e) => ok(!e)));
 async function look() {
   const was = JSON.stringify(running);
-  running = { live: await isRunning(APPS.live.proc), obs: await isRunning(APPS.obs.proc) };
+  running = { live: await isRunning(APPS.live.proc), obs: await isRunning(APPS.obs.proc), rack: await isRunning(APPS.rack.proc) };
   if (JSON.stringify(running) !== was) { log('apps:', JSON.stringify(running)); send(alive()); }
 }
-const graph = () => macGraph({ room: ROOM, live: running.live, obs: running.obs, frameMs: FRAME_MS });
+const graph = () => macGraph({ room: ROOM, live: running.live, obs: running.obs, rack: running.rack, frameMs: FRAME_MS });
 
 // ── notes into Live ────────────────────────────────────────────────────────
 function startMidi() {
@@ -72,10 +77,13 @@ function startMidi() {
 const midiLine = (line) => { try { startMidi().stdin.write(line + '\n'); return true; } catch { return false; } };
 const byte = (v, lo = 0) => Math.max(lo, Math.min(127, Math.round(Number(v) || 0)));
 
-// ── Live's sound, only while asked ──────────────────────────────────────────
-function startTap() {
-  if (tap) return;
-  tap = spawn(TAP, ['Live'], { stdio: ['ignore', 'pipe', 'pipe'] });
+// ── an app's sound, only while asked: Live's, or Rack's for /remote/vcv/ ─────
+// audiotap takes the first process whose name contains the word, so the word is the app's own process name.
+function startTap(source = 'live') {
+  if (tap && tapOf === source) return;
+  if (tap) stopTap(`switching to ${source}`);
+  tapOf = source;
+  tap = spawn(TAP, [APPS[source].proc], { stdio: ['ignore', 'pipe', 'pipe'] });
   let carry = Buffer.alloc(0);
   tap.stdout.on('data', (chunk) => {
     carry = carry.length ? Buffer.concat([carry, chunk]) : chunk;
@@ -96,13 +104,14 @@ function startTap() {
     const t = String(d).trim();
     if (/refus|denied|not permitted/i.test(t)) log('tap refused: run it once in a terminal and click Allow');
   });
-  tap.on('exit', (c) => { log(`audiotap exited (${c})`); tap = null; });
-  log('sound on');
+  const mine = tap;
+  tap.on('exit', (c) => { log(`audiotap exited (${c})`); if (tap === mine) { tap = null; tapOf = null; } });
+  log(`sound on: ${source}`);
 }
 function stopTap(why) {
   if (!tap) return;
   try { tap.kill('SIGTERM'); } catch { /* gone */ }
-  tap = null;
+  tap = null; tapOf = null;
   log(`sound off: ${why}`);
 }
 function sendPcm(int16) {
@@ -247,11 +256,31 @@ setInterval(async () => {
   try { await obsStop('nobody was in the room for a minute'); } catch (e) { log('obs cleanup:', e.message); } finally { obsBusy = false; }
 }, OBS_LOOK_MS);
 
+// ── CV into VCV Rack (trowaSoft cvOSCcv), and its echo back ───────────────────
+// A page's `cv` batches are played out 60 ms after their stamps as OSC floats to cvOSCcv's Rx port; its CV to OSC side
+// (the gate and pitch after Rack) comes back on its Tx port and goes to the room as `cv.echo`. why: plans/plan-cv-demo.md
+const cvSock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+let cvUp = false, cvTimer = null, cvIdleSince = 0;
+cvSock.on('error', (e) => log('cv osc:', e.message));
+const cvPlay = createCvPlayout({ send: (b) => cvSock.send(b, RACK_RX, '127.0.0.1') });
+const cvEcho = createEchoReader({ report: (r) => send({ type: 'cv.echo', ...r, late: cvPlay.stats().late }) });
+cvSock.on('message', (b) => cvEcho.onPacket(b));
+cvSock.bind(RACK_TX, '127.0.0.1', () => { cvUp = true; });
+// The 1 ms clock runs only while samples are queued, and a second after.
+function cvRun() {
+  if (cvTimer) return;
+  cvTimer = setInterval(() => {
+    if (cvPlay.tick()) { cvIdleSince = 0; return; }
+    cvIdleSince ||= Date.now();
+    if (Date.now() - cvIdleSince > 1000) { clearInterval(cvTimer); cvTimer = null; cvIdleSince = 0; }
+  }, 1);
+}
+
 // ── the wire ───────────────────────────────────────────────────────────────
 const hello = () => ({ type: 'board.hello', name: 'studio Mac', id: ID, since: SINCE, audioChannels: CH, frameMs: FRAME_MS,
   instruments: { live: running.live }, direct: !!mainDirect?.direct, graph: graph() });
 const alive = () => ({ type: 'board.alive', name: 'studio Mac', id: ID, upSec: Math.round((Date.now() - SINCE) / 1000),
-  audio: tap ? 'live' : null, frames: sent, apps: running, obs: obsState, graph: graph() });
+  audio: tap ? tapOf : null, frames: sent, apps: running, obs: obsState, cv: cvUp ? cvPlay.stats() : null, graph: graph() });
 
 async function handle(m, reply) {
   switch (m.type) {
@@ -264,13 +293,22 @@ async function handle(m, reply) {
       held.clear(); midiLine('panic 0'); return reply('note.panic', { ok: true });
     case 'cc':
       midiLine(`cc ${byte(m.ctrl)} ${byte(m.value)}`); return;
-    case 'audio.start':
-      if (!running.live) return reply('audio.started', { ok: false, reason: 'Ableton Live is not open' });
-      startTap(); return reply('audio.started', { ok: true, source: 'live' });
+    case 'audio.start': {
+      const source = m.source === 'rack' || m.node === 'rack' ? 'rack' : 'live';
+      if (!running[source]) return reply('audio.started', { ok: false, source, reason: source === 'rack' ? 'VCV Rack is not open' : 'Ableton Live is not open' });
+      startTap(source); return reply('audio.started', { ok: true, source });
+    }
     case 'audio.stop':
       stopTap('a page asked'); return reply('audio.stopped', { ok: true });
     case 'audio.status':
-      return reply('audio.started', tap ? { ok: true, source: 'live' } : { ok: false, reason: 'nothing playing' });
+      return reply('audio.started', tap ? { ok: true, source: tapOf } : { ok: false, reason: 'nothing playing' });
+    // `cv: [[t, v1, v2, v3, v4], ...]`, t on the page's clock in ms, volts, null for a channel nobody linked.
+    case 'cv':
+      if (!cvUp) return;
+      if (cvPlay.take(m.from, m.cv)) cvRun();
+      return;
+    case 'cv.get':
+      return reply('cv.state', { ok: cvUp, rack: running.rack, rx: RACK_RX, tx: RACK_TX, ...cvPlay.stats(), echo: cvEcho.stats() });
     case 'live.get':
       return reply('live.state', await liveState());
     case 'live.set': {
@@ -353,7 +391,7 @@ async function handle(m, reply) {
       if (!app) return reply('app.open', { ok: false, why: `no app called ${m.app}` });
       const no = signedOk(m, m.app);
       if (no) return reply('app.open', { ok: false, app: m.app, why: no });
-      execFile('/usr/bin/open', ['-a', app.open], (e) => { if (e) log(`open ${app.open}:`, e.message); });
+      execFile('/usr/bin/open', ['-a', app.open, ...(app.args || [])], (e) => { if (e) log(`open ${app.open}:`, e.message); });
       return reply('app.open', { ok: true, app: m.app });
     }
   }

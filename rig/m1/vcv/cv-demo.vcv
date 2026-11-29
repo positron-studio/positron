@@ -1,0 +1,389 @@
+{
+  "version": "2.6.4",
+  "zoom": 1,
+  "gridOffset": [
+    0,
+    0
+  ],
+  "modules": [
+    {
+      "id": 1,
+      "plugin": "trowaSoft",
+      "model": "cvOSCcv",
+      "version": "2.0.8",
+      "params": [],
+      "pos": [
+        0,
+        0
+      ],
+      "data": {
+        "osc": {
+          "IpAddress": "127.0.0.1",
+          "TxPort": 7400,
+          "RxPort": 7401,
+          "Namespace": "",
+          "AutoReconnectAtLoad": true,
+          "Initialized": true,
+          "SendFrequency": 1000,
+          "SendChangeSensitivity": 0.001
+        },
+        "numCh": 8,
+        "inputChannels": [
+          {
+            "chNum": 1,
+            "path": "/echo/1",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10,
+            "channelSensitivity": 0.001
+          },
+          {
+            "chNum": 2,
+            "path": "/echo/2",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10,
+            "channelSensitivity": 0.001
+          },
+          {
+            "chNum": 3,
+            "path": "/spare/3",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10,
+            "channelSensitivity": 0.001
+          },
+          {
+            "chNum": 4,
+            "path": "/spare/4",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10,
+            "channelSensitivity": 0.001
+          },
+          {
+            "chNum": 5,
+            "path": "/spare/5",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10,
+            "channelSensitivity": 0.001
+          },
+          {
+            "chNum": 6,
+            "path": "/spare/6",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10,
+            "channelSensitivity": 0.001
+          },
+          {
+            "chNum": 7,
+            "path": "/spare/7",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10,
+            "channelSensitivity": 0.001
+          },
+          {
+            "chNum": 8,
+            "path": "/spare/8",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10,
+            "channelSensitivity": 0.001
+          }
+        ],
+        "outputChannels": [
+          {
+            "chNum": 1,
+            "path": "/ch/1",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10
+          },
+          {
+            "chNum": 2,
+            "path": "/ch/2",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10
+          },
+          {
+            "chNum": 3,
+            "path": "/ch/3",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10
+          },
+          {
+            "chNum": 4,
+            "path": "/ch/4",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10
+          },
+          {
+            "chNum": 5,
+            "path": "/ch/5",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10
+          },
+          {
+            "chNum": 6,
+            "path": "/ch/6",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10
+          },
+          {
+            "chNum": 7,
+            "path": "/ch/7",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10
+          },
+          {
+            "chNum": 8,
+            "path": "/ch/8",
+            "dataType": 1,
+            "convertVals": 0,
+            "clipVals": 0,
+            "minV": -10,
+            "maxV": 10,
+            "minOSC": -10,
+            "maxOSC": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "plugin": "Fundamental",
+      "model": "VCO",
+      "version": "2.6.4",
+      "params": [
+        {
+          "id": 2,
+          "value": 0
+        },
+        {
+          "id": 4,
+          "value": 1
+        },
+        {
+          "id": 7,
+          "value": 0
+        }
+      ],
+      "pos": [
+        40,
+        0
+      ]
+    },
+    {
+      "id": 3,
+      "plugin": "Fundamental",
+      "model": "VCA",
+      "version": "2.6.4",
+      "params": [
+        {
+          "id": 0,
+          "value": 1
+        },
+        {
+          "id": 1,
+          "value": 1
+        }
+      ],
+      "pos": [
+        52,
+        0
+      ]
+    },
+    {
+      "id": 4,
+      "plugin": "Core",
+      "model": "AudioInterface2",
+      "version": "2.6.4",
+      "params": [
+        {
+          "id": 0,
+          "value": 1
+        }
+      ],
+      "pos": [
+        60,
+        0
+      ],
+      "data": {
+        "audio": {
+          "driver": 5,
+          "deviceName": "MacBook Pro Speakers",
+          "sampleRate": 48000,
+          "blockSize": 256,
+          "inputOffset": 0,
+          "outputOffset": 0
+        },
+        "dcFilter": true
+      }
+    },
+    {
+      "id": 5,
+      "plugin": "Core",
+      "model": "Notes",
+      "version": "2.6.4",
+      "params": [],
+      "pos": [
+        0,
+        1
+      ],
+      "data": {
+        "text": "positron /remote/vcv/\n\ncvOSCcv takes /ch/1 pitch (V/oct), /ch/2 level (0 to 10 V), /ch/3 ramp (V/oct, into FM), /ch/4 gate (0 or 10 V) on UDP 7401, from the studio agent.\n\nIt sends the gate and pitch back as /echo/1 and /echo/2 to UDP 7400, which is how the page times a round trip.\n\nThe AUDIO module plays to the Mac speakers; the agent taps Rack's sound from there."
+      }
+    }
+  ],
+  "cables": [
+    {
+      "id": 100,
+      "outputModuleId": 1,
+      "outputId": 1,
+      "inputModuleId": 2,
+      "inputId": 0,
+      "color": "#ffb437"
+    },
+    {
+      "id": 101,
+      "outputModuleId": 1,
+      "outputId": 5,
+      "inputModuleId": 2,
+      "inputId": 1,
+      "color": "#ffb437"
+    },
+    {
+      "id": 102,
+      "outputModuleId": 2,
+      "outputId": 2,
+      "inputModuleId": 3,
+      "inputId": 2,
+      "color": "#f3374b"
+    },
+    {
+      "id": 103,
+      "outputModuleId": 1,
+      "outputId": 3,
+      "inputModuleId": 3,
+      "inputId": 1,
+      "color": "#00b56e"
+    },
+    {
+      "id": 104,
+      "outputModuleId": 3,
+      "outputId": 0,
+      "inputModuleId": 3,
+      "inputId": 5,
+      "color": "#f3374b"
+    },
+    {
+      "id": 105,
+      "outputModuleId": 1,
+      "outputId": 7,
+      "inputModuleId": 3,
+      "inputId": 4,
+      "color": "#00b56e"
+    },
+    {
+      "id": 106,
+      "outputModuleId": 3,
+      "outputId": 1,
+      "inputModuleId": 4,
+      "inputId": 0,
+      "color": "#f3374b"
+    },
+    {
+      "id": 107,
+      "outputModuleId": 3,
+      "outputId": 1,
+      "inputModuleId": 4,
+      "inputId": 1,
+      "color": "#f3374b"
+    },
+    {
+      "id": 108,
+      "outputModuleId": 1,
+      "outputId": 7,
+      "inputModuleId": 1,
+      "inputId": 1,
+      "color": "#3695ef"
+    },
+    {
+      "id": 109,
+      "outputModuleId": 1,
+      "outputId": 1,
+      "inputModuleId": 1,
+      "inputId": 3,
+      "color": "#3695ef"
+    }
+  ]
+}
