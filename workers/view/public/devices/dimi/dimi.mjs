@@ -58,7 +58,8 @@ export const noteOff = (ch, n) => [0x80 | (ch - 1), n, 0];
  * freeze: no frame passes, the grid keeps the last one. drop: each frame is lost with probability p.
  * delay: a frame waits N ms. noise: each of the 32 bits flips with probability p.
  */
-export function createCable({ seed = 1 } = {}) {
+// `blank`: a dropped frame arrives empty instead of being skipped, so the memory goes silent for it (a stutter).
+export function createCable({ seed = 1, blank = false } = {}) {
   const set = { freeze: false, drop: 0, delayMs: 0, noise: 0, seed };
   let rand = mulberry32(seed);
   const queue = [];
@@ -81,7 +82,7 @@ export function createCable({ seed = 1 } = {}) {
       while (queue.length && now - queue[0].at >= set.delayMs) {
         const f = queue.shift();
         if (set.freeze) { counts.frozen++; continue; }
-        if (set.drop > 0 && rand() < set.drop) { counts.dropped++; continue; }
+        if (set.drop > 0 && rand() < set.drop) { counts.dropped++; if (blank) out.push(new Uint8Array(f.bits.length)); continue; }
         let bits = f.bits;
         if (set.noise > 0) {
           bits = Uint8Array.from(bits);

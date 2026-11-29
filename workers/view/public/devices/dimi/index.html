@@ -219,7 +219,7 @@
   const vcable = createAnalogCable({ seed: SEED + 4 });
   // The DIMI-O's three cables, each with knobs of its own: the picture (camera to memory: drop, delay, flip, freeze),
   // the clock (sequencer to memory: miss, double, wobble) and the column (memory to organ: drop, stick, slip).
-  const organCable = createCable({ seed: SEED + 1 });
+  const organCable = createCable({ seed: SEED + 1, blank: true });
   const clockCable = createClockCable({ seed: SEED + 2 });
   const colCable = createColumnCable({ seed: SEED + 3 });
   const mem = Object.assign(createMemory(), { heads: [], head: -1, log: [] });
@@ -1755,6 +1755,19 @@
       motionT.set(false); panel('trail', 0.6);
       d.assert('motion: a still picture lights nothing, a moving block lights where it moved, the trail holds it and then lets go',
         still === 0 && lit === 80 && where && held === 80 && gone === 0 && !motion.on, `still ${still}, moved ${lit}, held ${held}, after the trail ${gone}`); }
+    // Drop and dropout reach the sound: a dropped frame empties the memory's live picture, a dropout repeats whole note rows.
+    { const wasOn = organ.on; organ.on = true; relink();
+      const full = new Float32Array(O_CELLS).fill(255);
+      organCable.zero(); panel('picture drop', 0); bay.send(P.EYE, { ob: camBits(full), at: performance.now() }); const before = mem.live.reduce((n, b) => n + b, 0);
+      panel('picture drop', 1); bay.send(P.EYE, { ob: camBits(full), at: performance.now() }); const after = mem.live.reduce((n, b) => n + b, 0);
+      panel('picture drop', 0); organCable.zero(); organ.on = wasOn; relink();
+      const band = createAnalogCable({ seed: 9 }); band.tune('dropout', 1);
+      const src = new Uint8ClampedArray(VW * VH * 4).map((_, i) => (i >> 2) % 251);
+      const runs = []; let run = 0, prev = -2;
+      for (const y of band.bend(src, VW, VH).marks.repeated) { run = y === prev + 1 ? run + 1 : 1; prev = y; runs.push(run); }
+      const longest = Math.max(0, ...runs);
+      d.assert('a dropped frame empties the memory (heard as a gap), and a dropout repeats a band of at least a note row',
+        before === O_CELLS && after === 0 && longest >= Math.round(VH / O_NOTES), `lit ${before} then ${after} after a drop, longest dropout run ${longest} lines (a note row is ${Math.round(VH / O_NOTES)})`); }
     await T(50);
     const ext = requests.filter((n) => /archive\.org|tapes\.positron\.studio|positron-tapes\./.test(n));
     d.assert('nothing was asked of archive.org or the tapes proxy during this check', ext.length === 0,
