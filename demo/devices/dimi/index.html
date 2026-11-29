@@ -30,7 +30,7 @@
   .dm-cell.head { box-shadow: inset 0 0 0 3px var(--hi); }
   .dm-cell.head.on { background: var(--hi); box-shadow: none; }
   .dm-media { width: 100%; height: 100%; }
-  /* The pads over the camera they read: the picture is 2:1 and so are 8 x 4 cells, so each cell sits on its own patch. */
+  /* The pads over the camera they read: 8 x 4 cells stretched over the 4:3 picture, each cell on its own patch. */
   .dm-eye { position: relative; }
   .dm-eye > .dm-grid { position: absolute; inset: 0; grid-template-rows: repeat(4, 1fr); gap: 3px; padding: 3px;
     background: none; border: 0; }
@@ -209,6 +209,7 @@
   const clockCable = createClockCable({ seed: SEED + 2 });
   const colCable = createColumnCable({ seed: SEED + 3 });
   const mem = Object.assign(createMemory(), { heads: [], head: -1, log: [] });
+  let seen = null;                        // the reading's last 32 x 48, before the picture cable: what the tube shows
   const organTake = (now) => { for (const b of organCable.take(now)) mem.picture(b); };
   let out = null;                         // the Web MIDI output, or the stand-in under a check
   const wire = [];                        // every byte list handed to `out`, for the checks
@@ -272,6 +273,7 @@
   // The picture cable: 32 x 48 bits from the camera, through drop, delay, flip and freeze, into the memory.
   port({ id: P.MEM_IN, dir: 'in', medium: 'video', label: 'memory:video-in', shape: OG, deliver: (ev) => {
     if (!ev.ob) return;
+    seen = ev.ob;
     const now = performance.now();
     organCable.put(ev.ob, ev.at ?? now); organ.frames++; organTake(now);
   } });
@@ -366,7 +368,7 @@
   const VENDOR = '/devices/dimi/vendor';
   let segmenter = null, segLoading = null, bodyOn = true;
   const mask = new Float32Array(64 * 32);   // person confidence, mirrored and cropped like the picture
-  const SW = 256, SH = 128, fine = new Float32Array(SW * SH);   // the same, finer, only for dimming the picture
+  const SW = 256, SH = 192, fine = new Float32Array(SW * SH);   // the same, finer and 4:3: the 32 x 48 reading and the tube
   let maskAt = 0;
   async function loadSegmenter() {
     if (segmenter || segLoading) return segLoading;
@@ -398,8 +400,9 @@
     return true;
   }
   // The picture as the camera gives it, mirrored like a mirror (a hand moving right lights the column on its right)
-  // and centre cropped to 2:1, then the same after the video cable. The reading and the screen take the second.
-  const VW = 320, VH = 160;
+  // and centre cropped to 4:3 like the 1971 monitor, then the same after the video cable. The reading and the screen
+  // take the second; 32 steps by 48 notes lie over the whole 4:3. The 4 x 8 grid (?all) reads the same picture.
+  const VW = 320, VH = 240;
   const rawCv = Object.assign(document.createElement('canvas'), { width: VW, height: VH });
   const rctx = rawCv.getContext('2d', { willReadFrequently: true });
   const bentCv = Object.assign(document.createElement('canvas'), { width: VW, height: VH });
@@ -408,7 +411,7 @@
   let bentMarks = {}, bentFrames = 0, readFrom = null, tubeDirty = true;
   /** One frame of a source (the camera, or a test picture) onto the camera's port. */
   function grab(src, sw, sh, at) {
-    const cw = Math.min(sw, sh * 2), ch = cw / 2;
+    const cw = Math.min(sw, (sh * VW) / VH), ch = (cw * VH) / VW;
     rctx.setTransform(-1, 0, 0, 1, VW, 0);
     rctx.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, VW, VH);
     rctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -764,27 +767,37 @@
     else { sqStop(); organ.heads.length = 0; organ.head = -1; organTeardown(); }
     relink();
   }
-  /** The 1971 monitor, as the DIMI-O film shows it: each stored note a thin bright bar, the pointer one thin line.
-   *  Under the pointer the column is what the organ was handed, after the column cable, drawn brighter. */
-  const BAR = 0.16;   // stored bars, the pointer and the bars the organ got are all this wide; brightness tells them apart
-  function drawOrgan(c, w, h) {
+  /** The 1971 monitor, as the DIMI-O film shows it: the pointer a thick dark line short of the screen's ends, a note a
+   *  dash along the time axis (a held note is a line), dark on the bright ground and light on a dark shape. In the
+   *  pointer's column the notes are what the organ was handed, after the column cable: light rungs across the line.
+   *  `dark(x, y)` (0..1) says whether the tube is dark there, so a mark always shows against what it lies on. */
+  // A dash's and a rung's thickness (of a row), the pointer's width (of a step), and where it starts and stops (of the
+  // height): the film's line stops a tenth short of the top and a fifth short of the foot.
+  const MARK = 0.45, PTR = 0.8, PTR_TOP = 0.1, PTR_FOOT = 0.2;
+  function drawOrgan(c, w, h, dark = tubeDarkAt) {
     const cw = w / O_STEPS, ch = h / O_NOTES, at = mem.head;
     const under = organ.on && organ.head === at ? organ.col : at >= 0 ? mem.column(at) : null;
-    const bw = Math.max(2, Math.round(cw * BAR)), uw = bw, lw = bw;
-    const bars = (s, width, fill) => {
-      const x = Math.round(s * cw + (cw - width) / 2);
-      for (let r = 0; r < O_NOTES; r++) if (s === at ? under?.[r] : mem.cell(r, s)) {
-        c.fillStyle = 'rgb(0 0 0 / 0.6)'; c.fillRect(x - 1, Math.round(r * ch), width + 2, Math.round(ch));
-        c.fillStyle = fill; c.fillRect(x, Math.round(r * ch) + 1, width, Math.round(ch) - 2);
-      }
+    const th = Math.max(2, Math.round(ch * MARK)), pw = Math.max(3, Math.round(cw * PTR));
+    // Following the camera the memory is the dark shape already, as in the film; a dash shows only where the memory
+    // holds a note the reading does not (a frozen, dropped, late or flipped picture).
+    const follows = mem.mode === 'camera';
+    const dash = (x0, x1, r, light) => {
+      const y = Math.round(r * ch + (ch - th) / 2);
+      c.fillStyle = light ? TUBE_CSS.light : TUBE_CSS.mark; c.fillRect(x0, y, x1 - x0, th);
     };
-    // A dark edge each side, so a bar still reads over the bright silhouette it came from.
-    for (let s = 0; s < O_STEPS; s++) if (s !== at) bars(s, bw, 'rgb(196 212 238)');
+    for (let s = 0; s < O_STEPS; s++) {
+      if (s === at) continue;
+      const x0 = Math.round(s * cw), x1 = Math.round((s + 1) * cw);
+      for (let r = 0; r < O_NOTES; r++) if (mem.cell(r, s)) {
+        if (follows && seen?.[r * O_STEPS + s]) continue;
+        dash(x0, x1, r, dark((s + 0.5) / O_STEPS, (r + 0.5) / O_NOTES));
+      }
+    }
     if (at < 0) return;
-    const x = Math.round(at * cw + (cw - lw) / 2);
-    c.fillStyle = 'rgb(0 0 0 / 0.5)'; c.fillRect(x - 2, 0, lw + 4, h);
-    c.fillStyle = 'rgb(255 255 255)'; c.fillRect(x, 0, lw, h);
-    if (under) { c.save(); c.shadowColor = 'rgb(200 225 255)'; c.shadowBlur = 14; bars(at, uw, 'rgb(255 255 255)'); c.restore(); }
+    const x = Math.round(at * cw + (cw - pw) / 2);
+    c.fillStyle = TUBE_CSS.mark; c.fillRect(x, Math.round(h * PTR_TOP), pw, Math.round(h * (1 - PTR_TOP - PTR_FOOT)));
+    // A note past the line's ends still gets its stretch of dark line under its rung.
+    for (let r = 0; r < O_NOTES; r++) if (under?.[r]) { c.fillStyle = TUBE_CSS.mark; c.fillRect(x, Math.round(r * ch), pw, Math.ceil(ch)); dash(x, x + pw, r, true); }
   }
 
   /** The links follow the Circuit switch and the two tapes, so the patchbay says what plays. */
@@ -885,46 +898,65 @@
 
   // ── camera A: the DIMI-O's eye, local ──
   let raf = 0, lastRead = 0;
-  const EW = 1280, EH = 640;   // drawn large so 48 rows of the DIMI-O grid stay crisp
+  const EW = 1024, EH = 768;   // 4:3, drawn large so 48 rows of the DIMI-O grid stay crisp
   const eyeCv = Object.assign(document.createElement('canvas'), { width: EW, height: EH });
   const ectx = eyeCv.getContext('2d', { alpha: false });
   const eyeName = el('span', 'cc-say', '');
   const camera = createCamera({ log: (l, k) => d.log(l, k),
     onOn: ({ label }) => { if (bodyOn) loadSegmenter(); eyeName.textContent = label; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); pb.refresh(); },
     onOff: () => { cancelAnimationFrame(raf); eyeName.textContent = ''; paintEye(false); pb.refresh(); } });
-  // The tube: the picture after the video cable in a blue-white mono, hard contrast, with a soft glow,
-  // a vignette and rounded dark corners, as the 1971 film's monitor.
+  // The tube, as the 1971 film's monitor: empty is a bright light blue and what the reading plays is a dark navy
+  // shape (sampled off the film: ground about 140 184 240, shapes about 42 52 80). Moderate contrast around the
+  // reading's own level, the dark dial flips it, and in body mode the person is the shape.
   const tubeCv = Object.assign(document.createElement('canvas'), { width: VW, height: VH });
-  const tctx = tubeCv.getContext('2d'), tubeImg = tctx.createImageData(VW, VH);
-  const glowCv = Object.assign(document.createElement('canvas'), { width: VW / 4, height: VH / 4 });
-  const gctx = glowCv.getContext('2d');
-  const TUBE_DARK = [8, 12, 24], TUBE_LIGHT = [176, 196, 226];
+  const tctx = tubeCv.getContext('2d', { willReadFrequently: true }), tubeImg = tctx.createImageData(VW, VH);
+  const TUBE_LIGHT = [140, 184, 240], TUBE_DARK = [36, 48, 78], TUBE_MARK = [18, 26, 50];
+  const TUBE_CSS = { light: `rgb(${TUBE_LIGHT.join(' ')})`, mark: `rgb(${TUBE_MARK.join(' ')})` };
+  const tubeShape = new Float32Array(VW * VH);   // 0 empty to 1 shape, what the marks are drawn against
+  let tubeLive = false;
   function toTube() {
-    const a = bentImg.data, o = tubeImg.data;
-    for (let i = 0; i < a.length; i += 4) {
-      const l = 0.2126 * a[i] + 0.7152 * a[i + 1] + 0.0722 * a[i + 2];
-      const v = Math.max(0, Math.min(1, ((l - 118) * 2.1 + 128) / 255));
-      o[i] = TUBE_DARK[0] + (TUBE_LIGHT[0] - TUBE_DARK[0]) * v; o[i + 1] = TUBE_DARK[1] + (TUBE_LIGHT[1] - TUBE_DARK[1]) * v;
-      o[i + 2] = TUBE_DARK[2] + (TUBE_LIGHT[2] - TUBE_DARK[2]) * v; o[i + 3] = 255;
+    const a = bentImg.data, o = tubeImg.data, lv = camLook.level, inv = camLook.invert;
+    const body = bodyOn && segmenter && performance.now() - maskAt < 500;
+    for (let y = 0, i = 0; y < VH; y++) {
+      const fy = Math.min(SH - 1, Math.floor((y * SH) / VH)) * SW;
+      for (let x = 0; x < VW; x++, i++) {
+        let s;
+        if (body) s = fine[fy + Math.min(SW - 1, Math.floor((x * SW) / VW))];
+        else {
+          const l = 0.2126 * a[i * 4] + 0.7152 * a[i * 4 + 1] + 0.0722 * a[i * 4 + 2];
+          s = Math.max(0, Math.min(1, ((l - lv) * 1.6 + 128) / 255));
+          if (inv) s = 1 - s;
+        }
+        tubeShape[i] = s;
+        const k = i * 4;
+        o[k] = TUBE_LIGHT[0] + (TUBE_DARK[0] - TUBE_LIGHT[0]) * s; o[k + 1] = TUBE_LIGHT[1] + (TUBE_DARK[1] - TUBE_LIGHT[1]) * s;
+        o[k + 2] = TUBE_LIGHT[2] + (TUBE_DARK[2] - TUBE_LIGHT[2]) * s; o[k + 3] = 255;
+      }
     }
     tctx.putImageData(tubeImg, 0, 0);
-    gctx.drawImage(tubeCv, 0, 0, VW / 4, VH / 4);
   }
+  const tubeDarkAt = (fx, fy) => tubeLive && tubeShape[Math.min(VH - 1, Math.floor(fy * VH)) * VW + Math.min(VW - 1, Math.floor(fx * VW))] > 0.5;
+  // The glass: a slight vignette (22 % at the corners), and the bezel over the edges, bowed out a little and rounded
+  // at a tenth of the height, as the film's screen.
   const glass = Object.assign(document.createElement('canvas'), { width: EW, height: EH });
   { const g = glass.getContext('2d');
-    const v = g.createRadialGradient(EW / 2, EH / 2, EH * 0.3, EW / 2, EH / 2, EW * 0.6);
-    v.addColorStop(0, 'rgb(0 0 0 / 0)'); v.addColorStop(1, 'rgb(0 0 0 / 0.7)');
+    const v = g.createRadialGradient(EW / 2, EH / 2, EH * 0.3, EW / 2, EH / 2, Math.hypot(EW, EH) / 2);
+    v.addColorStop(0, 'rgb(0 0 0 / 0)'); v.addColorStop(1, 'rgb(0 0 0 / 0.22)');
     g.fillStyle = v; g.fillRect(0, 0, EW, EH);
-    g.beginPath(); g.rect(0, 0, EW, EH); g.roundRect(6, 6, EW - 12, EH - 12, EH * 0.14);
-    g.fillStyle = '#000'; g.fill('evenodd'); }
-  /** The monitor: the tube (or a dark one with no picture), the DIMI-O's bars and pointer, the glass. */
+    const ix = EW * 0.018, iy = EH * 0.018, r = EH * 0.1, x0 = ix, y0 = iy, x1 = EW - ix, y1 = EH - iy;
+    g.beginPath(); g.rect(0, 0, EW, EH);
+    g.moveTo(x0 + r, y0); g.quadraticCurveTo(EW / 2, y0 - 2 * iy, x1 - r, y0); g.quadraticCurveTo(x1, y0, x1, y0 + r);
+    g.quadraticCurveTo(x1 + 2 * ix, EH / 2, x1, y1 - r); g.quadraticCurveTo(x1, y1, x1 - r, y1);
+    g.quadraticCurveTo(EW / 2, y1 + 2 * iy, x0 + r, y1); g.quadraticCurveTo(x0, y1, x0, y1 - r);
+    g.quadraticCurveTo(x0 - 2 * ix, EH / 2, x0, y0 + r); g.quadraticCurveTo(x0, y0, x0 + r, y0); g.closePath();
+    g.fillStyle = '#07090d'; g.fill('evenodd'); }
+  /** The monitor: the tube (or an empty bright one with no picture), the DIMI-O's marks and pointer, the glass. */
   function paintEye(picture = true) {
     if (picture) {
       if (tubeDirty) { toTube(); tubeDirty = false; }
       ectx.imageSmoothingEnabled = true; ectx.drawImage(tubeCv, 0, 0, EW, EH);
-      ectx.globalCompositeOperation = 'screen'; ectx.globalAlpha = 0.45; ectx.drawImage(glowCv, 0, 0, EW, EH);
-      ectx.globalCompositeOperation = 'source-over'; ectx.globalAlpha = 1;
-    } else { ectx.fillStyle = `rgb(${TUBE_DARK.join(' ')})`; ectx.fillRect(0, 0, EW, EH); }
+    } else { ectx.fillStyle = TUBE_CSS.light; ectx.fillRect(0, 0, EW, EH); }
+    tubeLive = picture;
     if (organ.on || DIMI_ONLY) drawOrgan(ectx, EW, EH);
     ectx.drawImage(glass, 0, 0);
   }
@@ -1063,7 +1095,7 @@
   const top = el('div', 'cc-top');
   top.append(camera.transport.el, camera.picker.el, seqBtns.el, midiBtns.el, pairBtns.el);
   const eyeBox = el('div', 'dm-media dm-eye'); eyeBox.append(eyeCv, gridEl);
-  const eyePanel = createVideoPanel({ media: eyeBox, left: eyeName, aspect: '2 / 1' });
+  const eyePanel = createVideoPanel({ media: eyeBox, left: eyeName, aspect: '4 / 3' });
   const viewPanel = createVideoPanel({ media: viewBox, left: phoneLink });
   const left = el('div', 'dm-col'); left.append(eyePanel.el);
   const right = el('div', 'dm-col'); right.append(viewPanel.el);
@@ -1313,7 +1345,7 @@
       gotO.join('|') === wantO.join('|') && mem.stored.reduce((a, b) => a + b, 0) === 192, gotO.filter((x, r) => x !== wantO[r]).length + ' rows differ, e.g. ' + gotO[0] + ' ' + gotO[47]);
     const body = new Float32Array(SW * SH); for (let y = 0; y < SH; y++) for (let x = 0; x < SW / 2; x++) body[y * SW + x] = 1;
     const bodyBits = camBits(maskToOrgan(body, SW, SH));
-    d.assert('body mode reads the 256 x 128 person mask as 32 x 48 cells', organColumn(bodyBits, 0).length === O_NOTES && organColumn(bodyBits, 15).length === O_NOTES && organColumn(bodyBits, 16).length === 0);
+    d.assert('body mode reads the 256 x 192 person mask as 32 x 48 cells', organColumn(bodyBits, 0).length === O_NOTES && organColumn(bodyBits, 15).length === O_NOTES && organColumn(bodyBits, 16).length === 0);
     // A column with three lit rows opens those three pitches and releases the two that were open.
     const colOf = (rows) => { const c = new Uint8Array(O_NOTES); rows.forEach((r) => { c[r] = 1; }); return c; };
     organPlay(colOf([1, 2]), performance.now()); await T(150);
@@ -1482,9 +1514,11 @@
       panel('picture noise', 0); organCable.zero();
       d.assert('the DIMI-O\'s 32 x 48 rides the picture cable: zero knobs pass it, freeze holds it, flip changes it',
         passed === 3 && held && flipped > 200, `passed ${passed}, held ${held}, flipped ${flipped}`); }
-    // The video cable, on a test picture: every line its own grey and a white diagonal, so a slip or a shift shows.
+    // The video cable, on a test picture: every line its own colour and a white diagonal, so a slip or a shift shows.
+    // Green runs the whole 0 to 255, because the 4:3 crop has 240 lines and 180 greys would repeat lines; a line the
+    // picture already repeats (one, at the foot) cannot show a dropout and is let through.
     const tp = Object.assign(document.createElement('canvas'), { width: 640, height: 320 }), tc = tp.getContext('2d');
-    const grd = tc.createLinearGradient(0, 0, 0, 320); grd.addColorStop(0, 'rgb(40 40 40)'); grd.addColorStop(1, 'rgb(220 220 220)');
+    const grd = tc.createLinearGradient(0, 0, 0, 320); grd.addColorStop(0, 'rgb(40 0 40)'); grd.addColorStop(1, 'rgb(220 255 220)');
     tc.fillStyle = grd; tc.fillRect(0, 0, 640, 320);
     tc.strokeStyle = '#fff'; tc.lineWidth = 40; tc.beginPath(); tc.moveTo(0, 0); tc.lineTo(640, 320); tc.stroke();
     tc.fillStyle = '#000'; tc.fillRect(420, 30, 90, 70);
@@ -1509,10 +1543,10 @@
     d.assert('NEGATIVE CONTROL: with every video cable knob at 0 the picture leaves the cable unchanged and the reading is the one with no cable',
       zSame && zCounted === 0 && zv.counts.frames === 1 && readFrom === bentCv && zv.live === reading(rawCv) && zv.live.includes('1') && zv.live.includes('0'),
       `same ${zSame}, ${zCounted} counted, read from ${readFrom === bentCv ? 'the cable' : 'elsewhere'}`);
-    const rv = vTrial({ roll: 0.5 }, 3), off = rv.marks.roll;
+    const rv = vTrial({ roll: 0.5 }, 3), off = rv.marks.roll, rs = Math.round((0.5 * 6 * VH) / 48);   // a 4:3 picture is ${VH} lines
     const rolled = Array.from({ length: VH }, (_, y) => rowEq(rv.out, y, rv.raw, modV(y - off))).every(Boolean);
     d.assert('roll: the picture leaves slipped down by the rows recorded, wrapping, a little further each frame',
-      rolled && off === 30 && rv.frames.map((f) => f.marks.roll).join(',') === '10,20,30' && rv.counts.rolled === 3 && !rowEq(rv.out, 0, rv.raw, 0),
+      rolled && off === 3 * rs && rv.frames.map((f) => f.marks.roll).join(',') === [rs, 2 * rs, 3 * rs].join(',') && rv.counts.rolled === 3 && !rowEq(rv.out, 0, rv.raw, 0),
       `slipped ${rv.frames.map((f) => f.marks.roll).join(',')} rows, ${rv.counts.rolled} counted`);
     const hv = vTrial({ hold: 0.4 }), sh = hv.marks.shifts;
     let hOk = true;
@@ -1525,7 +1559,7 @@
     d.assert('hold: each line counted leaves shifted sideways by its own amount, every other line as it came',
       hOk && hN === hv.counts.held && hN > 30 && hN < VH, `${hN} lines shifted, ${hv.counts.held} counted`);
     const dv = vTrial({ dropout: 0.4 }), rep = new Set(dv.marks.repeated);
-    const dOk = Array.from({ length: VH }, (_, y) => (rep.has(y) ? rowEq(dv.out, y, dv.out, y - 1) && !rowEq(dv.out, y, dv.raw, y) : rowEq(dv.out, y, dv.raw, y))).every(Boolean);
+    const dOk = Array.from({ length: VH }, (_, y) => (rep.has(y) ? rowEq(dv.out, y, dv.out, y - 1) && (!rowEq(dv.out, y, dv.raw, y) || rowEq(dv.raw, y, dv.raw, y - 1)) : rowEq(dv.out, y, dv.raw, y))).every(Boolean);
     d.assert('dropout: every line counted repeats the line above it, the rest as they came',
       dOk && rep.size === dv.counts.repeated && rep.size > 10, `${rep.size} lines repeated, ${dv.counts.repeated} counted`);
     // The reading takes the broken picture: the threshold, and the person segmenter (stood in here, it is 14.7 MB).
@@ -1539,25 +1573,54 @@
     } };
     const bodyFlat = vTrial({}).live, bodyRolled = vTrial({ roll: 0.5 }).live;
     segmenter = realSeg; maskAt = 0;
-    // 10 picture lines are 3 of the 48 rows, so the rolled reading is the flat one 3 rows down.
+    // 15 of the 240 picture lines are 3 of the 48 rows, so the rolled reading is the flat one 3 rows down.
     const rowsOf = (t) => Array.from({ length: O_NOTES }, (_, r) => t.slice(r * O_STEPS, (r + 1) * O_STEPS));
     const fr = rowsOf(bodyFlat), rr = rowsOf(bodyRolled);
     const follow = rr.filter((x, r) => x === fr[(r - 3 + O_NOTES) % O_NOTES]).length;
-    d.assert('the reading takes the broken picture: threshold and body cutout both read the cable\'s canvas, and a roll of 10 lines moves the 32 x 48 bits 3 rows down',
+    d.assert('the reading takes the broken picture: threshold and body cutout both read the cable\'s canvas, and a roll of 15 lines moves the 32 x 48 bits 3 rows down',
       thrOk && segGot === bentCv && bodyRolled !== bodyFlat && follow >= O_NOTES - 2, `threshold ${thrOk}, segmenter got ${segGot === bentCv ? 'the cable' : 'elsewhere'}, ${follow} of 48 rows follow`);
     for (const [k] of VIDEO_KNOBS) panel(`video ${k}`, 0); vcable.zero();
-    // The monitor draws the 1971 way: one lit cell is a thin bar, the pointer a thin line, the organ's cells brighter.
+    // The monitor draws the 1971 way, on the bright ground: the pointer a dark line about a step wide and short of the
+    // ends, a stored note a dark dash one step long (a held note joins into a line), the organ's notes light rungs on
+    // the pointer, dash and rung one thickness.
     { const mon = Object.assign(document.createElement('canvas'), { width: EW, height: EH }), mc = mon.getContext('2d', { willReadFrequently: true });
       const cwPx = EW / O_STEPS, chPx = EH / O_NOTES, saved = Uint8Array.from(mem.stored), was = mem.mode;
-      mem.mode = 'keyboard'; mem.clear(); mem.stored[cellAt(20, 10)] = 1; mem.stored[cellAt(20, 5)] = 1; mem.head = 5;
-      mc.fillStyle = '#000'; mc.fillRect(0, 0, EW, EH); drawOrgan(mc, EW, EH);
-      const run = (r, s) => { const y = Math.round((r + 0.5) * chPx), a = mc.getImageData(Math.round(s * cwPx), y, Math.round(cwPx), 1).data;
-        let n = 0, top = 0; for (let i = 0; i < a.length; i += 4) { if (a[i] > 100) n++; top = Math.max(top, a[i]); } return { n, top }; };
-      const stored = run(20, 10), line = run(2, 5), got = run(20, 5), empty = run(2, 10);
+      mem.mode = 'keyboard'; mem.clear(); [[20, 10], [20, 11], [20, 5]].forEach(([r, s]) => { mem.stored[cellAt(r, s)] = 1; }); mem.head = 5;
+      mc.fillStyle = TUBE_CSS.light; mc.fillRect(0, 0, EW, EH); drawOrgan(mc, EW, EH, () => false);
+      const lumAt = (x, y) => { const a = mc.getImageData(Math.round(x), Math.round(y), 1, 1).data; return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]; };
+      const across = (x0, x1, y, dark = true) => { let n = 0; for (let x = Math.round(x0); x < Math.round(x1); x++) if ((lumAt(x, y) < 80) === dark) n++; return n; };
+      const down = (x, y0, y1, dark = true) => { let n = 0; for (let y = Math.round(y0); y < Math.round(y1); y++) if ((lumAt(x, y) < 80) === dark) n++; return n; };
+      const ptrW = across(5 * cwPx, 6 * cwPx, 10.5 * chPx), ptrTop = lumAt(5.5 * cwPx, 2), ptrMid = lumAt(5.5 * cwPx, EH / 2);
+      const heldLine = across(10 * cwPx, 12 * cwPx, 20.5 * chPx), dashTh = down(10.5 * cwPx, 19 * chPx, 22 * chPx);
+      const rungTh = down(5.5 * cwPx, 20 * chPx, 21 * chPx, false), rungDark = across(5 * cwPx, 6 * cwPx, 20.5 * chPx), offRung = across(5 * cwPx, 6 * cwPx, 20 * chPx + 1);
+      const empty = across(10 * cwPx, 11 * cwPx, 2.5 * chPx), ground = mc.getImageData(cwPx * 20.5, chPx * 2.5, 1, 1).data;
+      const stored = mc.getImageData(10.5 * cwPx, 20.5 * chPx, 1, 1).data;
       mem.stored.set(saved); mem.mode = was; mem.head = -1;
-      d.assert('the monitor draws bars, not boxes: stored bar, pointer and the organ\'s bar share one width under half a cell, the organ\'s brighter',
-        stored.n > 0 && stored.n < cwPx / 2 && Math.abs(line.n - stored.n) <= 1 && Math.abs(got.n - stored.n) <= 1 && got.top > stored.top + 30 && empty.n === 0,
-        `cell ${cwPx} px: stored bar ${stored.n} px at ${stored.top}, pointer ${line.n} px, received ${got.n} px at ${got.top}`); }
+      d.assert('the monitor draws the 1971 way: the pointer a line about a step wide and short of the ends, a held note one dash line, the organ\'s note a rung across the pointer as thick as a dash',
+        ptrW > cwPx / 2 && ptrW <= cwPx && ptrTop > 150 && ptrMid < 60 && heldLine === Math.round(12 * cwPx) - Math.round(10 * cwPx)
+        && dashTh > 1 && dashTh < chPx * 0.6 && rungTh === dashTh && rungDark === 0 && offRung === ptrW && empty === 0,
+        `step ${cwPx} px, row ${chPx} px: pointer ${ptrW} px wide, top ${ptrTop.toFixed(0)} mid ${ptrMid.toFixed(0)}, held line ${heldLine} px, dash ${dashTh} px, rung ${rungTh} px with ${rungDark} px of pointer left across it (${offRung} beside it)`);
+      const lumOf3 = (p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+      d.assert('the pointer and the stored notes are dark on the bright blue ground',
+        lumOf3(ground) > 150 && ground[2] > ground[0] + 60 && ptrMid < 60 && lumOf3(stored) < 60,
+        `ground ${[...ground].slice(0, 3).join(' ')}, pointer ${ptrMid.toFixed(0)}, stored ${[...stored].slice(0, 3).join(' ')}`); }
+    // The 1971 monitor's shape: the camera is cropped 4:3, the eye is drawn 4:3 and its panel lays out 4:3.
+    { const box = eyeBox.getBoundingClientRect(), ratio = box.width / box.height;
+      d.assert('the eye is 4:3: the camera crop, the drawn monitor and its panel on the page',
+        VW * 3 === VH * 4 && EW * 3 === EH * 4 && eyeCv.width * 3 === eyeCv.height * 4 && box.width > 0 && Math.abs(ratio - 4 / 3) < 0.03,
+        `crop ${VW}x${VH}, monitor ${eyeCv.width}x${eyeCv.height}, panel ${box.width.toFixed(0)}x${box.height.toFixed(0)}`); }
+    // A picture half white, half black, through the camera's port: what reads as lit is a dark shape on the monitor and
+    // the empty half is the bright blue. Mirrored, the white left of the camera is the monitor's right.
+    { const hp = Object.assign(document.createElement('canvas'), { width: 640, height: 480 }), hc = hp.getContext('2d');
+      hc.fillStyle = '#000'; hc.fillRect(0, 0, 640, 480); hc.fillStyle = '#fff'; hc.fillRect(0, 0, 320, 480);
+      for (const [k] of VIDEO_KNOBS) panel(`video ${k}`, 0);
+      mem.head = -1; grab(hp, 640, 480, performance.now()); paintEye();
+      const y = Math.round(EH / 2), px = (fx) => ectx.getImageData(Math.round(fx * EW), y, 1, 1).data;
+      const lumOf3 = (p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+      const empty = px(0.25), shape = px(0.75), litRight = mem.live[24 * O_STEPS + 28] === 1 && mem.live[24 * O_STEPS + 3] === 0;
+      d.assert('the monitor\'s empty area is the bright blue and a lit (shape) area is dark, as the 1971 film shows it',
+        litRight && lumOf3(empty) > 150 && empty[2] > empty[0] + 60 && lumOf3(shape) < 70,
+        `lit on the right ${litRight}, empty ${[...empty].slice(0, 3).join(' ')}, shape ${[...shape].slice(0, 3).join(' ')}`); }
     // Motion: a still picture plays nothing, a block that moves lights where it moved, the trail lets go in time.
     { const frameAt = (c0) => { const L = new Float32Array(O_CELLS); for (let r = 10; r < 20; r++) for (let c = c0; c < c0 + 4; c++) L[r * O_STEPS + c] = 255; return L; };
       motionT.set(true); panel('trail', 0.2); let t = 1000;
@@ -1584,7 +1647,7 @@
     const monitor = (knobs = {}, frames = 1) => {
       for (const [k] of VIDEO_KNOBS) panel(`video ${k}`, knobs[k] || 0);
       for (let k = 0; k < frames; k++) grab(fig, 640, 320, performance.now());
-      mem.head = 9; paintEye(); mem.head = -1; return { ...vcable.counts };
+      mem.head = 21; paintEye(); mem.head = -1;   // the pointer through the head, so its rungs show return { ...vcable.counts };
     };
     monitor();
     window.__demo.monitor = monitor;
