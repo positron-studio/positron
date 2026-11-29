@@ -41,3 +41,25 @@ INFERRED = reasoned, untested.
   the camera picking from it**. The dancer chooses when and which register, the stored chords choose what.
 - So: a square voice through a low-pass (cutoff a few times the fundamental), switched with a few milliseconds of
   ramp and a short tail, and a memory preset of chords that product mode picks from.
+
+## The film's chords, detected (MEASURED 2026-11-29)
+
+Chroma from the 12 strongest peaks (70 to 1400 Hz) in 0.5 s windows across the whole film, matched to the 24 major and
+minor triads, after a tuning offset of +16 cents from A440 was taken out; runs of 1 s or more kept, confidence mostly
+0.7 to 0.85. The dance, about 2:29 to 4:00:
+
+| time | chord | held |
+| --- | --- | --- |
+| 2:29 to 2:47 | F | about 16 s |
+| 2:47 to 2:51 | B flat | 4 s |
+| 2:51 to 3:07 | D flat | about 16 s |
+| 3:07 to 3:12 | C | 5 s |
+| 3:17 to 3:35 | B flat (one Dm window) | about 18 s |
+| 3:43 to 3:58 | A flat | about 15 s |
+| 4:00 | G | |
+
+- Only major triads, held 5 to 18 s, sliding by steps and thirds: +5, +3, -1, -2, -2, -1 semitones.
+- INFERRED: one major triad stored in every column, the dancer picking from it, the operator moving the DIMI-O's
+  semitone transpose by hand. Harmony slow and by hand, rhythm and register from the movement.
+- So the page's chords preset should be one major triad held, with the film's sequence F, B flat, D flat, C, B flat,
+  A flat, G as transpositions, not a four-chord cycle every 8 steps.
