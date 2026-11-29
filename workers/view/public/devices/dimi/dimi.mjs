@@ -181,3 +181,84 @@ export function patternImage(pattern, w = 64, h = 32) {
   return px;
 }
 export const bitsText = (bits) => Array.from({ length: ROWS }, (_, r) => Array.from(bits.slice(r * COLS, r * COLS + COLS)).join(''));
+
+// ── Kurenniemi's recordings as two layers: slices for the rhythm, grains for the noisescape ──
+
+/** The two defaults, by corpus id: the Andromatic tape (1968) and Sähkösoittimen ääniä (1971). */
+export const RHYTHM_TAPE = 'ia:videoplayback-13_202304/Erkki Kurenniemi - Antropoidien tanssi (Love Records, 1968).mp3';
+export const SCAPE_TAPE = 'ia:videoplayback-13_202304/Erkki Kurenniemi - Sähkösoittimen ääniä .mp3';
+
+const fileName = (u) => { try { return decodeURIComponent(new URL(u).pathname.split('/').pop()); } catch { return String(u); } };
+
+/**
+ * The playable audio rows of corpus.json, one per file name (the -13 and -14 items hold the same files),
+ * in corpus order, each `{ id, title, year, s, label }`. `durations` is durations.json's `items`.
+ */
+export function tapeList(items, durations = {}) {
+  const seen = new Set(), out = [];
+  for (const it of items || []) {
+    if (!it.file || it.http !== 200 || it.kind !== 'audio' || !/^audio\//.test(it.fileType || '')) continue;
+    const f = fileName(it.file);
+    if (seen.has(f)) continue;
+    seen.add(f);
+    const year = (it.when?.edtf || '').slice(0, 4);
+    const title = String(it.title || f).replace(/^Erkki Kurenniemi - /, '').trim();
+    const ms = durations[it.id]?.ms;
+    const s = ms ? Math.round(ms / 1000) : null;
+    out.push({ id: it.id, title, year, s, label: `${title}${year ? `, ${year}` : ''}${s ? `, ${s} s` : ''}` });
+  }
+  return out;
+}
+
+/**
+ * Onsets as energy rises: the RMS of each hop, minus the mean of the four before it, positive part.
+ * The recording is cut into `n` equal regions, turned by `shift` (a fraction of a region each step, so a
+ * reroll is repeatable), and the strongest rise in each region is its onset. Returns sample offsets, each
+ * the start of the hop with the largest rise, within one hop of the click that made it.
+ * @param {Float32Array[]} chans  one or more channels of equal length
+ */
+export function findOnsets(chans, { hop = 512, n = ROWS, shift = 0 } = {}) {
+  const len = chans[0]?.length || 0, frames = Math.floor(len / hop);
+  if (frames < n * 2) return Array.from({ length: n }, (_, k) => Math.floor((k * len) / n));
+  const rms = new Float32Array(frames);
+  for (let f = 0; f < frames; f++) {
+    let s = 0;
+    for (const c of chans) for (let i = f * hop, e = i + hop; i < e; i++) s += c[i] * c[i];
+    rms[f] = Math.sqrt(s / (hop * chans.length));
+  }
+  const rise = new Float32Array(frames);
+  for (let f = 1; f < frames; f++) {
+    let m = 0, k = 0;
+    for (let j = Math.max(0, f - 4); j < f; j++) { m += rms[j]; k++; }
+    rise[f] = Math.max(0, rms[f] - m / k);
+  }
+  // The last half second of a region is left out so a slice always has sound after it.
+  const per = frames / n, turn = ((shift * 0.618034) % 1) * per, tail = Math.min(per / 4, 44100 / 2 / hop);
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const a = turn + k * per;
+    let best = -1, at = Math.floor(a) % frames;
+    for (let f = Math.floor(a); f < Math.floor(a + per - tail); f++) {
+      const g = f % frames;
+      if (g === 0) continue;
+      if (rise[g] > best) { best = rise[g]; at = g; }
+    }
+    out.push(at * hop);
+  }
+  return out;
+}
+
+/**
+ * What the picture asks of the noisescape: level from how many cells are lit (none is silence), position
+ * in the recording from the lit cells' centre column, and rate from their centre row (top a little higher).
+ */
+export function scapeTarget(bits) {
+  let lit = 0, cx = 0, cy = 0;
+  for (let i = 0; i < CELLS; i++) if (bits[i]) { lit++; cx += i % COLS; cy += Math.floor(i / COLS); }
+  if (!lit) return { lit: 0, level: 0, pos: null, rate: 1 };
+  cx /= lit; cy /= lit;
+  return { lit, level: Math.sqrt(lit / CELLS), pos: 0.05 + 0.9 * (cx / (COLS - 1)), rate: 2 ** ((((ROWS - 1) / 2 - cy) * 2) / 12) };
+}
+
+/** One pole toward a target, `k` of the way each call. */
+export const glide = (from, to, k = 0.08) => from + (to - from) * k;
