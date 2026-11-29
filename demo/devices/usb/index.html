@@ -62,9 +62,10 @@
   node('input', 'device', 'audio input');
   node('scope', 'screen', 'scope');
   node('timer', 'engine', 'key to sound');
+  node('player', 'device', 'MIDI keyboard');
 
   const P = {
-    KEYS: id('keys', 'midi-out'), PADS: id('pads', 'midi-out'),
+    KEYS: id('keys', 'midi-out'), PADS: id('pads', 'midi-out'), PLAYER: id('player', 'midi-out'),
     CIRCUIT: id('circuit', 'midi-in'), CIRCUIT_V: id('circuit', 'value-in'), CIRCUIT_A: id('circuit', 'audio-out'),
     LIGHTS_IN: id('lights', 'midi-in'), LIGHTS_OUT: id('lights', 'midi-out'), LEDS: id('leds', 'midi-in'),
     INPUT_IN: id('input', 'audio-in'), INPUT_OUT: id('input', 'audio-out'),
@@ -74,6 +75,7 @@
   const port = (p) => bay.addPort({ label: p.id.split(':').slice(1).join(':'), ...p });
   port({ id: P.KEYS, dir: 'out', medium: 'midi', emits: ['note'] });
   port({ id: P.PADS, dir: 'out', medium: 'midi', emits: ['note'] });
+  port({ id: P.PLAYER, dir: 'out', medium: 'midi', emits: ['note', 'cc'] });
   for (const m of MACROS) port({ id: knobOut(m), dir: 'out', medium: 'value', shape: { of: 'param' } });
   port({ id: P.CIRCUIT, dir: 'in', medium: 'midi', accepts: ['note', 'cc'], never: ['sysex'], deliver: toCircuit });
   port({ id: P.CIRCUIT_V, dir: 'in', medium: 'value', shape: { of: 'param', names: MACROS.map((m) => m.name) },
@@ -168,14 +170,43 @@
     knobsOn(!!out);
     pb?.refresh();
   }
+  // A MIDI keyboard (an MK-425 or any other) plays the Circuit on the keys channel. The Circuit's own input is never
+  // offered: what it sends back would loop into it.
+  let player = null, playerAt = 0;
+  const players = () => [...(access?.inputs?.values() || [])].filter((i) => !/circuit/i.test(i.name || '') && i.state !== 'disconnected');
+  function fromPlayer(e) {
+    const [st, d1, d2] = e.data, t = st & 0xF0;
+    if (t === 0x90 || t === 0x80) {
+      const v = t === 0x90 ? d2 : 0;
+      bay.send(P.PLAYER, { cls: 'note', ch: synthCh, d1, d2: v });
+      kb.lightNote?.(d1, v > 0);
+    } else if (t === 0xB0) bay.send(P.PLAYER, { cls: 'cc', ch: synthCh, d1, d2 });
+  }
+  function pickPlayer(i) {
+    const all = players();
+    if (player) player.onmidimessage = null;
+    player = null;
+    if (!all.length) { keyboards.el.hidden = true; drop(P.PLAYER, P.CIRCUIT); drop(P.PLAYER, P.TIMER_M); pb?.refresh(); return; }
+    playerAt = (i + all.length) % all.length;
+    player = all[playerAt];
+    player.onmidimessage = fromPlayer;
+    keyboards.options(all.map((x) => x.name), playerAt); keyboards.show(player.name, playerAt);
+    keyboards.el.hidden = false;
+    hold(P.PLAYER, P.CIRCUIT); hold(P.PLAYER, P.TIMER_M);
+    d.log(`${player.name} plays the Circuit`, 'ok');
+    pb?.refresh();
+  }
+  const keyboards = createPicker({ what: 'keyboard', prev: () => pickPlayer(playerAt - 1), next: () => pickPlayer(playerAt + 1), onPick: pickPlayer });
+  keyboards.el.hidden = true;
   async function connectMidi() {
     if (SELFCHECK) { standIn(); return; }
     if (!navigator.requestMIDIAccess) { d.set('Circuit', 'no MIDI'); d.log('This browser has no Web MIDI', 'warn'); return; }
     if (access && (!lightsWanted || access.sysexEnabled)) { pickOutput(); return; }
     try { access = await navigator.requestMIDIAccess({ sysex: lightsWanted }); }
     catch (e) { d.set('Circuit', 'refused'); d.log(`MIDI refused: ${e.message}`, 'warn'); return; }
-    access.onstatechange = () => pickOutput();
+    access.onstatechange = () => { pickOutput(); if (!player || player.state === 'disconnected') pickPlayer(0); };
     pickOutput();
+    pickPlayer(0);
   }
 
   // ── the pad lights: a drum note lights its pad, and the light goes out 150 ms later ──
@@ -222,6 +253,7 @@
       echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
     src = ctx.createMediaStreamSource(stream);
     src.connect(analyser);
+    if (listening) src.connect(monitor());
     const track = stream.getAudioTracks()[0], set = track?.getSettings() || {};
     devices = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === 'audioinput');
     devAt = Math.max(0, devices.findIndex((x) => x.deviceId === set.deviceId));
@@ -229,6 +261,14 @@
     inputs.el.hidden = devices.length < 2;
     d.log(`input: ${track?.label || 'an input'}, echo ${set.echoCancellation}, noise ${set.noiseSuppression}, gain ${set.autoGainControl}`, 'ok');
     hold(P.INPUT_OUT, P.SCOPE); hold(P.INPUT_OUT, P.TIMER_A); pb?.refresh();
+  }
+  let listening = false, mon = null;
+  const monitor = () => { if (!mon) { mon = ctx.createGain(); mon.gain.value = 1; mon.connect(ctx.destination); } return mon; };
+  function setListen(on) {
+    listening = on;
+    if (!src) return;
+    if (on) src.connect(monitor()); else { try { src.disconnect(mon); } catch { /* not connected */ } }
+    d.log(on ? 'listening to the input here (use an interface, a microphone would howl)' : 'not listening', on ? 'warn' : '');
   }
   function closeInput() {
     stream?.getTracks().forEach((t) => t.stop());
@@ -348,6 +388,8 @@
     onPick: (ch) => { releaseAll(); kb.panic?.(); synthCh = ch; d.log(`the keys and macros play Synth ${ch} on channel ${ch}`); } });
   const lightsT = createToggle({ label: 'lights', checked: false, title: 'a drum pad lights its pad on the Circuit',
     onChange: (on) => setLights(on) });
+  const listenT = createToggle({ label: 'listen', checked: false, title: 'play the input out of this computer: with an interface, never with the microphone',
+    onChange: (on) => setListen(on) });
   const btns = createButtonGroup({ buttons: [
     { id: 'midi', label: 'Circuit', title: 'find the Circuit over USB MIDI', onPress: () => connectMidi() },
     { id: 'input', label: 'input', title: 'hear the Circuit through an audio input',
@@ -360,7 +402,7 @@
     { flowing: (l) => (l.medium === 'audio' || l.from.endsWith('audio-out') ? !!src && peak > 0.002 : !!out) });
 
   const top = el('div', 'cc-top');
-  top.append(btns.el, synth.el, lightsT.el, inputs.el);
+  top.append(btns.el, synth.el, lightsT.el, listenT.el, inputs.el, keyboards.el);
   d.stack.add(top, wave.el, knobGrid.el, pads.el, host, pb.el);
   window.__demo.bay = bay;
   window.__demo.probe = () => ({ out: out?.name || '', sysex: !!access?.sysexEnabled, input: !!stream, synthCh,
