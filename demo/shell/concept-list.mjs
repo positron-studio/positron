@@ -47,6 +47,7 @@ export const CONCEPTS = [
   { id: 'devices/knobs', title: 'Circuit on Pi screen', say: 'The Circuit\'s knobs over its drum grid on the Pi\'s small screen, simulated.' },
   { id: 'devices/hdmi', title: 'Pi HDMI screen', say: 'The Pi\'s camera or a test pattern full screen on its HDMI, drawn by the GPU.' },
   { id: 'devices/dimi', title: 'DIMI camera', say: 'A camera writes a 32 x 48 memory that plays an organ. The cables between the parts can break.' },
+  { id: 'devices/cable', title: 'Broken cables', say: 'Four cables of the DIMI-O break on purpose. Watch each frame and tick fail where it happens.' },
   // why: lessons/kit-concept-list.md#draw
   { id: 'radio/blend', title: 'Blend', say: 'Listen to Vikerraadio and Ida Radio Tallinn live and blend between them on a crossfader.' },
   { id: 'radio/tuner', title: 'Tuner', say: 'Turn one dial across four live stations, as on an old AM set, with noise and a whistle in between.' },

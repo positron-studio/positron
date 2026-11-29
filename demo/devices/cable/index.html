@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>Broken cables</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/concept.css">
+<style>
+  .cc-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .cb-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .cc-h { margin: 0; font-size: 14px; color: var(--dim); font-weight: 500; }
+  /* What enters, the cable, what leaves: the two ends at the picture's own 2:3, the cable takes the rest. */
+  .cb-run { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 8px; align-items: stretch; }
+  .cb-end, .cb-line { height: 96px; border: 1px solid var(--line); border-radius: 2px; background: #07090d; overflow: hidden; }
+  .cb-end canvas, .cb-line canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+  .cb-ends { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 8px; font: 400 11px/1.4 var(--mono); color: var(--dim2); }
+  .cb-ends span:last-child { text-align: right; }
+  .cb-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+  .cb-row > .pos-knob-bank { min-width: 0; max-width: 100%; }
+  .cb-counts { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 400 12px/1.5 var(--mono); color: var(--dim); }
+  .cb-count { display: inline-flex; gap: 6px; }
+  .cb-count b { font-weight: 400; color: var(--fg); font-variant-numeric: tabular-nums; }
+  .cb-stack { display: flex; flex-direction: column; gap: 24px; }
+</style>
+<script type="module">
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { createPatchbay, MEDIUM_COLOURS } from '/shell/patchbay.mjs';
+  import { createButtonGroup } from '/shell/button-group.mjs';
+  import { createToggle } from '/shell/toggle.mjs';
+  import { createKnob, createKnobBank } from '/shell/knob.mjs';
+  import { W, H, CELLS, TRAVEL_MS, FRAME_MS, STEP_MS, testFrame, hamming, same, columnOf,
+    createVideoCable, createPictureCable, createClockCable, createColumnCable } from '/devices/cable/cable.mjs';
+
+  // A patch whose cables break on purpose: a test picture through an analog video cable and a digital picture cable
+  // into a 32 x 48 memory, a sequencer's clock through a clock cable moving the memory's pointer, and the column under
+  // the pointer through a column cable to the organ's keys. Each cable is drawn as a line its packets travel along,
+  // slowed to TRAVEL_MS so they can be followed, and each fault is drawn where it happens. Silent: nothing sounds.
+  // A visit opens nothing. `?seed=` changes the accidents.
+  const q = new URLSearchParams(location.search);
+  const requests = [];
+  if (SELFCHECK) {
+    performance.setResourceTimingBufferSize?.(5000);
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) requests.push(e.name); }).observe({ type: 'resource', buffered: true });
+  }
+  const d = mount({ name: 'Broken cables', what: '', readout: null, index: '/', indexLabel: 'positron' });
+  conceptNav('devices/cable');
+
+  // ── the bay ──
+  const S = 'web';
+  const P = {
+    CAM: `${S}:camera:video-out`,
+    V_IN: `${S}:video:video-in`, V_OUT: `${S}:video:video-out`, V_V: `${S}:video:value-in`,
+    P_IN: `${S}:picture:video-in`, P_OUT: `${S}:picture:video-out`, P_V: `${S}:picture:value-in`,
+    M_IN: `${S}:memory:video-in`, M_CLK: `${S}:memory:clock-in`, M_OUT: `${S}:memory:video-out`,
+    SEQ: `${S}:seq:clock-out`,
+    C_IN: `${S}:clock:clock-in`, C_OUT: `${S}:clock:clock-out`, C_V: `${S}:clock:value-in`,
+    K_IN: `${S}:column:video-in`, K_OUT: `${S}:column:video-out`, K_V: `${S}:column:value-in`,
+    ORGAN: `${S}:organ:video-in`, KNOBS: `${S}:knobs:value-out`,
+  };
+  const bay = createBay();
+  const node = (id, kind, label) => bay.addNode({ id: `${S}:${id}`, kind, label, place: 'browser' });
+  node('camera', 'device', 'test picture');
+  node('video', 'engine', 'video cable');
+  node('picture', 'engine', 'picture cable');
+  node('seq', 'engine', 'sequencer');
+  node('clock', 'engine', 'clock cable');
+  node('memory', 'store', 'memory 32x48');
+  node('column', 'engine', 'column cable');
+  node('organ', 'screen', 'organ keys');
+  node('knobs', 'person', 'cable knobs');
+
+  const SEED = Math.max(1, Math.floor(Number(q.get('seed')) || 1));
+  const video = createVideoCable({ seed: SEED });
+  const picture = createPictureCable({ seed: SEED + 1 });
+  const clock = createClockCable({ seed: SEED + 2 });
+  const column = createColumnCable({ seed: SEED + 3 });
+  const CABLES = { video, picture, clock, column };
+
+  // What each end saw, for the drawing and the checks.
+  const LOG = 240;
+  const push = (a, x) => { a.push(x); if (a.length > LOG) a.shift(); };
+  const seen = { src: [], vOut: [], pOut: [], ticksIn: [], ticksOut: [], colsIn: [], colsOut: [] };
+  const mem = { bits: new Uint8Array(CELLS), ptr: -1 };
+  let lastVOut = null, lastPOut = null, lastPOutAt = -1e9, lastTickAt = -1e9, lastColAt = -1e9;
+
+  const PIC = { w: W, h: H, bits: 1 }, COLUMN = { w: 1, h: H, bits: 1 };
+  // The knobs' one value-out reaches all four cables; each takes only the names that start with its own.
+  const tuner = (cable, name) => (ev) => { const [part, k] = String(ev.name).split(' '); if (part === name) cable.tune(k, ev.value); };
+  const port = (p) => bay.addPort(p);
+  port({ id: P.CAM, dir: 'out', medium: 'video', label: 'camera:video-out', shape: PIC });
+  port({ id: P.V_IN, dir: 'in', medium: 'video', label: 'video:video-in', shape: PIC, deliver: (ev) => video.put(ev.bits, ev.at, { n: ev.n }) });
+  port({ id: P.V_OUT, dir: 'out', medium: 'video', label: 'video:video-out', shape: PIC });
+  port({ id: P.V_V, dir: 'in', medium: 'value', label: 'video:value-in', shape: { of: 'param' }, deliver: tuner(video, 'video') });
+  port({ id: P.P_IN, dir: 'in', medium: 'video', label: 'picture:video-in', shape: PIC, deliver: (ev) => picture.put(ev.bits, ev.at, { n: ev.n }) });
+  port({ id: P.P_OUT, dir: 'out', medium: 'video', label: 'picture:video-out', shape: PIC });
+  port({ id: P.P_V, dir: 'in', medium: 'value', label: 'picture:value-in', shape: { of: 'param' }, deliver: tuner(picture, 'picture') });
+  port({ id: P.M_IN, dir: 'in', medium: 'video', label: 'memory:video-in', shape: PIC, deliver: (ev) => { mem.bits = ev.bits; } });
+  // Each tick that arrives moves the pointer one column, and the column under it leaves for the organ.
+  port({ id: P.M_CLK, dir: 'in', medium: 'clock', label: 'memory:clock-in', deliver: (ev) => {
+    mem.ptr = (mem.ptr + 1) % W;
+    const c = mem.ptr;
+    bay.send(P.M_OUT, { bits: columnOf(mem.bits, c), near: [columnOf(mem.bits, c - 1), columnOf(mem.bits, c + 1)], step: c, at: ev.at });
+  } });
+  port({ id: P.M_OUT, dir: 'out', medium: 'video', label: 'memory:video-out', shape: COLUMN });
+  port({ id: P.SEQ, dir: 'out', medium: 'clock', label: 'seq:clock-out', emits: ['tick'] });
+  port({ id: P.C_IN, dir: 'in', medium: 'clock', label: 'clock:clock-in', deliver: (ev) => { push(seen.ticksIn, { n: ev.n, at: ev.at }); clock.put(ev.n, ev.at); } });
+  port({ id: P.C_OUT, dir: 'out', medium: 'clock', label: 'clock:clock-out', emits: ['tick'] });
+  port({ id: P.C_V, dir: 'in', medium: 'value', label: 'clock:value-in', shape: { of: 'param' }, deliver: tuner(clock, 'clock') });
+  port({ id: P.K_IN, dir: 'in', medium: 'video', label: 'column:video-in', shape: COLUMN, deliver: (ev) => {
+    push(seen.colsIn, { bits: ev.bits, near: ev.near, step: ev.step, at: ev.at }); column.put({ bits: ev.bits, near: ev.near }, ev.at, { step: ev.step });
+  } });
+  port({ id: P.K_OUT, dir: 'out', medium: 'video', label: 'column:video-out', shape: COLUMN });
+  port({ id: P.K_V, dir: 'in', medium: 'value', label: 'column:value-in', shape: { of: 'param' }, deliver: tuner(column, 'column') });
+  port({ id: P.ORGAN, dir: 'in', medium: 'video', label: 'organ:video-in', shape: COLUMN, deliver: (ev) => { lastColAt = ev.at; } });
+  port({ id: P.KNOBS, dir: 'out', medium: 'value', label: 'knobs:value-out', shape: { of: 'param' } });
+
+  const WANT = [[P.CAM, P.V_IN], [P.V_OUT, P.P_IN], [P.P_OUT, P.M_IN], [P.SEQ, P.C_IN], [P.C_OUT, P.M_CLK],
+    [P.M_OUT, P.K_IN], [P.K_OUT, P.ORGAN], [P.KNOBS, P.V_V], [P.KNOBS, P.P_V], [P.KNOBS, P.C_V], [P.KNOBS, P.K_V]];
+  for (const [a, b] of WANT) {
+    const r = bay.link(a, b, [], { site: S });
+    if (!r.ok) d.log(`${a} -> ${b} refused: ${r.why}`, 'warn');
+  }
+  const sentOn = (a, b) => bay.links().find((l) => l.from === a && l.to === b)?.sent ?? -1;
+
+  // ── the clock of the patch: one function of time, so a check can run it faster than the wall ──
+  let playing = false, nextFrame = 0, nextTick = 0, frameN = 0, tickN = 0;
+  function begin(now) { nextFrame = now; nextTick = now; }
+  /** Everything due by `now`, in the order a packet meets the parts. */
+  function advance(now) {
+    if (playing) {
+      while (nextFrame <= now) {
+        const bits = testFrame(frameN);
+        push(seen.src, { n: frameN, bits, at: nextFrame });
+        bay.send(P.CAM, { bits, n: frameN, at: nextFrame });
+        frameN++; nextFrame += FRAME_MS;
+      }
+      while (nextTick <= now) { bay.send(P.SEQ, { cls: 'tick', n: tickN++, at: nextTick, ms: STEP_MS }); nextTick += STEP_MS; }
+    }
+    for (const pk of video.take(now)) { lastVOut = pk; push(seen.vOut, pk); bay.send(P.V_OUT, { bits: pk.out, n: pk.n, at: pk.due }); }
+    for (const pk of picture.take(now)) { lastPOut = pk; lastPOutAt = pk.due; push(seen.pOut, pk); bay.send(P.P_OUT, { bits: pk.out, n: pk.n, at: pk.due }); }
+    for (const pk of clock.take(now)) { lastTickAt = pk.due; push(seen.ticksOut, { n: pk.data, at: pk.due, double: !!pk.double }); bay.send(P.C_OUT, { cls: 'tick', n: pk.data, at: pk.due }); }
+    for (const pk of column.take(now)) { push(seen.colsOut, pk); bay.send(P.K_OUT, { bits: pk.played, at: pk.due }); }
+  }
+  function resetAll() {
+    for (const c of Object.values(CABLES)) c.reset();
+    for (const k of Object.keys(seen)) seen[k].length = 0;
+    mem.bits = new Uint8Array(CELLS); mem.ptr = -1; frameN = 0; tickN = 0;
+    lastVOut = lastPOut = null; lastPOutAt = lastTickAt = lastColAt = -1e9;
+  }
+
+  // ── controls: every knob is a param on the knobs' one value-out, read by the cable it names ──
+  const turn = (name, value) => bay.send(P.KNOBS, { of: 'param', name, value });
+  const knobs = {};
+  const knob = (cable, to, name, o) => (knobs[`${cable} ${name}`] = createKnob({ value: 0, ...o, onInput: (v) => turn(`${cable} ${name}`, v) }));
+  const vKnobs = [
+    knob('video', P.V_V, 'hold', { label: 'hold', min: 0, max: 1, step: 0.01, title: 'lines jitter sideways: the line sync is lost' }),
+    knob('video', P.V_V, 'roll', { label: 'roll', min: 0, max: 1, step: 0.01, title: 'the picture slips down every frame: the frame sync is lost' }),
+    knob('video', P.V_V, 'dropout', { label: 'dropout', min: 0, max: 1, step: 0.01, title: 'a line repeats the one above it' }),
+    knob('video', P.V_V, 'bars', { label: 'bars', min: 0, max: 1, step: 0.01, title: 'a band of inverted lines drifts down' }),
+    knob('video', P.V_V, 'flicker', { label: 'flicker', min: 0, max: 1, step: 0.01, title: 'a whole frame goes dark with this chance' }),
+    knob('video', P.V_V, 'snow', { label: 'snow', min: 0, max: 1, step: 0.01, title: 'single bits flip at random' }),
+  ];
+  const pKnobs = [
+    knob('picture', P.P_V, 'drop', { label: 'drop', min: 0, max: 1, step: 0.01, title: 'each picture is lost with this chance' }),
+    knob('picture', P.P_V, 'delayMs', { label: 'delay', min: 0, max: 2000, step: 10, unit: 'ms', title: 'each picture waits this long' }),
+    knob('picture', P.P_V, 'flip', { label: 'flip', min: 0, max: 1, step: 0.01, title: 'bits flip with this chance, up to one in ten' }),
+  ];
+  const pFreeze = createToggle({ label: 'freeze', title: 'no picture gets through, they pile up at the input', onChange: (on) => turn('picture freeze', on) });
+  const cKnobs = [
+    knob('clock', P.C_V, 'miss', { label: 'miss', min: 0, max: 1, step: 0.01, title: 'a tick is lost with this chance, and the pointer stalls' }),
+    knob('clock', P.C_V, 'double', { label: 'double', min: 0, max: 1, step: 0.01, title: 'a tick comes twice with this chance, and the pointer skips' }),
+    knob('clock', P.C_V, 'wobble', { label: 'wobble', min: 0, max: 0.45, step: 0.01, title: 'each tick moves by up to this part of a step' }),
+  ];
+  const kKnobs = [
+    knob('column', P.K_V, 'drop', { label: 'drop', min: 0, max: 1, step: 0.01, title: 'each note of the column is lost with this chance' }),
+    knob('column', P.K_V, 'stick', { label: 'stick', min: 0, max: 1, step: 0.01, title: 'a released note stays on with this chance, until it is played again' }),
+    knob('column', P.K_V, 'slip', { label: 'slip', min: 0, max: 1, step: 0.01, title: 'the organ gets a neighbouring column with this chance' }),
+  ];
+
+  const play = createButtonGroup({ buttons: [{ id: 'play', icon: 'play', label: 'play the patch', onPress: () => (playing ? stop() : start()) }] });
+  function start() { if (playing) return; resetAll(); playing = true; begin(performance.now()); play.setIcon('play', 'stop', 'stop the patch'); }
+  function stop() { playing = false; play.setIcon('play', 'play', 'play the patch'); }
+
+  // ── drawing ──
+  const css = getComputedStyle(document.documentElement);
+  const C = { fg: css.getPropertyValue('--fg').trim() || '#e6e6e6', dim: css.getPropertyValue('--dim2').trim() || '#6a7280',
+    warn: css.getPropertyValue('--warn').trim() || '#e0b060', bad: css.getPropertyValue('--bad').trim() || '#e0908a', bg: '#07090d' };
+  const box = (cls) => { const b = el('div', cls); const cv = document.createElement('canvas'); b.append(cv); return { el: b, cv, ctx: cv.getContext('2d') }; };
+  function fit(c) {
+    const r = window.devicePixelRatio || 1, w = Math.max(1, Math.round(c.cv.clientWidth * r)), h = Math.max(1, Math.round(c.cv.clientHeight * r));
+    if (c.cv.width !== w || c.cv.height !== h) { c.cv.width = w; c.cv.height = h; }
+    c.ctx.setTransform(1, 0, 0, 1, 0, 0); c.ctx.fillStyle = C.bg; c.ctx.fillRect(0, 0, w, h);
+    return { w, h, r };
+  }
+  /** A picture at (x, y), `pw` wide; bits that differ from `ref` in the damage colour. */
+  function paintBits(ctx, bits, x, y, pw, ref = null, alpha = 1) {
+    const s = pw / W;
+    ctx.globalAlpha = alpha;
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+      const i = r * W + c, on = bits[i], hurt = ref && !!ref[i] !== !!on;
+      if (!on && !hurt) continue;
+      ctx.fillStyle = hurt ? (on ? C.warn : 'rgba(224,176,96,0.35)') : C.fg;
+      ctx.fillRect(x + c * s, y + r * s, Math.ceil(s), Math.ceil(s));
+    }
+    ctx.globalAlpha = 1;
+  }
+  function paintCol(ctx, bits, x, y, cw, h, colour, ref = null) {
+    const s = h / H;
+    for (let r = 0; r < H; r++) {
+      const hurt = ref && !!ref[r] !== !!bits[r];
+      if (!bits[r] && !hurt) continue;
+      ctx.fillStyle = hurt ? (bits[r] ? C.warn : 'rgba(224,176,96,0.35)') : colour;
+      ctx.fillRect(x, y + r * s, cw, Math.max(1, s - 0.5));
+    }
+  }
+  const ring = (ctx, x, y, rad, a) => { ctx.globalAlpha = 1 - a; ctx.strokeStyle = C.bad; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, rad * (1 + a), 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; };
+  const wire = (ctx, w, h, medium, r) => { ctx.strokeStyle = MEDIUM_COLOURS[medium]; ctx.globalAlpha = 0.5; ctx.lineWidth = 2 * r; ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke(); ctx.globalAlpha = 1; };
+
+  /** A picture cable's line: thumbnails along it, the damage shown from the point it happened, a pile when frozen. */
+  function drawPictures(c, cable, now) {
+    const { w, h, r } = fit(c), ctx = c.ctx;
+    wire(ctx, w, h, 'video', r);
+    const tw = Math.min((h * 0.6 * W) / H, w / 7), th = (tw * H) / W, y = (h - th) / 2;
+    cable.pile.slice(-10).forEach((p, i) => paintBits(ctx, p.data, 2 * r + i * 3 * r, y - i * 2 * r + 9 * r, tw, null, 0.35 + i * 0.05));
+    for (const f of cable.flight(now)) {
+      const x = f.x * (w - tw);
+      if (f.pk.drop && f.hurt) { paintBits(ctx, f.pk.data, x, y, tw, null, 1 - f.fade); ring(ctx, x + tw / 2, h / 2, tw / 2, f.fade); continue; }
+      paintBits(ctx, f.hurt ? f.pk.out : f.pk.data, x, y, tw, f.hurt ? f.pk.data : null);
+      ctx.strokeStyle = C.dim; ctx.lineWidth = r; ctx.strokeRect(x, y, tw, th);
+    }
+  }
+  function drawClock(c, now) {
+    const { w, h, r } = fit(c), ctx = c.ctx;
+    wire(ctx, w, h, 'clock', r);
+    for (const f of clock.flight(now)) {
+      const x = 3 * r + f.x * (w - 6 * r);
+      if (f.pk.drop && f.hurt) { ring(ctx, x, h / 2, 6 * r, f.fade); continue; }
+      ctx.fillStyle = f.pk.double ? C.warn : f.hurt && clock.set.wobble ? C.warn : MEDIUM_COLOURS.clock;
+      ctx.fillRect(x - 1.5 * r, h * 0.25, 3 * r, h * 0.5);
+    }
+  }
+  function drawColumns(c, now) {
+    const { w, h, r } = fit(c), ctx = c.ctx;
+    wire(ctx, w, h, 'video', r);
+    const cw = 6 * r;
+    for (const f of column.flight(now)) {
+      const x = f.x * (w - cw - 6 * r);
+      if (f.pk.drop) continue;
+      paintCol(ctx, f.hurt ? f.pk.out : f.pk.data.bits, x, 0, cw, h, C.fg, f.hurt ? f.pk.data.bits : null);
+      if (f.hurt) for (const row of f.pk.marks.lost || []) { const a = Math.min(1, (now - (f.pk.t0 + f.pk.at * (f.pk.nom - f.pk.t0))) / 300); if (a < 1) ring(ctx, x + cw / 2, (row + 0.5) * (h / H), 2 * r, a); }
+    }
+    // A stuck note stays at the organ's end of the cable until its row is played again.
+    paintCol(ctx, column.stuck, w - 4 * r, 0, 4 * r, h, C.warn);
+  }
+  /** The last 32 columns as a roll, newest on the right. */
+  function drawRoll(c, cols, key, ref) {
+    const { w, h } = fit(c), ctx = c.ctx, cw = w / W;
+    cols.slice(-W).forEach((k, i, a) => paintCol(ctx, k[key], (W - a.length + i) * cw, 0, Math.ceil(cw), h, C.fg, ref ? ref(k) : null));
+  }
+  /** Ticks of the last few seconds as lines, the newest at the top, so missing, doubled and uneven ones show. */
+  function drawTicks(c, ticks, now) {
+    const { w, h, r } = fit(c), ctx = c.ctx, span = 16 * STEP_MS;
+    for (const t of ticks) {
+      const y = ((now - t.at) / span) * h;
+      if (y < 0 || y > h) continue;
+      ctx.fillStyle = t.double ? C.warn : MEDIUM_COLOURS.clock;
+      ctx.fillRect(0, y, w, Math.max(1, r * 1.5));
+    }
+  }
+  function drawPic(c, bits) { const { w, h } = fit(c); if (bits) paintBits(c.ctx, bits, 0, 0, Math.min(w, (h * W) / H)); }
+
+  // ── the page ──
+  const said = (cells) => { const wr = el('div', 'cb-counts'); const set = () => wr.replaceChildren(...cells().map(([k, v]) => {
+    const s = el('span', 'cb-count'); s.append(el('span', '', k), el('b', '', String(v))); return s; })); set(); return { el: wr, set }; };
+  function section(title, ends, knobList, extra, counts) {
+    const s = el('div', 'cb-sec');
+    const inB = box('cb-end'), lineB = box('cb-line'), outB = box('cb-end');
+    const run = el('div', 'cb-run'); run.append(inB.el, lineB.el, outB.el);
+    const lab = el('div', 'cb-ends'); lab.append(el('span', '', ends[0]), el('span', '', ''), el('span', '', ends[1]));
+    const row = el('div', 'cb-row'); row.append(createKnobBank(knobList).el, ...extra.map((x) => x.el || x));
+    s.append(el('h3', 'cc-h', title), lab, run, row, counts.el);
+    return { el: s, inB, lineB, outB, counts };
+  }
+  const vSec = section('video cable', ['in', 'out'], vKnobs, [], said(() => [['frames', video.counts.in], ['held', video.counts.held], ['rolled', video.counts.rolled],
+    ['repeated', video.counts.repeated], ['barred', video.counts.barred], ['flickered', video.counts.flickered], ['snow', video.counts.snowed]]));
+  const pSec = section('picture cable', ['in', 'memory'], pKnobs, [pFreeze], said(() => [['pictures', picture.counts.in], ['dropped', picture.counts.dropped],
+    ['flipped', picture.counts.flipped], ['frozen', picture.counts.frozen], ['lag ms', picture.counts.passed ? picture.counts.lagMs : 0]]));
+  const cSec = section('clock cable', ['ticks', 'pointer'], cKnobs, [], said(() => [['ticks', clock.counts.in], ['missed', clock.counts.missed],
+    ['doubled', clock.counts.doubled], ['wobbled', clock.counts.wobbled]]));
+  const kSec = section('column cable', ['memory', 'organ'], kKnobs, [], said(() => [['columns', column.counts.in], ['dropped', column.counts.dropped],
+    ['stuck', column.counts.stuck], ['slipped', column.counts.slipped]]));
+  const SECS = [vSec, pSec, cSec, kSec];
+
+  // The patchbay's wires are lit while packets leave their cable, so a frozen or broken cable goes dark there too.
+  let vt = 0, live = !SELFCHECK;
+  const clockNow = () => (live ? performance.now() : vt);
+  const recent = (at, ms) => clockNow() - at < ms;
+  const flowing = (l) => (l.from === P.CAM || l.from === P.SEQ ? playing
+    : l.from === P.V_OUT ? playing && !!lastVOut && recent(lastVOut.due, 400)
+    : l.from === P.P_OUT ? recent(lastPOutAt, 400)
+    : l.from === P.C_OUT ? recent(lastTickAt, STEP_MS * 2.5)
+    : l.from === P.M_OUT ? playing && recent(lastTickAt, STEP_MS * 2.5)
+    : l.from === P.K_OUT ? recent(lastColAt, STEP_MS * 2.5) : false);
+  const pb = createPatchbay(bay, { flowing });
+
+  const top = el('div', 'cc-top'); top.append(play.el);
+  const stack = el('div', 'cb-stack'); stack.append(...SECS.map((s) => s.el));
+  d.stack.add(top, stack, pb.el);
+
+  function draw(now) {
+    drawPictures(vSec.lineB, video, now); drawPic(vSec.inB, seen.src.at(-1)?.bits); drawPic(vSec.outB, lastVOut?.out);
+    drawPictures(pSec.lineB, picture, now); drawPic(pSec.inB, lastVOut?.out); drawPic(pSec.outB, mem.bits);
+    drawClock(cSec.lineB, now); drawTicks(cSec.inB, seen.ticksIn, now); drawTicks(cSec.outB, seen.ticksOut, now);
+    drawColumns(kSec.lineB, now); drawRoll(kSec.inB, seen.colsIn, 'bits'); drawRoll(kSec.outB, seen.colsOut, 'played');
+  }
+  let lastCounts = 0;
+  function frame() {
+    const now = performance.now();
+    if (!SELFCHECK || live) advance(now);
+    draw(now);
+    if (now - lastCounts > 250) { lastCounts = now; for (const s of SECS) s.counts.set(); pb.refresh(); }
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+
+  window.__demo.bay = bay;
+  window.__demo.knobs = knobs;
+  window.__demo.probe = () => ({ playing, cables: Object.fromEntries(Object.entries(CABLES).map(([k, c]) => [k, { ...c.counts, ...c.set, pending: c.pending(), pile: c.pile.length }])),
+    ptr: mem.ptr, links: bay.links().map((l) => `${l.from}>${l.to} ${l.sent}`) });
+
+  // ── the checks: the patch run on a clock of its own, ten times faster than the wall, every fault on its own ──
+  if (SELFCHECK) {
+    const STEP = 5;
+    const tick = () => { vt += STEP; advance(vt); };
+    const run = (ms) => { const end = vt + ms; while (vt < end) tick(); };
+    // Every knob is set as a hand would set it: the knob moves, its onInput sends on the knobs' link.
+    const zero = () => { for (const kn of Object.values(knobs)) kn.set(0); pFreeze.set(false); };
+    let sent0 = new Map();
+    const sentSince = (a, b) => sentOn(a, b) - (sent0.get(`${a} ${b}`) || 0);
+    /** A fresh patch, these knobs, played for `ms`, then left to drain. */
+    function trial(knobsSet, ms = 8000) {
+      playing = false; zero(); resetAll(); vt = 0;
+      for (const [k, v] of Object.entries(knobsSet)) knobs[k].set(v);
+      sent0 = new Map(bay.links().map((l) => [`${l.from} ${l.to}`, l.sent]));
+      playing = true; begin(vt); run(ms); playing = false; run(TRAVEL_MS * 3 + 2500);
+    }
+    const srcOf = (n) => seen.src.find((s) => s.n === n)?.bits;
+    const ok = (label, pass, detail) => d.assert(label, pass, detail);
+    const linkTo = (a, b) => bay.links().find((l) => l.from === a && l.to === b);
+
+    ok('a visit opens nothing: nothing plays and no cable has carried anything', !playing && Object.values(CABLES).every((c) => c.counts.in === 0));
+    ok('the bay holds the eleven links of the patch', bay.links().length === WANT.length, bay.links().map((l) => `${l.from}>${l.to}`).join(' '));
+
+    // Negative control: every knob at 0, what leaves every cable is what entered it.
+    trial({});
+    const chain = seen.pOut.every((pk) => same(pk.out, pk.data) && same(pk.out, srcOf(pk.n)));
+    ok('all knobs at 0: the memory gets every test picture unchanged, through both cables',
+      chain && seen.vOut.every((pk) => same(pk.out, srcOf(pk.n))) && seen.pOut.length === seen.src.length && seen.src.length > 25,
+      `${seen.pOut.length}/${seen.src.length} pictures`);
+    ok('all knobs at 0: every tick arrives once, TRAVEL_MS after it left, and every column reaches the organ as it left',
+      seen.ticksOut.length === seen.ticksIn.length && seen.ticksOut.every((x, i) => Math.abs(x.at - seen.ticksIn[i].at - TRAVEL_MS) < 1e-6)
+      && seen.colsOut.length === seen.colsIn.length && seen.colsOut.length > 20 && seen.colsOut.every((pk) => same(pk.played, pk.data.bits)),
+      `${seen.ticksOut.length}/${seen.ticksIn.length} ticks, ${seen.colsOut.length}/${seen.colsIn.length} columns`);
+    ok('all knobs at 0: what arrived was counted on the links into the memory and the organ',
+      sentSince(P.P_OUT, P.M_IN) === seen.pOut.length && sentSince(P.K_OUT, P.ORGAN) === seen.colsOut.length,
+      `${sentSince(P.P_OUT, P.M_IN)} pictures, ${sentSince(P.K_OUT, P.ORGAN)} columns`);
+    const arriveOf = () => seen.pOut.map((pk) => pk.due - seen.src.find((s) => s.n === pk.n).at);
+    const baseArrive = arriveOf();
+
+    // The picture cable.
+    trial({ 'picture drop': 0.3 });
+    ok('drop: the pictures the memory is missing are exactly the ones counted dropped',
+      picture.counts.dropped > 5 && seen.src.length - seen.pOut.length === picture.counts.dropped && sentSince(P.P_OUT, P.M_IN) === seen.pOut.length,
+      `${seen.src.length} sent, ${seen.pOut.length} arrived, ${picture.counts.dropped} dropped`);
+    trial({ 'picture delayMs': 400 });
+    const lag = arriveOf();
+    ok('delay 400 ms: every picture reaches the memory 400 ms later than with the knob at 0',
+      lag.length === baseArrive.length && lag.every((v, i) => Math.abs(v - baseArrive[i] - 400) < 1e-6), `${lag[0]} against ${baseArrive[0]} ms`);
+    trial({ 'picture flip': 0.2 });
+    const flippedSeen = seen.pOut.reduce((a, pk) => a + hamming(pk.out, pk.data), 0);
+    ok('flip: the bits that differ at the memory are exactly the bits counted flipped', picture.counts.flipped > 50 && flippedSeen === picture.counts.flipped,
+      `${flippedSeen} differ, ${picture.counts.flipped} counted`);
+    // Freeze half way: nothing reaches the memory while it holds, and what enters piles at the input.
+    trial({}, 3000); playing = true; begin(vt); run(3000);
+    const wireLit = flowing(linkTo(P.P_OUT, P.M_IN));
+    pFreeze.set(true); run(TRAVEL_MS + 10);
+    const before = seen.pOut.length, memWas = Uint8Array.from(mem.bits); run(3000);
+    const wireDark = !flowing(linkTo(P.P_OUT, P.M_IN));
+    ok('freeze: no picture reaches the memory while frozen, the memory keeps its last one, and they pile at the input',
+      seen.pOut.length === before && same(mem.bits, memWas) && picture.pile.length > 10 && picture.counts.frozen === picture.pile.length,
+      `${seen.pOut.length - before} arrived, pile ${picture.pile.length}, frozen ${picture.counts.frozen}`);
+    ok('freeze: the patchbay wire into the memory is lit while pictures pass and dark while frozen', wireLit && wireDark, `lit ${wireLit}, dark ${wireDark}`);
+    pFreeze.set(false); run(TRAVEL_MS + 500);
+    ok('freeze off: the pile is let go and pictures arrive again', picture.pile.length === 0 && seen.pOut.length > before, `${seen.pOut.length - before} arrived`);
+    playing = false;
+
+    // The clock cable.
+    trial({ 'clock miss': 0.3 });
+    ok('miss: the ticks at the pointer are the ticks sent less the ones counted missed',
+      clock.counts.missed > 3 && seen.ticksOut.length === seen.ticksIn.length - clock.counts.missed && sentSince(P.C_OUT, P.M_CLK) === seen.ticksOut.length,
+      `${seen.ticksIn.length} sent, ${seen.ticksOut.length} arrived, ${clock.counts.missed} missed`);
+    trial({ 'clock double': 0.3 });
+    ok('double: the ticks at the pointer are the ticks sent plus the ones counted doubled',
+      clock.counts.doubled > 3 && seen.ticksOut.length === seen.ticksIn.length + clock.counts.doubled, `${seen.ticksIn.length} sent, ${seen.ticksOut.length} arrived, ${clock.counts.doubled} doubled`);
+    trial({ 'clock wobble': 0.4 });
+    const gaps = seen.ticksOut.slice(1).map((x, i) => x.at - seen.ticksOut[i].at);
+    const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length, spread = Math.max(...gaps) - Math.min(...gaps);
+    ok('wobble: every tick arrives, the spacing goes uneven and the average step holds',
+      seen.ticksOut.length === seen.ticksIn.length && spread > STEP_MS * 0.3 && Math.abs(mean - STEP_MS) < STEP_MS * 0.1, `mean ${mean.toFixed(1)} ms, spread ${spread.toFixed(1)} ms`);
+
+    // The column cable.
+    trial({ 'column drop': 0.3 });
+    const lostSeen = seen.colsOut.reduce((a, pk) => a + hamming(pk.played, pk.data.bits), 0);
+    ok('column drop: the notes missing at the organ are exactly the ones counted dropped', column.counts.dropped > 10 && lostSeen === column.counts.dropped,
+      `${lostSeen} missing, ${column.counts.dropped} counted`);
+    trial({ 'column stick': 1 });
+    const held = seen.colsOut.filter((pk) => pk.marks.held.some((r) => !pk.data.bits[r]));
+    ok('stick: the organ holds notes the memory no longer plays', column.counts.stuck > 3 && held.length > 3, `${column.counts.stuck} stuck, ${held.length} columns hold one`);
+    trial({ 'column slip': 1 });
+    const slid = seen.colsOut.filter((pk) => pk.marks.slip && same(pk.played, pk.data.near[pk.marks.slip > 0 ? 1 : 0]));
+    const differs = slid.filter((pk) => !same(pk.played, pk.data.bits)).length;
+    ok('slip: every column the organ plays is a neighbour of the one under the pointer, so notes move rows',
+      column.counts.slipped === seen.colsOut.length && slid.length === seen.colsOut.length && differs > 3, `${slid.length}/${seen.colsOut.length} slipped, ${differs} differ`);
+    trial({ 'clock miss': 0.3 });
+    const stalls = seen.colsOut.length === seen.ticksOut.length && seen.colsOut.length < seen.ticksIn.length;
+    ok('a missed tick is a column the organ never gets: one column per tick that arrived', stalls, `${seen.colsOut.length} columns, ${seen.ticksOut.length} of ${seen.ticksIn.length} ticks`);
+
+    // The video cable, each fault on its own.
+    trial({ 'video roll': 0.5 });
+    const rolled = seen.vOut.every((pk) => { const src = srcOf(pk.n), o = pk.marks.roll; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (pk.out[y * W + x] !== src[((y - o + H) % H) * W + x]) return false; return true; });
+    ok('roll: each frame leaves as it entered, slipped down by its counted rows', rolled && video.counts.rolled === seen.vOut.length && seen.vOut.some((pk) => !same(pk.out, srcOf(pk.n))), `${video.counts.rolled} rolled`);
+    trial({ 'video hold': 0.4 });
+    const shifted = seen.vOut.every((pk) => { const src = srcOf(pk.n), s = pk.marks.shifts; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (pk.out[y * W + x] !== src[y * W + ((x - s[y]) % W + W) % W]) return false; return true; });
+    const heldRows = seen.vOut.reduce((a, pk) => a + pk.marks.shifts.filter(Boolean).length, 0);
+    ok('hold: each line counted leaves shifted sideways by its own amount, every other line as it was', shifted && heldRows === video.counts.held && heldRows > 50, `${heldRows} lines`);
+    trial({ 'video dropout': 0.4 });
+    const rep = seen.vOut.every((pk) => pk.marks.repeated.every((y) => same(pk.out.subarray(y * W, y * W + W), pk.out.subarray((y - 1) * W, y * W))));
+    ok('dropout: every line counted repeats the line above it', rep && video.counts.repeated > 50 && seen.vOut.reduce((a, pk) => a + pk.marks.repeated.length, 0) === video.counts.repeated, `${video.counts.repeated} lines`);
+    trial({ 'video flicker': 0.5 });
+    const dark = seen.vOut.filter((pk) => pk.out.every((b) => !b)).length;
+    ok('flicker: the dark frames at the end are the ones counted', video.counts.flickered > 3 && dark === video.counts.flickered, `${dark} dark, ${video.counts.flickered} counted`);
+    trial({ 'video bars': 0.5 });
+    const barRows = seen.vOut.reduce((a, pk) => { let n = 0; const src = srcOf(pk.n); for (let y = 0; y < H; y++) { const row = pk.out.subarray(y * W, y * W + W), sr = src.subarray(y * W, y * W + W); if (row.every((b, x) => b !== sr[x])) n++; } return a + n; }, 0);
+    ok('bars: the lines inverted at the end are the ones counted', barRows === video.counts.barred && barRows > 50, `${barRows} inverted, ${video.counts.barred} counted`);
+    trial({ 'video snow': 0.4 });
+    const snowSeen = seen.vOut.reduce((a, pk) => a + hamming(pk.out, srcOf(pk.n)), 0);
+    ok('snow: the bits that differ at the end are exactly the ones counted', video.counts.snowed > 100 && snowSeen === video.counts.snowed, `${snowSeen} differ, ${video.counts.snowed} counted`);
+
+    // Same seed, same accident.
+    trial({ 'picture drop': 0.3, 'video snow': 0.2 }); const a1 = [picture.counts.dropped, video.counts.snowed].join();
+    trial({ 'picture drop': 0.3, 'video snow': 0.2 }); const a2 = [picture.counts.dropped, video.counts.snowed].join();
+    ok('the same seed breaks the same way twice', a1 === a2 && a1 !== '0,0', `${a1} and ${a2}`);
+
+    // Draw mid flight with every fault on, so each drawing path runs once.
+    trial({ 'video hold': 0.3, 'video snow': 0.3, 'picture drop': 0.3, 'picture flip': 0.2, 'clock miss': 0.3, 'clock double': 0.3, 'clock wobble': 0.3,
+      'column drop': 0.3, 'column stick': 0.5, 'column slip': 0.3 }, 4000);
+    playing = true; begin(vt); run(2000); pFreeze.set(true); run(1000);
+    ok('the drawing ran mid flight with every fault on, without throwing', (() => { try { draw(vt); return true; } catch (e) { d.log(String(e?.stack || e), 'bad'); return false; } })());
+    const foreign = requests.filter((u) => !u.startsWith(location.origin));
+    ok('nothing outside this site was requested', foreign.length === 0, foreign.join(' '));
+
+    playing = false; zero(); resetAll(); live = true;
+  }
+  d.ready();
+</script>
