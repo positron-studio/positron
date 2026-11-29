@@ -49,6 +49,7 @@ export const CONCEPTS = [
   { id: 'devices/hdmi', title: 'Pi HDMI screen', say: 'The Pi\'s camera or a test pattern full screen on its HDMI, drawn by the GPU.' },
   { id: 'devices/dimi', title: 'DIMI camera', say: 'The camera picks chord tones from a 32 x 48 organ memory.' },
   { id: 'devices/ballet', title: 'DIMI ballet', say: 'One line across the room plays a chord where a body crosses it, as in the 1971 Yle film.' },
+  { id: 'devices/usb', title: 'Circuit over USB', say: 'Play the Circuit plugged into this laptop and hear it back through a microphone or a line in.' },
   // why: lessons/kit-concept-list.md#draw
   { id: 'radio/blend', title: 'Blend', say: 'Listen to Vikerraadio and Ida Radio Tallinn live and blend between them on a crossfader.' },
   { id: 'radio/tuner', title: 'Tuner', say: 'Turn one dial across four live stations, as on an old AM set, with noise and a whistle in between.' },
