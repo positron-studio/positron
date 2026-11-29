@@ -36,6 +36,8 @@
   import { createPatchbay } from '/shell/patchbay.mjs';
   import { createIconButton } from '/shell/icon-button.mjs';
   import { createKnob } from '/shell/knob.mjs';
+  import { createToggle } from '/shell/toggle.mjs';
+  import { mulberry32 } from '/shell/seed.mjs';
   import { createVideoPanel } from '/shell/video-panel.mjs';
   import { createCamera } from '/shell/camera.mjs';
   import { mtof, O_CUTOFF, O_Q, O_ATTACK, O_RELEASE, gate } from '/devices/dimi/dimi.mjs';
@@ -56,18 +58,22 @@
 
   const S = 'web';
   const P = { CAM: `${S}:camera:video-out`, LINE_IN: `${S}:line:video-in`, LINE_OUT: `${S}:line:midi-out`,
-    ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in` };
+    ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in`,
+    MEM_IN: `${S}:memory:midi-in`, MEM_OUT: `${S}:memory:midi-out` };
   const bay = createBay();
   bay.addNode({ id: `${S}:camera`, kind: 'device', label: 'camera', place: 'browser' });
   bay.addNode({ id: `${S}:line`, kind: 'engine', label: 'reading line', place: 'browser' });
   bay.addNode({ id: `${S}:organ`, kind: 'engine', label: 'organ', place: 'browser' });
   bay.addNode({ id: `${S}:speaker`, kind: 'screen', label: 'speakers', place: 'browser' });
+  bay.addNode({ id: `${S}:memory`, kind: 'store', label: 'memory 32', place: 'browser' });
   bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
   bay.addPort({ id: P.LINE_IN, dir: 'in', medium: 'video' });
   bay.addPort({ id: P.LINE_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
   bay.addPort({ id: P.ORG_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (e) => voice(e.d1 - LOW, e.d2 > 0) });
   bay.addPort({ id: P.ORG_OUT, dir: 'out', medium: 'audio' });
   bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
+  bay.addPort({ id: P.MEM_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: () => {} });
+  bay.addPort({ id: P.MEM_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
 
   const d = mount({ name: 'DIMI ballet', what: '', readout: null, index: '/', indexLabel: 'positron' });
   conceptNav('devices/ballet');
@@ -76,7 +82,8 @@
   const held = [];
   function patch(on) {
     if (!on) { while (held.length) bay.unlink(held.pop()); pb.refresh(); return; }
-    for (const [a, b] of [[P.CAM, P.LINE_IN], [P.LINE_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK]]) {
+    const memLinks = mem.on ? [[P.LINE_OUT, P.MEM_IN], [P.MEM_OUT, P.ORG_IN]] : [];
+    for (const [a, b] of [[P.CAM, P.LINE_IN], [P.LINE_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK], ...memLinks]) {
       const r = bay.link(a, b, [], { site: S });
       if (r.ok) held.push(r.id); else d.log(`${a} -> ${b} refused: ${r.why}`, 'bad');
     }
@@ -116,6 +123,7 @@
   const tctx = tube.getContext('2d');
   const look = { line: 0.82, level: 90 };
   let lum = new Float32Array(W * H), dark = new Uint8Array(N), sounding = new Uint8Array(N), running = false, timer = 0, raf = 0;
+  const picked = new Float64Array(N);          // when each note was last struck, for the flash
   // The DIMI-O marks sit in an inset, about a fifth to four fifths across (the 1971 still).
   const cellX = (i) => Math.round(W * (0.21 + 0.6 * (i + 0.5) / N));
 
@@ -137,11 +145,26 @@
     return true;
   }
 
+  // The DIMI-O's 32 column memory, filled from the camera: each step the head plays the column it reaches (what the line
+  // read one turn ago, 32 steps or about 6 s back) and writes the line into it. KEEP is the chance a stored note survives
+  // being written over, so repeats thin out or, near 1, build up. Seeded, so a run can be repeated.
+  // why: plans/plan-dimi-o-gradual.md, research/dimi-o-sound-2026-11-29.md (memory from camera, thesis p. 166)
+  const COLS = 32;
+  const mem = { on: false, keep: 0.8, head: 0, at: 0, cols: Array.from({ length: COLS }, () => new Uint8Array(N)), rnd: mulberry32(1971) };
+  const back = new Uint8Array(N), live = new Uint8Array(N);
   function step() {
     if (!grab()) return;
+    for (let i = 0; i < N; i++) live[i] = dark[i] && tone[i] ? 1 : 0;
+    back.fill(0);
+    if (mem.on) {
+      const col = mem.cols[mem.head];
+      for (let i = 0; i < N; i++) { back[i] = col[i]; col[i] = live[i] || (col[i] && mem.rnd() < mem.keep) ? 1 : 0; }
+      mem.head = (mem.head + 1) % COLS; mem.at = performance.now();
+    }
     for (let i = 0; i < N; i++) {
-      const on = dark[i] && tone[i] ? 1 : 0;
-      if (on || sounding[i]) bay.send(P.LINE_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: on ? 100 : 0 });
+      const on = live[i] || back[i] ? 1 : 0;
+      if (on || sounding[i]) bay.send(live[i] || !on ? P.LINE_OUT : P.MEM_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: on ? 100 : 0 });
+      if (on) picked[i] = performance.now();
       sounding[i] = on;
     }
     if (bus) bus.gain.setTargetAtTime(0.5 / Math.sqrt(Math.max(1, sounding.reduce((a, b) => a + b, 0))), ctx.currentTime, 0.02);
@@ -181,7 +204,26 @@
     const x0 = cellX(0) * sx - 0.01 * TW, x1 = cellX(N - 1) * sx + 0.01 * TW;
     tctx.fillStyle = 'rgb(38 52 104)'; tctx.fillRect(x0, yBar - band / 2, x1 - x0, band);
     tctx.fillStyle = 'rgb(232 242 255)';
-    for (let i = 0; i < N; i++) if (sounding[i]) { const x = cellX(i) * sx; tctx.fillRect(x - lw / 2, yBar - band / 2, lw, band); }
+    if (mem.on) {
+      const dy = (yBar - band / 2 - TOP * TH) / COLS, f = Math.min(1, (performance.now() - mem.at) / STEP_MS);
+      for (let j = 0; j < COLS; j++) {
+        const col = mem.cols[(mem.head + j) % COLS], y = yBar - band / 2 - (j + 1 - f) * dy;
+        tctx.fillStyle = `rgb(255 226 150 / ${0.85 - 0.6 * j / COLS})`;
+        for (let i = 0; i < N; i++) if (col[i]) tctx.fillRect(cellX(i) * sx - 3, y - dy * 0.35, 6, dy * 0.7);
+      }
+    }
+    // A pick, as it is heard: each step a sounding rung flashes and fades until the next step, and its line glows just
+    // above the bar.
+    const t = performance.now();
+    for (let i = 0; i < N; i++) {
+      if (!sounding[i]) continue;
+      const k = Math.max(0, 1 - (t - picked[i]) / STEP_MS), x = cellX(i) * sx;
+      tctx.fillStyle = `rgb(232 242 255 / ${0.45 + 0.55 * k})`;
+      tctx.fillRect(x - lw / 2 - k * 2, yBar - band / 2, lw + k * 4, band);
+      const g = tctx.createLinearGradient(0, yBar - band / 2 - 0.12 * TH, 0, yBar - band / 2);
+      g.addColorStop(0, 'rgb(232 242 255 / 0)'); g.addColorStop(1, `rgb(232 242 255 / ${0.7 * k})`);
+      tctx.fillStyle = g; tctx.fillRect(x - lw / 2 - 3, yBar - band / 2 - 0.12 * TH, lw + 6, 0.12 * TH);
+    }
   }
   // The 1971 tube face: sides and edges bowed slightly out, big rounded corners, the picture darker towards the edges.
   function face() {
@@ -246,12 +288,15 @@
   const kLevel = createKnob({ label: 'dark', min: 0, max: 255, step: 1, value: look.level,
     title: 'a cell darker than this plays', onInput: (v) => { look.level = v; } });
   const top = el('div', 'bl-top'); top.append(play.el, el('span', 'cc-say', 'Cross the line. Where you cross it is the pitch.'));
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el);
+  const memT = createToggle({ label: 'memory', checked: false, title: 'the line is written into 32 columns and comes back one turn later',
+    onChange: (on) => { mem.on = on; if (!on) for (const c of mem.cols) c.fill(0); mem.head = 0; if (running) { patch(false); patch(true); } d.log(on ? 'memory on, 32 steps' : 'memory off and cleared'); } });
+  const kKeep = createKnob({ label: 'keep', min: 0, max: 1, step: 0.01, value: mem.keep, title: 'the chance a remembered note survives the next turn', onInput: (v) => { mem.keep = v; } });
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side') });
   const pb = createPatchbay(bay, { flowing: (l, medium) => running && (medium === 'audio' || medium === 'video') });
   panel.el.classList.add('bl-mon');
   d.stack.add(top, panel.el, knobs, pb.el);
   draw();
-  window.__demo.ballet = { tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running };
+  window.__demo.ballet = { tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
   d.ready();
 </script>
