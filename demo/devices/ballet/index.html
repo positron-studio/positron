@@ -26,11 +26,11 @@
   import { mulberry32 } from '/shell/seed.mjs';
   import { createVideoPanel } from '/shell/video-panel.mjs';
   import { createCamera } from '/shell/camera.mjs';
-  import { mtof, O_CUTOFF, O_Q, O_ATTACK, O_RELEASE, gate } from '/devices/dimi/dimi.mjs';
+  import { mtof, O_ATTACK } from '/devices/dimi/dimi.mjs';
 
   // The DIMI-O as Yle filmed the ballet (1971-09-22, 2:25 to 6:42): the pointer is parked, so one line across the room
   // is read; 48 cells along it are 48 semitones, a cell sounds where the picture is dark AND its pitch is a tone of the
-  // stored chord, and every sounding note is re-gated on each step. The 1971 camera lay on its side so its column was a
+  // stored chord, and it sounds for as long as it stays lit. The 1971 camera lay on its side so its column was a
   // line across the room; an upright camera reading a row gives the same line.
   // why: plans/plan-dimi-o-gradual.md, research/dimi-o-picture-2026-11-29.md, research/dimi-o-sound-2026-11-29.md
   const N = 48, LOW = 46;                       // A#2 at the left of the picture, A6 at the right (MEASURED, low at the left)
@@ -76,29 +76,40 @@
     pb.refresh();
   }
 
-  // ── the organ: 48 squares through a low-pass, switched ──────────────────
-  let ctx = null, gains = null, bus = null;
+  // ── the organ: 48 squares, one band limit, as the floor ballet sounds ───
+  // Matched to 4:37 to 6:42 of the film: a held note keeps a raw square's odd harmonics up to about 4 kHz, so the low-pass
+  // is one fixed band edge (BAND) rather than a filter following each pitch; a note sounds about TILT dB an octave softer
+  // than the one below it; it switches on in a few ms, stays on while lit, and dies away in RELEASE; the film's 50 Hz
+  // hum and hiss come in at FLOOR, about 38 dB under a full chord. why: research/dimi-o-ballet-sound-2026-11-29.md
+  const PEAK = 0.12, TILT = 5, RELEASE = 0.3, BAND = 5000, FLOOR = 0.003;
+  let ctx = null, gains = null, bus = null, floor = null;
   function organ() {
     if (gains) return;
     ctx = new AudioContext();
-    bus = ctx.createGain(); bus.gain.value = 0.5; bus.connect(ctx.destination);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = BAND; lp.connect(ctx.destination);
+    bus = ctx.createGain(); bus.gain.value = 0.8; bus.connect(lp);
     gains = [];
     for (let i = 0; i < N; i++) {
-      const f = mtof(LOW + i), o = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
-      o.type = 'square'; o.frequency.value = f;
-      lp.type = 'lowpass'; lp.frequency.value = O_CUTOFF * f; lp.Q.value = O_Q;
-      g.gain.value = 0; o.connect(lp); lp.connect(g); g.connect(bus); o.start();
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'square'; o.frequency.value = mtof(LOW + i);
+      g.gain.value = 0; o.connect(g); g.connect(bus); o.start();
       gains.push(g);
     }
+    // The floor under the film: mains hum at 50 Hz with its harmonics, and hiss, both measured in the quiet at 4:39 and 5:32.
+    const hum = ctx.createOscillator(), hiss = ctx.createBufferSource(), noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const h = [0, 1, 0.5, 0.35, 0.25, 0.25, 0.14, 0.12];
+    hum.frequency.value = 50; hum.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(h.length), Float32Array.from(h), { disableNormalization: true }));
+    const nd = noise.getChannelData(0); for (let k = 0; k < nd.length; k++) nd[k] = (Math.random() * 2 - 1) * 0.7;
+    hiss.buffer = noise; hiss.loop = true;
+    floor = ctx.createGain(); floor.gain.value = 0; hum.connect(floor); hiss.connect(floor); floor.connect(lp); hum.start(); hiss.start();
   }
-  const PEAK = 0.12;
-  // A note on is re-gated every step: down in 5 ms, back up 10 ms later, the film's hard edges (2:43.6 to 2:57).
+  const level = (i) => PEAK * 10 ** (-TILT * (LOW + i - 58) / 240);
+  // Switched, no envelope generator: on in O_ATTACK, held while the cell is lit, off over RELEASE (a time constant).
   function voice(i, on) {
     if (!gains || i < 0 || i >= N) return;
     const g = gains[i].gain, t = ctx.currentTime;
     g.cancelScheduledValues(t);
-    if (on) { g.setTargetAtTime(0, t, 0.005 / 3); g.setTargetAtTime(PEAK, t + 0.015, O_ATTACK / 3); }
-    else gate(g, 0, t);
+    g.setTargetAtTime(on ? level(i) : 0, t, on ? O_ATTACK / 3 : RELEASE);
   }
 
   // ── the reading ─────────────────────────────────────────────────────────
@@ -149,11 +160,10 @@
     }
     for (let i = 0; i < N; i++) {
       const on = live[i] || back[i] ? 1 : 0;
-      if (on || sounding[i]) bay.send(live[i] || !on ? P.LINE_OUT : P.MEM_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: on ? 100 : 0 });
-      if (on) picked[i] = performance.now();
+      if (on !== sounding[i]) bay.send(live[i] || !on ? P.LINE_OUT : P.MEM_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: on ? 100 : 0 });
+      if (on && !sounding[i]) picked[i] = performance.now();
       sounding[i] = on;
     }
-    if (bus) bus.gain.setTargetAtTime(0.5 / Math.sqrt(Math.max(1, sounding.reduce((a, b) => a + b, 0))), ctx.currentTime, 0.02);
   }
 
   // The monitor, as the 1971 still: the camera picture in continuous blue tones (dark backdrop, lit floor), the DIMI-O
@@ -190,8 +200,8 @@
     const x0 = cellX(0) * sx - 0.01 * TW, x1 = cellX(N - 1) * sx + 0.01 * TW;
     tctx.fillStyle = 'rgb(38 52 104)'; tctx.fillRect(x0, yBar - band / 2, x1 - x0, band);
     tctx.fillStyle = 'rgb(232 242 255)';
-    // A pick, as it is heard: each step a sounding rung flashes and fades until the next step, and its line glows just
-    // above the bar.
+    // A pick, as it is heard: a rung flashes when its note starts and fades to a steady light while it is held, and its
+    // line glows just above the bar.
     const t = performance.now();
     for (let i = 0; i < N; i++) {
       if (!sounding[i]) continue;
@@ -246,7 +256,7 @@
   });
 
   async function start() {
-    organ(); await ctx.resume();
+    organ(); await ctx.resume(); floor.gain.setTargetAtTime(FLOOR, ctx.currentTime, 0.05);
     await camera.start();
     running = true; patch(true);
     timer = setInterval(step, STEP_MS);
@@ -254,6 +264,7 @@
   }
   function stop() {
     running = false; clearInterval(timer);
+    if (floor) floor.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     for (let i = 0; i < N; i++) if (sounding[i]) { bay.send(P.LINE_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: 0 }); sounding[i] = 0; }
     patch(false); camera.stop();
     play.set('play', 'start the camera and the organ'); d.log('stopped');
