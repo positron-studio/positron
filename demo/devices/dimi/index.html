@@ -56,22 +56,33 @@
   import { createMesh } from '/room/mesh.mjs';
   import { isPadLight, padLightBytes, PAD_LED_BASE } from '/shell/circuit-led.mjs';
   import { ROWS, COLS, CELLS, ROW_MAPS, gridFrom, stepNotes, noteOn, noteOff, createCable, createPadLights,
-    LED_CAP, LED_BURST, LIT, patternImage, bitsText } from '/devices/dimi/dimi.mjs';
+    LED_CAP, LED_BURST, LIT, patternImage, bitsText, RHYTHM_TAPE, SCAPE_TAPE, tapeList, findOnsets, scapeTarget, glide } from '/devices/dimi/dimi.mjs';
+  import { mulberry32 } from '/shell/seed.mjs';
 
   // A camera reduced to 1 bit, read as 4 x 8 = the Circuit's 32 pads, after Kurenniemi's DIMI-O (1971): columns are
   // 8 steps, rows 4 voices. The grid plays the Circuit over Web MIDI and lights its pads. Between the picture and the
-  // grid sits a cable that can break. A visit opens nothing: camera, MIDI, line in and phone each wait for a press.
+  // grid sits a cable that can break. The steps also play slices of a Kurenniemi recording, and the lit cells steer
+  // grains of another. A visit opens nothing: camera, MIDI, line in, phone and each tape wait for a press.
   const q = new URLSearchParams(location.search);
+  // Under a check every request is seen: a full timing buffer (250 by default) drops entries silently, so an observer collects them.
+  const requests = [];
+  if (SELFCHECK) {
+    performance.setResourceTimingBufferSize?.(5000);
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) requests.push(e.name); }).observe({ type: 'resource', buffered: true });
+    // A timing entry is written when a body has been read to its end, so a fetch is also counted when it starts.
+    const real = window.fetch.bind(window);
+    window.fetch = (u, o) => { requests.push(String(u?.url ?? u)); return real(u, o); };
+  }
   const PHONE = q.get('role') === 'phone';
-  const asked = q.get('room');
-  const ROOM_CODE = asked && ROOM_RE.test(asked) ? asked : '';
+  const roomAsked = q.get('room');
+  const ROOM_CODE = roomAsked && ROOM_RE.test(roomAsked) ? roomAsked : '';
 
   const d = PHONE
     ? mount({ name: 'DIMI phone', what: '', joined: false, readout: { link: '', round: 'ms' }, index: '/', indexLabel: 'positron' })
     : mount({ name: 'DIMI', what: '', joined: false, index: '/', indexLabel: 'positron',
-      // Ten cells, two rows of five. `held` counts frames a frozen cable kept back.
-      readout: { circuit: '', notes: '', 'LEDs a second': '', dropped: '', flipped: '',
-        held: '', lag: 'ms', phone: '', 'phone round': 'ms', 'line in': 'dB' } });
+      // Twelve cells, two rows of six. `held` counts frames a frozen cable kept back.
+      readout: { circuit: '', notes: '', 'LEDs a second': '', dropped: '', flipped: '', held: '',
+        lag: 'ms', phone: '', 'phone round': 'ms', 'line in': 'dB', 'rhythm tape': '', 'noise tape': '' } });
   if (!PHONE) conceptNav('devices/dimi');
 
   // ── the phone: a sender view of this page, its camera to the laptop's view over WebRTC ──
@@ -127,6 +138,10 @@
     VOICE_IN: `${S}:voice:midi-in`, VOICE_OUT: `${S}:voice:audio-out`, LINE_OUT: `${S}:linein:audio-out`, SPEAKER_IN: `${S}:speaker:audio-in`,
     KNOBS_OUT: `${S}:knobs:value-out`, BIT_V: `${S}:bit:value-in`, BENDS_OUT: `${S}:bends:value-out`,
     PHONE_OUT: 'phone:camera:video-out', VIEW_IN: `${S}:view:video-in`,
+    RTAPE_OUT: 'tapes:rhythm:file-out', STAPE_OUT: 'tapes:scape:file-out',
+    RHY_FILE: `${S}:rhythm:file-in`, RHY_IN: `${S}:rhythm:midi-in`, RHY_V: `${S}:rhythm:value-in`, RHY_OUT: `${S}:rhythm:audio-out`,
+    SCAPE_FILE: `${S}:scape:file-in`, SCAPE_IN: `${S}:scape:video-in`, SCAPE_V: `${S}:scape:value-in`, SCAPE_OUT: `${S}:scape:audio-out`,
+    TK_OUT: `${S}:tapeknobs:value-out`,
   };
   const bay = createBay();
   const node = (id, kind, label, place = 'browser') => bay.addNode({ id, kind, label, place });
@@ -144,6 +159,12 @@
   node(`${S}:bends`, 'person', 'cable knobs');
   node('phone:camera', 'device', 'phone camera', 'phone');
   node(`${S}:view`, 'screen', 'view of the Circuit');
+  // Kurenniemi's recordings, read through the tapes proxy (workers/tapes/worker.mjs) on a press.
+  node('tapes:rhythm', 'store', 'rhythm recording', 'tapes');
+  node('tapes:scape', 'store', 'noisescape recording', 'tapes');
+  node(`${S}:rhythm`, 'engine', 'rhythm slices');
+  node(`${S}:scape`, 'engine', 'noisescape grains');
+  node(`${S}:tapeknobs`, 'person', 'tape knobs');
 
   const GRID = { w: COLS, h: ROWS, bits: 1 };
   let grid = new Uint8Array(CELLS), gridAt = 0, gridFrames = 0;
@@ -178,6 +199,17 @@
   port({ id: P.BENDS_OUT, dir: 'out', medium: 'value', label: 'bends:value-out', shape: { of: 'param' } });
   port({ id: P.PHONE_OUT, dir: 'out', medium: 'video', label: 'camera:video-out', transports: ['p2p'] });
   port({ id: P.VIEW_IN, dir: 'in', medium: 'video', label: 'view:video-in', transports: ['p2p'] });
+  port({ id: P.RTAPE_OUT, dir: 'out', medium: 'file', label: 'rhythm:file-out', transports: ['https'] });
+  port({ id: P.STAPE_OUT, dir: 'out', medium: 'file', label: 'scape:file-out', transports: ['https'] });
+  port({ id: P.RHY_FILE, dir: 'in', medium: 'file', label: 'rhythm:file-in' });
+  port({ id: P.RHY_IN, dir: 'in', medium: 'midi', label: 'rhythm:midi-in', accepts: ['note'], deliver: (ev) => slice(ev) });
+  port({ id: P.RHY_V, dir: 'in', medium: 'value', label: 'rhythm:value-in', shape: { of: 'param' }, deliver: (ev) => tapeParam(rhythm, ev) });
+  port({ id: P.RHY_OUT, dir: 'out', medium: 'audio', label: 'rhythm:audio-out' });
+  port({ id: P.SCAPE_FILE, dir: 'in', medium: 'file', label: 'scape:file-in' });
+  port({ id: P.SCAPE_IN, dir: 'in', medium: 'video', label: 'scape:video-in', shape: GRID, deliver: (ev) => { scape.bits = ev.bits; } });
+  port({ id: P.SCAPE_V, dir: 'in', medium: 'value', label: 'scape:value-in', shape: { of: 'param' }, deliver: (ev) => tapeParam(scape, ev) });
+  port({ id: P.SCAPE_OUT, dir: 'out', medium: 'audio', label: 'scape:audio-out' });
+  port({ id: P.TK_OUT, dir: 'out', medium: 'value', label: 'tapeknobs:value-out', shape: { of: 'param' } });
 
   const held = new Map();
   function hold(a, b, opts) {
@@ -303,7 +335,7 @@
   }
   function pickOutput() {
     const found = [...(access?.outputs?.values() || [])].find((o) => /circuit/i.test(o.name || ''));
-    if (found !== out) { out = found || null; lights.forget(); }
+    if (found !== out) { out = found || null; lights.forget(); if (!soundPicked) setSound(out ? 'both' : 'tapes'); }
     d.set('circuit', out ? out.state : 'not found');
   }
   async function connectMidi() {
@@ -321,9 +353,17 @@
   const lights = createPadLights({ send: (bytes) => bay.send(P.LIGHTS_OUT, { cls: 'sysex', bytes }) });
 
   // ── sound in the tab: a voice per row, and the line in ──
-  let ctx = null, bus = null;
+  // Everything this tab plays meets at `sum`, then a gentle limiter, so a shared tab carries one mix that does not clip.
+  let ctx = null, bus = null, sum = null, limiter = null;
   function audio() {
-    if (!ctx) { ctx = new AudioContext({ latencyHint: 'interactive' }); bus = ctx.createGain(); bus.gain.value = 0.5; bus.connect(ctx.destination); }
+    if (!ctx) {
+      ctx = new AudioContext({ latencyHint: 'interactive' });
+      sum = ctx.createGain();
+      limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -6; limiter.knee.value = 6; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.25;
+      sum.connect(limiter); limiter.connect(ctx.destination);
+      bus = ctx.createGain(); bus.gain.value = 0.5; bus.connect(sum);
+    }
     ctx.resume().catch(() => {});
     return ctx;
   }
@@ -378,7 +418,7 @@
     }
     lineGain = ctx.createGain(); lineGain.gain.value = muted ? 0 : 1;
     meter = ctx.createAnalyser(); meter.fftSize = 1024;
-    lineSrc.connect(meter); lineSrc.connect(lineGain); lineGain.connect(ctx.destination);
+    lineSrc.connect(meter); lineSrc.connect(lineGain); lineGain.connect(sum);
     hold(P.LINE_OUT, P.SPEAKER_IN); pb.refresh();
     lineBtns.setIcon('line', 'stop', 'stop the line in');
     return true;
@@ -397,6 +437,158 @@
     let s = 0; for (const v of a) s += v * v;
     return Math.max(-90, Math.round(10 * Math.log10(s / a.length + 1e-12)));
   };
+
+  // ── Kurenniemi's tapes: slices played by the steps, and grains steered by the picture ──
+  // Read through the same-origin proxy /tapes/ uses (workers/tapes/worker.mjs), only on a press, and kept decoded.
+  // Under a self-check the buffers are made here and nothing is fetched.
+  const PROXY = (q.get('proxy') ?? 'https://tapes.positron.studio').replace(/\/+$/, '');
+  const proxiedOf = (id) => `${PROXY}/tape?id=${encodeURIComponent(id)}`;
+  let tapes = [];                                   // the picker's list, from corpus.json
+  const decoded = new Map();                        // id to a promise of an AudioBuffer
+  const rhythm = { name: 'rhythm', cell: 'rhythm tape', id: RHYTHM_TAPE, on: false, buf: null, state: '', vol: 0.8, shift: 0, starts: [],
+    gain: null, store: P.RTAPE_OUT, file: P.RHY_FILE };
+  const scape = { name: 'scape', cell: 'noise tape', id: SCAPE_TAPE, on: false, buf: null, state: '', vol: 0.6, bits: new Uint8Array(CELLS),
+    gain: null, store: P.STAPE_OUT, file: P.SCAPE_FILE, level: 0, pos: 0.5, rate: 1, nextAt: 0, rand: mulberry32(5) };
+  const sliced = [];                                // every slice scheduled, for the checks
+  /** A stand-in recording under a self-check: a noise floor with a click in each quarter, at known places. */
+  const CLICKS = [0.7, 2.9, 4.4, 7.1];
+  function synthTape(sr, sec = 8, clicks = CLICKS) {
+    const n = Math.floor(sr * sec), c = new Float32Array(n), r = mulberry32(9);
+    for (let i = 0; i < n; i++) c[i] = (r() * 2 - 1) * 0.01 + 0.05 * Math.sin((2 * Math.PI * 110 * i) / sr);
+    for (const [k, t] of clicks.entries()) {
+      const at = Math.floor(t * sr), amp = 0.6 + 0.1 * k;
+      for (let i = 0; i < sr * 0.04 && at + i < n; i++) c[at + i] += amp * (r() * 2 - 1) * Math.exp(-i / (sr * 0.008));
+    }
+    return c;
+  }
+  function setTapeState(t, state) { t.state = state; d.set(t.cell, state); }
+  function loadTape(t) {
+    audio();
+    const id = t.id;
+    if (!decoded.has(id)) {
+      decoded.set(id, SELFCHECK
+        ? Promise.resolve().then(() => { const b = ctx.createBuffer(1, ctx.sampleRate * 8, ctx.sampleRate); b.copyToChannel(synthTape(ctx.sampleRate), 0); return b; })
+        : fetch(proxiedOf(id)).then((r) => { if (!r.ok) throw new Error(`the proxy answered ${r.status}`); return r.arrayBuffer(); })
+          .then((a) => ctx.decodeAudioData(a)));
+      decoded.get(id).catch(() => decoded.delete(id));
+    }
+    setTapeState(t, 'loading'); relink();
+    return decoded.get(id).then((buf) => {
+      if (t.id !== id) return;
+      t.buf = buf; setTapeState(t, 'ready');
+      if (t === rhythm) placeSlices();
+      relink();
+      d.log(`${titleOf(id)} ready, ${buf.duration.toFixed(0)} s`, 'ok');
+    }, (e) => {
+      if (t.id !== id) return;
+      t.buf = null; setTapeState(t, 'failed'); relink();
+      d.log(`${titleOf(id)} did not load: ${e.message}`, 'warn');
+    });
+  }
+  const tapeAt = (id) => tapes.findIndex((x) => x.id === id);
+  const titleOf = (id) => tapes.find((x) => x.id === id)?.label || id.split('/').pop();
+  const chansOf = (buf) => Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
+  function placeSlices() {
+    if (!rhythm.buf) return;
+    rhythm.starts = findOnsets(chansOf(rhythm.buf), { n: ROWS, shift: rhythm.shift });
+  }
+  function layerGain(t) {
+    if (!t.gain) { t.gain = ctx.createGain(); t.gain.gain.value = t === rhythm ? t.vol : 0; t.gain.connect(sum); }
+    return t.gain;
+  }
+  /** The tape knobs: `rhythm` and `slices` reach the rhythm, `noise` the noisescape. */
+  function tapeParam(t, ev) {
+    if (t === rhythm && ev.name === 'rhythm') { t.vol = ev.value; if (t.gain) t.gain.gain.setTargetAtTime(ev.value, ctx.currentTime, 0.03); }
+    if (t === rhythm && ev.name === 'shift') { t.shift = ev.value; placeSlices(); }
+    if (t === scape && ev.name === 'noise') t.vol = ev.value;
+  }
+  /** A performance.now() time on the context's clock, the one the MIDI notes are stamped with. */
+  function ctxTime(at) {
+    const ts = ctx.getOutputTimestamp?.();
+    const t = ts && ts.performanceTime > 0 ? ts.contextTime + (at - ts.performanceTime) / 1000
+      : ctx.currentTime + (at - performance.now()) / 1000;
+    return Math.max(ctx.currentTime, t);
+  }
+  const FADE_IN = 0.004, FADE_OUT = 0.012;
+  /** One lit cell at the playing step: its row's slice, one step long, faded at both ends. */
+  function slice(ev) {
+    if (!ctx || !rhythm.buf || ev.off || ev.d2 === 0) return;
+    const row = ROW_MAPS[seq.rows].notes.indexOf(ev.d1);
+    if (row < 0 || rhythm.starts[row] == null) return;
+    const t = ctxTime(ev.at ?? performance.now()), dur = Math.max(0.05, stepMs() / 1000), offset = rhythm.starts[row] / rhythm.buf.sampleRate;
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = rhythm.buf;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + FADE_IN);
+    g.gain.setValueAtTime(1, t + dur - FADE_OUT); g.gain.linearRampToValueAtTime(0, t + dur);
+    src.connect(g); g.connect(layerGain(rhythm));
+    src.start(t, offset, dur + 0.01);
+    sliced.push({ row, at: ev.at, t, offset });
+    if (sliced.length > 256) sliced.shift();
+  }
+  // Grains: 60 to 250 ms of the recording, Hann windowed, overlapping, scheduled a little ahead on each tick.
+  const HANN = Float32Array.from({ length: 64 }, (_, i) => Math.sin((Math.PI * i) / 63) ** 2);
+  let grains = 0;
+  function scapeStep() {
+    if (!ctx || !scape.on || !scape.buf) return;
+    const want = scapeTarget(scape.bits);
+    scape.level = glide(scape.level, want.level);
+    if (scape.level < 0.002 && !want.level) scape.level = 0;
+    if (want.pos != null) scape.pos = glide(scape.pos, want.pos, 0.05);
+    scape.rate = glide(scape.rate, want.rate, 0.05);
+    const g = layerGain(scape);
+    g.gain.setTargetAtTime(scape.level * scape.vol, ctx.currentTime, 0.05);
+    const now = ctx.currentTime, buf = scape.buf, r = scape.rand;
+    if (scape.nextAt < now) scape.nextAt = now + 0.01;
+    while (scape.nextAt < now + 0.12) {
+      const at = scape.nextAt;
+      scape.nextAt += 1 / (12 + 28 * scape.level) * (0.7 + 0.6 * r());
+      if (scape.level === 0) continue;
+      const len = 0.06 + 0.19 * r();
+      const from = Math.min(buf.duration - len - 0.01, Math.max(0, scape.pos * buf.duration + (r() * 2 - 1) * 1.5));
+      const src = ctx.createBufferSource(), w = ctx.createGain();
+      src.buffer = buf; src.playbackRate.value = scape.rate * (1 + (r() * 2 - 1) * 0.02);
+      w.gain.value = 0; w.gain.setValueCurveAtTime(HANN, at, len);
+      src.connect(w); w.connect(g); src.start(at, from, len * 1.1); src.stop(at + len + 0.02);
+      grains++;
+    }
+  }
+  /** The tape links follow the layers and the sound choice, so the patchbay says what plays. */
+  let sound = 'both', soundPicked = false;
+  function relink() {
+    if (sound === 'tapes') drop(P.SEQ_OUT, P.CIRCUIT_IN); else hold(P.SEQ_OUT, P.CIRCUIT_IN);
+    const set = (on, a, b) => (on ? hold(a, b) : drop(a, b));
+    set(rhythm.on && sound !== 'circuit', P.SEQ_OUT, P.RHY_IN);
+    set(rhythm.on, P.TK_OUT, P.RHY_V); set(rhythm.on, P.RHY_OUT, P.SPEAKER_IN);
+    set(rhythm.on && (!!rhythm.buf || rhythm.state === 'loading'), P.RTAPE_OUT, P.RHY_FILE);
+    set(scape.on, P.GRID_OUT, P.SCAPE_IN); set(scape.on, P.TK_OUT, P.SCAPE_V); set(scape.on, P.SCAPE_OUT, P.SPEAKER_IN);
+    set(scape.on && (!!scape.buf || scape.state === 'loading'), P.STAPE_OUT, P.SCAPE_FILE);
+    pb?.refresh();
+  }
+  function layerOn(t, on) {
+    t.on = on;
+    if (on) audio();
+    relink();
+    if (!on) { if (t.gain) t.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.03); if (t === scape) scape.level = 0; return; }
+    layerGain(t);
+    bay.send(P.TK_OUT, { of: 'param', name: t === rhythm ? 'rhythm' : 'noise', value: t.vol });
+    if (t === rhythm) t.gain.gain.setTargetAtTime(t.vol, ctx.currentTime, 0.03);
+    if (!t.buf) return loadTape(t);
+  }
+  async function loadList() {
+    try {
+      const [c, du] = await Promise.all(['/resources/corpus.json', '/resources/durations.json'].map((u) => fetch(u).then((r) => r.json())));
+      tapes = tapeList(c.items, du.items);
+    } catch (e) { d.log(`the list of recordings did not load: ${e.message}`, 'warn'); tapes = []; }
+    for (const [t, pick] of [[rhythm, rhythmPick], [scape, scapePick]]) {
+      pick.options(tapes.map((x) => x.label), Math.max(0, tapes.findIndex((x) => x.id === t.id)));
+    }
+  }
+  function pickTape(t, i) {
+    const x = tapes[(i + tapes.length) % tapes.length]; if (!x) return;
+    t.id = x.id; t.buf = null;
+    (t === rhythm ? rhythmPick : scapePick).show(x.label, tapes.indexOf(x));
+    if (t.on) loadTape(t); else { setTapeState(t, ''); relink(); }
+  }
 
   // ── camera B: the phone, paired by a short room code ──
   const SITE = randomSite('dimi');
@@ -484,11 +676,12 @@
       while (heads.length && heads[0][0] <= now) head = heads.shift()[1];
     }
     bay.send(P.GRID_OUT, { bits: grid, head });
+    scapeStep();
     if (out) lights.flush(head);
     draw();
   }
   if (!SELFCHECK) setInterval(tick, 20);
-  addEventListener('pagehide', () => { stop(); camera.stop(); lineStop(); unpair(); });
+  addEventListener('pagehide', () => { stop(); camera.stop(); lineStop(); unpair(); ctx?.close(); });
 
   // ── the grid on the page ──
   const gridEl = el('div', 'dm-grid');
@@ -529,11 +722,29 @@
     next: () => lineStart(lineDevices[(lineDevices.findIndex((x) => x.deviceId === lineId) + 1) % lineDevices.length]?.deviceId),
     onPick: (i) => lineStart(lineDevices[i]?.deviceId) });
   linePick.el.hidden = true;
+  const SOUNDS = [['Circuit', 'circuit'], ['tapes', 'tapes'], ['both', 'both']];
+  const soundChoice = createChoice({ label: 'steps play', options: SOUNDS, at: out ? 2 : 1,
+    title: (v) => (v === 'circuit' ? 'notes to the Circuit only' : v === 'tapes' ? 'slices of the rhythm tape only' : 'the Circuit and the rhythm tape'),
+    onPick: (v) => { soundPicked = true; setSound(v); } });
+  function setSound(v) { sound = v; soundChoice.set(SOUNDS.findIndex((o) => o[1] === v), true); relink(); }
+  const rhythmT = createToggle({ label: 'rhythm tape', title: 'each row plays a slice of a Kurenniemi recording on its steps', onChange: (on) => layerOn(rhythm, on) });
+  const scapeT = createToggle({ label: 'noise tape', title: 'grains of a Kurenniemi recording, as loud as the lit cells', onChange: (on) => layerOn(scape, on) });
+  const tapePick = (t) => createPicker({ what: 'recording',
+    prev: () => pickTape(t, tapes.findIndex((x) => x.id === t.id) - 1), next: () => pickTape(t, tapes.findIndex((x) => x.id === t.id) + 1),
+    onPick: (i) => pickTape(t, i) });
+  const rhythmPick = tapePick(rhythm), scapePick = tapePick(scape);
+  const tknob = (o, name) => createKnob({ ...o, onInput: (v) => bay.send(P.TK_OUT, { of: 'param', name, value: v }) });
+  const kRhy = tknob({ label: 'rhythm', min: 0, max: 1, step: 0.01, value: rhythm.vol, title: 'the rhythm tape\'s level' }, 'rhythm');
+  const kShift = tknob({ label: 'slices', min: 0, max: 31, step: 1, value: 0, title: 'another four onsets in the recording, the same ones for the same number' }, 'shift');
+  const kScape = tknob({ label: 'noise', min: 0, max: 1, step: 0.01, value: scape.vol, title: 'the noise tape\'s level when every cell is lit' }, 'noise');
 
   const pb = createPatchbay(bay, { flowing: (l) => (l.from === P.EYE || l.from === P.BIT_OUT ? camera.flowing()
     : l.from === P.CABLE_OUT ? performance.now() - gridAt < 300
-    : l.from === P.GRID_OUT ? playing : l.from === P.PHONE_OUT ? phoneState.startsWith('connected')
-    : l.from === P.LINE_OUT ? !!meter : l.from === P.VOICE_OUT ? playing : false) });
+    : l.to === P.SCAPE_IN ? scape.on : l.from === P.GRID_OUT ? playing : l.from === P.PHONE_OUT ? phoneState.startsWith('connected')
+    : l.from === P.LINE_OUT ? !!meter : l.from === P.VOICE_OUT ? playing
+    : l.from === P.RTAPE_OUT ? rhythm.state === 'loading' : l.from === P.STAPE_OUT ? scape.state === 'loading'
+    : l.to === P.RHY_IN || l.from === P.RHY_OUT ? playing && !!rhythm.buf
+    : l.from === P.SCAPE_OUT ? scape.level > 0.01 : false) });
   setInterval(() => pb.refresh?.(), 250);
 
   const top = el('div', 'cc-top');
@@ -546,8 +757,12 @@
   const stage = el('div', 'dm-stage'); stage.append(left, right);
   const sw = el('div', 'dm-row'); sw.append(bodyT.el, invert.el, freeze.el, rows.el);
   const snd = el('div', 'dm-row'); snd.append(voiceT.el, lineBtns.el, linePick.el, muteT.el);
+  const tapeRow = el('div', 'dm-row'); tapeRow.append(soundChoice.el, rhythmT.el, rhythmPick.el, scapeT.el, scapePick.el);
+  const tapeKnobs = createKnobGrid([kRhy, kShift, kScape], { row: true });
   const note = el('p', 'dm-note', 'Turn Record off on the Circuit before playing. Our light adds to the Circuit\'s own, so pads it lights show through.');
-  d.stack.add(top, note, stage, knobs.el, sw, snd, pb.el);
+  d.stack.add(top, note, stage, knobs.el, sw, snd, tapeRow, tapeKnobs.el, pb.el);
+  setSound(out ? 'both' : 'tapes');
+  const listed = loadList();
 
   setInterval(() => {
     d.set('notes', out ? counts.notes : '');
@@ -560,7 +775,9 @@
 
   window.__demo.bay = bay;
   window.__demo.probe = () => ({ grid: bitsText(grid), head, playing, counts: { ...counts }, cable: { ...cable.counts, ...cable.set },
-    lights: { ...lights.counts, rate: lights.rate() }, out: out?.name || '', phone: phoneState, wire: wire.length });
+    lights: { ...lights.counts, rate: lights.rate() }, out: out?.name || '', phone: phoneState, wire: wire.length,
+    sound, rhythm: { id: rhythm.id, on: rhythm.on, state: rhythm.state, starts: rhythm.starts, sliced: sliced.length },
+    scape: { id: scape.id, on: scape.on, state: scape.state, level: scape.level, pos: scape.pos, rate: scape.rate, grains }, tapes: tapes.length });
 
   if (SELFCHECK) {
     const T = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -670,6 +887,56 @@
     d.assert('mute silences the line in output', lineGain.gain.value === 0);
     muteT.button.click(); lineStop();
 
+    // Kurenniemi's tapes, on stand-in buffers made here: nothing is fetched under a check.
+    const HOP = 512, SR = 44100, clicks = CLICKS.map((x) => Math.floor(x * SR));
+    const found = findOnsets([synthTape(SR)], { hop: HOP, n: ROWS });
+    d.assert('onsets in a synthetic tape land within one hop of each of its four clicks',
+      found.length === 4 && found.every((o, k) => Math.abs(clicks[k] - o) < HOP), `${found.join(',')} for ${clicks.join(',')}`);
+    const s1 = findOnsets([synthTape(SR)], { hop: HOP, n: ROWS, shift: 1 }), s1b = findOnsets([synthTape(SR)], { hop: HOP, n: ROWS, shift: 1 });
+    d.assert('the slices knob moves the four starts, and the same number gives the same starts', s1.join() !== found.join() && s1.join() === s1b.join(), s1.join(','));
+    await listed;
+    const files = tapes.map((x) => x.label.toLowerCase());
+    d.assert('the pickers list 11 Kurenniemi recordings, no file twice, both defaults among them',
+      tapes.length === 11 && new Set(tapes.map((x) => x.id)).size === 11 && new Set(files).size === 11
+      && tapeAt(RHYTHM_TAPE) >= 0 && tapeAt(SCAPE_TAPE) >= 0 && rhythmPick.select.options.length === 11, tapes.map((x) => x.label).join(' | '));
+    rhythmT.set(true, true); await layerOn(rhythm, true);
+    d.assert('the rhythm tape loads (a stand-in) and the patchbay holds tape to slices to tab sound',
+      rhythm.state === 'ready' && !!linkOf(P.RTAPE_OUT, P.RHY_FILE) && !!linkOf(P.SEQ_OUT, P.RHY_IN) && !!linkOf(P.RHY_OUT, P.SPEAKER_IN), rhythm.state);
+    const bitsOf = (pat) => gridFrom(patternImage(pat), 64, 32, { level: 120 }).bits;
+    bay.send(P.CABLE_OUT, { bits: bitsOf(PAT) });
+    sliced.length = 0;
+    let at = performance.now() + 200; const want = ctx.currentTime + 0.2;
+    playStep(3, at);
+    d.assert('one lit cell at step 4 schedules exactly one slice, row 3\'s, at that step\'s time',
+      sliced.length === 1 && sliced[0].row === 2 && sliced[0].at === at && Math.abs(sliced[0].t - want) < 0.08
+      && sliced[0].offset === rhythm.starts[2] / rhythm.buf.sampleRate, JSON.stringify(sliced[0] || {}) + ` want t ${want.toFixed(3)}`);
+    bay.send(P.CABLE_OUT, { bits: new Uint8Array(CELLS) });
+    sliced.length = 0; for (let k = 0; k < COLS; k++) playStep(k, performance.now() + 100);
+    d.assert('an empty grid schedules no slice in a whole bar', sliced.length === 0, `${sliced.length}`);
+    bay.send(P.CABLE_OUT, { bits: bitsOf(PAT) });
+    setSound('circuit'); sliced.length = 0; wire.length = 0; playStep(0, performance.now() + 100);
+    d.assert('NEGATIVE CONTROL: with the steps on the Circuit only, lit cells send notes and play no slice',
+      sliced.length === 0 && wire.length === 4 && !linkOf(P.SEQ_OUT, P.RHY_IN), `${sliced.length} slices, ${wire.length} bytes`);
+    setSound('both');
+
+    const litOf = (cells) => { const b = new Uint8Array(CELLS); cells.forEach((i) => { b[i] = 1; }); return b; };
+    const levels = [0, 4, 16, 32].map((n) => scapeTarget(litOf(Array.from({ length: n }, (_, i) => i))).level);
+    scapeT.set(true, true); await layerOn(scape, true);
+    // On the page's own 20 ms step, so the context clock moves and grains fall due.
+    const glideFor = async (bits, n = 40) => { for (let k = 0; k < n; k++) { bay.send(P.GRID_OUT, { bits, head: -1 }); scapeStep(); await T(20); } return scape.level; };
+    const g0 = grains, quiet = await glideFor(new Uint8Array(CELLS)), quietGrains = grains - g0;
+    const some = await glideFor(litOf([0, 1, 8, 9])), more = await glideFor(litOf(Array.from({ length: 24 }, (_, i) => i)));
+    d.assert('the noisescape is silent on an empty frame and grows with the lit cells',
+      quiet === 0 && quietGrains === 0 && levels[0] === 0 && levels[1] < levels[2] && levels[2] < levels[3] && some > 0 && more > some,
+      `target ${levels.map((x) => x.toFixed(2)).join(' ')}, page ${quiet} ${some.toFixed(2)} ${more.toFixed(2)}, ${quietGrains} grains when empty`);
+    const pos = Array.from({ length: COLS }, (_, c) => scapeTarget(litOf([c, COLS + c])).pos);
+    d.assert('the lit cells\' centre column moves the grain position along the recording, left to right',
+      pos.every((p, c) => c === 0 || p > pos[c - 1]) && pos[0] < 0.1 && pos[7] > 0.9, pos.map((p) => p.toFixed(2)).join(' '));
+    d.assert('grains play from the stand-in tape while cells are lit', grains > g0 && linkOf(P.GRID_OUT, P.SCAPE_IN) && linkOf(P.SCAPE_OUT, P.SPEAKER_IN), `${grains - g0} grains, sound ${ctx.state}`);
+    scapeT.button.click(); rhythmT.button.click();
+    d.assert('with both tapes off the bay is back to its 10 links', bay.links().length === 10, bay.links().map((l) => `${l.from}>${l.to}`).join(' '));
+    rhythmT.button.click();
+
     // The phone's view stood in by a test pattern on the view canvas.
     const vc = viewCv.getContext('2d'); vc.fillStyle = '#e07a5f'; vc.fillRect(0, 0, 1280, 720);
     viewVideo.srcObject = viewCv.captureStream(5); await viewVideo.play().catch(() => {}); await T(300);
@@ -680,6 +947,11 @@
     wire.length = 0; setInterval(tick, 20); lights.forget(); start(); await T(700); stop();
     d.assert('playing for 0.7 s sends notes and lights the playing column', wire.some((b) => (b[0] & 0xF0) === 0x90) && wire.some((b) => b[0] === 0xF0 && b[8] === 63 && b[9] === 18), `${wire.length} messages`);
     d.assert('every byte handed to the output was a note or a valid pad light', wire.every((b) => isPadLight(b) || ((b[0] & 0xE0) === 0x80 && b.length === 3)));
+    d.assert('the rhythm tape played slices on the page clock too', sliced.length > 0, `${sliced.length} slices`);
+    await T(50);
+    const ext = requests.filter((n) => /archive\.org|tapes\.positron\.studio/.test(n));
+    d.assert('nothing was asked of archive.org or the tapes proxy during this check', ext.length === 0,
+      `${ext.length} of ${requests.length} requests: ${ext.join(' ')}`);
   }
   d.ready();
   }
