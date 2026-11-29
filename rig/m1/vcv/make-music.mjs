@@ -41,11 +41,6 @@ const mods = [
   // Scope: the audio on trace 1, the gate on trace 2.
   { id: 20, ...FUND, model: 'Scope', pos: [29, 1], params: P({ 0: 2, 2: 1, 3: -5 }) },
   { ...audio, id: 21, pos: [55, 1] },
-  { id: 22, plugin: 'Core', version: '2.6.6', model: 'Notes', pos: [0, 2], params: [], data: { text:
-    'positron /remote/vcv/, the musical patch\n\nGATE (ch 4) clocks SEQ-3, eight steps of C minor pentatonic.\n'
-    + 'PITCH (ch 1) is added to the melody before the Quantizer, so a transposition stays on the scale.\n'
-    + 'Each step fires the ADSR: a pluck on the VCA.\nLEVEL (ch 2) opens the VCF.\nRAMP (ch 3) adds delay feedback.\n'
-    + 'Scope: audio on 1, gate on 2. cvOSCcv echoes the gate and pitch back to the page.' } },
 ];
 
 let cid = 200;

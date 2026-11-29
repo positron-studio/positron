@@ -582,20 +582,6 @@
     },
     "dcFilter": true
    }
-  },
-  {
-   "id": 22,
-   "plugin": "Core",
-   "version": "2.6.6",
-   "model": "Notes",
-   "pos": [
-    0,
-    2
-   ],
-   "params": [],
-   "data": {
-    "text": "positron /remote/vcv/, the musical patch\n\nGATE (ch 4) clocks SEQ-3, eight steps of C minor pentatonic.\nPITCH (ch 1) is added to the melody before the Quantizer, so a transposition stays on the scale.\nEach step fires the ADSR: a pluck on the VCA.\nLEVEL (ch 2) opens the VCF.\nRAMP (ch 3) adds delay feedback.\nScope: audio on 1, gate on 2. cvOSCcv echoes the gate and pitch back to the page."
-   }
   }
  ],
  "cables": [
