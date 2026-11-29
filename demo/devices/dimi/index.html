@@ -401,8 +401,20 @@
   // ── Kurenniemi's tapes: Andromatic sliced by the steps, Noise as grains steered by the picture ──
   // Read through the same-origin proxy /tapes/ uses (workers/tapes/worker.mjs), only on a press, and kept decoded.
   // Under a self-check the buffers are made here and nothing is fetched.
-  const PROXY = (q.get('proxy') ?? 'https://tapes.positron.studio').replace(/\/+$/, '');
-  const proxiedOf = (id) => `${PROXY}/tape?id=${encodeURIComponent(id)}`;
+  // The same worker answers at its workers.dev address, tried when a network will not resolve tapes.positron.studio.
+  const PROXIES = (q.get('proxy') ? [q.get('proxy')] : ['https://tapes.positron.studio', 'https://positron-tapes.kristjan-jansen.workers.dev'])
+    .map((u) => u.replace(/\/+$/, ''));
+  const getTape = async (id) => {
+    let last;
+    for (const base of PROXIES) {
+      try {
+        const r = await fetch(`${base}/tape?id=${encodeURIComponent(id)}`);
+        if (!r.ok) throw new Error(`the proxy answered ${r.status}`);
+        return await r.arrayBuffer();
+      } catch (e) { last = e; d.log(`${new URL(base).host} did not answer for this tape: ${e.message}`, 'info'); }
+    }
+    throw last;
+  };
   const decoded = new Map();                        // id to a promise of an AudioBuffer
   const tapeId = (k, dflt) => (/^ia:[^\0]+$/.test(q.get(k) || '') ? q.get(k) : dflt);
   const rhythm = { cell: 'Andromatic', id: tapeId('rhythm', RHYTHM_TAPE), on: false, buf: null, state: '', vol: 0.8, starts: [], gain: null };
@@ -427,8 +439,7 @@
     if (!decoded.has(id)) {
       decoded.set(id, SELFCHECK
         ? Promise.resolve().then(() => { const b = ctx.createBuffer(1, ctx.sampleRate * 8, ctx.sampleRate); b.copyToChannel(synthTape(ctx.sampleRate), 0); return b; })
-        : fetch(proxiedOf(id)).then((r) => { if (!r.ok) throw new Error(`the proxy answered ${r.status}`); return r.arrayBuffer(); })
-          .then((a) => ctx.decodeAudioData(a)));
+        : getTape(id).then((a) => ctx.decodeAudioData(a)));
       decoded.get(id).catch(() => decoded.delete(id));
     }
     setTapeState(t, 'loading'); relink();
@@ -871,7 +882,7 @@
     d.assert('every byte handed to the output was a note or a valid pad light', wire.every((b) => isPadLight(b) || ((b[0] & 0xE0) === 0x80 && b.length === 3)));
     d.assert('Andromatic played slices on the page clock too', sliced.length > 0, `${sliced.length} slices`);
     await T(50);
-    const ext = requests.filter((n) => /archive\.org|tapes\.positron\.studio/.test(n));
+    const ext = requests.filter((n) => /archive\.org|tapes\.positron\.studio|positron-tapes\./.test(n));
     d.assert('nothing was asked of archive.org or the tapes proxy during this check', ext.length === 0,
       `${ext.length} of ${requests.length} requests: ${ext.join(' ')}`);
   }
