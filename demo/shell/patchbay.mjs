@@ -11,6 +11,7 @@ import { createBayTraffic, STREAMY } from './bay-traffic.mjs';
 import { createPortInk } from './port-ink.mjs';
 import { createLinkButton } from './link-button.mjs';
 import { TIMING_NAMES } from './link-options.mjs';
+import { createBayDamage } from './bay-damage.mjs';
 
 // The medium colours, one place for every page that draws a bay.
 export const MEDIUM_COLOURS = {
@@ -59,8 +60,11 @@ const list = (xs) => (xs && xs.length ? xs.join(', ') : '');
  * @param {Function} [o.flowing]  `(link, medium) => boolean` for a stream wire
  * @param {boolean} [o.open]      details shown from the start
  * @param {string} [o.room]       the relay room, named on the relay's box, `cf-relay:<room>`
+ * @param {Function} [o.damage]   `(link) => null | { drop, delayMs, flip, freeze, hold, roll, dropout, miss, double, wobble,
+ *   stick, lost, flipped }`: the link drawn broken (DAMAGE_FIELDS in bay-damage.mjs); left out, nothing changes
+ *   why: lessons/kit-bay-damage.md#option
  */
-export function createPatchbay(raw, { title = 'patchbay', detail, flowing = () => false, open = false, details = false, room = 'room' } = {}) {
+export function createPatchbay(raw, { title = 'patchbay', detail, flowing = () => false, open = false, details = false, room = 'room', damage = null } = {}) {
   // Picture only: a link the relay carries (session or `via` says relay, or a light link between
   // two sites with neither) is drawn as two hops through a `cf-relay:<room>` box.
   // A heavy link with no session is not guessed at.
@@ -239,13 +243,29 @@ export function createPatchbay(raw, { title = 'patchbay', detail, flowing = () =
     for (const [key, l] of latest) if (is(l) || l.origs?.some(is)) pending.set(key, (pending.get(key) || 0) + 1);
   }
 
+  // A drawn link (a relay hop too) answers for the link the page holds.
+  const linkOfKey = (key) => { const l = latest.get(key); return l && (l.origs?.[0] || l); };
+  const sentAt = new Map();        // key -> [sent, when it last rose], for an event wire's flow marks
+  const moving = (key) => {
+    const l = latest.get(key);
+    if (!l) return false;
+    const medium = mediumOf(source.ports(), l.from) || mediumOf(source.ports(), l.to);
+    if (STREAMY.includes(medium)) return !!flowing(linkOfKey(key), medium);
+    const was = sentAt.get(key), now = performance.now();
+    if (!was || was[0] !== (l.sent || 0)) sentAt.set(key, [l.sent || 0, was ? now : -1e9]);
+    return now - (sentAt.get(key)[1]) < 1500;
+  };
+  const damaged = damage && createBayDamage({ view, read: (key) => { const l = linkOfKey(key); return l ? damage(l) : null; },
+    parts: (key) => traffic.parts(view, key), moving, colours: MEDIUM_COLOURS });
+
   /** Redraw after the links changed. Cheap enough to call after every send. */
   function refresh() {
     view.render();
     trace();
     tables();
     ink.paint(root);
+    damaged?.wake();
   }
   refresh();
-  return { el: root, view, button, refresh, pulse, linksT, portsT, ink };
+  return { el: root, view, button, refresh, pulse, linksT, portsT, ink, damage: damaged || null };
 }
