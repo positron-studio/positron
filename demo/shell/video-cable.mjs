@@ -65,7 +65,18 @@ export function createAnalogCable({ seed = 1 } = {}) {
         for (const s of shifts) if (s) counts.held++;
         marks.shifts = shifts;
       }
-      if (set.dropout > 0) { marks.repeated = dropoutRows(px, w, h, 4, rand, set.dropout * 0.5); counts.repeated += marks.repeated.length; }
+      // A dropout here is a band: a run of lines, a whole note row (h / 48) up to 8 of them, repeats the line above, so a
+      // shape smears down over several notes and is heard, not a single line lost inside one note.
+      if (set.dropout > 0) {
+        const rep = [], row = w * 4, note = Math.max(1, Math.round(h / 48));
+        for (let y = 1; y < h;) {
+          if (rand() < set.dropout * 0.06) {
+            const len = note * (1 + Math.floor(rand() * set.dropout * 8));
+            for (let j = 0; j < len && y < h; j++, y++) { px.copyWithin(y * row, (y - 1) * row, y * row); rep.push(y); }
+          } else y++;
+        }
+        marks.repeated = rep; counts.repeated += rep.length;
+      }
       if (set.bars > 0) {
         const bh = Math.max(1, Math.round((set.bars * 12 * h) / 48)), k = 1 - 0.7 * set.bars;
         bar = mod(bar + Math.max(1, Math.round(h / 96)), h);
