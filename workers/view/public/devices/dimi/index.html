@@ -790,13 +790,13 @@
     else { sqStop(); organ.heads.length = 0; organ.head = -1; organTeardown(); }
     relink();
   }
-  /** The 1971 monitor, as the DIMI-O film shows it: the pointer a thick dark line short of the screen's ends, a note a
+  /** The 1971 monitor, as the DIMI-O film shows it: the pointer a thick dark line the screen's height, a note a
    *  dash along the time axis (a held note is a line), dark on the bright ground and light on a dark shape. In the
    *  pointer's column the notes are what the organ was handed, after the column cable: light rungs across the line.
    *  `dark(x, y)` (0..1) says whether the tube is dark there, so a mark always shows against what it lies on. */
-  // A dash's and a rung's thickness (of a row), the pointer's width (of a step), and where it starts and stops (of the
-  // height): the film's line stops a tenth short of the top and a fifth short of the foot.
-  const MARK = 0.45, PTR = 0.8, PTR_TOP = 0.1, PTR_FOOT = 0.2;
+  // A dash's and a rung's thickness (of a row), the pointer's width (of a step). The film's line stops short of the
+  // ends, but here the 48 rows fill the screen, so the pointer runs full height to cover every note it plays.
+  const MARK = 0.45, PTR = 0.8, PTR_TOP = 0, PTR_FOOT = 0;
   function drawOrgan(c, w, h, dark = tubeDarkAt) {
     const cw = w / O_STEPS, ch = h / O_NOTES, at = mem.head;
     const under = organ.on && organ.head === at ? organ.col : at >= 0 ? mem.column(at) : null;
@@ -1694,8 +1694,8 @@
       const empty = across(10 * cwPx, 11 * cwPx, 2.5 * chPx), ground = mc.getImageData(cwPx * 20.5, chPx * 2.5, 1, 1).data;
       const stored = mc.getImageData(10.5 * cwPx, 20.5 * chPx, 1, 1).data;
       mem.stored.set(saved); mem.mode = was; mem.head = -1;
-      d.assert('the monitor draws the 1971 way: the pointer a line about a step wide and short of the ends, a held note one dash line, the organ\'s note a rung across the pointer as thick as a dash',
-        ptrW > cwPx / 2 && ptrW <= cwPx && ptrTop > 150 && ptrMid < 60 && heldLine === Math.round(12 * cwPx) - Math.round(10 * cwPx)
+      d.assert('the monitor draws the 1971 way: the pointer a line about a step wide and full height, a held note one dash line, the organ\'s note a rung across the pointer as thick as a dash',
+        ptrW > cwPx / 2 && ptrW <= cwPx && ptrTop < 60 && ptrMid < 60 && heldLine === Math.round(12 * cwPx) - Math.round(10 * cwPx)
         && dashTh > 1 && dashTh < chPx * 0.6 && rungTh === dashTh && rungDark === 0 && offRung === ptrW && empty === 0,
         `step ${cwPx} px, row ${chPx} px: pointer ${ptrW} px wide, top ${ptrTop.toFixed(0)} mid ${ptrMid.toFixed(0)}, held line ${heldLine} px, dash ${dashTh} px, rung ${rungTh} px with ${rungDark} px of pointer left across it (${offRung} beside it)`);
       const lumOf3 = (p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
