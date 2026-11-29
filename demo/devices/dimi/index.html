@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>DIMI</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/concept.css">
+<style>
+  .cc-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .dm-note { margin: 0; font-size: 13px; color: var(--dim); }
+  /* The grid and the view of the Circuit side by side on a desk, each half; a phone stacks them. */
+  .dm-stage { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 760px) { .dm-stage { grid-template-columns: 1fr; } }
+  .dm-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  /* 4 x 8 cells, large enough to read in a shared Zoom tab. */
+  .dm-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; padding: 12px;
+    background: #07090d; border: 1px solid var(--line); border-radius: 2px; }
+  .dm-cell { aspect-ratio: 1; background: #161b24; border-radius: 2px; }
+  .dm-cell.on { background: var(--fg); }
+  .dm-cell.head { box-shadow: inset 0 0 0 3px var(--hi); }
+  .dm-cell.head.on { background: var(--hi); box-shadow: none; }
+  .dm-media { width: 100%; height: 100%; }
+  .dm-media canvas, .dm-media video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .dm-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  /* Shared as one Zoom tab: on a desk the page takes 1200 px so the grid and the view of the Circuit read large. */
+  @media (min-width: 1100px) { body { max-width: 1200px; } }
+  .dm-row > .pos-pick[hidden] { display: none; }
+  .dm-link { font: 400 12px/1.5 var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+</style>
+<script type="module">
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { createButtonGroup } from '/shell/button-group.mjs';
+  import { createChoice } from '/shell/choice.mjs';
+  import { createToggle } from '/shell/toggle.mjs';
+  import { createPicker } from '/shell/picker.mjs';
+  import { createKnob } from '/shell/knob.mjs';
+  import { createKnobGrid } from '/shell/knob-grid.mjs';
+  import { createVideoPanel } from '/shell/video-panel.mjs';
+  import { createCamera } from '/shell/camera.mjs';
+  import { createBayNode, randomSite, ROOM_RE } from '/shell/bay-node.mjs';
+  import { fetchIceServers, STUN_ONLY, ICE_PROXY } from '/shell/live.mjs';
+  import { createMesh } from '/room/mesh.mjs';
+  import { isPadLight, padLightBytes, PAD_LED_BASE } from '/shell/circuit-led.mjs';
+  import { ROWS, COLS, CELLS, ROW_MAPS, gridFrom, stepNotes, noteOn, noteOff, createCable, createPadLights,
+    LED_CAP, LED_BURST, LIT, patternImage, bitsText } from '/devices/dimi/dimi.mjs';
+
+  // A camera reduced to 1 bit, read as 4 x 8 = the Circuit's 32 pads, after Kurenniemi's DIMI-O (1971): columns are
+  // 8 steps, rows 4 voices. The grid plays the Circuit over Web MIDI and lights its pads. Between the picture and the
+  // grid sits a cable that can break. A visit opens nothing: camera, MIDI, line in and phone each wait for a press.
+  const q = new URLSearchParams(location.search);
+  const PHONE = q.get('role') === 'phone';
+  const asked = q.get('room');
+  const ROOM_CODE = asked && ROOM_RE.test(asked) ? asked : '';
+
+  const d = PHONE
+    ? mount({ name: 'DIMI phone', what: '', joined: false, readout: { link: '', round: 'ms' }, index: '/', indexLabel: 'positron' })
+    : mount({ name: 'DIMI', what: '', joined: false, index: '/', indexLabel: 'positron',
+      // Ten cells, two rows of five. `held` counts frames a frozen cable kept back.
+      readout: { circuit: '', notes: '', 'LEDs a second': '', dropped: '', flipped: '',
+        held: '', lag: 'ms', phone: '', 'phone round': 'ms', 'line in': 'dB' } });
+  if (!PHONE) conceptNav('devices/dimi');
+
+  // ── the phone: a sender view of this page, its camera to the laptop's view over WebRTC ──
+  if (PHONE) {
+    const SITE = randomSite('phone');
+    const camera = createCamera({ log: (l, k) => d.log(l, k), onOn: () => { media?.retrack(); join(); }, onOff: () => media?.retrack() });
+    let node = null, media = null, peer = '';
+    const panel = createVideoPanel({ media: camera.video, left: el('span', 'cc-say', ROOM_CODE ? `room ${ROOM_CODE}` : 'no room in this address') });
+    async function join() {
+      if (node || !ROOM_CODE) { if (!ROOM_CODE) d.log('Open this page from the link the laptop shows, it carries the room', 'warn'); return; }
+      const room = `dimi-${ROOM_CODE}`;
+      const ice = await fetchIceServers({ url: `${ICE_PROXY}?room=${encodeURIComponent(room)}`, log: (m) => d.log(`webrtc ${m}`) });
+      node = createBayNode({ room, log: (l, k) => d.log(l, k),
+        graphs: [{ v: 1, site: SITE, kind: 'browser', label: 'phone', nodes: [{ id: `${SITE}:camera`, kind: 'device', label: 'phone camera' }],
+          ports: [{ id: `${SITE}:camera:video-out`, dir: 'out', medium: 'video', transports: ['p2p'] }] }],
+        onGraph: () => reconcile(), onJoin: () => reconcile(),
+        onMessage: (m) => {
+          if (m.type !== 'rtc.sig') return;
+          if (!node.registry.graphs().some((g) => g.from === m.from && g.site === m.site)) return;
+          media?.signal(m);
+        } });
+      media = createMesh({ site: SITE, send: (m) => node.send(m), iceServers: ice.iceServers,
+        tracks: () => ({ audio: null, video: camera.stream()?.getVideoTracks()[0] || null, screen: null }),
+        onStream: () => {}, onState: (s, st, how) => { d.set('link', st + (how ? ` ${how}` : '')); if (st === 'connected') d.log(`sending to ${s}`, 'ok'); },
+        log: (l, k) => d.log(`webrtc ${l}`, k) });
+      await node.join();
+    }
+    function reconcile() {
+      const lap = node?.registry.graphs().filter((g) => g.label === 'dimi').map((g) => g.site) || [];
+      peer = lap[0] || '';
+      media?.want(lap);
+    }
+    setInterval(async () => {
+      const pc = media?.pc(peer); if (!pc) return;
+      const s = await pc.getStats(); let rtt = null;
+      s.forEach((r) => { if (r.type === 'candidate-pair' && r.nominated && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime; });
+      d.set('round', rtt == null ? '' : Math.round(rtt * 1000));
+    }, 1000);
+    addEventListener('pagehide', () => { media?.leave(); node?.leave(); camera.stop(); });
+    const top = el('div', 'cc-top');
+    top.append(camera.transport.el, camera.picker.el);
+    d.stack.add(top, el('p', 'dm-note', 'Point the camera at the Circuit. The laptop shows it beside the grid.'), panel.el);
+    d.ready();
+  } else {
+  // ── the bay ──
+  const S = 'web';
+  const P = {
+    EYE: `${S}:eye:video-out`, BIT_IN: `${S}:bit:video-in`, BIT_OUT: `${S}:bit:video-out`,
+    CABLE_IN: `${S}:cable:video-in`, CABLE_OUT: `${S}:cable:video-out`, CABLE_V: `${S}:cable:value-in`,
+    GRID_IN: `${S}:grid:video-in`, GRID_V: `${S}:grid:value-in`, SEQ_OUT: `${S}:grid:midi-out`, GRID_OUT: `${S}:grid:video-out`,
+    LIGHTS_IN: `${S}:lights:video-in`, LIGHTS_OUT: `${S}:lights:midi-out`,
+    CIRCUIT_IN: `${S}:circuit:midi-in`, PADS_IN: `${S}:pads:midi-in`,
+    VOICE_IN: `${S}:voice:midi-in`, VOICE_OUT: `${S}:voice:audio-out`, LINE_OUT: `${S}:linein:audio-out`, SPEAKER_IN: `${S}:speaker:audio-in`,
+    KNOBS_OUT: `${S}:knobs:value-out`, BIT_V: `${S}:bit:value-in`, BENDS_OUT: `${S}:bends:value-out`,
+    PHONE_OUT: 'phone:camera:video-out', VIEW_IN: `${S}:view:video-in`,
+  };
+  const bay = createBay();
+  const node = (id, kind, label, place = 'browser') => bay.addNode({ id, kind, label, place });
+  node(`${S}:eye`, 'device', 'camera');
+  node(`${S}:bit`, 'engine', '1 bit 4x8');
+  node(`${S}:cable`, 'engine', 'cable');
+  node(`${S}:grid`, 'engine', '8 steps');
+  node(`${S}:lights`, 'engine', 'pad lights');
+  node(`${S}:circuit`, 'device', 'Circuit');
+  node(`${S}:pads`, 'device', 'Circuit pads');
+  node(`${S}:voice`, 'engine', 'browser voice');
+  node(`${S}:linein`, 'device', 'line in');
+  node(`${S}:speaker`, 'device', 'tab sound');
+  node(`${S}:knobs`, 'person', 'level and tempo');
+  node(`${S}:bends`, 'person', 'cable knobs');
+  node('phone:camera', 'device', 'phone camera', 'phone');
+  node(`${S}:view`, 'screen', 'view of the Circuit');
+
+  const GRID = { w: COLS, h: ROWS, bits: 1 };
+  let grid = new Uint8Array(CELLS), gridAt = 0, gridFrames = 0;
+  const cable = createCable({ seed: 1 });
+  let out = null;                         // the Web MIDI output, or the stand-in under a check
+  const wire = [];                        // every byte list handed to `out`, for the checks
+  const counts = { notes: 0, offs: 0, refused: 0 };
+  const port = (p) => bay.addPort(p);
+  port({ id: P.EYE, dir: 'out', medium: 'video', label: 'camera:video-out' });
+  port({ id: P.BIT_IN, dir: 'in', medium: 'video', label: 'bit:video-in', deliver: (ev) => toBits(ev) });
+  port({ id: P.BIT_V, dir: 'in', medium: 'value', label: 'bit:value-in', shape: { of: 'param' }, deliver: (ev) => { look[ev.name] = ev.value; } });
+  port({ id: P.BIT_OUT, dir: 'out', medium: 'video', label: 'bit:video-out', shape: GRID });
+  port({ id: P.CABLE_IN, dir: 'in', medium: 'video', label: 'cable:video-in', shape: GRID, deliver: (ev) => cable.put(ev.bits, ev.at ?? performance.now()) });
+  port({ id: P.CABLE_V, dir: 'in', medium: 'value', label: 'cable:value-in', shape: { of: 'param' }, deliver: (ev) => cable.tune(ev.name, ev.value) });
+  port({ id: P.CABLE_OUT, dir: 'out', medium: 'video', label: 'cable:video-out', shape: GRID });
+  port({ id: P.GRID_IN, dir: 'in', medium: 'video', label: 'grid:video-in', shape: GRID, deliver: (ev) => { grid = ev.bits; gridAt = performance.now(); gridFrames++; } });
+  port({ id: P.GRID_V, dir: 'in', medium: 'value', label: 'grid:value-in', shape: { of: 'param' }, deliver: (ev) => { seq[ev.name] = ev.value; } });
+  port({ id: P.SEQ_OUT, dir: 'out', medium: 'midi', label: 'grid:midi-out', emits: ['note'] });
+  port({ id: P.GRID_OUT, dir: 'out', medium: 'video', label: 'grid:video-out', shape: GRID });
+  port({ id: P.LIGHTS_IN, dir: 'in', medium: 'video', label: 'lights:video-in', shape: GRID, deliver: (ev) => lights.show(ev.bits, ev.head) });
+  port({ id: P.LIGHTS_OUT, dir: 'out', medium: 'midi', label: 'lights:midi-out', emits: ['sysex'] });
+  // The Circuit takes notes from this page and nothing else; its pads take the one LED message, checked again here.
+  port({ id: P.CIRCUIT_IN, dir: 'in', medium: 'midi', label: 'circuit:midi-in', accepts: ['note'], never: ['sysex'],
+    deliver: (ev) => toCircuit(ev.off || ev.d2 === 0 ? noteOff(ev.ch, ev.d1) : noteOn(ev.ch, ev.d1, ev.d2), ev.at) });
+  port({ id: P.PADS_IN, dir: 'in', medium: 'midi', label: 'pads:midi-in', accepts: ['sysex'],
+    deliver: (ev) => { if (isPadLight(ev.bytes)) toCircuit(ev.bytes); else counts.refused++; } });
+  port({ id: P.VOICE_IN, dir: 'in', medium: 'midi', label: 'voice:midi-in', accepts: ['note'], deliver: (ev) => voice(ev) });
+  port({ id: P.VOICE_OUT, dir: 'out', medium: 'audio', label: 'voice:audio-out' });
+  port({ id: P.LINE_OUT, dir: 'out', medium: 'audio', label: 'linein:audio-out' });
+  port({ id: P.SPEAKER_IN, dir: 'in', medium: 'audio', label: 'speaker:audio-in' });
+  port({ id: P.KNOBS_OUT, dir: 'out', medium: 'value', label: 'knobs:value-out', shape: { of: 'param' } });
+  port({ id: P.BENDS_OUT, dir: 'out', medium: 'value', label: 'bends:value-out', shape: { of: 'param' } });
+  port({ id: P.PHONE_OUT, dir: 'out', medium: 'video', label: 'camera:video-out', transports: ['p2p'] });
+  port({ id: P.VIEW_IN, dir: 'in', medium: 'video', label: 'view:video-in', transports: ['p2p'] });
+
+  const held = new Map();
+  function hold(a, b, opts) {
+    const k = `${a} ${b}`; if (held.has(k)) return true;
+    const r = bay.link(a, b, [], { site: S, ...opts });
+    if (r.ok) { held.set(k, r.id); return true; }
+    d.log(`${a} -> ${b} refused: ${r.why}`, 'warn');
+    return false;
+  }
+  function drop(a, b) { const k = `${a} ${b}`; if (held.has(k)) { bay.unlink(held.get(k)); held.delete(k); } }
+  const linkOf = (a, b) => bay.links().find((l) => l.id === held.get(`${a} ${b}`)) || null;
+  for (const [a, b] of [[P.EYE, P.BIT_IN], [P.BIT_OUT, P.CABLE_IN], [P.CABLE_OUT, P.GRID_IN], [P.GRID_OUT, P.LIGHTS_IN],
+    [P.SEQ_OUT, P.CIRCUIT_IN], [P.LIGHTS_OUT, P.PADS_IN], [P.KNOBS_OUT, P.BIT_V], [P.KNOBS_OUT, P.GRID_V], [P.BENDS_OUT, P.CABLE_V]]) hold(a, b);
+  hold(P.PHONE_OUT, P.VIEW_IN, { via: 'p2p' });
+
+  // ── the threshold: the camera (or a test frame) to 32 bits ──
+  const look = { level: 120, invert: false };
+  const small = Object.assign(document.createElement('canvas'), { width: 64, height: 32 });
+  const sctx = small.getContext('2d', { willReadFrequently: true });
+  function toBits(ev) {
+    const { bits } = gridFrom(ev.px, ev.w, ev.h, look);
+    bay.send(P.BIT_OUT, { bits, at: ev.at });
+  }
+  /** One frame of the camera, centre cropped to 2:1, into the threshold. */
+  function readCamera(video, at) {
+    const vw = video.videoWidth, vh = video.videoHeight; if (!vw || !vh) return;
+    const want = 2, cw = Math.min(vw, vh * want), ch = cw / want;
+    sctx.drawImage(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, 64, 32);
+    bay.send(P.EYE, { px: sctx.getImageData(0, 0, 64, 32).data, w: 64, h: 32, at });
+  }
+  const feedPattern = (pattern, at = performance.now()) => bay.send(P.EYE, { px: patternImage(pattern), w: 64, h: 32, at });
+
+  // ── the sequencer ──
+  const seq = { tempo: 110, rows: 'drums' };
+  let playing = false, step = 0, nextAt = 0, head = -1;
+  const heads = [];                        // [time, step] waiting to become the playing column
+  const stepMs = () => 30000 / seq.tempo; // a step is an eighth note
+  function playStep(s, at) {
+    const map = ROW_MAPS[seq.rows], gate = stepMs() * 0.5;
+    for (const [, n] of stepNotes(grid, s, map)) {
+      bay.send(P.SEQ_OUT, { cls: 'note', ch: map.ch, d1: n, d2: 100, at });
+      bay.send(P.SEQ_OUT, { cls: 'note', ch: map.ch, d1: n, d2: 0, off: true, at: at + gate });
+    }
+    heads.push([at, s]);
+  }
+  /** Note off for every note of both maps, now and again once anything queued ahead has gone. */
+  function allOff() {
+    const once = () => { for (const m of Object.values(ROW_MAPS)) for (const n of m.notes) bay.send(P.SEQ_OUT, { cls: 'note', ch: m.ch, d1: n, d2: 0, off: true }); };
+    once(); setTimeout(once, 150);
+  }
+  function start() {
+    if (playing) return; playing = true; step = 0; nextAt = performance.now() + 30;
+    ctx?.resume?.();
+    seqBtns.setIcon('play', 'stop', 'stop the steps');
+  }
+  function stop() {
+    if (!playing) return; playing = false; heads.length = 0; head = -1;
+    allOff();
+    seqBtns.setIcon('play', 'play', 'play the steps');
+  }
+
+  // ── the Circuit over Web MIDI, asked for on a press with SysEx (the pad lights need it) ──
+  let access = null;
+  function toCircuit(bytes, at) {
+    if (!out) return;
+    wire.push(bytes);
+    if (bytes[0] >= 0x80 && bytes[0] < 0xA0) (bytes[0] < 0x90 ? counts.offs++ : counts.notes++);
+    try { at && at > performance.now() ? out.send(bytes, at) : out.send(bytes); } catch (e) { d.log(`MIDI send failed: ${e.message}`, 'warn'); }
+  }
+  function pickOutput() {
+    const found = [...(access?.outputs?.values() || [])].find((o) => /circuit/i.test(o.name || ''));
+    if (found !== out) { out = found || null; lights.forget(); }
+    d.set('circuit', out ? out.state : 'not found');
+  }
+  async function connectMidi() {
+    if (SELFCHECK) return;
+    if (!navigator.requestMIDIAccess) { d.set('circuit', 'no Web MIDI'); return; }
+    try { access = await navigator.requestMIDIAccess({ sysex: true }); }
+    catch (e) { d.set('circuit', 'refused'); d.log(`MIDI refused: ${e.message}`, 'warn'); return; }
+    access.onstatechange = () => pickOutput();
+    pickOutput();
+    d.log(out ? `Circuit found: ${out.name}` : 'No MIDI output called Circuit', out ? 'ok' : 'warn');
+  }
+  if (SELFCHECK) out = { name: 'Circuit (stand-in)', state: 'connected', send: () => {} };
+
+  // ── the pad lights ──
+  const lights = createPadLights({ send: (bytes) => bay.send(P.LIGHTS_OUT, { cls: 'sysex', bytes }) });
+
+  // ── sound in the tab: a voice per row, and the line in ──
+  let ctx = null, bus = null;
+  function audio() {
+    if (!ctx) { ctx = new AudioContext({ latencyHint: 'interactive' }); bus = ctx.createGain(); bus.gain.value = 0.5; bus.connect(ctx.destination); }
+    ctx.resume().catch(() => {});
+    return ctx;
+  }
+  let noise = null;
+  function voice(ev) {
+    if (!ctx || ev.off || ev.d2 === 0) return;
+    const t = Math.max(ctx.currentTime, ctx.currentTime + ((ev.at ?? performance.now()) - performance.now()) / 1000);
+    const map = ROW_MAPS[seq.rows], r = map.notes.indexOf(ev.d1), g = ctx.createGain();
+    g.connect(bus);
+    if (seq.rows === 'synth') {
+      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = 440 * 2 ** ((ev.d1 - 69) / 12);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      o.connect(g); o.start(t); o.stop(t + 0.3);
+    } else if (r === 0) {
+      const o = ctx.createOscillator(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.15);
+      g.gain.setValueAtTime(0.8, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(g); o.start(t); o.stop(t + 0.32);
+    } else {
+      if (!noise) { noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const c = noise.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = Math.random() * 2 - 1; }
+      const s = ctx.createBufferSource(); s.buffer = noise;
+      const f = ctx.createBiquadFilter(); f.type = r === 1 ? 'bandpass' : 'highpass'; f.frequency.value = r === 1 ? 1800 : 7000;
+      const len = r === 3 ? 0.35 : r === 1 ? 0.18 : 0.05;
+      g.gain.setValueAtTime(r === 1 ? 0.6 : 0.3, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      s.connect(f); f.connect(g); s.start(t); s.stop(t + len + 0.02);
+    }
+  }
+  const voiceOn = (on) => { if (on) { audio(); hold(P.SEQ_OUT, P.VOICE_IN); hold(P.VOICE_OUT, P.SPEAKER_IN); } else { drop(P.SEQ_OUT, P.VOICE_IN); drop(P.VOICE_OUT, P.SPEAKER_IN); } pb.refresh(); };
+
+  // The line in: the Circuit's line out through an interface, into this tab's output so a shared tab carries it.
+  // Every voice processing flag off, two channels.
+  const lineConstraints = (deviceId) => ({ audio: { ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+    echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 2 }, video: false });
+  let line = null, lineSrc = null, lineGain = null, meter = null, lineDevices = [], lineId = '', muted = false;
+  async function lineStart(id = lineId) {
+    audio();
+    lineStop(true);
+    if (SELFCHECK) {
+      const o = ctx.createOscillator(); o.frequency.value = 220; o.start(); lineSrc = o;   // the stand-in for an interface
+    } else {
+      try { line = await navigator.mediaDevices.getUserMedia(lineConstraints(id)); }
+      catch (e) { d.log(`line in did not start: ${e.name}`, 'warn'); return false; }
+      lineDevices = (await navigator.mediaDevices.enumerateDevices()).filter((x) => x.kind === 'audioinput');
+      const now = line.getAudioTracks()[0]?.getSettings().deviceId;
+      const fast = lineDevices.find((x) => /fast ?track/i.test(x.label));
+      if (!id && fast && fast.deviceId !== now) return lineStart(fast.deviceId);
+      lineId = now || id;
+      linePick.options(lineDevices.map((x, i) => x.label || `input ${i + 1}`));
+      linePick.show(Math.max(0, lineDevices.findIndex((x) => x.deviceId === lineId)));
+      linePick.el.hidden = lineDevices.length < 2;
+      const set = line.getAudioTracks()[0]?.getSettings() || {};
+      d.log(`line in: ${line.getAudioTracks()[0]?.label}, echo ${set.echoCancellation}, noise ${set.noiseSuppression}, gain ${set.autoGainControl}, ${set.channelCount ?? '?'} ch`, 'ok');
+      lineSrc = ctx.createMediaStreamSource(line);
+    }
+    lineGain = ctx.createGain(); lineGain.gain.value = muted ? 0 : 1;
+    meter = ctx.createAnalyser(); meter.fftSize = 1024;
+    lineSrc.connect(meter); lineSrc.connect(lineGain); lineGain.connect(ctx.destination);
+    hold(P.LINE_OUT, P.SPEAKER_IN); pb.refresh();
+    lineBtns.setIcon('line', 'stop', 'stop the line in');
+    return true;
+  }
+  function lineStop(quiet = false) {
+    try { lineSrc?.disconnect(); lineSrc?.stop?.(); } catch { /* gone */ }
+    try { lineGain?.disconnect(); } catch { /* gone */ }
+    line?.getTracks().forEach((t) => t.stop());
+    line = null; lineSrc = null; lineGain = null; meter = null;
+    drop(P.LINE_OUT, P.SPEAKER_IN); pb?.refresh();
+    if (!quiet) { lineBtns.setIcon('line', 'mic', 'play the line in into this tab'); d.set('line in', ''); }
+  }
+  const level = () => {
+    if (!meter) return null;
+    const a = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(a);
+    let s = 0; for (const v of a) s += v * v;
+    return Math.max(-90, Math.round(10 * Math.log10(s / a.length + 1e-12)));
+  };
+
+  // ── camera B: the phone, paired by a short room code ──
+  const SITE = randomSite('dimi');
+  let room = ROOM_CODE, phoneNode = null, mesh = null, phoneSite = '', phoneState = '';
+  const viewVideo = Object.assign(document.createElement('video'), { muted: true, playsInline: true, autoplay: true });
+  const viewCv = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
+  const viewBox = el('div', 'dm-media'); viewBox.append(viewVideo);
+  const phoneLink = el('span', 'dm-link', '');
+  async function pair() {
+    if (phoneNode) { unpair(); return; }
+    if (SELFCHECK) return;
+    room ||= Math.random().toString(36).slice(2, 7);
+    const url = `${location.origin}${location.pathname}?role=phone&room=${room}`;
+    phoneLink.textContent = url;
+    d.log(`On the phone, open ${url}`, 'hi');
+    const r = `dimi-${room}`;
+    const ice = await fetchIceServers({ url: `${ICE_PROXY}?room=${encodeURIComponent(r)}`, log: (m) => d.log(`webrtc ${m}`) });
+    phoneNode = createBayNode({ room: r, log: (l, k) => d.log(l, k),
+      graphs: [{ v: 1, site: SITE, kind: 'browser', label: 'dimi', nodes: [{ id: `${SITE}:view`, kind: 'screen', label: 'view of the Circuit' }],
+        ports: [{ id: `${SITE}:view:video-in`, dir: 'in', medium: 'video', transports: ['p2p'] }] }],
+      onGraph: () => meet(), onJoin: () => meet(),
+      onMessage: (m) => {
+        if (m.type !== 'rtc.sig') return;
+        if (!phoneNode.registry.graphs().some((g) => g.from === m.from && g.site === m.site)) return;
+        mesh?.signal(m);
+      } });
+    mesh = createMesh({ site: SITE, send: (m) => phoneNode.send(m), iceServers: ice.iceServers || STUN_ONLY,
+      tracks: () => ({ audio: null, video: null, screen: null }),
+      onStream: (s, stream) => { viewVideo.srcObject = stream; viewVideo.play().catch(() => {}); },
+      onState: (s, st, how) => { phoneState = st + (how ? ` ${how}` : ''); d.set('phone', phoneState); if (st === 'closed') viewVideo.srcObject = null; },
+      log: (l, k) => d.log(`webrtc ${l}`, k) });
+    pairBtns.setIcon('pair', 'stop', 'stop the phone link');
+    await phoneNode.join();
+  }
+  function meet() {
+    const phones = phoneNode?.registry.graphs().filter((g) => g.label === 'phone').map((g) => g.site) || [];
+    phoneSite = phones[0] || '';
+    mesh?.want(phones);
+  }
+  function unpair() {
+    mesh?.leave(); phoneNode?.leave(); mesh = null; phoneNode = null; phoneSite = '';
+    viewVideo.srcObject = null; d.set('phone', ''); d.set('phone round', '');
+    pairBtns.setIcon('pair', 'link', 'show the view from a phone');
+  }
+  async function phoneRound() {
+    const pc = mesh?.pc(phoneSite); if (!pc) return;
+    const s = await pc.getStats(); let rtt = null;
+    s.forEach((r) => { if (r.type === 'candidate-pair' && r.nominated && r.currentRoundTripTime != null) rtt = r.currentRoundTripTime; });
+    d.set('phone round', rtt == null ? '' : Math.round(rtt * 1000));
+  }
+
+  // ── camera A: the DIMI-O's eye, local ──
+  let raf = 0, lastRead = 0;
+  const eyeCv = Object.assign(document.createElement('canvas'), { width: 640, height: 320 });
+  const ectx = eyeCv.getContext('2d', { alpha: false });
+  const eyeName = el('span', 'cc-say', '');
+  const camera = createCamera({ log: (l, k) => d.log(l, k),
+    onOn: ({ label }) => { eyeName.textContent = label; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); pb.refresh(); },
+    onOff: () => { cancelAnimationFrame(raf); eyeName.textContent = ''; ectx.fillStyle = '#0b0e14'; ectx.fillRect(0, 0, 640, 320); pb.refresh(); } });
+  function frame(t) {
+    const v = camera.video;
+    if (camera.on() && v.videoWidth) {
+      const cw = Math.min(v.videoWidth, v.videoHeight * 2), ch = cw / 2;
+      ectx.drawImage(v, (v.videoWidth - cw) / 2, (v.videoHeight - ch) / 2, cw, ch, 0, 0, 640, 320);
+      if (t - lastRead > 1000 / 30) { lastRead = t; readCamera(v, performance.now()); }
+    }
+    if (camera.on()) raf = requestAnimationFrame(frame);
+  }
+  ectx.fillStyle = '#0b0e14'; ectx.fillRect(0, 0, 640, 320);
+
+  // ── the clock: cable, steps, playing column, lights ──
+  function tick() {
+    const now = performance.now();
+    for (const bits of cable.take(now)) bay.send(P.CABLE_OUT, { bits });
+    if (playing) {
+      while (nextAt < now + 60) { playStep(step, nextAt); step = (step + 1) % COLS; nextAt += stepMs(); }
+      while (heads.length && heads[0][0] <= now) head = heads.shift()[1];
+    }
+    bay.send(P.GRID_OUT, { bits: grid, head });
+    if (out) lights.flush(head);
+    draw();
+  }
+  if (!SELFCHECK) setInterval(tick, 20);
+  addEventListener('pagehide', () => { stop(); camera.stop(); lineStop(); unpair(); });
+
+  // ── the grid on the page ──
+  const gridEl = el('div', 'dm-grid');
+  const cells = Array.from({ length: CELLS }, () => gridEl.appendChild(el('div', 'dm-cell')));
+  let drawn = '';
+  function draw() {
+    const key = `${bitsText(grid).join('')}${head}`;
+    if (key === drawn) return; drawn = key;
+    cells.forEach((c, i) => { c.classList.toggle('on', !!grid[i]); c.classList.toggle('head', i % COLS === head); });
+  }
+  draw();
+
+  // ── controls ──
+  const knob = (o, to, name) => createKnob({ ...o, onInput: (v) => bay.send(to, { of: 'param', name, value: v }) });
+  const kLevel = knob({ label: 'level', min: 0, max: 255, step: 1, value: look.level, title: 'a cell brighter than this is lit' }, P.KNOBS_OUT, 'level');
+  const kTempo = knob({ label: 'tempo', min: 40, max: 220, step: 1, value: seq.tempo, unit: 'bpm' }, P.KNOBS_OUT, 'tempo');
+  const kDrop = knob({ label: 'drop', min: 0, max: 1, step: 0.01, value: 0, title: 'each frame is lost with this chance' }, P.BENDS_OUT, 'drop');
+  const kDelay = knob({ label: 'delay', min: 0, max: 2000, step: 10, value: 0, unit: 'ms', title: 'the grid lags the camera by this much' }, P.BENDS_OUT, 'delayMs');
+  const kNoise = knob({ label: 'noise', min: 0, max: 0.5, step: 0.01, value: 0, title: 'each bit flips with this chance, every frame' }, P.BENDS_OUT, 'noise');
+  const kSeed = knob({ label: 'seed', min: 1, max: 99, step: 1, value: 1, title: 'the same seed bends the same way' }, P.BENDS_OUT, 'seed');
+  const knobs = createKnobGrid([kLevel, kTempo, kDrop, kDelay, kNoise, kSeed], { row: true });
+  const invert = createToggle({ label: 'invert', onChange: (on) => bay.send(P.KNOBS_OUT, { of: 'param', name: 'invert', value: on }) });
+  const freeze = createToggle({ label: 'freeze', title: 'the grid stops changing and the steps loop the last picture',
+    onChange: (on) => bay.send(P.BENDS_OUT, { of: 'param', name: 'freeze', value: on }) });
+  const rows = createChoice({ label: 'rows', options: [['drums', 'drums'], ['synth 1', 'synth']], at: 0,
+    title: (v) => (v === 'drums' ? 'Drum 1 to 4, channel 10, notes 60 62 64 65' : 'Synth 1, channel 1, C minor'),
+    onPick: (v) => { allOff(); bay.send(P.KNOBS_OUT, { of: 'param', name: 'rows', value: v }); } });
+  const voiceT = createToggle({ label: 'browser voice', title: 'a sound per row in this tab', onChange: (on) => voiceOn(on) });
+  const muteT = createToggle({ label: 'mute', onChange: (on) => { muted = on; if (lineGain) lineGain.gain.value = on ? 0 : 1; } });
+  const seqBtns = createButtonGroup({ buttons: [{ id: 'play', icon: 'play', label: 'play the steps', onPress: () => (playing ? stop() : start()) }] });
+  const midiBtns = createButtonGroup({ buttons: [{ id: 'midi', label: 'Circuit', title: 'find the Circuit over USB MIDI', onPress: () => connectMidi() }] });
+  const lineBtns = createButtonGroup({ buttons: [{ id: 'line', icon: 'mic', label: 'play the line in into this tab', onPress: () => (meter ? lineStop() : lineStart()) }] });
+  const pairBtns = createButtonGroup({ buttons: [{ id: 'pair', icon: 'link', label: 'show the view from a phone', onPress: () => pair() }] });
+  const linePick = createPicker({ what: 'input',
+    prev: () => lineStart(lineDevices[(lineDevices.findIndex((x) => x.deviceId === lineId) - 1 + lineDevices.length) % lineDevices.length]?.deviceId),
+    next: () => lineStart(lineDevices[(lineDevices.findIndex((x) => x.deviceId === lineId) + 1) % lineDevices.length]?.deviceId),
+    onPick: (i) => lineStart(lineDevices[i]?.deviceId) });
+  linePick.el.hidden = true;
+
+  const pb = createPatchbay(bay, { flowing: (l) => (l.from === P.EYE || l.from === P.BIT_OUT ? camera.flowing()
+    : l.from === P.CABLE_OUT ? performance.now() - gridAt < 300
+    : l.from === P.GRID_OUT ? playing : l.from === P.PHONE_OUT ? phoneState.startsWith('connected')
+    : l.from === P.LINE_OUT ? !!meter : l.from === P.VOICE_OUT ? playing : false) });
+  setInterval(() => pb.refresh?.(), 250);
+
+  const top = el('div', 'cc-top');
+  top.append(camera.transport.el, camera.picker.el, seqBtns.el, midiBtns.el, pairBtns.el);
+  const eyePanel = createVideoPanel({ media: eyeCv, left: eyeName, aspect: '2 / 1' });
+  const viewPanel = createVideoPanel({ media: viewBox, left: phoneLink });
+  const left = el('div', 'dm-col'); left.append(gridEl, eyePanel.el);
+  const right = el('div', 'dm-col'); right.append(viewPanel.el);
+  const stage = el('div', 'dm-stage'); stage.append(left, right);
+  const sw = el('div', 'dm-row'); sw.append(invert.el, freeze.el, rows.el);
+  const snd = el('div', 'dm-row'); snd.append(voiceT.el, lineBtns.el, linePick.el, muteT.el);
+  const note = el('p', 'dm-note', 'Turn Record off on the Circuit before playing. Our light adds to the Circuit\'s own, so pads it lights show through.');
+  d.stack.add(top, note, stage, knobs.el, sw, snd, pb.el);
+
+  setInterval(() => {
+    d.set('notes', out ? counts.notes : '');
+    d.set('LEDs a second', out ? lights.rate() : '');
+    d.set('dropped', cable.counts.dropped); d.set('flipped', cable.counts.flipped); d.set('held', cable.counts.frozen);
+    d.set('lag', cable.counts.passed ? cable.counts.lagMs : '');
+    const lv = level(); d.set('line in', lv == null ? '' : lv);
+    if (mesh) phoneRound();
+  }, 500);
+
+  window.__demo.bay = bay;
+  window.__demo.probe = () => ({ grid: bitsText(grid), head, playing, counts: { ...counts }, cable: { ...cable.counts, ...cable.set },
+    lights: { ...lights.counts, rate: lights.rate() }, out: out?.name || '', phone: phoneState, wire: wire.length });
+
+  if (SELFCHECK) {
+    const T = (ms) => new Promise((r) => setTimeout(r, ms));
+    const hex = (b) => b.map((x) => x.toString(16).padStart(2, '0')).join(' ');
+    d.assert('a visit opens nothing: no camera, no MIDI access, no room, no sound', !camera.on() && !access && !phoneNode && !ctx);
+    d.assert('the bay holds the picture chain and the Circuit links', bay.links().length === 10, bay.links().map((l) => `${l.from}>${l.to}`).join(' '));
+    const pay = linkOf(P.PHONE_OUT, P.VIEW_IN);
+    d.assert('the phone to the view rides p2p', pay?.session?.transport === 'p2p' || pay?.via === 'p2p', JSON.stringify(pay?.session || pay));
+
+    // A test frame through camera, threshold, cable and grid.
+    const PAT = ['10001000', '00100010', '11110000', '00000001'];
+    let t0 = 1000;
+    feedPattern(PAT, t0); for (const b of cable.take(t0)) bay.send(P.CABLE_OUT, { bits: b });
+    d.assert('a synthetic frame reads as its 4 x 8 grid', bitsText(grid).join('|') === PAT.join('|'), bitsText(grid).join('|'));
+    look.invert = true; feedPattern(PAT, t0); for (const b of cable.take(t0)) bay.send(P.CABLE_OUT, { bits: b });
+    d.assert('invert lights the dark cells', bitsText(grid)[0] === '01110111', bitsText(grid)[0]);
+    look.invert = false; feedPattern(PAT, t0); for (const b of cable.take(t0)) bay.send(P.CABLE_OUT, { bits: b });
+
+    // Steps: the notes and their offs, on the wire.
+    wire.length = 0;
+    playStep(0, 0);
+    d.assert('step 1 plays Drum 1 and Drum 3 (rows 1 and 3 lit) as note on and note off on channel 10',
+      wire.map(hex).join(',') === '99 3c 64,89 3c 00,99 40 64,89 40 00', wire.map(hex).join(','));
+    wire.length = 0; for (let s = 0; s < COLS; s++) playStep(s, 0);
+    const ons = wire.filter((b) => (b[0] & 0xF0) === 0x90).length, offs = wire.filter((b) => (b[0] & 0xF0) === 0x80).length;
+    d.assert('one bar: a note on per lit cell and a note off for every one', ons === 9 && offs === 9, `${ons} on, ${offs} off`);
+    seq.rows = 'synth'; wire.length = 0; playStep(7, 0);
+    d.assert('synth 1: step 8 plays C4 on channel 1', wire.map(hex).join(',') === '90 3c 64,80 3c 00', wire.map(hex).join(','));
+    seq.rows = 'drums';
+    wire.length = 0; playing = true; stop();
+    const offAll = wire.map(hex).sort().join(',');
+    d.assert('stop sends a note off for every note of both row maps', wire.length === 8 && wire.every((b) => b[2] === 0 && (b[0] & 0xF0) === 0x80), offAll);
+    wire.length = 0;
+    d.assert('NEGATIVE CONTROL: a CC toward the Circuit never reaches it, it consents to notes only',
+      bay.send(P.SEQ_OUT, { cls: 'cc', ch: 10, d1: 123, d2: 0 }) === 0 && wire.length === 0, `${wire.length} sent`);
+    const bad = bay.link(P.LIGHTS_OUT, P.CIRCUIT_IN, []);
+    d.assert('NEGATIVE CONTROL: the pad lights cannot be linked into the Circuit\'s note input', !bad.ok, bad.why);
+
+    // Lights: every byte through isPadLight, on the measured map.
+    wire.length = 0; lights.forget(); lights.show(grid, 0); lights.flush(0); await T(400); lights.flush(0);
+    const sys = wire.filter((b) => b[0] === 0xF0);
+    d.assert('every LED message passes isPadLight', sys.length === 32 && sys.every(isPadLight), `${sys.length} messages`);
+    const lit = sys.filter((b) => b[8] === LIT[0] && b[9] === LIT[1]).map((b) => b[7]).sort((a, b) => a - b);
+    const wantLit = []; PAT.forEach((row, r) => [...row].forEach((x, c) => { if (x === '1' && c !== 0) wantLit.push(37 + 8 * r + c); }));
+    d.assert('lit cells land on LED 37 + 8r + c, the playing column in amber', lit.join(',') === wantLit.sort((a, b) => a - b).join(',')
+      && sys.filter((b) => b[8] === 63 && b[9] === 18).map((b) => b[7]).sort((a, b) => a - b).join(',') === [37, 53].join(','), lit.join(','));
+    d.assert('the LEDs are the 32 pads and nothing else', sys.every((b) => b[7] >= PAD_LED_BASE && b[7] <= 68));
+    wire.length = 0; lights.flush(0);
+    d.assert('an unchanged picture writes nothing', wire.length === 0, `${wire.length}`);
+    const before = counts.refused;
+    bay.send(P.LIGHTS_OUT, { cls: 'sysex', bytes: padLightBytes(69, 1, 1, 1) });
+    bay.send(P.LIGHTS_OUT, { cls: 'sysex', bytes: padLightBytes(40, 64, 0, 0) });
+    d.assert('NEGATIVE CONTROL: LED 69 and colour 64 are refused at the pads and never sent', counts.refused === before + 2 && wire.length === 0, `${counts.refused - before} refused`);
+
+    // The cap, on a clock of its own: two seconds of a picture that changes every 20 ms tick.
+    let fake = 0; const capped = createPadLights({ send: () => {}, now: () => fake });
+    let worst = 0, total = 0;
+    for (let k = 0; k <= 100; k++) {
+      fake = k * 20; capped.show(Uint8Array.from({ length: CELLS }, (_, i) => (i + k) % 2), k % COLS);
+      capped.flush(k % COLS); worst = Math.max(worst, capped.rate());
+    }
+    total = capped.counts.sent;
+    d.assert(`the cap holds: at most ${LED_CAP} a second plus a burst of ${LED_BURST}, and about ${LED_CAP * 2} over two seconds`,
+      worst <= LED_CAP + LED_BURST && total <= LED_CAP * 2 + LED_BURST && capped.counts.held > 0, `worst ${worst}/s, ${total} in 2 s, ${capped.counts.held} held`);
+
+    // The cable's four bends, each against a fixed seed.
+    const feedN = (n, at) => { const got = []; for (let i = 0; i < n; i++) { feedPattern(PAT, at); got.push(...cable.take(at)); } return got; };
+    cable.zero(); cable.tune('freeze', true);
+    feedPattern(['11111111', '11111111', '11111111', '11111111'], 2000);
+    for (const b of cable.take(2000)) bay.send(P.CABLE_OUT, { bits: b });
+    d.assert('freeze: a new picture does not reach the grid, which loops the last', bitsText(grid).join('|') === PAT.join('|') && cable.counts.frozen === 1, bitsText(grid).join('|'));
+    cable.tune('freeze', false); cable.zero();
+    cable.tune('seed', 7); cable.tune('drop', 0.5);
+    const a = feedN(100, 3000).length, da = cable.counts.dropped;
+    cable.zero(); cable.tune('seed', 7);
+    const b2 = feedN(100, 3000).length, db = cable.counts.dropped;
+    d.assert('drop 0.5, seed 7: some frames lost, and the same ones again', da > 20 && da < 80 && da === db && a + da === 100 && a === b2, `${da} then ${db} dropped`);
+    cable.tune('drop', 0); cable.zero();
+    cable.tune('delayMs', 500);
+    feedPattern(PAT, 4000);
+    const early = cable.take(4499).length, due = cable.take(4500).length;
+    d.assert('delay 500 ms: nothing at 499 ms, the frame at 500', early === 0 && due === 1 && cable.counts.lagMs === 500, `${early}, ${due}`);
+    cable.tune('delayMs', 0); cable.zero();
+    cable.tune('seed', 3); cable.tune('noise', 0.1);
+    const n1 = feedN(50, 5000), f1 = cable.counts.flipped;
+    cable.zero(); cable.tune('seed', 3);
+    const n2 = feedN(50, 5000), f2 = cable.counts.flipped;
+    d.assert('noise 0.1, seed 3: bits flip, the same ones again', f1 > 50 && f1 === f2 && n1.map((x) => x.join('')).join() === n2.map((x) => x.join('')).join(), `${f1} then ${f2} flipped`);
+    cable.tune('noise', 0); cable.zero();
+    feedN(20, 6000);
+    d.assert('NEGATIVE CONTROL: with every bend at zero nothing is lost or flipped', cable.counts.dropped === 0 && cable.counts.flipped === 0 && cable.counts.passed === 20);
+    cable.tune('seed', 1); cable.zero();
+
+    // A knob is a port: the tempo arrives at the grid over the bay.
+    kTempo.set(140); bay.send(P.KNOBS_OUT, { of: 'param', name: 'tempo', value: 140 });
+    d.assert('the tempo knob reaches the grid along its link', seq.tempo === 140 && linkOf(P.KNOBS_OUT, P.GRID_V)?.sent > 0);
+    bay.send(P.KNOBS_OUT, { of: 'param', name: 'tempo', value: 110 }); seq.tempo = 110;
+
+    // The line in: flags off, a stand-in oscillator heard.
+    const c = lineConstraints('x').audio;
+    d.assert('line in asks for no echo cancelling, no noise suppression, no gain control, two channels',
+      c.echoCancellation === false && c.noiseSuppression === false && c.autoGainControl === false && c.channelCount === 2);
+    await lineStart(); await T(300);
+    const lv = level();
+    d.assert('the stand-in line in plays into the tab and the meter reads it', lv > -30 && linkOf(P.LINE_OUT, P.SPEAKER_IN), `${lv} dB`);
+    muteT.button.click(); await T(50);
+    d.assert('mute silences the line in output', lineGain.gain.value === 0);
+    muteT.button.click(); lineStop();
+
+    // The phone's view stood in by a test pattern on the view canvas.
+    const vc = viewCv.getContext('2d'); vc.fillStyle = '#e07a5f'; vc.fillRect(0, 0, 1280, 720);
+    viewVideo.srcObject = viewCv.captureStream(5); await viewVideo.play().catch(() => {}); await T(300);
+    d.assert('the view of the Circuit shows what arrives (a stand-in picture here)', viewVideo.videoWidth === 1280, `${viewVideo.videoWidth}`);
+    viewVideo.srcObject.getTracks().forEach((t) => t.stop()); viewVideo.srcObject = null;
+
+    // The page clock, run for real for a moment against the stand-in.
+    wire.length = 0; setInterval(tick, 20); lights.forget(); start(); await T(700); stop();
+    d.assert('playing for 0.7 s sends notes and lights the playing column', wire.some((b) => (b[0] & 0xF0) === 0x90) && wire.some((b) => b[0] === 0xF0 && b[8] === 63 && b[9] === 18), `${wire.length} messages`);
+    d.assert('every byte handed to the output was a note or a valid pad light', wire.every((b) => isPadLight(b) || ((b[0] & 0xE0) === 0x80 && b.length === 3)));
+  }
+  d.ready();
+  }
+</script>

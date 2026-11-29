@@ -144,5 +144,7 @@ export function createMesh({ site, send, iceServers = [], tracks, onStream, onSh
     peers: () => [...peers.entries()].map(([s, p]) => ({ site: s, state: p.pc.connectionState, route: p.route || '', offerer: p.offerer })),
     /** The screen this tab receives from a peer, if any. */
     share: (s) => peers.get(s)?.screen || null,
+    /** A peer's connection, for a page that reads its stats (round trip). */
+    pc: (s) => peers.get(s)?.pc || null,
   };
 }
