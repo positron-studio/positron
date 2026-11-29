@@ -198,9 +198,7 @@ const FILES = [
   ['demo/muta/vendor/warp.wasm', 'muta/vendor/warp.wasm'],
   ['demo/muta/vendor/LICENSE-warps', 'muta/vendor/LICENSE-warps'],
   // MediaPipe's person segmenter for /devices/dimi/'s body mode (Apache 2.0, Google), under the page since
-  // one page reads it; loaded only when body mode is first used. The wasm is 14.7 MB.
-  ['demo/devices/dimi/vendor/vision_bundle.mjs', 'devices/dimi/vendor/vision_bundle.mjs'],
-  ['demo/devices/dimi/vendor/vision_wasm_internal.js', 'devices/dimi/vendor/vision_wasm_internal.js'],
+  // one page reads it; loaded only when body mode is first used. The wasm is 14.7 MB. Its .mjs and .js ship with the concept folder.
   ['demo/devices/dimi/vendor/vision_wasm_internal.wasm', 'devices/dimi/vendor/vision_wasm_internal.wasm'],
   ['demo/devices/dimi/vendor/selfie_segmenter.tflite', 'devices/dimi/vendor/selfie_segmenter.tflite'],
   ['demo/devices/dimi/vendor/LICENSE-mediapipe', 'devices/dimi/vendor/LICENSE-mediapipe'],
