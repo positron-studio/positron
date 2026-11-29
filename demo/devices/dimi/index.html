@@ -874,8 +874,8 @@
   const camera = createCamera({ log: (l, k) => d.log(l, k),
     onOn: ({ label }) => { if (bodyOn) loadSegmenter(); eyeName.textContent = label; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); pb.refresh(); },
     onOff: () => { cancelAnimationFrame(raf); eyeName.textContent = ''; paintEye(false); pb.refresh(); } });
-  // The tube: the picture after the video cable in a blue-white mono, hard contrast, with a soft glow, scanlines,
-  // a vignette and rounded dark corners, as the 1971 film's monitor. 160 picture lines, one scanline each.
+  // The tube: the picture after the video cable in a blue-white mono, hard contrast, with a soft glow,
+  // a vignette and rounded dark corners, as the 1971 film's monitor.
   const tubeCv = Object.assign(document.createElement('canvas'), { width: VW, height: VH });
   const tctx = tubeCv.getContext('2d'), tubeImg = tctx.createImageData(VW, VH);
   const glowCv = Object.assign(document.createElement('canvas'), { width: VW / 4, height: VH / 4 });
@@ -894,7 +894,6 @@
   }
   const glass = Object.assign(document.createElement('canvas'), { width: EW, height: EH });
   { const g = glass.getContext('2d');
-    g.fillStyle = 'rgb(0 0 0 / 0.26)'; for (let y = 0; y < EH; y += EH / VH) g.fillRect(0, y + (EH / VH) * 0.55, EW, (EH / VH) * 0.45);
     const v = g.createRadialGradient(EW / 2, EH / 2, EH * 0.3, EW / 2, EH / 2, EW * 0.6);
     v.addColorStop(0, 'rgb(0 0 0 / 0)'); v.addColorStop(1, 'rgb(0 0 0 / 0.7)');
     g.fillStyle = v; g.fillRect(0, 0, EW, EH);
@@ -1001,7 +1000,7 @@
   const kSlip = pknob({ label: 'slip', min: 0, max: 1, step: 0.01, value: 0, title: 'the organ gets a neighbouring column with this chance' }, 'column slip');
   const VIDEO_KNOBS = [['hold', 'lines jitter sideways: the line sync is lost'], ['roll', 'the picture slips down and wraps: the frame sync is lost'],
     ['dropout', 'a line repeats the one above it'],
-    ['snow', 'single specks flip to white or black']];
+  ];
   const vKnobs = VIDEO_KNOBS.map(([k, title]) => pknob({ label: k, min: 0, max: 1, step: 0.01, value: 0, title }, `video ${k}`));
   const freeze = createToggle({ label: 'freeze', title: 'the grid stops changing and the steps loop the last picture',
     onChange: (on) => bay.send(P.BENDS_OUT, { of: 'param', name: 'freeze', value: on }) });
@@ -1059,7 +1058,7 @@
   const said = (cells) => { const w = el('div', 'dm-counts'); const set = () => w.replaceChildren(...cells().map(([k, v]) => {
     const c = el('span', 'dm-count'); c.append(el('span', '', k), el('b', '', String(v))); return c; })); set(); return { el: w, set, cells }; };
   const vidSaid = said(() => [['frames', vcable.counts.frames], ['held', vcable.counts.held], ['rolled', vcable.counts.rolled],
-    ['repeated', vcable.counts.repeated], ['snow', vcable.counts.snowed]]);  // shown in the video cable row
+    ['repeated', vcable.counts.repeated]]);  // shown in the video cable row
   const picSaid = said(() => [['in', organCable.counts.in], ['dropped', organCable.counts.dropped], ['flipped', organCable.counts.flipped],
     ['frozen', organCable.counts.frozen], ['lag ms', organCable.counts.passed ? organCable.counts.lagMs : 0]]);
   const clkSaid = said(() => [['ticks', clockCable.counts.ticks], ['missed', clockCable.counts.missed], ['doubled', clockCable.counts.doubled],
@@ -1509,10 +1508,6 @@
     const dOk = Array.from({ length: VH }, (_, y) => (rep.has(y) ? rowEq(dv.out, y, dv.out, y - 1) && !rowEq(dv.out, y, dv.raw, y) : rowEq(dv.out, y, dv.raw, y))).every(Boolean);
     d.assert('dropout: every line counted repeats the line above it, the rest as they came',
       dOk && rep.size === dv.counts.repeated && rep.size > 10, `${rep.size} lines repeated, ${dv.counts.repeated} counted`);
-    const nv = vTrial({ snow: 0.4 });
-    let specks = 0; for (let i = 0; i < nv.out.length; i += 4) if (nv.out[i] !== nv.raw[i]) specks++;
-    d.assert('snow: the pixels that differ are exactly the specks counted',
-      specks === nv.counts.snowed && specks === nv.marks.snow && specks > 1000, `${specks} differ, ${nv.counts.snowed} counted`);
     // The reading takes the broken picture: the threshold, and the person segmenter (stood in here, it is 14.7 MB).
     const rolledLive = vTrial({ roll: 0.5 }).live;
     const thrOk = readFrom === bentCv && rolledLive === reading(bentCv) && rolledLive !== reading(rawCv);
