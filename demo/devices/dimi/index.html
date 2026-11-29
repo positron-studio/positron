@@ -1080,7 +1080,7 @@
     top.replaceChildren(camera.transport.el, camera.picker.el);
     // The monitor on the left, held in view; what breaks it on the right, scrolling past it.
     gridEl.hidden = true;
-    const side = el('div', 'dm-col dm-side'); side.append(...dimiRows);
+    const side = el('div', 'dm-col dm-side'); side.append(camRow, memRow, sqRow, vidRow);   // the clock and column cables add little to the sound; ?all shows them
     left.classList.add('dm-sticky'); stage.replaceChildren(left, side); stage.classList.add('dm-split');
     d.stack.add(top, stage, pb.el);
   } else d.stack.add(top, note, stage, snd, knobRow, ...dimiRows, pb.el);
