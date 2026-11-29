@@ -212,7 +212,7 @@
    "name": "Asikkala",
    "antenna": "G5RV Multiband Dipole",
    "slots": 3,
-   "url": "http://21612.proxy.kiwisdr.com"
+   "url": "http://21612.proxy.kiwisdr.com:8073"
   },
   {
    "name": "Elimäki",
@@ -254,7 +254,7 @@
    "name": "Kotala, Virrat",
    "antenna": "Active Antenna 1m loop",
    "slots": 8,
-   "url": "http://sdxlkiwi7.proxy.kiwisdr.com"
+   "url": "http://sdxlkiwi7.proxy.kiwisdr.com:8073"
   },
   {
    "name": "Kotka",
@@ -266,7 +266,7 @@
    "name": "Kouvola",
    "antenna": "LWOG 500m (Broken. Sorry!)",
    "slots": 3,
-   "url": "http://oh5liz.proxy.kiwisdr.com"
+   "url": "http://oh5liz.proxy.kiwisdr.com:8073"
   },
   {
    "name": "Kuopio",
@@ -302,7 +302,7 @@
    "name": "Parainen",
    "antenna": "80m horisontal loop",
    "slots": 4,
-   "url": "http://oh1rj.proxy.kiwisdr.com"
+   "url": "http://oh1rj.proxy.kiwisdr.com:8073"
   },
   {
    "name": "Raisio",
@@ -320,7 +320,7 @@
    "name": "Viestikallio OH2MOH, Artjärvi",
    "antenna": "Log Periodic",
    "slots": 4,
-   "url": "http://oh2moh.proxy.kiwisdr.com"
+   "url": "http://oh2moh.proxy.kiwisdr.com:8073"
   }
  ]
 }
