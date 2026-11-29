@@ -1,5 +1,7 @@
 ## Open
 
+- **/remote/vcv/: see Rack** (2026-11-30). Asked: *"how audio is sent back? is there a way to get image/screenshare of vcv rack"*, then *"2"*: the studio agent captures the Rack window as JPEG a few times a second and sends it over the same relay or direct path as the audio; the page shows it. Needs the Screen Recording permission for the agent on the M1 once.
+
 - **/remote/vcv/: noisy sound** (2026-11-30). Said: *"got some noisy sound"*. MEASURED from the deployed page over the relay: 13,687 of 432,392 samples (3 %) arrived past the 60 ms playout, 94 ms late on average, and played at once (steps in the CV). Playout raised to 150 ms (rig/m1/cv-rack.mjs), tests follow the constant (22 ok). A headless check of mine overlapped the owner's play for about 12 s.
 
 - ~~**/devices/usb/: invisible hands on the Circuit macros**~~ DONE 2026-11-30 (asked: *"add ivisible hands to circuit macros"*): `hand: true` on the 8 macro knobs.
