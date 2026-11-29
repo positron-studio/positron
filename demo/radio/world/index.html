@@ -34,11 +34,14 @@
   // Nothing opens on a visit. One source plays at a time, only while chosen, and stop closes it.
   // A Kiwi is plain ws on its own port, so it comes through workers/kiwi (wss, listed receivers only).
   // why: research/live-sources-finland-2026-11-29.md
-  const { read, mics: savedMics, kiwis } = await (await fetch('./sources.json')).json();
+  const { read, mics: savedMics, kiwis, orcas } = await (await fetch('./sources.json')).json();
   const KIWI = new URLSearchParams(location.search).get('kiwi') || 'wss://kiwi.positron.studio';
   const LOCUS_LIST = 'https://locusonus.org/soundmap/list/active/json/name';
   const S = 'web', SPK_IN = `${S}:speaker:audio-in`;
-  const MIC = 'locus:mic', RX = 'kiwi:rx';
+  const MIC = 'locus:mic', RX = 'kiwi:rx', HYD = 'orca:hydrophone';
+  // Orcasound: a growing HLS playlist per hydrophone session, 10 s segments, so about 30 s behind.
+  const ORCA = 'https://audio-orcasound-net.s3.amazonaws.com';
+  const HLS_JS = '/proto/flipper/hls.min.js';
   // An http mount cannot play inside an https page: a listed one comes through workers/kiwi /mic,
   // an unlisted one (from a refreshed list) opens in a tab.
   const HTTP_MICS = new Set(savedMics.map((m) => m.url).filter((u) => u.startsWith('http:')));
@@ -66,6 +69,7 @@
     w.hw,
     kmOf(w) && `${kmOf(w)} km from Helsinki`,
     w.format && `${w.format} stream`,
+    w.kind === 'orca' && '30 s or more behind live, Orcasound, CC BY-NC-SA',
   ].filter(Boolean).join(', ');
 
   // Frequencies in kHz worth trying from Finland. NAVTEX and VOLMET are data and voice on USB.
@@ -84,6 +88,7 @@
   addNodes(bay, S, [
     { name: 'station', site: 'locus', as: 'mic', label: 'Locus Sonus mic' },
     { name: 'station', site: 'kiwi', as: 'rx', label: 'KiwiSDR' },
+    { name: 'station', site: 'orca', as: 'hydrophone', label: 'Orcasound hydrophone' },
     'speaker',
   ], { ports: { 'kiwi:rx:audio-out': { transports: ['websocket'] } } });
 
@@ -116,13 +121,14 @@
   }
   function close() {
     if (playing) d.log(`closed ${playing.name}`);
+    if (hls) { hls.destroy(); hls = null; }
     audio.pause(); audio.removeAttribute('src'); audio.load();
     if (ws) { const w = ws; ws = null; try { w.close(); } catch { /* gone */ } }
     clearInterval(keep);
     if (linkId) { bay.unlink(linkId); linkId = null; }
     playing = null; sounding = false; stop.el.disabled = true; now.textContent = 'nothing playing';
     about.textContent = '';
-    relabel(bay, MIC, 'Locus Sonus mic'); relabel(bay, RX, 'KiwiSDR');
+    relabel(bay, MIC, 'Locus Sonus mic'); relabel(bay, RX, 'KiwiSDR'); relabel(bay, HYD, 'Orcasound hydrophone');
     pb.refresh();
   }
   addEventListener('pagehide', () => close());
@@ -131,11 +137,11 @@
   const audio = new Audio();
   audio.preload = 'none';
   audio.addEventListener('playing', () => {
-    if (playing?.kind !== 'mic') return;
+    if (!playing || playing.kind === 'kiwi') return;
     sounding = true; now.textContent = `${playing.name}, ${playing.country || 'live'}`; pb.refresh();
   });
   audio.addEventListener('error', () => {
-    if (playing?.kind !== 'mic') return;
+    if (!playing || playing.kind === 'kiwi') return;
     d.log(`${playing.name} did not answer`, 'bad'); now.textContent = `${playing.name} did not answer`;
   });
   function playMic(m) {
@@ -263,10 +269,51 @@
   const tuneRow = el('div', 'cc-tune');
   tuneRow.append(band.el, freq.el);
 
+  // ── Orcasound: the node's newest session, as HLS ───────────────────────
+  // WebKit plays HLS itself (gated on ManagedMediaSource, positron-streaming); Chrome gets hls.js,
+  // loaded on the first press so a visit fetches nothing.
+  let hls = null, hlsLoad = null;
+  const loadHls = () => (hlsLoad ??= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = HLS_JS; s.onload = () => res(window.Hls); s.onerror = () => rej(new Error('hls.js did not load'));
+    document.head.append(s);
+  }));
+  async function playOrca(o) {
+    if (playing?.node === o.node) return close();
+    if (!open(HYD, o.name, { kind: 'orca', ...o }, 'https')) return;
+    try {
+      const r = await fetch(`${ORCA}/${o.node}/latest.txt`, { cache: 'no-store' });
+      if (!r.ok) throw new Error(`latest.txt ${r.status}`);
+      const url = `${ORCA}/${o.node}/hls/${(await r.text()).trim()}/live.m3u8`;
+      if (playing?.node !== o.node) return;
+      d.log(`opening ${url}`);
+      if (window.ManagedMediaSource && audio.canPlayType('application/vnd.apple.mpegurl')) {
+        audio.src = url;
+      } else {
+        const Hls = await loadHls();
+        if (playing?.node !== o.node) return;
+        hls = new Hls();
+        hls.on(Hls.Events.ERROR, (_, e) => { if (e.fatal) d.log(`${o.name}: ${e.details}`, 'bad'); });
+        hls.loadSource(url);
+        hls.attachMedia(audio);
+      }
+      await audio.play();
+    } catch (e) {
+      d.log(`${o.name}: ${e.message}`, 'bad');
+      now.textContent = `${o.name} did not answer`;
+    }
+  }
+  const orcaTbl = createTable({ columns: [
+    { key: 'name', label: 'hydrophone', grow: true, clip: true, hi: true },
+    { key: 'km', label: 'km', width: 64, align: 'right' },
+  ], onPick: (r) => playOrca(r._o) });
+  orcaTbl.set(orcas.map((o) => ({ _o: o, name: o.name, km: kmOf(o) })));
+
   d.stack.add(top,
     el('h3', 'cc-h', 'Locus Sonus open microphones'), micRow, micTbl.el,
     el('h3', 'cc-h', 'KiwiSDR receivers in Finland'), tuneRow, kiwiTbl.el,
+    el('h3', 'cc-h', 'Orcasound hydrophones, Salish Sea'), orcaTbl.el,
     el('span', 'cc-say', 'Each one is somebody\'s own server: open one, listen, close it.'), pb.el);
-  window.__demo.world = { mics: savedMics.length, kiwis: kiwis.length, playing: () => playing?.name ?? null, sounding: () => sounding, status: () => now.textContent, about: () => about.textContent, play: (i) => playKiwi(kiwis[i]), stop: () => close() };
+  window.__demo.world = { mics: savedMics.length, kiwis: kiwis.length, playing: () => playing?.name ?? null, sounding: () => sounding, status: () => now.textContent, about: () => about.textContent, play: (i) => playKiwi(kiwis[i]), orca: (i) => playOrca(orcas[i]), stop: () => close() };
   d.ready();
 </script>

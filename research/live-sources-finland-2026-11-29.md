@@ -120,3 +120,16 @@ https://positron.studio`, no audio or video stream opened. MEASURED = request ma
 Top five for Finland: Digitraffic ships, HSL vehicles, FMI magnetometers, Digitraffic trains, websdr.fi (only with the
 operator's yes). The Finnish non-public radio rule also limits what a Kiwi or WebSDR may be tuned to on stage:
 broadcast and amateur bands, not aviation or other non-public traffic.
+
+## Orcasound added, Ocean Networks Canada and Koos checked (2026-11-29 night)
+
+- **Orcasound, MEASURED:** the feed list (`https://live.orcasound.net/api/json/feeds`) has 6 visible hydrophones.
+  Each node's `https://audio-orcasound-net.s3.amazonaws.com/<node>/latest.txt` holds the current session, and
+  `<node>/hls/<session>/live.m3u8` is a growing HLS playlist of 10 s segments with no ENDLIST (Bush Point: 4,236
+  segments, about 12 h). The bucket answers `access-control-allow-origin: *`. hls.js plays it from the live edge,
+  so it is 30 s or more behind (INFERRED from 3 segments of 10 s, not measured). Played headless on Bush Point.
+- **Ocean Networks Canada:** 8 live hydrophones (Saanich Inlet 92 m down to Cascadia Basin 2,660 m), but the audio
+  plays inside their own dashboard embeds (`data.oceannetworks.ca/Dashboards/embed/id/411` to `414`); no stream address
+  is in the page. Data downloads and the Oceans 3.0 API need a free account token. Not added.
+- **Koos island:** the Greifswald Mire Centre says KoosMic *"transmits live and recorded soundscapes"* (solar powered,
+  built winter 2024/25, part of radio aporee by Udo Noll). Which one plays at a given moment is not published.
