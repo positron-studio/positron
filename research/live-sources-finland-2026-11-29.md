@@ -79,3 +79,16 @@ The point both sources make: a microphone on a glacier and a radio in Lapland ar
 is a site with one `audio-out`, and the patch is a link from it to whatever the room has (granulator, MEM, a visual).
 Built today: `/radio/mem/` takes recordings and any audio input, not a live Kiwi. Not built: a live Kiwi or Locus
 Sonus source node; it needs the CORS check (Locus Sonus) or a proxy (Kiwi), both to be done by a person once.
+
+## Built the same day (2026-11-29)
+
+- **https://positron.studio/radio/world/** plays a Locus Sonus mic on a press, and a Finnish Kiwi through
+  `workers/kiwi` (`kiwi.positron.studio`): a frame-for-frame WebSocket pass-through, listed receivers only, the page's
+  origin only. One page is one slot on the receiver.
+- **Kiwi protocol, MEASURED on Virrat:** `ws://host:8073/<ms>/SND`, `SET auth t=kiwi p=`, the receiver answers
+  `audio_rate=12000`; with `SET compression=0` each `SND` frame is 1034 bytes (tag 3, flags 1, sequence 4 LE,
+  S-meter 2 BE as dBm = v/10 - 127, then 512 samples of 16-bit big-endian PCM), about 16 frames a second.
+  A `*.proxy.kiwisdr.com` name answers 307 to port 8073. Through the pass-through: 120 frames in 8 s.
+- **Locus Sonus history:** 1,338 mics ever listed (`/soundmap/list/all/json/name`), 41 live. Finnish ones exist and
+  were offline: Helsinki Sipoonkorpi, Iisalmi, Kainuu Mustarinda. The live list answers `access-control-allow-origin:
+  *`, so the page's refresh button asks it directly.

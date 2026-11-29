@@ -1,0 +1,12 @@
+{
+  // positron-kiwi: the KiwiSDR pass-through for /radio/world/. Its own worker because, like
+  // shout, it holds a connection open for the length of a listen.
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "positron-kiwi",
+  "account_id": "dc1ee8d72a1fb7da857c46479a8503b8",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-09-01",
+  "routes": [{ "pattern": "kiwi.positron.studio", "custom_domain": true }],
+  "workers_dev": true,
+  "observability": { "enabled": true }
+}
