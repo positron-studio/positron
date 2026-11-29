@@ -6,7 +6,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="DIMI camera">
-<meta property="og:description" content="The camera picks chord tones from a 32 x 48 organ memory. The cables between the parts can break.">
+<meta property="og:description" content="The camera picks chord tones from a 32 x 48 organ memory.">
 <meta property="og:url" content="https://positron.studio/devices/dimi/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -56,11 +56,6 @@
   /* Shared as one Zoom tab: on a desk the page takes 1200 px so the grid and the view of the Circuit read large. */
   @media (min-width: 1100px) { body { max-width: 1200px; } }
   .dm-link { font: 400 12px/1.5 var(--mono); color: var(--dim); overflow-wrap: anywhere; }
-  /* A cable's knobs and, under them, what it broke: cells, not one string with glue in it. */
-  .dm-cable { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .dm-counts { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 400 12px/1.5 var(--mono); color: var(--dim); }
-  .dm-count { display: inline-flex; gap: 6px; }
-  .dm-count b { font-weight: 400; color: var(--fg); font-variant-numeric: tabular-nums; }
 </style>
 <script type="module">
   import { conceptNav } from '/shell/concept-nav.mjs';
@@ -81,21 +76,20 @@
   import { ROWS, COLS, CELLS, ROW_MAPS, gridFrom, stepNotes, noteOn, noteOff, createCable, createPadLights,
     LED_CAP, LED_BURST, LIT, patternImage, bitsText, RHYTHM_TAPE, SCAPE_TAPE, findOnsets, scapeTarget, glide,
     O_STEPS, O_NOTES, O_CELLS, organMidi, mtof, O_CUTOFF, O_Q, O_ATTACK, O_RELEASE, gate, CHORDS, FILM_CHORDS, FILM_HOLD_MS, chordOf, chordBits, lumOf, maskToOrgan, organBits, organColumn, organText,
-    columnTargets, columnRows, rowOfNote, SPEEDS_MS, RUN_EVERY, createMemory, createClockCable, createColumnCable } from '/devices/dimi/dimi.mjs';
+    columnTargets, columnRows, rowOfNote, SPEEDS_MS, RUN_EVERY, createMemory } from '/devices/dimi/dimi.mjs';
   import { mulberry32 } from '/shell/seed.mjs';
   import { createChoice } from '/shell/choice.mjs';
   import { createKnobBank } from '/shell/knob.mjs';
-  import { createAnalogCable } from '/shell/video-cable.mjs';
 
   // A camera reduced to 1 bit, read as 4 x 8 = the Circuit's 32 pads, after Kurenniemi's DIMI-O (1971): columns are
   // 8 steps, rows 4 voices. The grid plays the Circuit over Web MIDI and lights its pads. Between the picture and the
   // grid sits a cable that can break. The steps also play slices of Andromatic (Antropoidien tanssi, 1968), and the lit
   // cells steer grains of Noise (Sähkösoittimen ääniä, 1971). The DIMI-O is four nodes at the real machine's 32 steps
-  // by 48 organ notes: camera, memory, sequencer and organ, and the three cables between them are where it breaks.
+  // by 48 organ notes: camera, memory, sequencer and organ. Its broken cables are in archive/dimi-cables/.
   // A visit opens nothing: camera, MIDI, line in, phone and
   // each tape wait for a press. `?seed=`, `?rows=synth`, `?rhythm=<id>` and `?scape=<id>` (corpus ids) change defaults.
   const q = new URLSearchParams(location.search);
-  // Only the DIMI-O on show: its four nodes, their controls, the three cables and their patchbay. `?all` brings back
+  // Only the DIMI-O on show: its four nodes, their controls and their patchbay. `?all` brings back
   // the 4 x 8 grid, the Circuit, the tapes, the line in and the phone, all still built and checked underneath.
   const DIMI_ONLY = !q.has('all');
   // Under a check every request is seen: a full timing buffer (250 by default) drops entries silently, so an observer collects them.
@@ -116,7 +110,7 @@
     : mount({ name: 'DIMI', what: '', joined: false, index: '/', indexLabel: 'positron',
       readout: DIMI_ONLY ? null : { Circuit: '', phone: '', Andromatic: '', Noise: '', dropped: '', lag: 'ms' } });
   if (!PHONE) conceptNav('devices/dimi');
-  // The DIMI-O alone has no readout (each cable's counts sit under its knobs); `?all` keeps the six cells.
+  // The DIMI-O alone has no readout; `?all` keeps the six cells.
   const put = (k, v) => { if (k in window.__demo.readout) d.set(k, v); };
 
   // ── the phone: a sender view of this page, its camera to the laptop's view over WebRTC ──
@@ -175,17 +169,16 @@
     RTAPE_OUT: 'tapes:rhythm:file-out', STAPE_OUT: 'tapes:scape:file-out',
     RHY_FILE: `${S}:rhythm:file-in`, RHY_IN: `${S}:rhythm:midi-in`, RHY_OUT: `${S}:rhythm:audio-out`,
     SCAPE_FILE: `${S}:scape:file-in`, SCAPE_IN: `${S}:scape:video-in`, SCAPE_OUT: `${S}:scape:audio-out`,
-    ORGAN_IN: `${S}:organ:video-in`, ORGAN_OUT: `${S}:organ:audio-out`, ORGAN_V: `${S}:organ:value-in`,
+    ORGAN_IN: `${S}:organ:video-in`, ORGAN_OUT: `${S}:organ:audio-out`,
     EYE_V: `${S}:eye:value-in`, PANEL_OUT: `${S}:panel:value-out`, KEYS_OUT: `${S}:keys:midi-out`,
     MEM_IN: `${S}:memory:video-in`, MEM_CLK: `${S}:memory:clock-in`, MEM_KEYS: `${S}:memory:midi-in`,
-    CAM: `${S}:cam:video-out`, VC_IN: `${S}:vcable:video-in`, VC_OUT: `${S}:vcable:video-out`, VC_V: `${S}:vcable:value-in`,
+    CAM: `${S}:cam:video-out`,
     EYE_IN: `${S}:eye:video-in`, MEM_V: `${S}:memory:value-in`, MEM_OUT: `${S}:memory:video-out`, SQ_OUT: `${S}:seq:clock-out`, SQ_V: `${S}:seq:value-in`,
   };
   const bay = createBay();
   const node = (id, kind, label, place = 'browser') => bay.addNode({ id, kind, label, place });
-  // The camera's picture rides an analog video cable to the reading (threshold, or the body cutout).
+  // The camera's picture goes to the reading (threshold, or the body cutout).
   node(`${S}:cam`, 'device', 'camera');
-  node(`${S}:vcable`, 'engine', 'video cable');
   node(`${S}:eye`, 'engine', 'reading');
   node(`${S}:bit`, 'engine', '1 bit 4x8');
   node(`${S}:cable`, 'engine', 'cable');
@@ -210,21 +203,14 @@
   node(`${S}:memory`, 'store', 'memory 32x48');
   node(`${S}:seq`, 'engine', 'sequencer');
   node(`${S}:organ`, 'engine', 'organ 48 voices');
-  const DIMI_NODES = new Set([`${S}:cam`, `${S}:vcable`, `${S}:eye`, `${S}:panel`, `${S}:keys`, `${S}:memory`, `${S}:seq`, `${S}:organ`, `${S}:speaker`]);
+  const DIMI_NODES = new Set([`${S}:cam`, `${S}:eye`, `${S}:panel`, `${S}:keys`, `${S}:memory`, `${S}:seq`, `${S}:organ`, `${S}:speaker`]);
 
   const GRID = { w: COLS, h: ROWS, bits: 1 };
   let grid = new Uint8Array(CELLS), gridAt = 0, gridFrames = 0;
   const SEED = Math.max(1, Math.floor(Number(q.get('seed')) || 1));
   const cable = createCable({ seed: SEED });
-  const vcable = createAnalogCable({ seed: SEED + 4 });
-  // The DIMI-O's three cables, each with knobs of its own: the picture (camera to memory: drop, delay, flip, freeze),
-  // the clock (sequencer to memory: miss, double, wobble) and the column (memory to organ: drop, stick, slip).
-  const organCable = createCable({ seed: SEED + 1, blank: true });
-  const clockCable = createClockCable({ seed: SEED + 2 });
-  const colCable = createColumnCable({ seed: SEED + 3 });
   const mem = Object.assign(createMemory(), { heads: [], head: -1, log: [] });
-  let seen = null;                        // the reading's last 32 x 48, before the picture cable: what the tube shows
-  const organTake = (now) => { for (const b of organCable.take(now)) mem.picture(b); };
+  let seen = null;                        // the reading's last 32 x 48: what the tube shows
   let out = null;                         // the Web MIDI output, or the stand-in under a check
   const wire = [];                        // every byte list handed to `out`, for the checks
   const counts = { notes: 0, offs: 0, refused: 0 };
@@ -264,16 +250,9 @@
     if (want.moved) { scape.kick = Math.max(scape.kick, want.level); scape.want = want; }
   } });
   port({ id: P.SCAPE_OUT, dir: 'out', medium: 'audio', label: 'scape:audio-out' });
-  // ── the DIMI-O's ports. Each cable breaks at the end it arrives at (plans/plan-bends.md 7), seeded and counted ──
+  // ── the DIMI-O's ports ──
   const OG = { w: O_STEPS, h: O_NOTES, bits: 1 }, COLUMN = { w: 1, h: O_NOTES, bits: 1 };
-  // The video cable: the camera's real pixels, through hold, roll, dropout, bars, flicker and snow, into the reading.
   port({ id: P.CAM, dir: 'out', medium: 'video', label: 'camera:video-out' });
-  port({ id: P.VC_IN, dir: 'in', medium: 'video', label: 'vcable:video-in', deliver: (ev) => vbend(ev) });
-  port({ id: P.VC_V, dir: 'in', medium: 'value', label: 'vcable:value-in', shape: { of: 'param' }, deliver: (ev) => {
-    const [part, k] = String(ev.name).split(' ');
-    if (part === 'video') vcable.tune(k, ev.value);
-  } });
-  port({ id: P.VC_OUT, dir: 'out', medium: 'video', label: 'vcable:video-out' });
   port({ id: P.EYE_IN, dir: 'in', medium: 'video', label: 'reading:video-in', deliver: (ev) => readPicture(ev) });
   port({ id: P.EYE_V, dir: 'in', medium: 'value', label: 'reading:value-in', shape: { of: 'param' }, deliver: (ev) => {
     if (ev.name === 'level') camLook.level = ev.value;
@@ -284,31 +263,25 @@
   } });
   port({ id: P.PANEL_OUT, dir: 'out', medium: 'value', label: 'panel:value-out', shape: { of: 'param' } });
   port({ id: P.KEYS_OUT, dir: 'out', medium: 'midi', label: 'keys:midi-out', emits: ['note'] });
-  // The picture cable: 32 x 48 bits from the camera, through drop, delay, flip and freeze, into the memory.
+  // 32 x 48 bits from the camera into the memory.
   port({ id: P.MEM_IN, dir: 'in', medium: 'video', label: 'memory:video-in', shape: OG, deliver: (ev) => {
     if (!ev.ob) return;
     seen = ev.ob;
-    const now = performance.now();
-    organCable.put(ev.ob, ev.at ?? now); organ.frames++; organTake(now);
+    mem.picture(ev.ob); organ.frames++;
   } });
-  // The clock cable: each pulse that arrives moves the memory's pointer one column, and that column goes to the organ.
-  port({ id: P.MEM_CLK, dir: 'in', medium: 'clock', label: 'memory:clock-in', deliver: (ev) => {
-    for (const t of clockCable.pass(ev)) {
-      if (t.cls === 'reset') { mem.reset(); continue; }
-      const a = mem.tick(t.dir);
-      mem.heads.push([t.at, a]); mem.log.push([t.at, a, t.step]); if (mem.log.length > 512) mem.log.shift();
-      bay.send(P.MEM_OUT, { bits: mem.column(a), near: [mem.column(a - 1), mem.column(a + 1)], step: a, at: t.at });
-    }
+  // Each pulse that arrives moves the memory's pointer one column, and that column goes to the organ.
+  port({ id: P.MEM_CLK, dir: 'in', medium: 'clock', label: 'memory:clock-in', deliver: (t) => {
+    if (t.cls === 'reset') { mem.reset(); return; }
+    const a = mem.tick(t.dir);
+    mem.heads.push([t.at, a]); mem.log.push([t.at, a, t.step]); if (mem.log.length > 512) mem.log.shift();
+    bay.send(P.MEM_OUT, { bits: mem.column(a), step: a, at: t.at });
   } });
   port({ id: P.MEM_KEYS, dir: 'in', medium: 'midi', label: 'memory:midi-in', accepts: ['note'], deliver: (ev) => {
     if (mem.mode !== 'keyboard' || ev.off || !ev.d2) return;
     mem.key(ev.d1); keysHeard++;
   } });
   port({ id: P.MEM_V, dir: 'in', medium: 'value', label: 'memory:value-in', shape: { of: 'param' }, deliver: (ev) => {
-    const [part, k] = String(ev.name).split(' ');
-    if (part === 'picture') organCable.tune(k, ev.value);
-    else if (part === 'clock') clockCable.tune(k, ev.value);
-    else if (ev.name === 'mode') { mem.mode = ev.value; relink(); }
+    if (ev.name === 'mode') { mem.mode = ev.value; relink(); }
     else if (ev.name === 'transpose') mem.transpose = ev.value;
     else if (ev.name === 'run') mem.run = ev.value;
     else if (ev.name === 'store') mem.store();
@@ -321,14 +294,10 @@
     if (ev.name === 'dir') sq.dir = ev.value;
     else if (ev.name === 'speed') sq.speed = ev.value;
   } });
-  // The column cable: the 48 bits under the pointer, through drop, stick and slip, into the organ.
+  // The 48 bits under the pointer into the organ.
   port({ id: P.ORGAN_IN, dir: 'in', medium: 'video', label: 'organ:video-in', shape: COLUMN, deliver: (ev) => {
     organ.columns++;
-    organPlay(colCable.pass(ev), ev.at ?? performance.now(), ev.step);
-  } });
-  port({ id: P.ORGAN_V, dir: 'in', medium: 'value', label: 'organ:value-in', shape: { of: 'param' }, deliver: (ev) => {
-    const [part, k] = String(ev.name).split(' ');
-    if (part === 'column') { colCable.tune(k, ev.value); if (k === 'stick' && !ev.value) organHushStuck(); }
+    organPlay(ev.bits, ev.at ?? performance.now(), ev.step);
   } });
   port({ id: P.ORGAN_OUT, dir: 'out', medium: 'audio', label: 'organ:audio-out' });
 
@@ -345,10 +314,10 @@
   for (const [a, b] of [[P.EYE, P.BIT_IN], [P.BIT_OUT, P.CABLE_IN], [P.CABLE_OUT, P.GRID_IN], [P.GRID_OUT, P.LIGHTS_IN],
     [P.SEQ_OUT, P.CIRCUIT_IN], [P.LIGHTS_OUT, P.PADS_IN], [P.KNOBS_OUT, P.BIT_V], [P.KNOBS_OUT, P.GRID_V], [P.BENDS_OUT, P.CABLE_V]]) hold(a, b);
   hold(P.PHONE_OUT, P.VIEW_IN, { via: 'p2p' });
-  // The DIMI-O: the picture cable and the clock cable always, the panel to every part. The column cable and the sound
-  // follow the organ's switch, and the keyboard's link the keyboard mode (relink).
-  for (const [a, b] of [[P.CAM, P.VC_IN], [P.VC_OUT, P.EYE_IN], [P.PANEL_OUT, P.VC_V], [P.EYE, P.MEM_IN], [P.SQ_OUT, P.MEM_CLK], [P.PANEL_OUT, P.EYE_V], [P.PANEL_OUT, P.MEM_V],
-    [P.PANEL_OUT, P.SQ_V], [P.PANEL_OUT, P.ORGAN_V]]) hold(a, b);
+  // The DIMI-O: the picture and the clock always, the panel to every part. The column and the sound follow the
+  // organ's switch, and the keyboard's link the keyboard mode (relink).
+  for (const [a, b] of [[P.CAM, P.EYE_IN], [P.EYE, P.MEM_IN], [P.SQ_OUT, P.MEM_CLK], [P.PANEL_OUT, P.EYE_V], [P.PANEL_OUT, P.MEM_V],
+    [P.PANEL_OUT, P.SQ_V]]) hold(a, b);
 
   // ── the threshold: the camera (or a test frame) to 32 bits ──
   const look = { level: 120, invert: false };
@@ -415,15 +384,12 @@
     return true;
   }
   // The picture as the camera gives it, mirrored like a mirror (a hand moving right lights the column on its right)
-  // and centre cropped to 4:3 like the 1971 monitor, then the same after the video cable. The reading and the screen
-  // take the second; 32 steps by 48 notes lie over the whole 4:3. The 4 x 8 grid (?all) reads the same picture.
+  // and centre cropped to 4:3 like the 1971 monitor. The reading and the screen take it; 32 steps by 48 notes lie over
+  // the whole 4:3. The 4 x 8 grid (?all) reads the same picture.
   const VW = 320, VH = 240;
   const rawCv = Object.assign(document.createElement('canvas'), { width: VW, height: VH });
   const rctx = rawCv.getContext('2d', { willReadFrequently: true });
-  const bentCv = Object.assign(document.createElement('canvas'), { width: VW, height: VH });
-  const bctx = bentCv.getContext('2d', { willReadFrequently: true });
-  const bentImg = bctx.createImageData(VW, VH);
-  let bentMarks = {}, bentFrames = 0, readFrom = null, tubeDirty = true;
+  let tubeDirty = true;
   /** One frame of a source (the camera, or a test picture) onto the camera's port. */
   function grab(src, sw, sh, at) {
     const cw = Math.min(sw, (sh * VW) / VH), ch = (cw * VH) / VW;
@@ -432,19 +398,11 @@
     rctx.setTransform(1, 0, 0, 1, 0, 0);
     bay.send(P.CAM, { cv: rawCv, at });
   }
-  /** The video cable: the frame's pixels bent, onto the second canvas, and on to the reading. */
-  function vbend(ev) {
-    const img = ev.cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, VW, VH);
-    const { px, marks } = vcable.bend(img.data, VW, VH);
-    bentImg.data.set(px); bctx.putImageData(bentImg, 0, 0);
-    bentMarks = marks; bentFrames++; tubeDirty = true;
-    bay.send(P.VC_OUT, { cv: bentCv, at: ev.at });
-  }
   const bodyPx = new Uint8ClampedArray(64 * 32 * 4);
   /** The reading: the picture that arrives, through the person segmenter (body) or the threshold, to the memory. */
   function readPicture(ev) {
     const src = ev.cv, at = ev.at ?? performance.now();
-    readFrom = src;
+    tubeDirty = true;
     if (bodyOn && segmenter && readMask(src, at)) {
       for (let i = 0; i < 64 * 32; i++) { const g = mask[i] * 255; bodyPx[i * 4] = bodyPx[i * 4 + 1] = bodyPx[i * 4 + 2] = g; bodyPx[i * 4 + 3] = 255; }
       bay.send(P.EYE, { px: bodyPx, w: 64, h: 32, at, ob: camRead(maskToOrgan(fine, SW, SH), at) });
@@ -453,7 +411,7 @@
     sctx.drawImage(src, 0, 0, src.width, src.height, 0, 0, 64, 32);
     bay.send(P.EYE, { px: sctx.getImageData(0, 0, 64, 32).data, w: 64, h: 32, at, ob: camRead(organLum(src, 0, 0, src.width, src.height, false), at) });
   }
-  // The DIMI-O's eye at 32 x 48. A source straight from a camera is mirrored here; the cable's picture already is.
+  // The DIMI-O's eye at 32 x 48. A source straight from a camera is mirrored here; the camera port's picture already is.
   const oCv = Object.assign(document.createElement('canvas'), { width: O_STEPS, height: O_NOTES });
   const octx = oCv.getContext('2d', { willReadFrequently: true });
   function organLum(src, sx, sy, cw, ch, mirror = true) {
@@ -770,7 +728,6 @@
     for (const g of organ.gains) { g.gain.cancelScheduledValues(now); gate(g.gain, 0, now); }
     organ.targets.fill(0); organ.lit = 0;
   }
-  const organHushStuck = () => organHush();
   /** One column at `at` (performance.now() time): its lit cells open their pitches, the rest release. */
   function organPlay(col, at, step = -1) {
     organ.heads.push([at, step, col]); organ.steps++;
@@ -792,7 +749,7 @@
   }
   /** The 1971 monitor, as the DIMI-O film shows it: the pointer a thick dark line the screen's height, a note a
    *  dash along the time axis (a held note is a line), dark on the bright ground and light on a dark shape. In the
-   *  pointer's column the notes are what the organ was handed, after the column cable: light rungs across the line.
+   *  pointer's column the notes are what the organ was handed: light rungs across the line.
    *  `dark(x, y)` (0..1) says whether the tube is dark there, so a mark always shows against what it lies on. */
   // A dash's and a rung's thickness (of a row), the pointer's width (of a step). The film's line stops short of the
   // ends, but here the 48 rows fill the screen, so the pointer runs full height to cover every note it plays.
@@ -802,7 +759,7 @@
     const under = organ.on && organ.head === at ? organ.col : at >= 0 ? mem.column(at) : null;
     const th = Math.max(2, Math.round(ch * MARK)), pw = Math.max(3, Math.round(cw * PTR));
     // Following the camera the memory is the dark shape already, as in the film; a dash shows only where the memory
-    // holds a note the reading does not (a frozen, dropped, late or flipped picture).
+    // holds a note the reading does not.
     const follows = mem.mode === 'camera';
     const dash = (x0, x1, r, light) => {
       const y = Math.round(r * ch + (ch - th) / 2);
@@ -938,7 +895,7 @@
   const tubeShape = new Float32Array(VW * VH);   // 0 empty to 1 shape, what the marks are drawn against
   let tubeLive = false;
   function toTube() {
-    const a = bentImg.data, o = tubeImg.data, lv = camLook.level, inv = camLook.invert;
+    const a = rctx.getImageData(0, 0, VW, VH).data, o = tubeImg.data, lv = camLook.level, inv = camLook.invert;
     const body = bodyOn && segmenter && performance.now() - maskAt < 500;
     for (let y = 0, i = 0; y < VH; y++) {
       const fy = Math.min(SH - 1, Math.floor((y * SH) / VH)) * SW;
@@ -999,7 +956,7 @@
   }
   paintEye(false);
 
-  // ── the clock: cable, steps, playing column, lights ──
+  // ── the clock: the grid's cable, steps, playing column, lights ──
   let dark = 0, eyeHeld = false;
   // The 1971 sequence: the stored triad transposed through the film's chords, one every FILM_HOLD_MS while playing.
   const film = { on: false, i: 0, at: 0 };
@@ -1016,7 +973,6 @@
     const now = performance.now();
     if (playing || sq.playing) filmStep(now);
     for (const bits of cable.take(now)) bay.send(P.CABLE_OUT, { bits });
-    organTake(now);
     if (playing) {
       while (nextAt < now + 60) { playStep(step, nextAt); step = (step + 1) % COLS; nextAt += stepMs(); }
       while (heads.length && heads[0][0] <= now) head = heads.shift()[1];
@@ -1087,38 +1043,18 @@
   const dirC = createChoice({ label: 'direction', options: [['forward', 1], ['backward', -1]], onPick: (v) => panel('dir', v) });
   const speedC = createChoice({ label: 'speed', options: SPEEDS_MS.map((ms, i) => [String(i + 1), i]), at: sq.speed,
     title: (i) => `${Math.round(SPEEDS_MS[i])} ms a step`, onPick: (v) => panel('speed', v) });
-  // The three cables, each its own row of knobs under the cable's name, with what it broke beside it.
-  const kPDrop = pknob({ label: 'drop', min: 0, max: 1, step: 0.01, value: 0, title: 'each picture is lost with this chance' }, 'picture drop');
-  const kPDelay = pknob({ label: 'delay', min: 0, max: 2000, step: 10, value: 0, unit: 'ms', title: 'the memory lags the camera by this much' }, 'picture delayMs');
-  const kPFlip = pknob({ label: 'flip', min: 0, max: 0.5, step: 0.01, value: 0, title: 'each bit flips with this chance, every picture' }, 'picture noise');
-  const pFreeze = createToggle({ label: 'freeze', title: 'no new picture reaches the memory', onChange: (on) => panel('picture freeze', on) });
-  const kMiss = pknob({ label: 'miss', min: 0, max: 1, step: 0.01, value: 0, title: 'a tick is lost with this chance, and the pointer stalls' }, 'clock miss');
-  const kDouble = pknob({ label: 'double', min: 0, max: 1, step: 0.01, value: 0, title: 'a tick comes twice with this chance, and the pointer skips' }, 'clock double');
-  const kWobble = pknob({ label: 'wobble', min: 0, max: 0.45, step: 0.01, value: 0, title: 'each tick moves by up to this part of a step' }, 'clock wobble');
-  const kCDrop = pknob({ label: 'drop', min: 0, max: 1, step: 0.01, value: 0, title: 'each note of the column is lost with this chance' }, 'column drop');
-  const kStick = pknob({ label: 'stick', min: 0, max: 1, step: 0.01, value: 0, title: 'a released note stays on with this chance, until its cell is lit again' }, 'column stick');
-  const kSlip = pknob({ label: 'slip', min: 0, max: 1, step: 0.01, value: 0, title: 'the organ gets a neighbouring column with this chance' }, 'column slip');
-  const VIDEO_KNOBS = [['hold', 'lines jitter sideways: the line sync is lost'], ['roll', 'the picture slips down and wraps: the frame sync is lost'],
-    ['dropout', 'a line repeats the one above it'],
-  ];
-  const vKnobs = VIDEO_KNOBS.map(([k, title]) => pknob({ label: k, min: 0, max: 1, step: 0.01, value: 0, title }, `video ${k}`));
-  // Reset: every break back to 0, the reading and sequencer to their defaults, the 1971 chords stored again.
+  // Reset: the reading and sequencer to their defaults, the 1971 chords stored again.
   function resetAll() {
-    const knobs = [[kTrail, 'trail', 0.6], [kCam, 'level', 120], [kPDrop, 'picture drop', 0], [kPDelay, 'picture delayMs', 0],
-      [kPFlip, 'picture noise', 0], [kMiss, 'clock miss', 0], [kDouble, 'clock double', 0], [kWobble, 'clock wobble', 0],
-      [kCDrop, 'column drop', 0], [kStick, 'column stick', 0], [kSlip, 'column slip', 0],
-      ...VIDEO_KNOBS.map(([k], i) => [vKnobs[i], `video ${k}`, 0])];
+    const knobs = [[kTrail, 'trail', 0.6], [kCam, 'level', 120]];
     for (const [k, name, v] of knobs) { k.set(v); panel(name, v); }
-    if (pFreeze.get()) pFreeze.set(false);
     if (darkT.get()) darkT.set(false);
     if (motionT.get()) motionT.set(false);
     if (!bodyT.get()) bodyT.set(true);
     dirC.set(0); speedC.set(3); runC.set(1);
-    vcable.zero(); organCable.zero(); clockCable.zero?.(); colCable.zero?.();
     mem.load(chordBits()); pickMode('product'); filmOn(true);
     d.log('reset', 'ok');
   }
-  const resetBtns = createButtonGroup({ buttons: [{ id: 'reset', label: 'reset', title: 'every break to 0, the reading and steps to their defaults, the 1971 chords back', onPress: () => resetAll() }] });
+  const resetBtns = createButtonGroup({ buttons: [{ id: 'reset', label: 'reset', title: 'the reading and steps to their defaults, the 1971 chords back', onPress: () => resetAll() }] });
   const freeze = createToggle({ label: 'freeze', title: 'the grid stops changing and the steps loop the last picture',
     onChange: (on) => bay.send(P.BENDS_OUT, { of: 'param', name: 'freeze', value: on }) });
   const seqBtns = createButtonGroup({ buttons: [{ id: 'play', icon: 'play', label: 'play the steps',
@@ -1139,12 +1075,6 @@
   const lineT = createToggle({ label: 'line in', title: 'the Fast Track line in, into this tab',
     onChange: (on) => (on ? lineStart().then((ok) => { if (!ok) lineT.set(false, true); }) : lineStop()) });
 
-  // Each DIMI-O cable breaks the patchbay wire leaving it, from its own knobs and counts. why: lessons/kit-bay-damage.md#option
-  const wireDamage = (l) => (l.from === P.VC_OUT ? { hold: vcable.set.hold, roll: vcable.set.roll, dropout: vcable.set.dropout }
-    : l.from === P.EYE && l.to === P.MEM_IN ? { drop: organCable.set.drop, delayMs: organCable.set.delayMs, flip: organCable.set.noise,
-      freeze: organCable.set.freeze, lost: organCable.counts.dropped, flipped: organCable.counts.flipped }
-    : l.from === P.SQ_OUT ? { miss: clockCable.set.miss, double: clockCable.set.double, wobble: clockCable.set.wobble }
-    : l.from === P.MEM_OUT ? { drop: colCable.set.drop, stick: colCable.set.stick, lost: colCable.counts.dropped } : null);
   // With only the DIMI-O on show the patchbay draws only its parts: the 4 x 8 chain is still held underneath.
   const shown = DIMI_ONLY ? {
     nodes: () => bay.nodes().filter((n) => DIMI_NODES.has(n.id) && (n.id !== `${S}:keys` || !!linkOf(P.KEYS_OUT, P.MEM_KEYS))
@@ -1152,7 +1082,7 @@
     ports: () => bay.ports().filter((p) => DIMI_NODES.has(p.id.split(':').slice(0, 2).join(':'))),
     links: () => bay.links().filter((l) => [l.from, l.to].every((id) => DIMI_NODES.has(id.split(':').slice(0, 2).join(':')))),
   } : bay;
-  const pb = createPatchbay(shown, { flowing: (l) => (l.from === P.EYE || l.from === P.BIT_OUT || l.from === P.CAM || l.from === P.VC_OUT ? camera.flowing()
+  const pb = createPatchbay(shown, { flowing: (l) => (l.from === P.EYE || l.from === P.BIT_OUT || l.from === P.CAM ? camera.flowing()
     : l.from === P.SQ_OUT ? sq.playing : l.from === P.MEM_OUT ? sq.playing && organ.on
     : l.from === P.CABLE_OUT ? performance.now() - gridAt < 300
     : l.to === P.SCAPE_IN ? scape.on : l.from === P.GRID_OUT ? playing : l.from === P.PHONE_OUT ? phoneState.startsWith('connected')
@@ -1160,7 +1090,7 @@
     : l.from === P.RTAPE_OUT ? rhythm.state === 'loading' : l.from === P.STAPE_OUT ? scape.state === 'loading'
     : l.to === P.RHY_IN || l.from === P.RHY_OUT ? playing && !!rhythm.buf
     : l.from === P.SCAPE_OUT ? scape.level > 0.01
-    : l.from === P.ORGAN_OUT ? organ.lit > 0 : false), damage: wireDamage });
+    : l.from === P.ORGAN_OUT ? organ.lit > 0 : false) });
   setInterval(() => pb.refresh?.(), 250);
 
   const top = el('div', 'cc-top');
@@ -1173,36 +1103,18 @@
   const stage = el('div', 'dm-stage'); stage.append(left, right);
   const snd = el('div', 'dm-row'); snd.append(circuitT.el, rhythmT.el, scapeT.el, organT.el, lineT.el);
   const knobRow = el('div', 'dm-row dm-knobs'); knobRow.append(knobs.el, freeze.el);
-  // The DIMI-O: a row per part, then a row per cable with its counts.
+  // The DIMI-O: a row per part.
   const row = (...xs) => { const r = el('div', 'dm-row'); r.append(...xs.map((x) => x.el || x)); return r; };
   const camRow = row(createKnobBank([kCam, kTrail], { label: 'reading' }), darkT, bodyT, motionT);
   const memRow = row(modeC, memBtns, createKnobBank([kTrans], { label: 'transpose' }), filmT, runC);
   const sqRow = row(sqBtns, dirC, speedC);
-  const said = (cells) => { const w = el('div', 'dm-counts'); const set = () => w.replaceChildren(...cells().map(([k, v]) => {
-    const c = el('span', 'dm-count'); c.append(el('span', '', k), el('b', '', String(v))); return c; })); set(); return { el: w, set, cells }; };
-  const vidSaid = said(() => [['frames', vcable.counts.frames], ['held', vcable.counts.held], ['rolled', vcable.counts.rolled],
-    ['repeated', vcable.counts.repeated]]);  // shown in the video cable row
-  const picSaid = said(() => [['in', organCable.counts.in], ['dropped', organCable.counts.dropped], ['flipped', organCable.counts.flipped],
-    ['frozen', organCable.counts.frozen], ['lag ms', organCable.counts.passed ? organCable.counts.lagMs : 0]]);
-  const clkSaid = said(() => [['ticks', clockCable.counts.ticks], ['missed', clockCable.counts.missed], ['doubled', clockCable.counts.doubled],
-    ['wobbled', clockCable.counts.wobbled]]);
-  const colSaid = said(() => [['columns', colCable.counts.columns], ['dropped', colCable.counts.dropped], ['stuck', colCable.counts.stuck],
-    ['slipped', colCable.counts.slipped]]);
-  const cableRow = (label, knobs, extra, counts) => { const c = el('div', 'dm-cable');
-    c.append(row(createKnobBank(knobs, { label }), ...extra), counts.el); return c; };
-  // One video cable on the page: its analog faults act on the picture before the reading, its digital ones on the
-  // 32 x 48 after it (still two cables in the bay, either side of the reading).
-  const vidSaidAll = said(() => [...vidSaid.cells(), ...picSaid.cells().filter(([k]) => k !== 'in')]);
-  const vidRow = cableRow('video cable', [...vKnobs, kPDrop, kPDelay, kPFlip], [pFreeze], vidSaidAll);
-  const clkRow = cableRow('clock cable', [kMiss, kDouble, kWobble], [], clkSaid);
-  const colRow = cableRow('column cable', [kCDrop, kStick, kSlip], [], colSaid);
-  const dimiRows = [camRow, memRow, sqRow, vidRow, clkRow, colRow];
+  const dimiRows = [camRow, memRow, sqRow];
   const note = el('p', 'dm-note', 'Turn Record off on the Circuit before playing.');
   if (DIMI_ONLY) {
     top.replaceChildren(camera.transport.el, camera.picker.el, resetBtns.el);
-    // The monitor on the left, held in view; what breaks it on the right, scrolling past it.
+    // The monitor on the left, held in view; the parts' controls on the right, scrolling past it.
     gridEl.hidden = true;
-    const side = el('div', 'dm-col dm-side'); side.append(camRow, memRow, sqRow, vidRow);   // the clock and column cables add little to the sound; ?all shows them
+    const side = el('div', 'dm-col dm-side'); side.append(camRow, memRow, sqRow);
     left.classList.add('dm-sticky'); stage.replaceChildren(left, side); stage.classList.add('dm-split');
     d.stack.add(top, stage, pb.el);
   } else d.stack.add(top, note, stage, snd, knobRow, ...dimiRows, pb.el);
@@ -1211,7 +1123,6 @@
   setInterval(() => {
     put('dropped', cable.counts.dropped);
     put('lag', cable.counts.passed ? cable.counts.lagMs : '');
-    vidSaidAll.set(); clkSaid.set(); colSaid.set();
   }, 500);
 
   window.__demo.bay = bay;
@@ -1221,14 +1132,13 @@
     scape: { id: scape.id, on: scape.on, state: scape.state, level: scape.level, pos: scape.pos, rate: scape.rate, grains },
     organ: { on: organ.on, oscillators: organ.live, steps: organ.steps, head: organ.head, lit: organ.lit, frames: organ.frames, columns: organ.columns },
     memory: { mode: mem.mode, transpose: mem.transpose, run: mem.run, off: mem.off, addr: mem.addr, head: mem.head, lit: mem.stored.reduce((a, b) => a + b, 0), keys: keysHeard },
-    sequencer: { playing: sq.playing, dir: sq.dir, speed: sq.speed, ms: sqMs(), ptr: sq.ptr, steps: sq.steps },
-    cables: { video: { ...vcable.counts, ...vcable.set }, picture: { ...organCable.counts, ...organCable.set }, clock: { ...clockCable.counts, ...clockCable.set }, column: { ...colCable.counts, ...colCable.set } } });
+    sequencer: { playing: sq.playing, dir: sq.dir, speed: sq.speed, ms: sqMs(), ptr: sq.ptr, steps: sq.steps } });
 
   if (SELFCHECK) {
     const T = (ms) => new Promise((r) => setTimeout(r, ms));
     const hex = (b) => b.map((x) => x.toString(16).padStart(2, '0')).join(' ');
     d.assert('a visit opens nothing: no camera, no MIDI access, no room, no sound', !camera.on() && !access && !phoneNode && !ctx);
-    d.assert('the bay holds the picture chain, the Circuit links and the DIMI-O\'s nine', bay.links().length === 19, bay.links().map((l) => `${l.from}>${l.to}`).join(' '));
+    d.assert('the bay holds the picture chain, the Circuit links and the DIMI-O\'s six', bay.links().length === 16, bay.links().map((l) => `${l.from}>${l.to}`).join(' '));
     const pay = linkOf(P.PHONE_OUT, P.VIEW_IN);
     d.assert('the phone to the view rides p2p', pay?.session?.transport === 'p2p' || pay?.via === 'p2p', JSON.stringify(pay?.session || pay));
 
@@ -1387,10 +1297,10 @@
       pos.every((p, c) => c === 0 || p > pos[c - 1]) && pos[0] < 0.1 && pos[7] > 0.9, pos.map((p) => p.toFixed(2)).join(' '));
     d.assert('grains play from the stand-in tape while cells are lit', grains > g0 && linkOf(P.GRID_OUT, P.SCAPE_IN) && linkOf(P.SCAPE_OUT, P.SPEAKER_IN), `${grains - g0} grains, sound ${ctx.state}`);
     scapeT.button.click(); rhythmT.button.click();
-    d.assert('with both tapes off the bay is back to its 19 links', bay.links().length === 19, bay.links().map((l) => `${l.from}>${l.to}`).join(' '));
+    d.assert('with both tapes off the bay is back to its 16 links', bay.links().length === 16, bay.links().map((l) => `${l.from}>${l.to}`).join(' '));
     rhythmT.set(true, true); layerOn(rhythm, true);
 
-    // The DIMI-O: camera, memory, sequencer and organ, and the three cables between them. Synthetic pictures and
+    // The DIMI-O: camera, memory, sequencer and organ. Synthetic pictures and
     // pulses, the camera stood in by a counter, the keyboard by notes put on its port.
     d.assert('DIMI-O off: not one oscillator exists', !organ.oscs && organ.live === 0 && !organT.get(), `${organ.live} oscillators`);
     const dimiStart = camera.start; let dimiAsked = 0; camera.start = () => { dimiAsked++; };
@@ -1482,7 +1392,7 @@
       return t0;
     };
     const gaps = SPEEDS_MS.map((ms, i) => {
-      speedC.set(i); clockCable.zero(); const t0 = run(6);
+      speedC.set(i); const t0 = run(6);
       return mem.log.slice(1).map((e, k) => e[0] - mem.log[k][0]).every((g) => Math.abs(g - ms) < 1e-6) && mem.log[0][0] === t0 && mem.log.length === 6 ? ms : -1;
     });
     speedC.set(3);
@@ -1492,10 +1402,10 @@
     dirC.set(0); run(5); const fwd = mem.log.map((e) => e[1]);
     d.assert('backward visits the columns in reverse, from 31 down, and forward from 0 up',
       back.join(',') === '31,30,29,28,27' && backSeq.join(',') === back.join(',') && fwd.join(',') === '0,1,2,3,4', `backward ${back.join(',')}, forward ${fwd.join(',')}`);
-    clockCable.zero(); const a0 = mem.addr, st0 = sq.steps;
+    const a0 = mem.addr, st0 = sq.steps;
     sqBtns.button('step').click();
-    d.assert('step advances exactly one column while stopped', !sq.playing && mem.addr === (a0 + 1) % O_STEPS && sq.steps === st0 + 1 && clockCable.counts.ticks === 1,
-      `${a0} to ${mem.addr}, ${sq.steps - st0} steps, ${clockCable.counts.ticks} ticks`);
+    d.assert('step advances exactly one column while stopped', !sq.playing && mem.addr === (a0 + 1) % O_STEPS && sq.steps === st0 + 1,
+      `${a0} to ${mem.addr}, ${sq.steps - st0} steps`);
     // The memory's three input modes.
     modeC.set(0);
     pic(bitsAt([cellAt(3, 3)])); const c1 = mem.stored[cellAt(3, 3)] === 1;
@@ -1555,59 +1465,19 @@
     darkT.button.click(); pic(camBits(L)); const back2 = mem.live[0] === 1;
     d.assert('the dark dial lights the dark areas instead of the light ones, along the camera\'s value link',
       light && darkOn && back2 && !camLook.invert && linkOf(P.PANEL_OUT, P.EYE_V)?.sent > 0, `light ${light}, dark ${darkOn}, back ${back2}`);
-    // The clock cable. Both pointers start at the reset, so after n pulses the sequencer is at n - 1.
-    const N = 40, mod32 = (x) => ((x % 32) + 32) % 32;
-    const clockRun = (k, p, seed, n = N) => { clockCable.zero(); clockCable.tune('seed', seed); panel(`clock ${k}`, p); const t0 = run(n); panel(`clock ${k}`, 0); return { t0, ...clockCable.counts, addr: mem.addr, ptr: sq.ptr, pulses: mem.pulses, log: mem.log.slice() }; };
-    const m1 = clockRun('miss', 0.3, 11), m2 = clockRun('miss', 0.3, 11);
-    d.assert('clock miss 0.3, seed 11: lost ticks stall the pointer, which trails the sequencer by the ticks missed, the same again',
-      m1.missed > 3 && m1.missed === m2.missed && m1.pulses === N - m1.missed && m1.addr === mod32(m1.ptr - m1.missed),
-      `${m1.missed} then ${m2.missed} missed, memory at ${m1.addr}, sequencer at ${m1.ptr}`);
-    const dbl = clockRun('double', 0.3, 12);
-    d.assert('clock double 0.3, seed 12: doubled ticks skip the pointer ahead by the ticks doubled',
-      dbl.doubled > 3 && dbl.pulses === N + dbl.doubled && dbl.addr === mod32(dbl.ptr + dbl.doubled), `${dbl.doubled} doubled, memory at ${dbl.addr}, sequencer at ${dbl.ptr}`);
-    const WN = 400, wob = clockRun('wobble', 0.3, 13, WN), ms = sqMs();
-    const devs = wob.log.map((e, k) => e[0] - (wob.t0 + k * ms));   // each tick against its place on the grid
-    const meanDev = devs.reduce((a, b) => a + b, 0) / devs.length, maxDev = Math.max(...devs.map(Math.abs));
-    const inOrder = wob.log.every((e, k) => k === 0 || e[0] > wob.log[k - 1][0]);
-    d.assert('clock wobble 0.3: tick times move by up to 0.3 of a step, keep their order, and the average step holds',
-      wob.wobbled === WN && maxDev > 0.15 * ms && maxDev <= 0.3 * ms + 1e-6 && Math.abs(meanDev) < 0.06 * ms && inOrder
-      && Math.abs((wob.log.at(-1)[0] - wob.log[0][0]) / (WN - 1) - ms) < 0.03 * ms && wob.addr === wob.ptr,
-      `max ${maxDev.toFixed(1)} ms, mean ${meanDev.toFixed(2)} ms at ${ms} ms a step`);
-    // The column cable, straight onto the organ's port.
-    const colEv = (rows, near = [[], []]) => ({ bits: colOf(rows), near: near.map(colOf), step: 0, at: performance.now() });
-    const putCol = (rows, near) => { bay.send(P.MEM_OUT, colEv(rows, near)); return columnRows(organ.played.at(-1)); };
-    const twelve = Array.from({ length: 12 }, (_, i) => i * 4);
-    colCable.zero(); colCable.tune('seed', 5); panel('column drop', 0.5);
-    let heardN = 0; for (let k = 0; k < 10; k++) heardN += putCol(twelve).length;
-    panel('column drop', 0);
-    d.assert('column drop 0.5: notes go missing from the column, each one counted',
-      colCable.counts.dropped > 20 && heardN === 120 - colCable.counts.dropped, `${colCable.counts.dropped} dropped, ${heardN} of 120 heard`);
-    colCable.zero(); panel('column stick', 1);
-    putCol([3, 4]); const stuck1 = putCol([]); const stuck2 = putCol([3]);
-    panel('column stick', 0); const freed = putCol([]);
-    d.assert('column stick: released notes hold on past their column until their cells are lit again, and stick 0 lets them go',
-      stuck1.join(',') === '3,4' && stuck2.join(',') === '3,4' && colCable.counts.stuck === 2 && freed.length === 0,
-      `after release ${stuck1}, then ${stuck2}, freed ${freed.join(',') || 'none'}`);
-    colCable.zero(); colCable.tune('seed', 6); panel('column slip', 1);
-    const slipped = putCol([1], [[2], [3]]);
-    panel('column slip', 0);
-    d.assert('column slip 1: the organ plays a neighbouring column instead', (slipped.join(',') === '2' || slipped.join(',') === '3') && colCable.counts.slipped === 1, `played ${slipped.join(',')}`);
-    // Every break at zero: the pointer is the sequencer's and the organ hears the memory unchanged.
+    // The pointer is the sequencer's and the organ hears the memory unchanged.
     modeC.set(1); memBtns.button('clear').click();
     for (let c = 0; c < O_STEPS; c++) mem.stored[cellAt((c * 7) % O_NOTES, c)] = mem.stored[cellAt((c * 11 + 3) % O_NOTES, c)] = 1;
-    clockCable.zero(); colCable.zero(); organCable.zero();
     const t0z = run(64), msz = sqMs();
     const same = mem.log.every((e, k) => e[1] === e[2] && e[0] === t0z + k * msz)
       && organ.played.length === 64 && organ.played.every((col, k) => col.join('') === mem.column(mem.log[k][1]).join(''));
-    const broke = clockCable.counts.missed + clockCable.counts.doubled + clockCable.counts.wobbled + colCable.counts.dropped + colCable.counts.stuck + colCable.counts.slipped;
-    d.assert('NEGATIVE CONTROL: with every clock and column break at zero the pointer follows the sequencer exactly and the organ gets the memory\'s columns unchanged',
-      same && broke === 0 && mem.log.length === 64, `${mem.log.length} pulses, ${organ.played.length} columns, ${broke} counted`);
+    d.assert('the pointer follows the sequencer exactly and the organ gets the memory\'s columns unchanged',
+      same && mem.log.length === 64, `${mem.log.length} pulses, ${organ.played.length} columns`);
     memBtns.button('clear').click(); modeC.set(0); dirC.set(0); speedC.set(3); mem.reset(); sqReset();
     mem.heads.length = 0; organ.heads.length = 0;
-    clockCable.zero(); colCable.zero(); organCable.zero();
     const f0 = organ.columns;
     organT.button.click(); await T(260);
-    bay.send(P.MEM_OUT, colEv([1, 2]));
+    bay.send(P.MEM_OUT, { bits: colOf([1, 2]), step: 0, at: performance.now() });
     d.assert('DIMI-O off: the oscillators are stopped and gone, and its two links are dropped',
       !organ.oscs && organ.live === 0 && !linkOf(P.MEM_OUT, P.ORGAN_IN) && !linkOf(P.ORGAN_OUT, P.SPEAKER_IN), `${organ.live} oscillators`);
     d.assert('NEGATIVE CONTROL: with DIMI-O off a column does not reach the organ', organ.columns === f0, `${organ.columns - f0} columns`);
@@ -1623,103 +1493,6 @@
     d.assert('playing for 0.7 s sends notes and lights the playing column', wire.some((b) => (b[0] & 0xF0) === 0x90) && wire.some((b) => b[0] === 0xF0 && b[8] === 63 && b[9] === 18), `${wire.length} messages`);
     d.assert('every byte handed to the output was a note or a valid pad light', wire.every((b) => isPadLight(b) || ((b[0] & 0xE0) === 0x80 && b.length === 3)));
     d.assert('Andromatic played slices on the page clock too', sliced.length > 0, `${sliced.length} slices`);
-    // The DIMI-O's picture cable: freeze holds it, flip changes it, all knobs at zero pass it.
-    { const lit = (src) => { const o = new Float32Array(O_CELLS); src.forEach((i) => { o[i] = 255; }); return o; };
-      const A = lit([0, 33, 66]), B = lit([5, 40, 100]);
-      organCable.zero(); organCable.tune('freeze', false); organCable.tune('noise', 0); organCable.tune('drop', 0); organCable.tune('delayMs', 0);
-      bay.send(P.EYE, { ob: camBits(A), at: performance.now() }); const passed = mem.live.reduce((n, b) => n + b, 0);
-      panel('picture freeze', true); bay.send(P.EYE, { ob: camBits(B), at: performance.now() }); const held = mem.live[5] === 0 && mem.live[0] === 1;
-      panel('picture freeze', false); panel('picture noise', 0.2); organCable.tune('seed', 4); bay.send(P.EYE, { ob: camBits(A), at: performance.now() });
-      const flipped = organCable.counts.flipped;
-      panel('picture noise', 0); organCable.zero();
-      d.assert('the DIMI-O\'s 32 x 48 rides the picture cable: zero knobs pass it, freeze holds it, flip changes it',
-        passed === 3 && held && flipped > 200, `passed ${passed}, held ${held}, flipped ${flipped}`); }
-    // The video cable, on a test picture: every line its own colour and a white diagonal, so a slip or a shift shows.
-    // Green runs the whole 0 to 255, because the 4:3 crop has 240 lines and 180 greys would repeat lines; a line the
-    // picture already repeats (one, at the foot) cannot show a dropout and is let through.
-    const tp = Object.assign(document.createElement('canvas'), { width: 640, height: 320 }), tc = tp.getContext('2d');
-    const grd = tc.createLinearGradient(0, 0, 0, 320); grd.addColorStop(0, 'rgb(40 0 40)'); grd.addColorStop(1, 'rgb(220 255 220)');
-    tc.fillStyle = grd; tc.fillRect(0, 0, 640, 320);
-    tc.strokeStyle = '#fff'; tc.lineWidth = 40; tc.beginPath(); tc.moveTo(0, 0); tc.lineTo(640, 320); tc.stroke();
-    tc.fillStyle = '#000'; tc.fillRect(420, 30, 90, 70);
-    const ROW4 = VW * 4, rowAt = (a, y) => a.subarray(y * ROW4, y * ROW4 + ROW4);
-    const rowEq = (a, ya, b, yb) => { const x = rowAt(a, ya), z = rowAt(b, yb); for (let i = 0; i < ROW4; i++) if (x[i] !== z[i]) return false; return true; };
-    const modV = (y) => ((y % VH) + VH) % VH;
-    const reading = (cv) => organText(camBits(organLum(cv, 0, 0, VW, VH, false))).join('');
-    /** Every video knob set along the panel's link, the cable zeroed, and `n` frames of the test picture through it. */
-    const vTrial = (knobs, n = 1) => {
-      for (const [k] of VIDEO_KNOBS) panel(`video ${k}`, knobs[k] || 0);
-      vcable.zero(); readFrom = null;
-      const frames = [];
-      for (let k = 0; k < n; k++) {
-        grab(tp, 640, 320, performance.now());
-        frames.push({ raw: rctx.getImageData(0, 0, VW, VH).data, out: bctx.getImageData(0, 0, VW, VH).data, marks: bentMarks });
-      }
-      return Object.assign(frames.at(-1), { frames, counts: { ...vcable.counts }, live: organText(mem.live).join('') });
-    };
-    const zv = vTrial({});
-    const zSame = zv.raw.every((v, i) => v === zv.out[i]);
-    const zCounted = vcable.counts.held + vcable.counts.rolled + vcable.counts.repeated + vcable.counts.barred + vcable.counts.flickered + vcable.counts.snowed;
-    d.assert('NEGATIVE CONTROL: with every video cable knob at 0 the picture leaves the cable unchanged and the reading is the one with no cable',
-      zSame && zCounted === 0 && zv.counts.frames === 1 && readFrom === bentCv && zv.live === reading(rawCv) && zv.live.includes('1') && zv.live.includes('0'),
-      `same ${zSame}, ${zCounted} counted, read from ${readFrom === bentCv ? 'the cable' : 'elsewhere'}`);
-    const rv = vTrial({ roll: 0.5 }, 3), off = rv.marks.roll, rs = Math.round((0.5 * 6 * VH) / 48);   // a 4:3 picture is ${VH} lines
-    const rolled = Array.from({ length: VH }, (_, y) => rowEq(rv.out, y, rv.raw, modV(y - off))).every(Boolean);
-    d.assert('roll: the picture leaves slipped down by the rows recorded, wrapping, a little further each frame',
-      rolled && off === 3 * rs && rv.frames.map((f) => f.marks.roll).join(',') === [rs, 2 * rs, 3 * rs].join(',') && rv.counts.rolled === 3 && !rowEq(rv.out, 0, rv.raw, 0),
-      `slipped ${rv.frames.map((f) => f.marks.roll).join(',')} rows, ${rv.counts.rolled} counted`);
-    const hv = vTrial({ hold: 0.4 }), sh = hv.marks.shifts;
-    let hOk = true;
-    for (let y = 0; y < VH && hOk; y++) {
-      if (!sh[y]) { hOk = rowEq(hv.out, y, hv.raw, y); continue; }
-      const o = rowAt(hv.out, y), r = rowAt(hv.raw, y);
-      for (let x = 0; x < VW && hOk; x++) { const from = (((x - sh[y]) % VW) + VW) % VW; for (let k = 0; k < 4; k++) if (o[x * 4 + k] !== r[from * 4 + k]) hOk = false; }
-    }
-    const hN = Array.from(sh).filter(Boolean).length;
-    d.assert('hold: each line counted leaves shifted sideways by its own amount, every other line as it came',
-      hOk && hN === hv.counts.held && hN > 30 && hN < VH, `${hN} lines shifted, ${hv.counts.held} counted`);
-    const dv = vTrial({ dropout: 0.4 }), rep = new Set(dv.marks.repeated);
-    const dOk = Array.from({ length: VH }, (_, y) => (rep.has(y) ? rowEq(dv.out, y, dv.out, y - 1) && (!rowEq(dv.out, y, dv.raw, y) || rowEq(dv.raw, y, dv.raw, y - 1)) : rowEq(dv.out, y, dv.raw, y))).every(Boolean);
-    d.assert('dropout: every line counted repeats the line above it, the rest as they came',
-      dOk && rep.size === dv.counts.repeated && rep.size > 10, `${rep.size} lines repeated, ${dv.counts.repeated} counted`);
-    // The reading takes the broken picture: the threshold, and the person segmenter (stood in here, it is 14.7 MB).
-    const rolledLive = vTrial({ roll: 0.5 }).live;
-    const thrOk = readFrom === bentCv && rolledLive === reading(bentCv) && rolledLive !== reading(rawCv);
-    const realSeg = segmenter; let segGot = null;
-    segmenter = { segmentForVideo(src) {
-      segGot = src; const a = src.getContext('2d').getImageData(0, 0, src.width, src.height).data, f = new Float32Array(src.width * src.height);
-      for (let i = 0; i < f.length; i++) f[i] = a[i * 4] > 128 ? 1 : 0;
-      return { confidenceMasks: [{ width: src.width, height: src.height, getAsFloat32Array: () => f }], close() {} };
-    } };
-    const bodyFlat = vTrial({}).live, bodyRolled = vTrial({ roll: 0.5 }).live;
-    segmenter = realSeg; maskAt = 0;
-    // 15 of the 240 picture lines are 3 of the 48 rows, so the rolled reading is the flat one 3 rows down.
-    const rowsOf = (t) => Array.from({ length: O_NOTES }, (_, r) => t.slice(r * O_STEPS, (r + 1) * O_STEPS));
-    const fr = rowsOf(bodyFlat), rr = rowsOf(bodyRolled);
-    const follow = rr.filter((x, r) => x === fr[(r - 3 + O_NOTES) % O_NOTES]).length;
-    d.assert('the reading takes the broken picture: threshold and body cutout both read the cable\'s canvas, and a roll of 15 lines moves the 32 x 48 bits 3 rows down',
-      thrOk && segGot === bentCv && bodyRolled !== bodyFlat && follow >= O_NOTES - 2, `threshold ${thrOk}, segmenter got ${segGot === bentCv ? 'the cable' : 'elsewhere'}, ${follow} of 48 rows follow`);
-    for (const [k] of VIDEO_KNOBS) panel(`video ${k}`, 0); vcable.zero();
-    // The patchbay's wires are broken by their cables' knobs, and drawn as before when every knob is at 0.
-    { const keyOf = (a, b) => [...pb.view.wires.keys()].find((k) => k === `${a} -> ${b}`);
-      const KNOBS0 = ['picture drop', 'picture delayMs', 'picture noise', 'clock miss', 'clock double', 'clock wobble', 'column drop', 'column stick', ...VIDEO_KNOBS.map(([k]) => `video ${k}`)];
-      const look = (set = {}) => { for (const k of KNOBS0) panel(k, 0); panel('picture freeze', false); for (const [k, v] of Object.entries(set)) panel(k, v); pb.refresh(); pb.damage.draw(1000); };
-      look(); const K = { pic: keyOf(P.EYE, P.MEM_IN), vid: keyOf(P.VC_OUT, P.EYE_IN), clk: keyOf(P.SQ_OUT, P.MEM_CLK) };
-      const wires = [...pb.view.wires.values()];
-      d.assert('NEGATIVE CONTROL: every cable knob at 0, no patchbay wire is drawn damaged',
-        K.pic && K.vid && K.clk && pb.damage.active() === 0 && !pb.el.querySelector('.lv-dmg') && wires.length > 5 && wires.every((w) => w.style.visibility === ''),
-        `${wires.length} wires, ${pb.damage.active()} damaged, keys ${Object.values(K).join(' | ')}`);
-      look({ 'picture drop': 0.4 }); const dr = pb.damage.inspect(K.pic);
-      d.assert('picture drop 0.4: the wire from the reading into the memory is dashed, and it alone is damaged',
-        !!dr?.dash && pb.view.wires.get(K.pic).style.visibility === 'hidden' && pb.damage.active() === 1, JSON.stringify(dr?.dash));
-      look({ 'picture freeze': true }); const fz = pb.damage.inspect(K.pic);
-      d.assert('picture freeze: the wire into the memory is cut and grey', !!fz?.cut && !!fz.grey && fz.colour === pb.damage.colours.grey, `cut ${fz?.cut}, ${fz?.colour}`);
-      look({ 'video hold': 0.5 }); const vh = pb.damage.inspect(K.vid);
-      d.assert('video hold: the wire leaving the video cable is drawn damaged, the picture cable\'s is not',
-        !!vh && pb.view.wires.get(K.vid).style.visibility === 'hidden' && !pb.damage.inspect(K.pic), `${pb.damage.active()} damaged`);
-      look({ 'clock miss': 0.5 });
-      d.assert('clock miss: the sequencer\'s wire into the memory is drawn damaged', !!pb.damage.inspect(K.clk) && pb.damage.active() === 1, `${pb.damage.active()} damaged`);
-      look(); }
     // The monitor draws the 1971 way, on the bright ground: the pointer a dark line about a step wide and short of the
     // ends, a stored note a dark dash one step long (a held note joins into a line), the organ's notes light rungs on
     // the pointer, dash and rung one thickness.
@@ -1753,7 +1526,6 @@
     // the empty half is the bright blue. Mirrored, the white left of the camera is the monitor's right.
     { const hp = Object.assign(document.createElement('canvas'), { width: 640, height: 480 }), hc = hp.getContext('2d');
       hc.fillStyle = '#000'; hc.fillRect(0, 0, 640, 480); hc.fillStyle = '#fff'; hc.fillRect(0, 0, 320, 480);
-      for (const [k] of VIDEO_KNOBS) panel(`video ${k}`, 0);
       mem.head = -1; grab(hp, 640, 480, performance.now()); paintEye();
       const y = Math.round(EH / 2), px = (fx) => ectx.getImageData(Math.round(fx * EW), y, 1, 1).data;
       const lumOf3 = (p) => 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
@@ -1772,32 +1544,19 @@
       motionT.set(false); panel('trail', 0.6);
       d.assert('motion: a still picture lights nothing, a moving block lights where it moved, the trail holds it and then lets go',
         still === 0 && lit === 80 && where && held === 80 && gone === 0 && !motion.on, `still ${still}, moved ${lit}, held ${held}, after the trail ${gone}`); }
-    // Drop and dropout reach the sound: a dropped frame empties the memory's live picture, a dropout repeats whole note rows.
-    { const wasOn = organ.on; organ.on = true; relink();
-      const full = new Float32Array(O_CELLS).fill(255);
-      organCable.zero(); panel('picture drop', 0); bay.send(P.EYE, { ob: camBits(full), at: performance.now() }); const before = mem.live.reduce((n, b) => n + b, 0);
-      panel('picture drop', 1); bay.send(P.EYE, { ob: camBits(full), at: performance.now() }); const after = mem.live.reduce((n, b) => n + b, 0);
-      panel('picture drop', 0); organCable.zero(); organ.on = wasOn; relink();
-      const band = createAnalogCable({ seed: 9 }); band.tune('dropout', 1);
-      const src = new Uint8ClampedArray(VW * VH * 4).map((_, i) => (i >> 2) % 251);
-      const runs = []; let run = 0, prev = -2;
-      for (const y of band.bend(src, VW, VH).marks.repeated) { run = y === prev + 1 ? run + 1 : 1; prev = y; runs.push(run); }
-      const longest = Math.max(0, ...runs);
-      d.assert('a dropped frame empties the memory (heard as a gap), and a dropout repeats a band of at least a note row',
-        before === O_CELLS && after === 0 && longest >= Math.round(VH / O_NOTES), `lit ${before} then ${after} after a drop, longest dropout run ${longest} lines (a note row is ${Math.round(VH / O_NOTES)})`); }
-    // Reset puts every break back to 0 and the defaults back.
-    { kPDrop.set(0.5); panel('picture drop', 0.5); vKnobs[0].set(0.7); panel('video hold', 0.7); motionT.set(true); darkT.set(true); kTrans.set(3); panel('transpose', 3);
+    // Reset puts the defaults back.
+    { kCam.set(200); panel('level', 200); motionT.set(true); darkT.set(true); kTrans.set(3); panel('transpose', 3);
       resetBtns.button('reset').click();
-      const zero = organCable.set.drop === 0 && vcable.set.hold === 0 && kPDrop.value() === 0 && vKnobs[0].value() === 0;
+      const zero = camLook.level === 120 && kCam.value() === 120;
       const defaults = !motion.on && !camLook.invert && mem.mode === 'product' && film.on && mem.transpose === 5;
       filmOn(false);
-      d.assert('reset: every break back to 0, motion and dark off, product mode with the 1971 chords from F',
-        zero && defaults, `breaks zero ${zero}, motion ${motion.on}, dark ${camLook.invert}, mode ${mem.mode}, film ${film.on}`); }
+      d.assert('reset: the level back to 120, motion and dark off, product mode with the 1971 chords from F',
+        zero && defaults, `level ${camLook.level}, motion ${motion.on}, dark ${camLook.invert}, mode ${mem.mode}, film ${film.on}`); }
     await T(50);
     const ext = requests.filter((n) => /archive\.org|tapes\.positron\.studio|positron-tapes\./.test(n));
     d.assert('nothing was asked of archive.org or the tapes proxy during this check', ext.length === 0,
       `${ext.length} of ${requests.length} requests: ${ext.join(' ')}`);
-    // What a screenshot of the check sees: a figure on the monitor through the video cable, the bars and the pointer.
+    // What a screenshot of the check sees: a figure on the monitor and the pointer.
     const fig = Object.assign(document.createElement('canvas'), { width: 640, height: 320 }), fc = fig.getContext('2d');
     const bg = fc.createLinearGradient(0, 0, 640, 0); bg.addColorStop(0, '#3a3a3a'); bg.addColorStop(1, '#141414');
     fc.fillStyle = bg; fc.fillRect(0, 0, 640, 320); fc.fillStyle = '#f2f2f2';
@@ -1805,10 +1564,9 @@
     fc.beginPath(); fc.ellipse(250, 320, 150, 150, 0, Math.PI, 2 * Math.PI); fc.fill();
     fc.fillRect(420, 60, 26, 210);
     eyeHeld = true;
-    const monitor = (knobs = {}, frames = 1) => {
-      for (const [k] of VIDEO_KNOBS) panel(`video ${k}`, knobs[k] || 0);
+    const monitor = (frames = 1) => {
       for (let k = 0; k < frames; k++) grab(fig, 640, 320, performance.now());
-      mem.head = 21; paintEye(); mem.head = -1;   // the pointer through the head, so its rungs show return { ...vcable.counts };
+      mem.head = 21; paintEye(); mem.head = -1;   // the pointer through the head, so its rungs show
     };
     monitor();
     window.__demo.monitor = monitor;

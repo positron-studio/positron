@@ -6,8 +6,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Broken cables">
-<meta property="og:description" content="Four cables of the DIMI-O break on purpose. Watch each frame and tick fail where it happens.">
-<meta property="og:url" content="https://positron.studio/devices/cable/">
+<meta property="og:url" content="https://positron.studio/archive/cable/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -40,7 +39,6 @@
   .cb-stack { display: flex; flex-direction: column; gap: 24px; }
 </style>
 <script type="module">
-  import { conceptNav } from '/shell/concept-nav.mjs';
   import { mount, el } from '/shell/shell.mjs';
   import { SELFCHECK } from '/shell/selfcheck.mjs';
   import { createBay } from '/shell/bay.mjs';
@@ -49,7 +47,7 @@
   import { createToggle } from '/shell/toggle.mjs';
   import { createKnob, createKnobBank } from '/shell/knob.mjs';
   import { W, H, CELLS, TRAVEL_MS, FRAME_MS, STEP_MS, testFrame, hamming, same, columnOf,
-    createVideoCable, createPictureCable, createClockCable, createColumnCable } from '/devices/cable/cable.mjs';
+    createVideoCable, createPictureCable, createClockCable, createColumnCable } from '/archive/cable/cable.mjs';
 
   // A patch whose cables break on purpose: a test picture through an analog video cable and a digital picture cable
   // into a 32 x 48 memory, a sequencer's clock through a clock cable moving the memory's pointer, and the column under
@@ -62,8 +60,7 @@
     performance.setResourceTimingBufferSize?.(5000);
     new PerformanceObserver((l) => { for (const e of l.getEntries()) requests.push(e.name); }).observe({ type: 'resource', buffered: true });
   }
-  const d = mount({ name: 'Broken cables', what: '', readout: null, index: '/', indexLabel: 'positron' });
-  conceptNav('devices/cable');
+  const d = mount({ name: 'Broken cables', what: '', readout: null, index: '/archive/', indexLabel: 'archive' });
 
   // ── the bay ──
   const S = 'web';

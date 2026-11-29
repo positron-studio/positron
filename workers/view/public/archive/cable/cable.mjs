@@ -1,7 +1,7 @@
-// demo/devices/cable/cable.mjs: the arithmetic of /devices/cable/, no DOM. A test picture at the DIMI-O's 32 x 48,
+// demo/archive/cable/cable.mjs: the arithmetic of /archive/cable/, no DOM. A test picture at the DIMI-O's 32 x 48,
 // and four cables that break on purpose, seeded and counted (plans/plan-bends.md 2 and 4). Every packet's fate is
 // decided as it enters, with the point along the cable where it happens, so the page can draw the fault there.
-// The picture, clock and column cables follow /devices/dimi/'s createCable, createClockCable and createColumnCable.
+// The picture, clock and column cables follow the DIMI page's createCable, createClockCable and createColumnCable.
 
 import { mulberry32 } from '/shell/seed.mjs';
 import { rollRows, holdRows, dropoutRows } from '/shell/video-cable.mjs';
@@ -96,7 +96,7 @@ function createLine({ seed, set, counts, decide, travel = TRAVEL_MS }) {
 }
 
 /**
- * The analog video cable, its line operations shared with /devices/dimi/'s camera (demo/shell/video-cable.mjs). hold: rows jitter sideways (the line sync lost). roll: the picture slips down a few rows a
+ * The analog video cable, its line operations shared with the DIMI page's camera until 2026-11-29 (archive/dimi-cables/) (demo/shell/video-cable.mjs). hold: rows jitter sideways (the line sync lost). roll: the picture slips down a few rows a
  * frame (the frame sync lost). dropout: a line repeats the one above. bars: a band of rows inverted, drifting down.
  * flicker: a whole frame goes dark. snow: single bits flip. Each 0..1.
  */
@@ -136,7 +136,7 @@ export function createVideoCable({ seed = 1 } = {}) {
   return line;
 }
 
-/** The digital picture cable, as /devices/dimi/: drop loses a picture with p, delayMs holds each, flip flips bits with p, freeze stops. */
+/** The digital picture cable, as the DIMI page had it (archive/dimi-cables/): drop loses a picture with p, delayMs holds each, flip flips bits with p, freeze stops. */
 export function createPictureCable({ seed = 1 } = {}) {
   const set = { drop: 0, delayMs: 0, flip: 0, freeze: false, seed };
   const counts = { in: 0, passed: 0, dropped: 0, flipped: 0, frozen: 0, lagMs: 0 };

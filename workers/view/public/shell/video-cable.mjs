@@ -1,6 +1,6 @@
 // demo/shell/video-cable.mjs: an analog video cable losing its signal, no DOM. The line operations work on any
-// picture whose rows are `w * bpp` entries: 1 bit cells (bpp 1, /devices/cable/) or RGBA pixels (bpp 4,
-// /devices/dimi/'s camera). Every fault is seeded and counted (plans/plan-bends.md 2 and 4).
+// picture whose rows are `w * bpp` entries: 1 bit cells (bpp 1, /archive/cable/) or RGBA pixels (bpp 4,
+// the DIMI camera, archive/dimi-cables/). Every fault is seeded and counted (plans/plan-bends.md 2 and 4).
 
 import { mulberry32 } from '/shell/seed.mjs';
 
