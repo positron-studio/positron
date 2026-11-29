@@ -362,7 +362,7 @@
 
   // ── the controls ────────────────────────────────────────────────────────
   const knobs = new Map(MACROS.map((m) => [m.name, createKnob({
-    label: `M${m.n}`, title: `macro ${m.n}, CC ${m.cc}`, min: 0, max: 127, step: 1, value: 64, disabled: true,
+    label: `M${m.n}`, title: `macro ${m.n}, CC ${m.cc}`, min: 0, max: 127, step: 1, value: 64, disabled: true, hand: true,
     onInput: (v) => bay.send(knobOut(m), { of: 'param', name: m.name, v }),
   })]));
   const knobGrid = createKnobGrid(knobs, { row: true });

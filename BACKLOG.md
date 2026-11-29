@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/devices/usb/: invisible hands on the Circuit macros**~~ DONE 2026-11-30 (asked: *"add ivisible hands to circuit macros"*): `hand: true` on the 8 macro knobs.
+
 - **/devices/usb/: play the Circuit from the MK-425** (2026-11-30). Said: *"also i have mk425 connected"*, after *"can not hear circuit. how i should do it?"* and *"should i conenct to m1?"* (answered: no, this M2; hear it through the Fast Track Pro with direct monitor). A keyboard picker: MIDI from the chosen input (never the Circuit's own) forwarded to the Circuit on the keys channel. A listen switch offered, not asked yet. DONE 2026-11-30: a KEYBOARD picker of MIDI inputs other than the Circuit, forwarded on the keys channel and timed for key to sound; a LISTEN switch, off by default.
 
 - **/devices/ballet/: sound like the film; memory off the picture** (2026-11-29). Asked: *"ballet still does not sound like ballet video. memory things are ugly on video"*. Memory marks removed from the monitor (memory still plays). An agent compares the organ with the film's floor scene audio (4:37 to 6:42) and tunes the voice. 2026-11-29: measured (research/dimi-o-ballet-sound-2026-11-29.md), owner listened and said "deploy"; deployed 2026-11-29.
