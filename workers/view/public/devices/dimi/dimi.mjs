@@ -184,40 +184,17 @@ export const bitsText = (bits) => Array.from({ length: ROWS }, (_, r) => Array.f
 
 // ── Kurenniemi's recordings as two layers: slices for the rhythm, grains for the noisescape ──
 
-/** The two defaults, by corpus id: the Andromatic tape (1968) and Sähkösoittimen ääniä (1971). */
+/** The two tapes, by corpus id: Andromatic, Antropoidien tanssi (1968), and Noise, Sähkösoittimen ääniä (1971). */
 export const RHYTHM_TAPE = 'ia:videoplayback-13_202304/Erkki Kurenniemi - Antropoidien tanssi (Love Records, 1968).mp3';
 export const SCAPE_TAPE = 'ia:videoplayback-13_202304/Erkki Kurenniemi - Sähkösoittimen ääniä .mp3';
 
-const fileName = (u) => { try { return decodeURIComponent(new URL(u).pathname.split('/').pop()); } catch { return String(u); } };
-
-/**
- * The playable audio rows of corpus.json, one per file name (the -13 and -14 items hold the same files),
- * in corpus order, each `{ id, title, year, s, label }`. `durations` is durations.json's `items`.
- */
-export function tapeList(items, durations = {}) {
-  const seen = new Set(), out = [];
-  for (const it of items || []) {
-    if (!it.file || it.http !== 200 || it.kind !== 'audio' || !/^audio\//.test(it.fileType || '')) continue;
-    const f = fileName(it.file);
-    if (seen.has(f)) continue;
-    seen.add(f);
-    const year = (it.when?.edtf || '').slice(0, 4);
-    const title = String(it.title || f).replace(/^Erkki Kurenniemi - /, '').trim();
-    const ms = durations[it.id]?.ms;
-    const s = ms ? Math.round(ms / 1000) : null;
-    out.push({ id: it.id, title, year, s, label: `${title}${year ? `, ${year}` : ''}${s ? `, ${s} s` : ''}` });
-  }
-  return out;
-}
-
 /**
  * Onsets as energy rises: the RMS of each hop, minus the mean of the four before it, positive part.
- * The recording is cut into `n` equal regions, turned by `shift` (a fraction of a region each step, so a
- * reroll is repeatable), and the strongest rise in each region is its onset. Returns sample offsets, each
- * the start of the hop with the largest rise, within one hop of the click that made it.
+ * The recording is cut into `n` equal regions and the strongest rise in each region is its onset. Returns
+ * sample offsets, each the start of the hop with the largest rise, within one hop of the click that made it.
  * @param {Float32Array[]} chans  one or more channels of equal length
  */
-export function findOnsets(chans, { hop = 512, n = ROWS, shift = 0 } = {}) {
+export function findOnsets(chans, { hop = 512, n = ROWS } = {}) {
   const len = chans[0]?.length || 0, frames = Math.floor(len / hop);
   if (frames < n * 2) return Array.from({ length: n }, (_, k) => Math.floor((k * len) / n));
   const rms = new Float32Array(frames);
@@ -233,15 +210,13 @@ export function findOnsets(chans, { hop = 512, n = ROWS, shift = 0 } = {}) {
     rise[f] = Math.max(0, rms[f] - m / k);
   }
   // The last half second of a region is left out so a slice always has sound after it.
-  const per = frames / n, turn = ((shift * 0.618034) % 1) * per, tail = Math.min(per / 4, 44100 / 2 / hop);
+  const per = frames / n, tail = Math.min(per / 4, 44100 / 2 / hop);
   const out = [];
   for (let k = 0; k < n; k++) {
-    const a = turn + k * per;
-    let best = -1, at = Math.floor(a) % frames;
-    for (let f = Math.floor(a); f < Math.floor(a + per - tail); f++) {
-      const g = f % frames;
-      if (g === 0) continue;
-      if (rise[g] > best) { best = rise[g]; at = g; }
+    const a = Math.floor(k * per);
+    let best = -1, at = a;
+    for (let f = Math.max(1, a); f < Math.floor(k * per + per - tail); f++) {
+      if (rise[f] > best) { best = rise[f]; at = f; }
     }
     out.push(at * hop);
   }
