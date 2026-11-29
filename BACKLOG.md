@@ -1,5 +1,7 @@
 ## Open
 
+- **/devices/ballet/: sound like the film; memory off the picture** (2026-11-29). Asked: *"ballet still does not sound like ballet video. memory things are ugly on video"*. Memory marks removed from the monitor (memory still plays). An agent compares the organ with the film's floor scene audio (4:37 to 6:42) and tunes the voice.
+
 - **A Circuit page on the M2: MIDI playing it, its sound back** (2026-11-29). Asked: *"circuit demo page with midi playing and gettin sound back?"*, then *"not pi. m2"*. Web MIDI straight to the Circuit on USB (keys, drums, 8 macros, the pads lit by SysEx 74), its sound back through an audio input picked on press (an interface on its line out, or the laptop mic hearing its own speaker), key to sound measured. Building in the background.
 
 - ~~**/devices/ballet/: no border on the black bar**~~ DONE 2026-11-29 (asked: *"rm border from black bar"*).

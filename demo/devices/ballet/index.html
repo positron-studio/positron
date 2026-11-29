@@ -190,14 +190,6 @@
     const x0 = cellX(0) * sx - 0.01 * TW, x1 = cellX(N - 1) * sx + 0.01 * TW;
     tctx.fillStyle = 'rgb(38 52 104)'; tctx.fillRect(x0, yBar - band / 2, x1 - x0, band);
     tctx.fillStyle = 'rgb(232 242 255)';
-    if (mem.on) {
-      const dy = (yBar - band / 2 - TOP * TH) / COLS, f = Math.min(1, (performance.now() - mem.at) / STEP_MS);
-      for (let j = 0; j < COLS; j++) {
-        const col = mem.cols[(mem.head + j) % COLS], y = yBar - band / 2 - (j + 1 - f) * dy;
-        tctx.fillStyle = `rgb(255 226 150 / ${0.85 - 0.6 * j / COLS})`;
-        for (let i = 0; i < N; i++) if (col[i]) tctx.fillRect(cellX(i) * sx - 3, y - dy * 0.35, 6, dy * 0.7);
-      }
-    }
     // A pick, as it is heard: each step a sounding rung flashes and fades until the next step, and its line glows just
     // above the bar.
     const t = performance.now();
