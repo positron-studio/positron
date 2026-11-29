@@ -4,6 +4,7 @@
 // The picture, clock and column cables follow /devices/dimi/'s createCable, createClockCable and createColumnCable.
 
 import { mulberry32 } from '/shell/seed.mjs';
+import { rollRows, holdRows, dropoutRows } from '/shell/video-cable.mjs';
 
 export const W = 32, H = 48, CELLS = W * H;
 /** How long a packet takes along a drawn cable with every knob at 0, ms. Slowed so a packet can be followed. */
@@ -95,7 +96,7 @@ function createLine({ seed, set, counts, decide, travel = TRAVEL_MS }) {
 }
 
 /**
- * The analog video cable. hold: rows jitter sideways (the line sync lost). roll: the picture slips down a few rows a
+ * The analog video cable, its line operations shared with /devices/dimi/'s camera (demo/shell/video-cable.mjs). hold: rows jitter sideways (the line sync lost). roll: the picture slips down a few rows a
  * frame (the frame sync lost). dropout: a line repeats the one above. bars: a band of rows inverted, drifting down.
  * flicker: a whole frame goes dark. snow: single bits flip. Each 0..1.
  */
@@ -108,26 +109,14 @@ export function createVideoCable({ seed = 1 } = {}) {
     let px = Uint8Array.from(src);
     if (set.roll > 0) {
       off = mod(off + Math.max(1, Math.round(set.roll * 6)), H);
-      const r = new Uint8Array(CELLS);
-      for (let y = 0; y < H; y++) r.set(px.subarray(mod(y - off, H) * W, mod(y - off, H) * W + W), y * W);
-      px = r; counts.rolled++; pk.marks.roll = off;
+      px = rollRows(px, W, H, 1, off); counts.rolled++; pk.marks.roll = off;
     }
     if (set.hold > 0) {
-      const shifts = new Int8Array(H);
-      for (let y = 0; y < H; y++) {
-        if (rand() >= set.hold) continue;
-        const s = (rand() < 0.5 ? -1 : 1) * (1 + Math.floor(rand() * Math.max(1, Math.round(set.hold * 6))));
-        const row = px.slice(y * W, y * W + W);
-        for (let x = 0; x < W; x++) px[y * W + x] = row[mod(x - s, W)];
-        shifts[y] = s; counts.held++;
-      }
+      const shifts = holdRows(px, W, H, 1, rand, set.hold, Math.round(set.hold * 6));
+      for (const s of shifts) if (s) counts.held++;
       pk.marks.shifts = shifts;
     }
-    if (set.dropout > 0) {
-      const rep = [];
-      for (let y = 1; y < H; y++) if (rand() < set.dropout * 0.5) { px.copyWithin(y * W, (y - 1) * W, y * W); rep.push(y); counts.repeated++; }
-      pk.marks.repeated = rep;
-    }
+    if (set.dropout > 0) { const rep = dropoutRows(px, W, H, 1, rand, set.dropout * 0.5); counts.repeated += rep.length; pk.marks.repeated = rep; }
     if (set.bars > 0) {
       const h = Math.max(1, Math.round(set.bars * 12));
       bar = mod(bar + 1, H);
