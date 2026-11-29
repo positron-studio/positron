@@ -1,3 +1,36 @@
+# Handoff, 2026-11-30, session 102: live sources, the DIMI ballet, VCV Rack on the M1, the Circuit over USB
+
+- **/radio/world/** (https://positron.studio/radio/world/): 41 Locus Sonus mics (7 http ones through
+  `workers/kiwi` `/mic`), 19 Finnish KiwiSDRs played in the page through the new worker `workers/kiwi`
+  (`kiwi.positron.studio`, wss pass-through, listed hosts and the page's origin only), 6 Orcasound hydrophones (HLS,
+  30 s or more behind). Refresh asks Locus Sonus live. Distance from Helsinki and a details line per source. Research:
+  `research/live-sources-finland-2026-11-29.md` (also Digitraffic ships and trains, HSL, FMI magnetometers checked open;
+  LiveATC, Broadcastify, Blitzortung, Raspberry Shake ruled out).
+- **DIMI:** the Yle film read (`research/dimi-o-picture-`, `-sound-`, `-notes-`, `-ballet-sound-2026-11-29.md`,
+  `plans/plan-dimi-o-gradual.md`). Broken cables archived (`/archive/cable/`, `archive/dimi-cables/`, return to
+  050b86e1). **New /devices/ballet/**: one parked line, 48 rows from A#2, the floor scene's stack of fifths, notes held
+  as measured against the film (owner listened, deployed), portrait 1971 monitor, pick flash, MEMORY with KEEP (heard,
+  not drawn). RACK switch: the body as CV into VCV on the M1 (ch1 position 0 to 2 V, ch2 coverage 0 to 7 V into SEQ-3
+  steps, ch4 gate per step), Rack's sound back, organ silent while Rack plays. Video feedback was built and removed as
+  adding nothing musically (3eefc3ec has it).
+- **VCV on the M1** (https://positron.studio/remote/vcv/): Rack 2 Free 2.6.6 per user in ~/Applications, trowaSoft
+  from the owner's VCV Library login (the GitHub 2.0.8 build is not signed for 2.6). Agent: `rig/m1/cv-rack.mjs`
+  (playout 150 ms, raised from 60 after 3 % late over the relay), `rig/m1/screen-rack.mjs` (Rack window as JPEG,
+  4 fps). Patch `rig/m1/vcv/cv-music.vcv` from `make-music.mjs` is loaded. Owner heard it through /remote/vcv/.
+  Screen Recording granted to `/opt/homebrew/Cellar/node@24/24.20.0/bin/node`; agent restarted; a frame is NOT yet
+  confirmed. The M1's output was muted when last read.
+- **Rack crashes on start** with CoreMIDI refusing a client (SIGABRT in `getCoreMidiClientSingleton`), seen twice when
+  two launches raced. Restart it only one way: quit, wait until gone, `open -n -a ... --args <patch>`.
+- **/devices/usb/** (https://positron.studio/devices/usb/): the Circuit plugged into the M2, Web MIDI direct, keys,
+  drums, macros with invisible hands, a KEYBOARD picker (the MK-425), INPUT and LISTEN. Never played on the real Circuit
+  yet. Owner reports noisy sound: whine, hiss or crackle not yet said (ground loop through USB most likely).
+- **Open, waiting on the owner:** the Rack picture (reload /remote/vcv/ after the grant), Circuit noise kind, ballet
+  sound from Rack confirmed, /radio/world/ Kiwi on stage (VOLMET 5505 is aviation: swap before Finland), the CV demo
+  plan's questions (`plans/plan-cv-demo.md`).
+- **Deploys went from a clean worktree** at `<scratchpad>/deploy-wt` (`CLOUDFLARE_ACCOUNT_ID` set), build output
+  committed there and fast-forwarded. `ssh mbp` reaches the M1 from this laptop. No headless Chrome left; a dev server
+  is on :8890.
+
 # Handoff, 2026-11-29, session 101: the Circuit's LEDs lit from the M2 over USB and mapped, plan-faults
 
 - **Sent to the Circuit, on the M2 over USB** (headless Chrome Web MIDI, every byte through `isPadLight`): the Device
