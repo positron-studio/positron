@@ -1,5 +1,9 @@
 ## Open
 
+- **A page that shows what a broken cable looks like** (2026-11-29, *"how would broken cable visually look like? do separate patch visualization page"*). One cable, each fault drawn as it happens: drop as gaps, delay as the line stretching, flip as bits changing colour, freeze as the signal held.
+
+- **/devices/dimi/ as four DIMI-O nodes with breakable cables, the original's modes** (2026-11-29, *"modes: follow what original did. go"*, *"can not the seqencer be diffeetn node that just does broken stuff when broken?"*, *"yea"*). Nodes camera, memory 32x48, sequencer, organ; cables picture (drop, delay, flip, freeze), clock (missed, doubled, wobble), column (dropped notes, stuck notes, neighbour column). Thesis p. 166: both directions, five speeds, manual step; memory from keyboard, camera, or their logical product; transpose by semitones or running up or down; black or white dial.
+
 - **A page that shows what a broken cable looks like** (2026-11-29, *"how would broken cable visually look like? do separate patch visualization page"*). One cable, each fault drawn as it happens: drop as gaps, delay as the line stretching, flip as bits changing colour, freeze as the signal held. Its own concept page, reusing createCable from demo/devices/dimi/dimi.mjs.
 
 - **/devices/dimi/ sequencer and memory as the original DIMI-O** (2026-11-29, *"different sequence modes?"* then *"modes: follow what original did. go"*). Thesis p. 166: both directions, five speeds, manual step; memory input from keyboard, camera, or the logical product (memory AND camera, "pick the sounds from the air"); transpose by semitones or continuously as the memory runs up or down; threshold plus a black or white dial.
