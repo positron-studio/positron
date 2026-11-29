@@ -1071,9 +1071,9 @@
   const memRow = row(modeC, memBtns, createKnobBank([kTrans], { label: 'transpose' }), runC);
   const sqRow = row(sqBtns, dirC, speedC);
   const said = (cells) => { const w = el('div', 'dm-counts'); const set = () => w.replaceChildren(...cells().map(([k, v]) => {
-    const c = el('span', 'dm-count'); c.append(el('span', '', k), el('b', '', String(v))); return c; })); set(); return { el: w, set }; };
+    const c = el('span', 'dm-count'); c.append(el('span', '', k), el('b', '', String(v))); return c; })); set(); return { el: w, set, cells }; };
   const vidSaid = said(() => [['frames', vcable.counts.frames], ['held', vcable.counts.held], ['rolled', vcable.counts.rolled],
-    ['repeated', vcable.counts.repeated], ['snow', vcable.counts.snowed]]);
+    ['repeated', vcable.counts.repeated], ['snow', vcable.counts.snowed]]);  // shown in the video cable row
   const picSaid = said(() => [['in', organCable.counts.in], ['dropped', organCable.counts.dropped], ['flipped', organCable.counts.flipped],
     ['frozen', organCable.counts.frozen], ['lag ms', organCable.counts.passed ? organCable.counts.lagMs : 0]]);
   const clkSaid = said(() => [['ticks', clockCable.counts.ticks], ['missed', clockCable.counts.missed], ['doubled', clockCable.counts.doubled],
@@ -1082,11 +1082,13 @@
     ['slipped', colCable.counts.slipped]]);
   const cableRow = (label, knobs, extra, counts) => { const c = el('div', 'dm-cable');
     c.append(row(createKnobBank(knobs, { label }), ...extra), counts.el); return c; };
-  const vidRow = cableRow('video cable', vKnobs, [], vidSaid);
-  const picRow = cableRow('picture cable', [kPDrop, kPDelay, kPFlip], [pFreeze], picSaid);
+  // One video cable on the page: its analog faults act on the picture before the reading, its digital ones on the
+  // 32 x 48 after it (still two cables in the bay, either side of the reading).
+  const vidSaidAll = said(() => [...vidSaid.cells(), ...picSaid.cells().filter(([k]) => k !== 'in')]);
+  const vidRow = cableRow('video cable', [...vKnobs, kPDrop, kPDelay, kPFlip], [pFreeze], vidSaidAll);
   const clkRow = cableRow('clock cable', [kMiss, kDouble, kWobble], [], clkSaid);
   const colRow = cableRow('column cable', [kCDrop, kStick, kSlip], [], colSaid);
-  const dimiRows = [camRow, memRow, sqRow, vidRow, picRow, clkRow, colRow];
+  const dimiRows = [camRow, memRow, sqRow, vidRow, clkRow, colRow];
   const note = el('p', 'dm-note', 'Turn Record off on the Circuit before playing.');
   if (DIMI_ONLY) {
     top.replaceChildren(camera.transport.el, camera.picker.el);
@@ -1101,7 +1103,7 @@
   setInterval(() => {
     put('dropped', cable.counts.dropped);
     put('lag', cable.counts.passed ? cable.counts.lagMs : '');
-    vidSaid.set(); picSaid.set(); clkSaid.set(); colSaid.set();
+    vidSaidAll.set(); clkSaid.set(); colSaid.set();
   }, 500);
 
   window.__demo.bay = bay;
