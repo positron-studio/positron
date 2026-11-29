@@ -412,7 +412,7 @@ export const NODES = {
       'code/collide', 'code/plaits', 'code/piano', 'granulator/grains', 'granulator/beat', 'remote/circuit',
       'remote/collide', 'remote/piano', 'remote/plaits', 'radio/blend', 'radio/tuner', 'radio/tempo', 'radio/live', 'radio/key',
       'shader/landscape', 'radio/scenery', 'room/words', 'typist/typewriter', 'typist/machines', 'typist/playback', 'typist/score',
-      'drums/machine', 'drums/knobs', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish'],
+      'drums/machine', 'drums/knobs', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish', 'radio/world'],
   },
   scope: {
     kind: 'screen', label: 'waveform', match: ['scope-<name>'],
@@ -541,7 +541,7 @@ export const NODES = {
     place: 'site', net: 'site', kind: 'external', label: '<station>',
     instance: 'a live station on its broadcaster\'s site: err:vikerraadio, err:klassikaraadio, err:raadio2, err:raadio4, err:raadiotallinn, ida:tallinn, ida:helsinki',
     ports: { 'audio-out': P({ ...HTTPS }) },
-    pages: ['radio/blend', 'radio/tuner', 'radio/live', 'radio/key', 'radio/scenery'],
+    pages: ['radio/blend', 'radio/tuner', 'radio/live', 'radio/key', 'radio/scenery', 'radio/world'],
     labels: { 'radio/live': 'ERR Raadio 2 (with the broadcaster)', 'radio/key': 'ERR Raadio 2 (with the broadcaster)' },
   },
   newsreel: {
@@ -561,7 +561,7 @@ export const NODES = {
     // A page asks `{ name: 'shout', as: st.mount }` and passes the mount URL as the audio-out's address.
     instance: 'one per station mount, cf-shout:<mount>',
     ports: { 'audio-in': P({ ...HTTPS }), 'audio-out': P({ ...HTTPS }) },
-    pages: ['radio/blend', 'radio/tuner', 'radio/live', 'radio/key', 'radio/scenery'],
+    pages: ['radio/blend', 'radio/tuner', 'radio/live', 'radio/key', 'radio/scenery', 'radio/world'],
   },
   'stream-live': {
     node: 'live', site: 'cf-stream', place: 'cloudflare', net: 'cloudflare', kind: 'endpoint', label: 'Stream WebRTC input',

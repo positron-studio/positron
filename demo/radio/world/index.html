@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>Elsewhere</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/concept.css">
+<style>
+  .cc-h { margin: 0; font-size: 14px; color: var(--dim); font-weight: 500; }
+  .cc-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .cc-top .cc-say { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+</style>
+<script type="module">
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { addNodes, relabel } from '/shell/nodes.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { createTable } from '/shell/table.mjs';
+  import { createIconButton } from '/shell/icon-button.mjs';
+
+  // Somebody else's live sources: Locus Sonus open microphones and Finnish KiwiSDR receivers, from
+  // their public lists read on the date in sources.json. Nothing opens on a visit; a mic plays only
+  // while it is chosen, and stop closes its connection. A Kiwi is plain http, so it opens in its own tab.
+  // why: research/live-sources-finland-2026-11-29.md
+  const { read, mics, kiwis } = await (await fetch('./sources.json')).json();
+  const S = 'web', MIC = 'locus:mic', MIC_OUT = `${MIC}:audio-out`, SPK_IN = `${S}:speaker:audio-in`;
+  // An http mount cannot play inside an https page, so it opens in a tab like a Kiwi.
+  const here = (url) => url.startsWith('https:') || location.protocol === 'http:';
+
+  const bay = createBay();
+  addNodes(bay, S, [{ name: 'station', site: 'locus', as: 'mic', label: 'Locus Sonus mic' }, 'speaker']);
+  // The link exists only while a person listens: the press is the consent, stop takes it away.
+  let linkId = null;
+
+  const d = mount({ name: 'Elsewhere', what: '', readout: null, index: '/', indexLabel: 'positron' });
+  conceptNav('radio/world');
+
+  const audio = new Audio();
+  audio.preload = 'none';
+  let playing = null;
+  const pb = createPatchbay(bay, { flowing: (l, medium) => medium === 'audio' && !!playing && !audio.paused });
+
+  const now = el('span', 'cc-say', 'nothing playing');
+  const stop = createIconButton({ icon: 'stop', label: 'stop', onPress: () => close() });
+  stop.el.disabled = true;
+  const top = el('div', 'cc-top');
+  top.append(stop.el, now);
+
+  function close() {
+    audio.pause(); audio.removeAttribute('src'); audio.load();
+    if (playing) d.log(`closed ${playing.name}`);
+    if (linkId) { bay.unlink(linkId); linkId = null; }
+    playing = null; stop.el.disabled = true; now.textContent = 'nothing playing';
+    relabel(bay, MIC, 'Locus Sonus mic'); pb.refresh();
+  }
+  function play(m) {
+    if (!here(m.url)) { window.open(m.url, '_blank', 'noopener'); d.log(`${m.name} is http, opened in a tab`); return; }
+    if (playing === m) return close();
+    close();
+    playing = m; stop.el.disabled = false; now.textContent = `connecting to ${m.name}`;
+    relabel(bay, MIC, m.name);
+    const r = bay.link(MIC_OUT, SPK_IN, [], { site: S, consent: true, via: 'https' });
+    if (!r.ok) { d.log(r.why, 'bad'); playing = null; return; }
+    linkId = r.id; pb.refresh();
+    audio.src = m.url;
+    audio.play().catch((e) => { d.log(`${m.name}: ${e.message}`, 'bad'); });
+    d.log(`opening ${m.url}`);
+  }
+  audio.addEventListener('playing', () => { if (playing) { now.textContent = `${playing.name}, ${playing.country || 'live'}`; pb.refresh(); } });
+  audio.addEventListener('error', () => { if (playing) { d.log(`${playing.name} did not answer`, 'bad'); now.textContent = `${playing.name} did not answer`; } });
+  addEventListener('pagehide', () => close());
+
+  const micTbl = createTable({ columns: [
+    { key: 'name', label: 'open microphone', grow: true, clip: true, hi: true },
+    { key: 'country', label: 'country', width: 110, clip: true },
+    { key: 'how', label: 'plays', width: 56 },
+  ], onPick: (r) => play(r._m) });
+  micTbl.set(mics.map((m) => ({ _m: m, name: m.name, country: m.country, how: here(m.url) ? 'here' : 'tab' })));
+
+  const kiwiTbl = createTable({ columns: [
+    { key: 'name', label: 'receiver', grow: true, clip: true, hi: true },
+    { key: 'antenna', label: 'antenna', width: 130, clip: true },
+    { key: 'slots', label: 'slots', width: 44, align: 'right' },
+  ], onPick: (r) => { window.open(r._k.url, '_blank', 'noopener'); d.log(`opened ${r._k.url} in a tab`); } });
+  kiwiTbl.set(kiwis.map((k) => ({ _k: k, name: k.name, antenna: k.antenna, slots: String(k.slots) })));
+
+  const note = el('span', 'cc-say', `Lists read ${read}. Each one is somebody's own server: open one, listen, close it.`);
+  d.stack.add(top,
+    el('h3', 'cc-h', 'Locus Sonus open microphones'), micTbl.el,
+    el('h3', 'cc-h', 'KiwiSDR receivers in Finland, each opens its own page'), kiwiTbl.el,
+    note, pb.el);
+  window.__demo.world = { mics: mics.length, kiwis: kiwis.length, playing: () => playing?.name ?? null };
+  d.ready();
+</script>

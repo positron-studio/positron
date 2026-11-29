@@ -1,0 +1,326 @@
+{
+ "read": "2026-11-29",
+ "mics": [
+  {
+   "name": "Acra, wave farm",
+   "country": "United States",
+   "url": "https://locus.creacast.com:9443/acra_wave_farm.mp3"
+  },
+  {
+   "name": "Amsterdam, hydrophile 1",
+   "country": "Netherlands",
+   "url": "https://locus.creacast.com:9443/amsterdam_hydrophile_1.mp3"
+  },
+  {
+   "name": "Amsterdam, hydrophile 5",
+   "country": "Netherlands",
+   "url": "https://locus.creacast.com:9443/amsterdam_hydrophile_5.mp3"
+  },
+  {
+   "name": "Bern, holli der hof",
+   "country": "Schweiz",
+   "url": "https://locus.creacast.com:9443/bern_holli_der_hof.ogg"
+  },
+  {
+   "name": "Bristol, lightship",
+   "country": "",
+   "url": "https://locus.creacast.com:9443/bristol_lightship.mp3"
+  },
+  {
+   "name": "Brno, luzanky",
+   "country": "Czechia",
+   "url": "https://locus.creacast.com:9443/brno_luzanky.mp3"
+  },
+  {
+   "name": "Bruxelles, rue de la poudrière",
+   "country": "Belgium",
+   "url": "https://locus.creacast.com:9443/bruxelles_rue_de_la_poudriere.mp3"
+  },
+  {
+   "name": "Chania, stream",
+   "country": "Greece",
+   "url": "https://locus.creacast.com:9443/chania_stream.mp3"
+  },
+  {
+   "name": "Deland, ssac",
+   "country": "United States",
+   "url": "https://locus.creacast.com:9443/deland_ssac.mp3"
+  },
+  {
+   "name": "Falmouth, woodlane campus",
+   "country": "",
+   "url": "https://locus.creacast.com:9443/falmouth_woodlane_campus.mp3"
+  },
+  {
+   "name": "Flucc, wien",
+   "country": "Austria",
+   "url": "https://locus.creacast.com:9443/flucc_wien.mp3"
+  },
+  {
+   "name": "Greensboro, north carolina",
+   "country": "United States",
+   "url": "http://stream.borris.me:8888/outside"
+  },
+  {
+   "name": "Jasper Ridge, birdcast",
+   "country": "United States",
+   "url": "https://locus.creacast.com:9443/jasper_ridge_birdcast.mp3"
+  },
+  {
+   "name": "Jeju, georo",
+   "country": "",
+   "url": "https://locus.creacast.com:9443/jeju_georo.mp3"
+  },
+  {
+   "name": "Koos, Greifswald, island koos listening station",
+   "country": "Germany",
+   "url": "https://radio.aporee.org:8443/koosmic"
+  },
+  {
+   "name": "Kozmice, kozmic",
+   "country": "",
+   "url": "https://locus.creacast.com:9443/kozmic.mp3"
+  },
+  {
+   "name": "Krakow, nowy prokocim",
+   "country": "Poland",
+   "url": "http://kazpar.pl:8888/outside_krakow"
+  },
+  {
+   "name": "Kyoto, cyberforesthydro",
+   "country": "Japan",
+   "url": "https://locus.creacast.com:9443/kyoto_cyberforesthydro.mp3"
+  },
+  {
+   "name": "Lancaster, ck-flor",
+   "country": "United States",
+   "url": "https://locus.creacast.com:9443/lancaster_ck-flor.mp3"
+  },
+  {
+   "name": "London, camberwell",
+   "country": "Uk",
+   "url": "https://locus.creacast.com:9443/london_camberwell.ogg"
+  },
+  {
+   "name": "London, greenwich peninsula",
+   "country": "United Kingdom",
+   "url": "https://locus.creacast.com:9443/london_greenwich_peninsula.mp3"
+  },
+  {
+   "name": "London, kilburn, london, united kingdom",
+   "country": "United Kingdom",
+   "url": "http://2.onj.me/outside"
+  },
+  {
+   "name": "London, stave hill",
+   "country": "United Kingdom",
+   "url": "https://locus.creacast.com:9443/london_stave_hill.mp3"
+  },
+  {
+   "name": "Marseille, frioul",
+   "country": "France",
+   "url": "https://locus.creacast.com:9443/marseille_frioul.mp3"
+  },
+  {
+   "name": "Mobile, augmented ecospheres",
+   "country": "",
+   "url": "https://locus.creacast.com:9443/mobile_augmented_ecospheres.ogg"
+  },
+  {
+   "name": "Nagano, otanomo",
+   "country": "Japan",
+   "url": "http://mp3s.nc.u-tokyo.ac.jp/OTANOMO_CyberForest.mp3"
+  },
+  {
+   "name": "Ortler, end der welt ferner",
+   "country": "",
+   "url": "https://locus.creacast.com:9443/ortler_end_der_welt_ferner.mp3"
+  },
+  {
+   "name": "Otsuchi, otohama",
+   "country": "Japan",
+   "url": "http://mp3s.nc.u-tokyo.ac.jp/OTSUCHI_CyberForest.mp3"
+  },
+  {
+   "name": "Pigeon, loft",
+   "country": "",
+   "url": "https://locus.creacast.com:9443/pigeon_loft.mp3"
+  },
+  {
+   "name": "R-Urban, poplar",
+   "country": "United Kingdom",
+   "url": "https://locus.creacast.com:9443/r-urban_poplar.mp3"
+  },
+  {
+   "name": "Rainforest, a sucessful failure",
+   "country": "France",
+   "url": "http://radio.aporee.org:8000/datscha"
+  },
+  {
+   "name": "Sibra, manoir bruit",
+   "country": "France",
+   "url": "https://locus.creacast.com:9443/sibra_manoir_bruit.ogg"
+  },
+  {
+   "name": "Singen, stratozero",
+   "country": "",
+   "url": "https://locus.creacast.com:9443/singen_stratozero.mp3"
+  },
+  {
+   "name": "Stream, 083",
+   "country": "India",
+   "url": "https://locus.creacast.com:9443/stream_083.mp3"
+  },
+  {
+   "name": "Stream, 086",
+   "country": "",
+   "url": "https://locus.creacast.com:9443/stream_086.mp3"
+  },
+  {
+   "name": "Usti Nad Labem, duul",
+   "country": "Czechia",
+   "url": "https://locus.creacast.com:9443/usti_nad_labem_duul.mp3"
+  },
+  {
+   "name": "Yamanashi, yamanakako",
+   "country": "Japan",
+   "url": "http://mp3s.nc.u-tokyo.ac.jp/Fuji_CyberForest.mp3"
+  },
+  {
+   "name": "Zalubice Nowe, summer house",
+   "country": "Polska",
+   "url": "https://locus.creacast.com:9443/zalubice_nowe_summer_house.mp3"
+  },
+  {
+   "name": "Zurich, community echo",
+   "country": "Suisse",
+   "url": "https://locus.creacast.com:9443/zurich_community_echo.ogg"
+  },
+  {
+   "name": "Zwolle, langenholte",
+   "country": "Netherlands",
+   "url": "https://locus.creacast.com:9443/zwolle_langenholte.mp3"
+  },
+  {
+   "name": "Zwolle, nature reserve langenholte",
+   "country": "Netherlands",
+   "url": "https://locus.creacast.com:9443/zwolle_nature_reserve_langenholte.mp3"
+  }
+ ],
+ "kiwis": [
+  {
+   "name": "Asikkala",
+   "antenna": "G5RV Multiband Dipole",
+   "slots": 3,
+   "url": "http://21612.proxy.kiwisdr.com"
+  },
+  {
+   "name": "Elimäki",
+   "antenna": "80m Horizontal Loop",
+   "slots": 7,
+   "url": "http://oh5ae.dyndns.org:8073"
+  },
+  {
+   "name": "Hämeenlinna",
+   "antenna": "Crossed Loop Antennas with LZ1AQ AAA-1C Active Antenna Ampli",
+   "slots": 4,
+   "url": "http://oh3aa.ddns.net:18073"
+  },
+  {
+   "name": "Iitti",
+   "antenna": "2.8m loop, LNA",
+   "slots": 8,
+   "url": "http://oh2bua.fi:8073"
+  },
+  {
+   "name": "Joensuu",
+   "antenna": "mainly 300 m 55°",
+   "slots": 4,
+   "url": "http://kareliaswdx.ddns.net:8073"
+  },
+  {
+   "name": "Joensuu",
+   "antenna": "Beverage 600 m 95° day, 400 m 295° night",
+   "slots": 8,
+   "url": "http://kareliamwdx.ddns.net:8074"
+  },
+  {
+   "name": "Korpilahti",
+   "antenna": "48mb folded dipole",
+   "slots": 7,
+   "url": "http://rha2sdr.ddns.net:8074"
+  },
+  {
+   "name": "Kotala, Virrat",
+   "antenna": "Active Antenna 1m loop",
+   "slots": 8,
+   "url": "http://sdxlkiwi7.proxy.kiwisdr.com"
+  },
+  {
+   "name": "Kotka",
+   "antenna": "Bluewave Ø3.1m loop 55°/235°",
+   "slots": 8,
+   "url": "http://kotisauna.psokotka.com:9001"
+  },
+  {
+   "name": "Kouvola",
+   "antenna": "LWOG 500m (Broken. Sorry!)",
+   "slots": 3,
+   "url": "http://oh5liz.proxy.kiwisdr.com"
+  },
+  {
+   "name": "Kuopio",
+   "antenna": "Bonito Megaloop FX",
+   "slots": 8,
+   "url": "http://kiwi-kuo.aprs.fi:8073"
+  },
+  {
+   "name": "Lohja",
+   "antenna": "400m beverage 308 degrees",
+   "slots": 8,
+   "url": "http://sdxl-loh.ddns.net:8073"
+  },
+  {
+   "name": "Muurame",
+   "antenna": "160m horizontal loop",
+   "slots": 3,
+   "url": "http://oh6hps.ddns.net:8073"
+  },
+  {
+   "name": "Pallas, Enontekiö",
+   "antenna": "NTi MegaDipol (v)",
+   "slots": 8,
+   "url": "http://pallas-kiwi.ddns.net:8073"
+  },
+  {
+   "name": "Pallas, Enontekiö",
+   "antenna": "NTi MegaLoop",
+   "slots": 8,
+   "url": "http://pallas-kiwi-2.ddns.net:8074"
+  },
+  {
+   "name": "Parainen",
+   "antenna": "80m horisontal loop",
+   "slots": 4,
+   "url": "http://oh1rj.proxy.kiwisdr.com"
+  },
+  {
+   "name": "Raisio",
+   "antenna": "48 or 76 mb folded dipole",
+   "slots": 4,
+   "url": "http://rhakiwi.ddns.net:8074"
+  },
+  {
+   "name": "Tampere",
+   "antenna": "Active loop east-west 9v1vv amplifier",
+   "slots": 8,
+   "url": "http://tredxk.no-ip.org:8075"
+  },
+  {
+   "name": "Viestikallio OH2MOH, Artjärvi",
+   "antenna": "Log Periodic",
+   "slots": 4,
+   "url": "http://oh2moh.proxy.kiwisdr.com"
+  }
+ ]
+}
