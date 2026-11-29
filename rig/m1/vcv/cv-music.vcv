@@ -1,0 +1,771 @@
+{
+ "version": "2.6.4",
+ "zoom": 1,
+ "gridOffset": [
+  0,
+  0
+ ],
+ "modules": [
+  {
+   "id": 1,
+   "plugin": "trowaSoft",
+   "model": "cvOSCcv",
+   "version": "2.0.8",
+   "params": [],
+   "pos": [
+    0,
+    0
+   ],
+   "data": {
+    "osc": {
+     "IpAddress": "127.0.0.1",
+     "TxPort": 7400,
+     "RxPort": 7401,
+     "Namespace": "",
+     "AutoReconnectAtLoad": true,
+     "Initialized": true,
+     "SendFrequency": 1000,
+     "SendChangeSensitivity": 0.001
+    },
+    "numCh": 8,
+    "inputChannels": [
+     {
+      "chNum": 1,
+      "path": "/echo/1",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 2,
+      "path": "/echo/2",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 3,
+      "path": "/spare/3",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 4,
+      "path": "/spare/4",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 5,
+      "path": "/spare/5",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 6,
+      "path": "/spare/6",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 7,
+      "path": "/spare/7",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 8,
+      "path": "/spare/8",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     }
+    ],
+    "outputChannels": [
+     {
+      "chNum": 1,
+      "path": "/ch/1",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 2,
+      "path": "/ch/2",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 3,
+      "path": "/ch/3",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 4,
+      "path": "/ch/4",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 5,
+      "path": "/ch/5",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 6,
+      "path": "/ch/6",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 7,
+      "path": "/ch/7",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 8,
+      "path": "/ch/8",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     }
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "SEQ3",
+   "pos": [
+    12,
+    0
+   ],
+   "data": {
+    "running": true,
+    "gates": [
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1
+    ],
+    "clockPassthrough": false
+   },
+   "params": [
+    {
+     "id": 3,
+     "value": 8
+    },
+    {
+     "id": 4,
+     "value": 0
+    },
+    {
+     "id": 5,
+     "value": 0.25
+    },
+    {
+     "id": 6,
+     "value": 0.5833333333333334
+    },
+    {
+     "id": 7,
+     "value": 0.8333333333333334
+    },
+    {
+     "id": 8,
+     "value": 1
+    },
+    {
+     "id": 9,
+     "value": 0.5833333333333334
+    },
+    {
+     "id": 10,
+     "value": 0.25
+    },
+    {
+     "id": 11,
+     "value": 0.4166666666666667
+    },
+    {
+     "id": 28,
+     "value": 1
+    },
+    {
+     "id": 29,
+     "value": 1
+    },
+    {
+     "id": 30,
+     "value": 1
+    },
+    {
+     "id": 31,
+     "value": 1
+    },
+    {
+     "id": 32,
+     "value": 1
+    },
+    {
+     "id": 33,
+     "value": 1
+    },
+    {
+     "id": 34,
+     "value": 1
+    },
+    {
+     "id": 35,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "Mixer",
+   "pos": [
+    34,
+    0
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "Quantizer",
+   "pos": [
+    38,
+    0
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 0
+    }
+   ],
+   "data": {
+    "enabledNotes": [
+     true,
+     false,
+     false,
+     true,
+     false,
+     true,
+     false,
+     true,
+     false,
+     false,
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "VCO",
+   "pos": [
+    42,
+    0
+   ],
+   "params": [
+    {
+     "id": 2,
+     "value": 0
+    },
+    {
+     "id": 5,
+     "value": 0.5
+    },
+    {
+     "id": 7,
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "VCO",
+   "pos": [
+    52,
+    0
+   ],
+   "params": [
+    {
+     "id": 2,
+     "value": -11.9
+    },
+    {
+     "id": 5,
+     "value": 0.5
+    },
+    {
+     "id": 7,
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "Mixer",
+   "pos": [
+    62,
+    0
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 0.5
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "VCF",
+   "pos": [
+    66,
+    0
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 0.4
+    },
+    {
+     "id": 2,
+     "value": 0.35
+    },
+    {
+     "id": 3,
+     "value": 0.5
+    },
+    {
+     "id": 4,
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "ADSR",
+   "pos": [
+    0,
+    1
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 0.07525749891599529
+    },
+    {
+     "id": 1,
+     "value": 0.6192803136799155
+    },
+    {
+     "id": 2,
+     "value": 0
+    },
+    {
+     "id": 3,
+     "value": 0.6192803136799155
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "VCA",
+   "pos": [
+    9,
+    1
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 1
+    },
+    {
+     "id": 1,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "Delay",
+   "pos": [
+    17,
+    1
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 0.6435078169319297
+    },
+    {
+     "id": 1,
+     "value": 0.35
+    },
+    {
+     "id": 2,
+     "value": 0.5
+    },
+    {
+     "id": 3,
+     "value": 0.3
+    },
+    {
+     "id": 5,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "Scope",
+   "pos": [
+    29,
+    1
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 2
+    },
+    {
+     "id": 2,
+     "value": 1
+    },
+    {
+     "id": 3,
+     "value": -5
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "plugin": "Core",
+   "model": "AudioInterface2",
+   "version": "2.6.4",
+   "params": [
+    {
+     "id": 0,
+     "value": 1
+    }
+   ],
+   "pos": [
+    55,
+    1
+   ],
+   "data": {
+    "audio": {
+     "driver": 5,
+     "deviceName": "MacBook Pro Speakers",
+     "sampleRate": 48000,
+     "blockSize": 256,
+     "inputOffset": 0,
+     "outputOffset": 0
+    },
+    "dcFilter": true
+   }
+  },
+  {
+   "id": 22,
+   "plugin": "Core",
+   "version": "2.6.6",
+   "model": "Notes",
+   "pos": [
+    0,
+    2
+   ],
+   "params": [],
+   "data": {
+    "text": "positron /remote/vcv/, the musical patch\n\nGATE (ch 4) clocks SEQ-3, eight steps of C minor pentatonic.\nPITCH (ch 1) is added to the melody before the Quantizer, so a transposition stays on the scale.\nEach step fires the ADSR: a pluck on the VCA.\nLEVEL (ch 2) opens the VCF.\nRAMP (ch 3) adds delay feedback.\nScope: audio on 1, gate on 2. cvOSCcv echoes the gate and pitch back to the page."
+   }
+  }
+ ],
+ "cables": [
+  {
+   "id": 200,
+   "outputModuleId": 1,
+   "outputId": 7,
+   "inputModuleId": 10,
+   "inputId": 1,
+   "color": "#00b56e"
+  },
+  {
+   "id": 201,
+   "outputModuleId": 10,
+   "outputId": 1,
+   "inputModuleId": 11,
+   "inputId": 0,
+   "color": "#ffb437"
+  },
+  {
+   "id": 202,
+   "outputModuleId": 1,
+   "outputId": 1,
+   "inputModuleId": 11,
+   "inputId": 1,
+   "color": "#ffb437"
+  },
+  {
+   "id": 203,
+   "outputModuleId": 11,
+   "outputId": 0,
+   "inputModuleId": 12,
+   "inputId": 0,
+   "color": "#ffb437"
+  },
+  {
+   "id": 204,
+   "outputModuleId": 12,
+   "outputId": 0,
+   "inputModuleId": 13,
+   "inputId": 0,
+   "color": "#ffb437"
+  },
+  {
+   "id": 205,
+   "outputModuleId": 12,
+   "outputId": 0,
+   "inputModuleId": 14,
+   "inputId": 0,
+   "color": "#ffb437"
+  },
+  {
+   "id": 206,
+   "outputModuleId": 13,
+   "outputId": 2,
+   "inputModuleId": 15,
+   "inputId": 0,
+   "color": "#f3374b"
+  },
+  {
+   "id": 207,
+   "outputModuleId": 14,
+   "outputId": 3,
+   "inputModuleId": 15,
+   "inputId": 1,
+   "color": "#f3374b"
+  },
+  {
+   "id": 208,
+   "outputModuleId": 15,
+   "outputId": 0,
+   "inputModuleId": 16,
+   "inputId": 3,
+   "color": "#f3374b"
+  },
+  {
+   "id": 209,
+   "outputModuleId": 1,
+   "outputId": 3,
+   "inputModuleId": 16,
+   "inputId": 0,
+   "color": "#3695ef"
+  },
+  {
+   "id": 210,
+   "outputModuleId": 10,
+   "outputId": 0,
+   "inputModuleId": 17,
+   "inputId": 4,
+   "color": "#00b56e"
+  },
+  {
+   "id": 211,
+   "outputModuleId": 16,
+   "outputId": 0,
+   "inputModuleId": 18,
+   "inputId": 2,
+   "color": "#f3374b"
+  },
+  {
+   "id": 212,
+   "outputModuleId": 17,
+   "outputId": 0,
+   "inputModuleId": 18,
+   "inputId": 1,
+   "color": "#00b56e"
+  },
+  {
+   "id": 213,
+   "outputModuleId": 18,
+   "outputId": 0,
+   "inputModuleId": 19,
+   "inputId": 4,
+   "color": "#f3374b"
+  },
+  {
+   "id": 214,
+   "outputModuleId": 1,
+   "outputId": 5,
+   "inputModuleId": 19,
+   "inputId": 1,
+   "color": "#3695ef"
+  },
+  {
+   "id": 215,
+   "outputModuleId": 19,
+   "outputId": 0,
+   "inputModuleId": 21,
+   "inputId": 0,
+   "color": "#f3374b"
+  },
+  {
+   "id": 216,
+   "outputModuleId": 19,
+   "outputId": 0,
+   "inputModuleId": 21,
+   "inputId": 1,
+   "color": "#f3374b"
+  },
+  {
+   "id": 217,
+   "outputModuleId": 19,
+   "outputId": 0,
+   "inputModuleId": 20,
+   "inputId": 0,
+   "color": "#f3374b"
+  },
+  {
+   "id": 218,
+   "outputModuleId": 1,
+   "outputId": 7,
+   "inputModuleId": 20,
+   "inputId": 1,
+   "color": "#00b56e"
+  },
+  {
+   "id": 219,
+   "outputModuleId": 1,
+   "outputId": 7,
+   "inputModuleId": 1,
+   "inputId": 1,
+   "color": "#a76ef0"
+  },
+  {
+   "id": 220,
+   "outputModuleId": 1,
+   "outputId": 1,
+   "inputModuleId": 1,
+   "inputId": 3,
+   "color": "#a76ef0"
+  }
+ ]
+}

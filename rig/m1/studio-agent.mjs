@@ -1,7 +1,8 @@
 // The studio Mac on the patchbay: site `m1` in room `m1-1`, its apps as nodes (macGraph). Speaks the board's
 // wire, so a page opens it with createBoard: notes into Ableton Live over CoreMIDI (midisend), Live's sound back
 // through a Core Audio process tap (audiotap) only while a page asks, transport and tempo over AbletonOSC. Opening
-// an app or loading an instrument needs the owner's key. CV into VCV Rack over OSC for /remote/vcv/ (cv-rack.mjs).
+// an app or loading an instrument needs the owner's key. CV into VCV Rack over OSC for /remote/vcv/ (cv-rack.mjs), and
+// Rack's window as JPEG frames while that page asks (screen-rack.mjs).
 // node rig/m1/studio-agent.mjs [--relay wss://...] [--room m1-1] [--tap <audiotap>] [--midisend <midisend>]
 // why: lessons/rig-m1.md#studio-agent
 
@@ -18,6 +19,7 @@ import { ObsClient } from './obs-control.mjs';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createCvPlayout, createEchoReader, RACK_RX, RACK_TX } from './cv-rack.mjs';
+import { createScreen, rackCapture } from './screen-rack.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const RELAY = arg('relay', 'wss://ws.positron.studio');
@@ -276,11 +278,27 @@ function cvRun() {
   }, 1);
 }
 
+// ── the Rack window as JPEG frames, only while a page asks (screen-rack.mjs) ──
+// A relay page gets `screen.frame` in the room (one send however many relay pages watch, dropped while the socket
+// is backed up); a direct page gets it on its own `ctl`. Never the whole screen, only Rack's window.
+const RELAY_BACKLOG = 1_000_000;
+const screen = createScreen({ capture: rackCapture({ log }), log });
+function screenPath(m, reply) {
+  if (m.viaPeer) {
+    const peer = m.viaPeer, from = m.from;
+    return { key: `direct:${peer}`, deliver: (f) => {
+      if (!mainDirect?.has(peer)) { screen.leave(from, 'its direct link closed'); return false; }
+      reply(f.type, f); return true;
+    } };
+  }
+  return { key: 'relay', deliver: (f) => (ws?.readyState === 1 && ws.bufferedAmount < RELAY_BACKLOG ? send(f) : false) };
+}
+
 // ── the wire ───────────────────────────────────────────────────────────────
 const hello = () => ({ type: 'board.hello', name: 'studio Mac', id: ID, since: SINCE, audioChannels: CH, frameMs: FRAME_MS,
   instruments: { live: running.live }, direct: !!mainDirect?.direct, graph: graph() });
 const alive = () => ({ type: 'board.alive', name: 'studio Mac', id: ID, upSec: Math.round((Date.now() - SINCE) / 1000),
-  audio: tap ? tapOf : null, frames: sent, apps: running, obs: obsState, cv: cvUp ? cvPlay.stats() : null, graph: graph() });
+  audio: tap ? tapOf : null, frames: sent, apps: running, obs: obsState, cv: cvUp ? cvPlay.stats() : null, screen: screen.stats(), graph: graph() });
 
 async function handle(m, reply) {
   switch (m.type) {
@@ -307,6 +325,15 @@ async function handle(m, reply) {
       if (!cvUp) return;
       if (cvPlay.take(m.from, m.cv)) cvRun();
       return;
+    // `screen.start` again every few seconds keeps the frames coming; silence for 20 s, `screen.stop` or leaving ends them.
+    case 'screen.start': {
+      if (!running.rack) return reply('screen.state', { ok: false, why: 'VCV Rack is not open' });
+      const { key, deliver } = screenPath(m, reply);
+      screen.ask(m.from, key, deliver);
+      return reply('screen.state', { ok: true, ...screen.stats() });
+    }
+    case 'screen.stop':
+      screen.leave(m.from, 'it asked'); return reply('screen.state', { ok: true, ...screen.stats() });
     case 'cv.get':
       return reply('cv.state', { ok: cvUp, rack: running.rack, rx: RACK_RX, tx: RACK_TX, ...cvPlay.stats(), echo: cvEcho.stats() });
     case 'live.get':
@@ -407,13 +434,14 @@ function connect() {
     if (got.kind !== 'json' || !got.msg) return;
     const m = got.msg;
     if (m.from === FROM) return;
+    delete m.viaPeer;   // only the direct path's own wrapper may say which peer a message came over
     if (typeof m.from === 'string') clientSeen.set(m.from, Date.now());
     // The direct path's offers and candidates, answered or refused out loud (rig/board/rtc.mjs).
     if (mainDirect?.signalling(m)) return;
     const reply = (type, body) => send({ type, re: m.id, ...body });
     Promise.resolve().then(() => handle(m, reply)).catch((err) => { log('handler threw:', err.message); send({ type: 'board.error', re: m.id, error: err.message }); });
   };
-  ws.onclose = (e) => { log(`closed ${e.code}, back in ${backoff} ms`); stopTap('the socket closed'); setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 30_000); };
+  ws.onclose = (e) => { log(`closed ${e.code}, back in ${backoff} ms`); stopTap('the socket closed'); screen.stop('the socket closed'); setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 30_000); };
   ws.onerror = () => {};
 }
 
@@ -421,6 +449,8 @@ function connect() {
 setInterval(() => {
   const last = Math.max(0, ...clientSeen.values());
   mainDirect?.sweep();
+  screen.sweep();
+  if (screen.watching && !running.rack) screen.stop('VCV Rack closed');
   // A direct peer's pings never reach handle(), so an open peer counts as somebody listening.
   if (tap && !mainDirect?.size && Date.now() - last > QUIET_MS) { stopTap('no page has spoken for 20 s'); if (held.size) { held.clear(); midiLine('panic 0'); } }
   send(alive());
@@ -429,8 +459,8 @@ setInterval(() => {
 setInterval(() => { if (ws?.readyState === 1 && Date.now() - lastHeard > 16_000) { log('no echo in 16 s, reconnecting'); try { ws.close(); } catch { /* gone */ } } }, 4000);
 setInterval(look, 5000);
 
-process.on('SIGTERM', () => { midiLine('panic 0'); stopTap('stopping'); setTimeout(() => process.exit(0), 150); });
-process.on('SIGINT', () => { midiLine('panic 0'); stopTap('stopping'); setTimeout(() => process.exit(0), 150); });
+process.on('SIGTERM', () => { midiLine('panic 0'); stopTap('stopping'); screen.stop('stopping'); setTimeout(() => process.exit(0), 150); });
+process.on('SIGINT', () => { midiLine('panic 0'); stopTap('stopping'); screen.stop('stopping'); setTimeout(() => process.exit(0), 150); });
 // The direct path, as the Pi's: node-datachannel when it is installed, the relay only without it. Notes and asks over
 // `ctl` go through the same handle(); Live's sound goes out on `pcm` in half-relay frames.
 // why: lessons/rig-m1.md#studio-direct
@@ -441,7 +471,7 @@ const mainDirect = createMainDirect({
   handle: (m, reply, peer) => {
     const from = typeof m.from === 'string' ? m.from : `rtc-${peer}`;
     clientSeen.set(from, Date.now());
-    return handle({ ...m, from }, reply);
+    return handle({ ...m, from, viaPeer: peer }, reply);
   },
 });
 log(`tap ${TAP}, midisend ${MIDISEND}, key ${key ? 'present' : 'missing'}, direct ${mainDirect.direct ? 'yes' : 'no'}`);

@@ -1,6 +1,8 @@
 ## Open
 
-- **/remote/vcv/: see Rack** (2026-11-30). Asked: *"how audio is sent back? is there a way to get image/screenshare of vcv rack"*, then *"2"*: the studio agent captures the Rack window as JPEG a few times a second and sends it over the same relay or direct path as the audio; the page shows it. Needs the Screen Recording permission for the agent on the M1 once.
+- **VCV: a musical patch with a scope** (2026-11-30). Asked: *"is there scope in vcv? some musical patch perhaps?"*, then *"yes"*. rig/m1/vcv/cv-music.vcv: gate clocks SEQ-3, pitch transposes through a Quantizer, envelope plucks filter and VCA, level sets cutoff, ramp sets delay feedback, two detuned VCOs, Scope on the out and the gate. Fundamental only. Loaded on the M1 2026-11-30: 14 modules, 21 cables, no warnings.
+
+- **/remote/vcv/: see Rack** (2026-11-30). Asked: *"how audio is sent back? is there a way to get image/screenshare of vcv rack"*, then *"2"*: the studio agent captures the Rack window as JPEG a few times a second and sends it over the same relay or direct path as the audio; the page shows it. Needs the Screen Recording permission for the agent on the M1 once. Built 2026-11-30: rig/m1/screen-rack.mjs (23 tests), page panel with fps and kB; deployed and pushed to the M1; WAITING on the Screen Recording grant for /opt/homebrew/bin/node on the M1.
 
 - **/remote/vcv/: noisy sound** (2026-11-30). Said: *"got some noisy sound"*. MEASURED from the deployed page over the relay: 13,687 of 432,392 samples (3 %) arrived past the 60 ms playout, 94 ms late on average, and played at once (steps in the CV). Playout raised to 150 ms (rig/m1/cv-rack.mjs), tests follow the constant (22 ok). A headless check of mine overlapped the owner's play for about 12 s.
 

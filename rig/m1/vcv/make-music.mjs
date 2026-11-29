@@ -1,0 +1,75 @@
+// node rig/m1/vcv/make-music.mjs: writes cv-music.vcv, the musical patch for /remote/vcv/, beside cv-demo.vcv.
+// Fundamental and Core only. Port and param ids from VCVRack/Fundamental v2 sources (enums read 2026-11-30).
+// The page's four CVs: /ch/1 pitch transposes the melody, /ch/2 level opens the filter, /ch/3 ramp feeds the delay,
+// /ch/4 gate clocks the sequencer. cvOSCcv's value outputs are 1, 3, 5, 7 (channels 1 to 4), its echo inputs 1 and 3.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const demo = JSON.parse(fs.readFileSync(path.join(HERE, 'cv-demo.vcv'), 'utf8'));
+const osc = demo.modules.find((m) => m.model === 'cvOSCcv');
+const audio = demo.modules.find((m) => m.model === 'AudioInterface2');
+
+const P = (o) => Object.entries(o).map(([id, value]) => ({ id: Number(id), value }));
+const FUND = { plugin: 'Fundamental', version: '2.6.4' };
+const PENTA = [0, 3, 5, 7, 10];                                   // C minor pentatonic
+const MELODY = [0, 3, 7, 10, 12, 7, 3, 5].map((s) => s / 12);     // eight steps, volts above C4
+const adsr = (ms) => Math.log(ms / 1) / Math.log(1e4);            // ADSR: time = 1 ms * 10^4^v
+
+const mods = [
+  { ...osc, id: 1, pos: [0, 0] },
+  // SEQ-3: clocked by the gate, row 1 is the melody, all gates on, running.
+  { id: 10, ...FUND, model: 'SEQ3', pos: [12, 0], data: { running: true, gates: Array(8).fill(1), clockPassthrough: false },
+    params: P({ 3: 8, ...Object.fromEntries(MELODY.map((v, i) => [4 + i, v])), ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => [28 + i, 1])) }) },
+  // Mixer A: the melody plus the pitch slider, before the quantizer, so a transposition stays on the scale.
+  { id: 11, ...FUND, model: 'Mixer', pos: [34, 0], params: P({ 0: 1 }) },
+  { id: 12, ...FUND, model: 'Quantizer', pos: [38, 0], params: P({ 0: 0 }),
+    data: { enabledNotes: Array.from({ length: 12 }, (_, i) => PENTA.includes(i)) } },
+  // Two VCOs: one at the note, one an octave down and a little flat.
+  { id: 13, ...FUND, model: 'VCO', pos: [42, 0], params: P({ 2: 0, 7: 0, 5: 0.5 }) },
+  { id: 14, ...FUND, model: 'VCO', pos: [52, 0], params: P({ 2: -11.9, 7: 0, 5: 0.5 }) },
+  // Mixer B: saw and square at half level each.
+  { id: 15, ...FUND, model: 'Mixer', pos: [62, 0], params: P({ 0: 0.5 }) },
+  // VCF: cutoff from about 130 Hz, opened by the level CV, some resonance.
+  { id: 16, ...FUND, model: 'VCF', pos: [66, 0], params: P({ 0: 0.4, 2: 0.35, 3: 0.5, 4: 0 }) },
+  // ADSR: a pluck, attack 2 ms, decay 300 ms, no sustain, release 300 ms.
+  { id: 17, ...FUND, model: 'ADSR', pos: [0, 1], params: P({ 0: adsr(2), 1: adsr(300), 2: 0, 3: adsr(300) }) },
+  { id: 18, ...FUND, model: 'VCA', pos: [9, 1], params: P({ 0: 1, 1: 1 }) },
+  // Delay: 375 ms, feedback 35 % plus the ramp, mix 30 %.
+  { id: 19, ...FUND, model: 'Delay', pos: [17, 1], params: P({ 0: Math.log10(375) / 4, 1: 0.35, 2: 0.5, 3: 0.3, 5: 1 }) },
+  // Scope: the audio on trace 1, the gate on trace 2.
+  { id: 20, ...FUND, model: 'Scope', pos: [29, 1], params: P({ 0: 2, 2: 1, 3: -5 }) },
+  { ...audio, id: 21, pos: [55, 1] },
+  { id: 22, plugin: 'Core', version: '2.6.6', model: 'Notes', pos: [0, 2], params: [], data: { text:
+    'positron /remote/vcv/, the musical patch\n\nGATE (ch 4) clocks SEQ-3, eight steps of C minor pentatonic.\n'
+    + 'PITCH (ch 1) is added to the melody before the Quantizer, so a transposition stays on the scale.\n'
+    + 'Each step fires the ADSR: a pluck on the VCA.\nLEVEL (ch 2) opens the VCF.\nRAMP (ch 3) adds delay feedback.\n'
+    + 'Scope: audio on 1, gate on 2. cvOSCcv echoes the gate and pitch back to the page.' } },
+];
+
+let cid = 200;
+const C = (from, out, to, inp, color = '#ffb437') => ({ id: cid++, outputModuleId: from, outputId: out, inputModuleId: to, inputId: inp, color });
+const cables = [
+  C(1, 7, 10, 1, '#00b56e'),     // gate -> SEQ-3 clock
+  C(10, 1, 11, 0),               // melody -> mixer A
+  C(1, 1, 11, 1),                // pitch slider -> mixer A
+  C(11, 0, 12, 0),               // -> quantizer
+  C(12, 0, 13, 0), C(12, 0, 14, 0),   // -> both VCOs' 1V/oct
+  C(13, 2, 15, 0, '#f3374b'), C(14, 3, 15, 1, '#f3374b'),   // saw, square -> mixer B
+  C(15, 0, 16, 3, '#f3374b'),    // -> VCF in
+  C(1, 3, 16, 0, '#3695ef'),     // level -> cutoff
+  C(10, 0, 17, 4, '#00b56e'),    // SEQ-3 trig -> ADSR gate
+  C(16, 0, 18, 2, '#f3374b'),    // VCF low-pass -> VCA in 1
+  C(17, 0, 18, 1, '#00b56e'),    // envelope -> VCA linear CV 1
+  C(18, 0, 19, 4, '#f3374b'),    // -> delay in
+  C(1, 5, 19, 1, '#3695ef'),     // ramp -> delay feedback CV
+  C(19, 0, 21, 0, '#f3374b'), C(19, 0, 21, 1, '#f3374b'),   // -> speakers, both sides
+  C(19, 0, 20, 0, '#f3374b'),    // -> scope trace 1
+  C(1, 7, 20, 1, '#00b56e'),     // gate -> scope trace 2
+  C(1, 7, 1, 1, '#a76ef0'), C(1, 1, 1, 3, '#a76ef0'),       // echo: gate and pitch back to the page
+];
+
+const patch = { version: '2.6.4', zoom: 1, gridOffset: [0, 0], modules: mods, cables };
+fs.writeFileSync(path.join(HERE, 'cv-music.vcv'), JSON.stringify(patch, null, 1));
+console.log(`cv-music.vcv: ${mods.length} modules, ${cables.length} cables`);

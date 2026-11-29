@@ -10,12 +10,15 @@
 <link rel="stylesheet" href="/shell/concept.css">
 <style>
   .cc-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .vcv-rack { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .vcv-why { padding: 8px 12px; text-wrap: balance; }
 </style>
 <script type="module">
   // CV to VCV Rack on the studio Mac, site `m1` in room `m1-1` (rig/m1/studio-agent.mjs, rig/m1/cv-rack.mjs). Four CVs
   // in volts, sampled at 1 kHz and sent 10 to a message; the Mac plays each 60 ms after its stamp into trowaSoft cvOSCcv
   // over OSC, Rack's sound comes back through the Core Audio tap, and cvOSCcv sends the gate back so the page can time it.
-  // Opening Rack needs the studio key (?key= once, kept in this browser). why: plans/plan-cv-demo.md
+  // Opening Rack needs the studio key (?key= once, kept in this browser). Rack's window comes back as JPEG frames a
+  // few a second on the same path as the sound, while this page asks (rig/m1/screen-rack.mjs). why: plans/plan-cv-demo.md
   import { conceptNav } from '/shell/concept-nav.mjs';
   import { mount, el } from '/shell/shell.mjs';
   import { SELFCHECK } from '/shell/selfcheck.mjs';
@@ -28,6 +31,7 @@
   import { createBay } from '/shell/bay.mjs';
   import { addNodes } from '/shell/nodes.mjs';
   import { createBoard } from '/shell/board.mjs';
+  import { createVideoPanel } from '/shell/video-panel.mjs';
   import { announceOn } from '/shell/announce.mjs';
   import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
 
@@ -85,17 +89,19 @@
     { id: RACK('value-in'), dir: 'in', medium: 'value', shape: CV, deliver: toRack },
     { id: RACK('value-out'), dir: 'out', medium: 'value', shape: CV },
     { id: RACK('audio-out'), dir: 'out', medium: 'audio' },
+    { id: RACK('video-out'), dir: 'out', medium: 'video' },
   ];
   for (const p of PORTS) bay.addPort({ label: p.id.split(':').slice(1).join(':'), ...p });
   bay.addPort({ id: id('timing', 'value-in'), label: 'timing:value-in', dir: 'in', medium: 'value', shape: CV, deliver: echoed });
-  addNodes(bay, S, ['scope', 'speaker'], { portLabel: 'node:port' });
+  addNodes(bay, S, ['scope', 'speaker', 'screen'], { portLabel: 'node:port' });
   for (const [from, to] of [
     ...SOURCES.map(([n]) => [id(n, 'value-out'), RACK('value-in')]),
     [RACK('value-out'), id('timing', 'value-in')],
     [RACK('audio-out'), id('scope', 'audio-in')],
     [RACK('audio-out'), id('speaker', 'audio-in')],
+    [RACK('video-out'), id('screen', 'video-in')],
   ]) {
-    const r = bay.link(from, to);
+    const r = bay.link(from, to, [], from.startsWith(`${MAC_SITE}:`) ? { via: 'relay' } : {});
     if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn');
   }
 
@@ -133,6 +139,55 @@
   const sliders = createSliderGroup([pitch, level]);
   const testChoice = createChoice({ label: 'test', options: [['off', 'off'], ['gate', 'gate'], ['ramp', 'ramp'], ['both', 'both']],
     at: 1, onPick: (v) => { test = v; t0 = performance.now(); gateWas = null; movedAt = performance.now(); } });
+
+  // ── Rack's window: the latest frame wins, one decode at a time, nothing opened before play ──
+  const rackCanvas = el('canvas', 'vcv-rack');
+  rackCanvas.width = 960; rackCanvas.height = 705;
+  const picture = createVideoPanel({ media: rackCanvas, of: 'VCV Rack on the Mac', aspect: '1024 / 752',
+    values: [{ key: 'fps', label: 'fps', reserve: 3 }, { key: 'kB', label: 'kB', reserve: 3 }] });
+  const why = el('div', 'vcv-why');
+  let lastN = 0, decoding = null, nextFrame = null, frameTimes = [], lastFrameAt = 0, frames = 0, screenWhy = null;
+  const toWords = (w) => (w === 'no permission'
+    ? 'The Mac may not record its screen: on the M1 open System Settings, Privacy and Security, Screen Recording, and turn on node (the studio agent), then restart the agent'
+    : `No picture of Rack: ${w}`);
+  function onScreenState(m) {
+    if (m.ok !== false || !m.why || !armed) return;
+    if (m.why !== screenWhy) { screenWhy = m.why; d.log(toWords(m.why), 'warn'); }
+    why.textContent = toWords(m.why);
+    if (!why.isConnected) picture.slots.caption.append(why);
+    picture.presence?.set('offline', m.why);
+  }
+  function onScreenFrame(m) {
+    if (!armed || !Number.isFinite(m.n) || typeof m.jpg !== 'string') return;
+    if (m.n <= lastN && lastN - m.n < 20) return;   // the same frame on a second path, or an old one
+    lastN = m.n;
+    if (decoding) { nextFrame = m; return; }
+    draw1(m);
+  }
+  async function draw1(m) {
+    decoding = m;
+    try {
+      const bin = Uint8Array.from(atob(m.jpg), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bin], { type: 'image/jpeg' }));
+      if (armed) {
+        if (rackCanvas.width !== bmp.width || rackCanvas.height !== bmp.height) {
+          rackCanvas.width = bmp.width; rackCanvas.height = bmp.height;
+          picture.stage.style.setProperty('--vp-aspect', `${bmp.width} / ${bmp.height}`);
+        }
+        rackCanvas.getContext('2d').drawImage(bmp, 0, 0);
+        const now = performance.now();
+        frameTimes.push(now); while (frameTimes.length > 8) frameTimes.shift();
+        lastFrameAt = now; frames++;
+        if (screenWhy) { screenWhy = null; why.remove(); }
+        picture.presence?.set('online', 'Rack on the Mac');
+        picture.values.set('kB', Math.round(m.bytes / 1000));
+      }
+      bmp.close?.();
+    } catch (e) { d.log(`a Rack frame did not decode: ${e.message}`, 'warn'); }
+    decoding = null;
+    if (nextFrame) { const n = nextFrame; nextFrame = null; draw1(n); }
+  }
+  const askScreen = () => board?.send({ type: 'screen.start', node: 'rack' });
 
   // ── the scope, full width ────────────────────────────────────────────────
   const WINDOW = 512, FULL = 0.25;
@@ -190,7 +245,13 @@
     d.set('edge to sound', lastLag == null ? '' : Math.round(lastLag));
     d.set('late', late == null ? '' : late);
     d.set('path', board.stats()?.via ?? '');
+    const fps = frameTimes.length > 1 && performance.now() - lastFrameAt < 2000
+      ? (frameTimes.length - 1) * 1000 / (frameTimes.at(-1) - frameTimes[0]) : null;
+    picture.values.set('fps', fps == null ? '' : fps.toFixed(1));
   }, 250);
+  // A page that stops asking for 20 s gets no more frames; this is the asking.
+  setInterval(() => { if (armed) askScreen(); }, 5000);
+  addEventListener('pagehide', () => { if (armed) board?.send({ type: 'screen.stop', node: 'rack' }); });
   let wiredVia = null;
   function rewire(path) {
     const via = path === 'direct' || path === 'turn' ? 'datachannel' : 'relay';
@@ -216,7 +277,11 @@
     const direct = mode === 'direct' ? { cushionMs: 80, maxCushionMs: 250, direct: true, directCushionMs: 40 } : { cushionMs: 160, maxCushionMs: 400 };
     board = createBoard({ room: ROOM, of: 'studio Mac', showName: false, ...direct,
       log: (line, kind) => d.log(line, kind), onOpen: () => open(true),
-      onMessage: (m) => { if (m.type === 'cv.echo') bay.send(RACK('value-out'), { of: 'cv', ...m }); } });
+      onMessage: (m) => {
+        if (m.type === 'cv.echo') bay.send(RACK('value-out'), { of: 'cv', ...m });
+        else if (m.type === 'screen.frame') onScreenFrame(m);
+        else if (m.type === 'screen.state') onScreenState(m);
+      } });
     announceOn(board, bay, { label: 'Rack on Mac' });
   }
   async function start() {
@@ -257,13 +322,17 @@
         say(path === 'relay' ? 'No direct path, so the relay carries everything' : 'Direct to the Mac', path === 'relay' ? 'warn' : undefined);
       } else rewire('relay');
       armed = true; movedAt = performance.now(); t0 = performance.now(); gateWas = null;
+      lastN = 0; picture.presence?.set('checking', 'asking for Rack\'s window');
+      const sc = await board.ask({ type: 'screen.start', node: 'rack' }, 'screen.state', 6000);
+      if (!sc) d.log('The Mac did not answer screen.start: its agent has no screen handler yet', 'warn');
+      else onScreenState(sc);
       board.watchRtt(2000);
       transport.setIcon('play', 'stop', 'stop');
       say('VCV Rack on the studio Mac, move the sliders');
     } finally { starting = false; }
   }
   function stop() {
-    if (armed && board) { quiet = true; setTimeout(() => board?.send({ type: 'audio.stop', node: 'rack' }), 300); }
+    if (armed && board) { quiet = true; board.send({ type: 'screen.stop', node: 'rack' }); setTimeout(() => board?.send({ type: 'audio.stop', node: 'rack' }), 300); }
     armed = false;
     board?.watchRtt(0);
     transport.setIcon('play', 'play', 'play');
@@ -292,7 +361,8 @@
     at: mode === 'direct' ? 1 : 0, onPick: (v) => setMode(v) });
 
   // ── the patchbay ────────────────────────────────────────────────────────
-  const flowing = (l) => (l.from === RACK('audio-out') ? armed && level0 > 0.002 : armed);
+  const flowing = (l) => (l.from === RACK('audio-out') ? armed && level0 > 0.002
+    : l.from === RACK('video-out') ? armed && performance.now() - lastFrameAt < 1500 : armed);
   const pb = createPatchbay(bay, { room: ROOM, flowing });
   setInterval(() => {
     if (board && armed) {
@@ -305,9 +375,10 @@
 
   const top = el('div', 'cc-top');
   top.append(transport.el, pathChoice.el, testChoice.el);
-  d.stack.add(top, wave.el, sliders.el, pb.el);
+  d.stack.add(top, picture.el, wave.el, sliders.el, pb.el);
   window.__demo.bay = bay;
   window.__demo.probe = () => ({ armed, mode, test, level: level0, said: saidLast, cv: cvState, sentBatches, late,
-    rtts: [...rtts], lags: [...lags], stats: board ? board.stats() : null });
+    rtts: [...rtts], lags: [...lags], stats: board ? board.stats() : null,
+    screen: { frames, lastN, why: screenWhy, w: rackCanvas.width, h: rackCanvas.height } });
   d.ready();
 </script>
