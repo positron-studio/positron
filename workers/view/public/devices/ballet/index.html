@@ -536,7 +536,9 @@
   const kTear = faultKnob('tear', 'how far a tear throws the lines, and pulls the pitch');
   const kRate = faultKnob('rate', 'how often a tear comes, once in 5 s to 4 a second');
   const kRoll = faultKnob('roll', 'the vertical hold slips and the frame rolls through its black bar');
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kHold.el, kTear.el, kRate.el, kRoll.el, kEcho.el, kReps.el, kHum.el, kBeat.el, kFlutter.el);
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el);
+  // the video faults, their own row under the monitor they act on
+  const faults = el('div', 'bl-knobs'); faults.append(kHold.el, kTear.el, kRate.el, kRoll.el, kEcho.el, kReps.el, kHum.el, kBeat.el, kFlutter.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
     values: [{ key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;
@@ -544,7 +546,7 @@
     flowing: (l, medium) => (l.from.startsWith(`${VCV}:`) && l.to.startsWith(`${VCV}:`) ? !!rack.sound
       : running && (medium === 'audio' || medium === 'video' || (l.to === P.RACK_IN && rack.open && rack.sent > 0))) });
   panel.el.classList.add('bl-mon');
-  d.stack.add(top, panel.el, scopes, knobs, pb.el);
+  d.stack.add(top, panel.el, faults, scopes, knobs, pb.el);
   draw();
   window.__demo.ballet = { rack: (on) => rackT.set(on), rackOn: () => rack.on, rackOpen: () => rack.open, sent: () => rack.sent, last: () => rack.last,
     steps: () => rack.steps.map((s) => ({ ...s })), fault: (o) => (o ? fault.set(o) : fault.get()), links: () => bay.links().map((l) => `${l.from} -> ${l.to}`), dark: () => Array.from(dark), look: (o) => Object.assign(look, o), tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
