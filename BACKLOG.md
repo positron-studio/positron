@@ -1,5 +1,11 @@
 ## Open
 
+- ~~**/remote/dance/: see what the sensitivity catches**~~ DONE 2026-11-30. Said: *"i have no visual feedback on sensitity"*. A soft pale glow over what counts as your movement, renewed each step.
+
+- ~~**/remote/dance/: knobs in units that mean something**~~ DONE (2026-11-30). Said: *"keep unit makes no sense"*, *"what is touch?"*; proposed and answered *"yes"*: keep becomes stays (1 loop to forever), touch becomes sensitivity (0 to 100 %, high plays small movements); then the 70s monitor look.
+
+- ~~**/remote/dance/: a 70s monitor, not a vector drawing**~~ DONE (2026-11-30). Asked: *"no grid outliens. it sould feel like 70ies monotior. bulge fx, bit of brighness flicker, edge going darker. do not overdo / have vectory feel"*. Empty cells not drawn; the frame bulged through a barrel map, a slight brightness flicker, a darker rim, the notes soft with a glow, faint scan lines.
+
 - ~~**/remote/dance/: the moving black bar back**~~ DONE 2026-11-30. Asked: *"bring moving black bar back (kureniemi!)"* (it was lost when the grid moved onto the video). The dark pointer band across the grid on the row being played, its notes as light rungs through it.
 
 - ~~**/remote/dance/: square cells**~~ DONE 2026-11-30 (then *"no black grid. nicer blueis not indigo"*: empty cells a faint outline over the video, the bar's row brighter, pure blue tints). Asked: *"squares?"* (after *"why that low thing jsut visualized on grid?"*, answered: the pedal is not in the memory; a base column offered, not answered). Rows 0.12 to 0.88 of the height, 16 square columns centred, read where drawn.
