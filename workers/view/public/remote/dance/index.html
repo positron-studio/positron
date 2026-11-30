@@ -101,7 +101,7 @@
   conceptNav('remote/dance');
 
   // ── the sound: the Rack voice the owner liked, in the browser: a square with a sine an octave down, through a warm
-  // low-pass (brighter the higher the hand), plucked and dying away, into a 375 ms delay; and one soft tone per pointer ──
+  // low-pass (from about 400 Hz with the hand low to about 8 kHz with it high, and it stays open up there), plucked and dying away, into a 375 ms delay; and one soft tone per pointer ──
   let ctx = null, bus = null;
   const tones = new Map();
   function audio() {
@@ -118,7 +118,7 @@
     const t = ctx.currentTime, f = mtof(pitchOf(s));
     const sq = ctx.createOscillator(), sub = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), sg = ctx.createGain();
     sq.type = 'square'; sq.frequency.value = f; sub.type = 'sine'; sub.frequency.value = f / 2 * 0.997; sg.gain.value = 0.6;
-    lp.type = 'lowpass'; lp.Q.value = 0.7; lp.frequency.setValueAtTime(500 * 2 ** (bright * 3), t); lp.frequency.setTargetAtTime(380, t, 0.35);
+    lp.type = 'lowpass'; lp.Q.value = 0.7; lp.frequency.setValueAtTime(400 * 2 ** (bright * 4.3), t); lp.frequency.setTargetAtTime(300 * 2 ** (bright * 3.3), t, 0.35);
     sq.connect(lp); sub.connect(sg); sg.connect(lp); lp.connect(g); g.connect(bus);
     const peak = 0.16 * (0.35 + 0.65 * vel);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.004); g.gain.setTargetAtTime(0, t + 0.004, 0.42);
@@ -140,7 +140,7 @@
     const t = ctx.currentTime, posn = Math.min(STRINGS - 1, Math.max(0, (p.x - 0.14) / 0.72 * STRINGS - 0.5));
     const lo = Math.floor(posn), hi = Math.min(STRINGS - 1, lo + 1), m = pitchOf(lo) + (pitchOf(hi) - pitchOf(lo)) * (posn - lo);
     v.o.frequency.setTargetAtTime(mtof(m - 12), t, 0.08); v.o2.frequency.setTargetAtTime(mtof(m - 24), t, 0.08);
-    v.lp.frequency.setTargetAtTime(400 * 2 ** ((1 - p.y) * 2.5), t, 0.1);
+    v.lp.frequency.setTargetAtTime(300 * 2 ** ((1 - p.y) * 4), t, 0.1);
     v.g.gain.setTargetAtTime(rack.sound ? 0 : Math.min(0.07, p.on ? p.v * 0.09 : 0), t, 0.12);
   }
 
@@ -154,7 +154,7 @@
   const pointers = new Map();          // id -> { x, y, v, on, at, tint, trail: [[x, y, t]] }
   const pointer = (id) => {
     let p = pointers.get(id);
-    if (!p) { p = { x: 0.5, y: 0.5, v: 0, on: false, at: 0, tint: tintOf(id), trail: [], last: [] }; pointers.set(id, p); }
+    if (!p) { p = { x: 0.5, y: 0.5, v: 0, on: false, at: 0, tint: tintOf(id.slice(0, -1)), trail: [], last: [] }; pointers.set(id, p); }
     return p;
   };
   function sense() {
@@ -162,16 +162,29 @@
     const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;
     sctx.save(); sctx.translate(W, 0); sctx.scale(-1, 1); sctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H); sctx.restore();
     const px = sctx.getImageData(0, 0, W, H).data;
-    let sx = 0, sy = 0, n = 0;
+    const mx = [], my = [];
     for (let k = 0; k < W * H; k++) {
       cur[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
-      if (framesIn > 2 && Math.abs(cur[k] - prev[k]) > touch) { sx += k % W; sy += Math.floor(k / W); n++; }
+      if (framesIn > 2 && Math.abs(cur[k] - prev[k]) > touch) { mx.push(k % W); my.push(Math.floor(k / W)); }
       // against a running average of the last few frames (about 100 ms), so a slow hand counts too
       prev[k] = framesIn ? prev[k] * 0.8 + cur[k] * 0.2 : cur[k];
     }
     framesIn++;
     // at least 0.6 % of the picture must move, so camera noise is no gesture
-    return n > W * H * 0.006 ? { x: sx / n / (W - 1), y: sy / n / (H - 1) } : null;
+    const min = W * H * 0.006, n = mx.length;
+    if (n < min) return [];
+    // two hands: two groups by x (two-means from the extremes); kept apart only if both are big enough and a fifth of the
+    // picture apart, else one pointer at the centre of all of it. Left first, so a hand keeps its pointer.
+    let a = Math.min(...mx), b = Math.max(...mx), ga = [], gb = [];
+    for (let it = 0; it < 4; it++) {
+      ga = []; gb = [];
+      for (let i = 0; i < n; i++) (Math.abs(mx[i] - a) <= Math.abs(mx[i] - b) ? ga : gb).push(i);
+      const mean = (g) => g.reduce((acc, i) => acc + mx[i], 0) / Math.max(1, g.length);
+      a = mean(ga); b = mean(gb);
+    }
+    const centre = (g) => ({ x: g.reduce((acc, i) => acc + mx[i], 0) / g.length / (W - 1), y: g.reduce((acc, i) => acc + my[i], 0) / g.length / (H - 1) });
+    if (ga.length > min * 0.5 && gb.length > min * 0.5 && (b - a) / W > 0.2) return [centre(ga), centre(gb)];
+    return [centre([...ga, ...gb])];
   }
   /** A pointer moves to (x, y): it plucks every string it crossed, by how fast, and steers its tone. */
   function move(id, x, y, on, now) {
@@ -204,7 +217,7 @@
       onMessage: (got) => {
         const m = got.msg;
         if (got.kind !== 'json' || m?.type !== 'harp' || m.who === me) return;
-        if ([m.x, m.y].every(Number.isFinite)) move(m.who, m.x, m.y, !!m.on, performance.now());
+        if (Array.isArray(m.hands)) m.hands.slice(0, 2).forEach((h, i) => { if ([h?.x, h?.y].every(Number.isFinite)) move(`${m.who}${i}`, h.x, h.y, !!h.on, performance.now()); });
       },
       onOpen: () => d.log(`in room ${ROOM}: everybody here plays the same harp`),
     });
@@ -289,14 +302,34 @@
   }
 
   // ── the tube: your camera in the film's blues (as /devices/ballet/), the strings, each pointer's path, a slight bulge ──
-  const tube = Object.assign(document.createElement('canvas'), { width: 480, height: 640, className: 'dn-tube' });
-  const screen = tube.getContext('2d'), TW = tube.width, TH = tube.height;
-  const frame = new OffscreenCanvas(TW, TH), tctx = frame.getContext('2d', { willReadFrequently: true });
-  const BULGE = 0.075, bulgeMap = new Int32Array(TW * TH), outImg = new ImageData(TW, TH), out32 = new Uint32Array(outImg.data.buffer);
-  for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) {
-    const u = x / TW * 2 - 1, v = y / TH * 2 - 1, k = 1 + BULGE * (u * u + v * v);
-    const sx = Math.round((u * k + 1) / 2 * TW), sy = Math.round((v * k + 1) / 2 * TH);
-    bulgeMap[y * TW + x] = sx < 0 || sy < 0 || sx >= TW || sy >= TH ? -1 : sy * TW + sx;
+  // The frame is drawn in 2D, then shown through the bulge by WebGL with linear filtering, so curved lines stay smooth;
+  // the bezel is a 2D canvas laid over it.
+  const TW = 480, TH = 640, BULGE = 0.075;
+  const tube = el('div', 'dn-tube'); tube.style.position = 'relative';
+  const glc = Object.assign(document.createElement('canvas'), { width: TW * 2, height: TH * 2 });
+  const over = Object.assign(document.createElement('canvas'), { width: TW * 2, height: TH * 2 });
+  for (const c of [glc, over]) Object.assign(c.style, { position: 'absolute', inset: '0', width: '100%', height: '100%' });
+  tube.append(glc, over);
+  const frame = new OffscreenCanvas(TW * 2, TH * 2), tctx = frame.getContext('2d');
+  tctx.scale(2, 2);
+  const gl = glc.getContext('webgl', { antialias: true, premultipliedAlpha: false });
+  const shader = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, shader(gl.VERTEX_SHADER, 'attribute vec2 a; varying vec2 uv; void main() { uv = a * 0.5 + 0.5; gl_Position = vec4(a, 0.0, 1.0); }'));
+  gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, `precision mediump float; uniform sampler2D t; varying vec2 uv;
+    void main() { vec2 p = uv * 2.0 - 1.0; vec2 s = p * (1.0 + ${BULGE.toFixed(3)} * dot(p, p)); vec2 q = s * 0.5 + 0.5;
+      if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) { gl_FragColor = vec4(0.055, 0.06, 0.075, 1.0); return; }
+      gl_FragColor = texture2D(t, vec2(q.x, 1.0 - q.y)); }`));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const aLoc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(aLoc); gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  function showFrame() {
+    gl.viewport(0, 0, glc.width, glc.height);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   function facePath() {
     const L = TW * 0.05, R = TW * 0.95, T = TH * 0.035, B = TH * 0.965, r = TW * 0.11, bx = TW * 0.018, by = TH * 0.01;
@@ -307,6 +340,7 @@
     return p;
   }
   const FACE = facePath();
+  { const o = over.getContext('2d'); o.scale(2, 2); const bezel = new Path2D(); bezel.rect(0, 0, TW, TH); bezel.addPath(FACE); o.fillStyle = 'rgb(14 15 19)'; o.fill(bezel, 'evenodd'); }
   const TONES = [[34, 40, 70], [92, 112, 176], [168, 190, 236], [226, 236, 252]];
   const shade = (v) => {
     const t = Math.min(1, Math.max(0, (v - 12) / 215)) * (TONES.length - 1), i = Math.min(TONES.length - 2, Math.floor(t)), k = t - i;
@@ -318,11 +352,14 @@
     requestAnimationFrame(draw);
     const now = performance.now();
     if (st.running) {
-      const g = sense();
-      move(me, g ? g.x : 0, g ? g.y : 0, !!g, now);
-      if (now - lastSent > 50) { lastSent = now; const p = pointer(me); wire?.send({ type: 'harp', who: me, x: +p.x.toFixed(3), y: +p.y.toFixed(3), on: p.on }); }
+      const hands = sense() || [];
+      for (let h = 0; h < 2; h++) { const g = hands[h]; move(`${me}${h}`, g ? g.x : 0, g ? g.y : 0, !!g, now); }
+      if (now - lastSent > 50) {
+        lastSent = now;
+        wire?.send({ type: 'harp', who: me, hands: [0, 1].map((h) => { const p = pointer(`${me}${h}`); return { x: +p.x.toFixed(3), y: +p.y.toFixed(3), on: p.on }; }) });
+      }
     }
-    for (const [id, p] of pointers) if (id !== me && now - p.at > 4000) { const v = tones.get(id); if (v) v.g.gain.value = 0; pointers.delete(id); }
+    for (const [id, p] of pointers) if (!id.startsWith(me) && now - p.at > 4000) { const v = tones.get(id); if (v) v.g.gain.value = 0; pointers.delete(id); }
     if (takeLen && !takeArmed && pos() >= takeLen - 20) deck.seek(0);
 
     const bg = tctx.createLinearGradient(0, 0, 0, TH);
@@ -340,7 +377,7 @@
     for (let s = 0; s < STRINGS; s++) {
       const x = strX(s) * TW, y0 = TH * 0.1, y1 = TH * 0.9, k = Math.max(0, 1 - (now - flash[s].at) / 900);
       tctx.strokeStyle = k > 0 ? `rgb(${flash[s].tint.join(' ')} / ${0.45 + 0.5 * k})` : 'rgb(230 240 255 / 0.32)';
-      tctx.lineWidth = 1.2 + 1.4 * k;
+      tctx.lineWidth = 1.8 + 1.6 * k; tctx.lineCap = 'round'; tctx.lineJoin = 'round';
       tctx.beginPath();
       for (let y = y0; y <= y1; y += 8) { const w = k * 5 * Math.sin((y - y0) / (y1 - y0) * Math.PI) * Math.sin(now / 18 + s); if (y === y0) tctx.moveTo(x + w, y); else tctx.lineTo(x + w, y); }
       tctx.stroke();
@@ -350,22 +387,18 @@
       const [r, g2, b] = p.tint;
       for (let i = 1; i < p.trail.length; i++) {
         const a = p.trail[i - 1], c = p.trail[i], age = 1 - (now - c[2]) / 1500;
-        tctx.strokeStyle = `rgb(${r} ${g2} ${b} / ${0.7 * age})`; tctx.lineWidth = 2;
+        tctx.strokeStyle = `rgb(${r} ${g2} ${b} / ${0.7 * age})`; tctx.lineWidth = 3; tctx.lineCap = 'round';
         tctx.beginPath(); tctx.moveTo(a[0] * TW, a[1] * TH); tctx.lineTo(c[0] * TW, c[1] * TH); tctx.stroke();
       }
-      if (p.on) { tctx.strokeStyle = `rgb(${r} ${g2} ${b})`; tctx.lineWidth = 2; tctx.beginPath(); tctx.arc(p.x * TW, p.y * TH, 9, 0, 2 * Math.PI); tctx.stroke(); }
+      if (p.on) { tctx.strokeStyle = `rgb(${r} ${g2} ${b})`; tctx.lineWidth = 3; tctx.beginPath(); tctx.arc(p.x * TW, p.y * TH, 9, 0, 2 * Math.PI); tctx.stroke(); }
     }
     // darker to the rim, following the tube's shape, then the bulge and the bezel
     tctx.save(); tctx.translate(TW / 2, TH / 2); tctx.scale(1, TH / TW);
     const vg = tctx.createRadialGradient(0, 0, TW * 0.36, 0, 0, TW * 0.72);
     vg.addColorStop(0, 'rgba(0 0 10 / 0)'); vg.addColorStop(1, 'rgba(0 0 10 / 0.6)');
     tctx.fillStyle = vg; tctx.fillRect(-TW / 2, -TW / 2, TW, TW); tctx.restore();
-    const src = new Uint32Array(tctx.getImageData(0, 0, TW, TH).data.buffer);
-    for (let k = 0; k < out32.length; k++) { const m = bulgeMap[k]; out32[k] = m < 0 ? 0xff130f0e : src[m]; }
-    screen.putImageData(outImg, 0, 0);
-    const bezel = new Path2D(); bezel.rect(0, 0, TW, TH); bezel.addPath(FACE);
-    screen.fillStyle = 'rgb(14 15 19)'; screen.fill(bezel, 'evenodd');
-    vals.set('chord', chordNow()[0]); vals.set('people', String(pointers.size));
+    showFrame();
+    vals.set('chord', chordNow()[0]); vals.set('people', String(new Set([...pointers.keys()].map((k) => k.slice(0, -1))).size));
   }
 
   // ── controls ──
@@ -420,8 +453,8 @@
   const pb = createPatchbay(bay, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
   d.stack.add(top, panel.el, takeBlock, row, pb.el);
   draw(); face();
-  window.__demo.dance = { me, running: () => st.running, pointer: () => { const p = pointer(me); return { x: p.x, y: p.y, v: p.v, on: p.on }; },
+  window.__demo.dance = { me, running: () => st.running, pointer: () => [0, 1].map((h) => { const p = pointer(`${me}${h}`); return { x: p.x, y: p.y, v: p.v, on: p.on }; }),
     people: () => pointers.size, plucks: () => takes.length, record: () => record(), stopRecording: () => stopRecording(),
-    flashes: () => flash.map((f) => f.at), move: (x, y, on) => move(me, x, y, on, performance.now()) };
+    flashes: () => flash.map((f) => f.at), move: (x, y, on, h = 0) => move(`${me}${h}`, x, y, on, performance.now()) };
   d.ready();
 </script>
