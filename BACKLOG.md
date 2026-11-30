@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: the low part droney; Rack not on the Mac speakers**~~ DONE 2026-11-30. Said: *"lower part should me more drnoy"* and *"rack: do not want its spekaer oputpu"* (the M1 output muted; its process tap still sends Rack's sound to the page). Low hand: slower attack, ring to about 2.5 s, the soft tone louder and steadier.
+
 - ~~**/remote/dance/: stop Rack; the filter more open upwards**~~ DONE 2026-11-30. Asked: *"stop rack"* (quit on the M1) and *"upwards more open filter?"*: a pluck opens from about 400 Hz (hand low) to about 8 kHz (hand high) and settles at 300 Hz to 3 kHz, not a fixed 380; the tone 300 Hz to 4.8 kHz.
 
 - ~~**/remote/dance/: Rack not heard**~~ 2026-11-30. Said: *"can not hear rack"*. Rack was not running on the M1 (no new crash report this time; the CV was arriving); reopened with cv-music.vcv. Toggle rack off and on to get its sound back.
