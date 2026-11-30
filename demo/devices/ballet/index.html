@@ -16,6 +16,14 @@
   .bl-tube { display: block; width: 100%; height: 100%; touch-action: none; }
   /* Portrait, so the width is capped to keep the whole screen in view on a desk. */
   .bl-mon { width: min(100%, calc((100svh - 140px) * 3 / 4)); }
+  /* At the desk the faults stand in a column right of the monitor they act on; on a phone, a row under it. */
+  .bl-monrow { display: flex; gap: 24px; align-items: flex-start; }
+  .bl-monrow .bl-mon { flex: 0 1 auto; min-width: 0; }
+  .bl-monrow .bl-faults { flex-direction: column; overflow: visible; }
+  @media (max-width: 640px) {
+    .bl-monrow { flex-direction: column; gap: 16px; }
+    .bl-monrow .bl-faults { flex-direction: row; overflow-x: auto; max-width: 100%; }
+  }
 </style>
 <script type="module">
   import { conceptNav } from '/shell/concept-nav.mjs';
@@ -34,7 +42,7 @@
   import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
   import { createCvFrame, createCvClock, cvMessage } from '/remote/cv-send.mjs';
   import { createVideoFault } from '/shell/video-fault.mjs';
-  import { createWaveShape } from '/shell/synth-view.mjs';
+  import { createWaveShape, createCvView } from '/shell/synth-view.mjs';
   import { addNodes } from '/shell/nodes.mjs';
 
   // The DIMI-O as Yle filmed the ballet (1971-09-22, 2:25 to 6:42): the pointer is parked, so one line across the room
@@ -305,6 +313,7 @@
   function rackSend(rows) {
     if (!rows || !rack.board || !rack.open || !MAY_SEND) return;
     rack.board.send(cvMessage(rows));
+    cvView.push(rows);
     rack.sent++; rack.last = rows;
   }
   // One batch with every gate at 0 V, so a stop never leaves a voice held.
@@ -463,6 +472,10 @@
   const wave = createWaveShape({ reason: null, colour: '--hi', height: 120, name: '', show: 'wave' });
   const spec = createWaveShape({ reason: null, colour: '--hi', height: 120, name: '', show: 'spectrum' });
   const scopes = el('div', 'bl-scopes'); scopes.append(wave.el, spec.el);
+  // What goes out to Rack, as sent: each voice a bar at its pitch while its gate is open (ch5, ch6), the density on ch7;
+  // an older agent gets the sequence (ch1 pitch, ch2 steps, ch4 gate), drawn as lines.
+  const cvView = createCvView({ name: 'cv to m1-vcv', height: 120, voices: { pitch: 5, gate: 6 }, range: [-1.8, 3.4],
+    lines: [{ ch: 7, name: 'density', min: 0, max: 7 }, { ch: 1, name: 'pitch', min: 0, max: 2 }, { ch: 2, name: 'steps', min: 0, max: 7 }, { ch: 4, name: 'gate', min: 0, max: 10 }] });
   setInterval(() => {
     const an = rack.sound ? rackAn : organAn;
     if (!an || (!running && !rack.sound)) return;
@@ -524,7 +537,7 @@
   const kRoll = faultKnob('roll', 'the vertical hold slips and the frame rolls through its black bar');
   const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el);
   // the video faults, their own row under the monitor they act on
-  const faults = el('div', 'bl-knobs'); faults.append(kHold.el, kTear.el, kRate.el, kRoll.el, kEcho.el, kReps.el, kHum.el, kBeat.el, kFlutter.el);
+  const faults = el('div', 'bl-knobs bl-faults'); faults.append(kHold.el, kTear.el, kRate.el, kRoll.el, kEcho.el, kReps.el, kHum.el, kBeat.el, kFlutter.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
     values: [{ key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;
@@ -532,9 +545,10 @@
     flowing: (l, medium) => (l.from.startsWith(`${VCV}:`) && l.to.startsWith(`${VCV}:`) ? !!rack.sound
       : running && (medium === 'audio' || medium === 'video' || (l.to === P.RACK_IN && rack.open && rack.sent > 0))) });
   panel.el.classList.add('bl-mon');
-  d.stack.add(top, panel.el, faults, scopes, knobs, pb.el);
+  const monRow = el('div', 'bl-monrow'); monRow.append(panel.el, faults);
+  d.stack.add(top, monRow, scopes, cvView.el, knobs, pb.el);
   draw();
-  window.__demo.ballet = { rack: (on) => rackT.set(on), rackOn: () => rack.on, rackOpen: () => rack.open, sent: () => rack.sent, last: () => rack.last,
+  window.__demo.ballet = { cv: cvView, rack: (on) => rackT.set(on), rackOn: () => rack.on, rackOpen: () => rack.open, sent: () => rack.sent, last: () => rack.last,
     steps: () => rack.steps.map((s) => ({ ...s })), fault: (o) => (o ? fault.set(o) : fault.get()), links: () => bay.links().map((l) => `${l.from} -> ${l.to}`), dark: () => Array.from(dark), look: (o) => Object.assign(look, o), tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
   d.ready();
 </script>

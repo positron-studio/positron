@@ -1,5 +1,9 @@
 ## Open
 
+- ~~**/devices/ballet/: monitor left, video controls right**~~ DONE (2026-11-30). Asked: *"move screen to left video controls t oright"*. At the desk the nine faults stand in a column beside the monitor; on a phone they go back under it as a row.
+
+- ~~**/devices/ballet/: see the CV that goes out to Rack**~~ DONE (2026-11-30). Asked: *"do cv viz what goes out to rack"* (and earlier *"a cv visualiztiation?"*). createCvView in synth-view.mjs (the scopes' figure, reusable): the rows as they are sent, poly voices as bars at their pitch while their gate is open, plain channels as lines, last 4 s.
+
 - ~~**/devices/ballet/: video controls on their own row**~~ DONE 2026-11-30. Asked: *"video controls separate row"*. The nine faults under the monitor; line, touch, memory, keep, rack under the scopes.
 
 - ~~**/devices/ballet/: hum more like analogue video, faster, more contrast**~~ DONE 2026-11-30. Asked: *"hum more anaolovideolike and faster max rate / contrast?"*. hum becomes contrast: light AND dark bands (the ripple swings both ways), two bars a frame (100 Hz ripple), and the bend (lines pushed along themselves where a bar is); beat sets the speed, the slip between mains and field, 0.1 to 10 Hz.
