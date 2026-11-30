@@ -6,7 +6,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Rack on Mac">
-<meta property="og:description" content="Four CVs from here play VCV Rack on the studio Mac. Its sound, the gate and its window come back.">
+<meta property="og:description" content="Four CVs from here play VCV Rack on the studio Mac. Its sound, gate, pitch and window come back.">
 <meta property="og:url" content="https://positron.studio/remote/vcv/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -108,9 +108,13 @@
   for (const p of PORTS) bay.addPort({ label: p.id.split(':').slice(1).join(':'), ...p });
   bay.addPort({ id: id('timing', 'value-in'), label: 'timing:value-in', dir: 'in', medium: 'value', shape: CV, deliver: echoed });
   addNodes(bay, S, ['scope', 'speaker', 'screen'], { portLabel: 'node:port' });
+  // The scope also draws the pitch as Rack sends it back, beside the pitch this page sent.
+  bay.addPort({ id: id('scope', 'value-in'), label: 'scope:value-in', dir: 'in', medium: 'value', shape: CV,
+    deliver: (m) => { if (Number.isFinite(m.v?.['2'])) backPitch = m.v['2']; } });
   for (const [from, to] of [
     ...SOURCES.map(([n]) => [id(n, 'value-out'), RACK('value-in')]),
     [RACK('value-out'), id('timing', 'value-in')],
+    [RACK('value-out'), id('scope', 'value-in')],
     [RACK('audio-out'), id('scope', 'audio-in')],
     [RACK('audio-out'), id('speaker', 'audio-in')],
     [RACK('video-out'), id('screen', 'video-in')],
@@ -197,6 +201,20 @@
     if (nextFrame) { const n = nextFrame; nextFrame = null; draw1(n); }
   }
   const askScreen = () => board?.send({ type: 'screen.start', node: 'rack' });
+
+  // ── the pitch, sent and back: 4 s at 20 Hz, 0 to 2 V across the height ──
+  const CV_N = 80;
+  let backPitch = null;
+  const sentTrace = Array(CV_N).fill(-1), backTrace = Array(CV_N).fill(-1);
+  const toY = (v) => Math.max(-1, Math.min(1, v - 1));
+  const cvWave = createWaveShape({ label: 'pitch sent and back', height: 72, name: 'sent', colour: '--dim', points: sentTrace,
+    over: { name: 'back', colour: '--mi-blue', points: backTrace }, axes: { x: '4 s' } });
+  setInterval(() => {
+    if (!armed) return;
+    sentTrace.push(toY(pitchV)); sentTrace.shift();
+    backTrace.push(backPitch == null ? -1 : toY(backPitch)); backTrace.shift();
+    cvWave.set({ points: sentTrace, over: { name: 'back', colour: '--mi-blue', points: backTrace } });
+  }, 50);
 
   // ── the scope, full width ────────────────────────────────────────────────
   const WINDOW = 512, FULL = 0.25;
@@ -384,7 +402,7 @@
 
   const top = el('div', 'cc-top');
   top.append(transport.el, pathChoice.el, testChoice.el);
-  d.stack.add(top, picture.el, wave.el, sliders.el, pb.el);
+  d.stack.add(top, picture.el, wave.el, cvWave.el, sliders.el, pb.el);
   window.__demo.bay = bay;
   window.__demo.probe = () => ({ armed, mode, test, level: level0, said: saidLast, cv: cvState, sentBatches, late,
     rtts: [...rtts], lags: [...lags], stats: board ? board.stats() : null,
