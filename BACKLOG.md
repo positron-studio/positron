@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: square cells**~~ DONE 2026-11-30 (then *"no black grid. nicer blueis not indigo"*: empty cells a faint outline over the video, the bar's row brighter, pure blue tints). Asked: *"squares?"* (after *"why that low thing jsut visualized on grid?"*, answered: the pedal is not in the memory; a base column offered, not answered). Rows 0.12 to 0.88 of the height, 16 square columns centred, read where drawn.
+
 - ~~**/remote/dance/: no cyan, a full grid on black**~~ DONE 2026-11-30. Said: *"cyan is ugly. full grid. i want my notes apepar on blac when i draw them (as in your rigthside grid)"*. Blues and indigos only; every cell a near-black square on the video, the notes lighting blue in it, the bar's row lighter, the playing notes white; the 16 columns evenly spaced and the camera read at the same columns.
 
 - ~~**/remote/dance/: the grid on the video, no ghosts**~~ DONE 2026-11-30 (also asked *"what touch do?"*, answered in chat). Asked: *"put grid on top of the video. rm those user video fx"*. The memory grid drawn inside the tube at the notes' x and the bar's rows; the tinted movement trails removed.
