@@ -492,11 +492,12 @@
     onInput: (v) => fault.set({ [k]: v / 100 }) });
   const kHold = faultKnob('hold', 'the horizontal hold slips: the picture shears into bands and a black stripe sweeps the line');
   const kEcho = faultKnob('echo', 'the picture again some lines later: the chord gets a copy a fixed interval up');
+  const kReps = faultKnob('reps', 'how many copies the echo makes, 1 to 6, each further along and fainter');
   const kPump = faultKnob('pump', 'the gain control hunts: the picture darkens and brightens, the chord swells and thins');
   const kDrop = faultKnob('drop', 'lost frames go black for a moment: every chord tone at once');
   const kTear = faultKnob('tear', 'lines lose sync and shift along themselves');
   const kRoll = faultKnob('roll', 'the vertical hold slips and the frame rolls through its black bar');
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kHold.el, kTear.el, kRoll.el, kEcho.el, kPump.el, kDrop.el);
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kHold.el, kTear.el, kRoll.el, kEcho.el, kReps.el, kPump.el, kDrop.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
     values: [{ key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;

@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/devices/ballet/: more range and repeats for echo**~~ DONE 2026-11-30. Asked: *"more range / reps control for echo"*. echo reaches 48 lines (about two and a half octaves along the line, was 18), and reps sets 1 to 6 copies, each a step further and fainter.
+
 - ~~**/devices/ballet/: touching the line should make sound, not block it**~~ DONE (2026-11-30). Said: *"i thought when i touch bar i get sound but its more like blocking the sound atm"*. The line played where the picture is DARK (the 1971 film: a dark body on a lit floor); in a room darker than the body every cell plays until a body silences it. Read against the empty room instead: learned at play, adapting slowly, a cell plays where the picture differs from it; the dark knob becomes how much it must differ.
 
 - ~~**/devices/ballet/: three more video faults, for the music**~~ DONE (2026-11-30). Asked: *"3 more vfx cntrols. still not happy with musical results so far"*. One per musical dimension: echo (a copy of the picture some lines later, so the chord gets a parallel interval: harmony), pump (AGC hunting, the picture darkens and brightens about every 1.5 s, the chord swells and thins: density), drop (lost frames go black for about 250 ms, every chord tone at once: rhythm). In video-fault.mjs, knobs on the ballet.
