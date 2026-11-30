@@ -108,7 +108,7 @@
   for (const p of PORTS) bay.addPort({ label: p.id.split(':').slice(1).join(':'), ...p });
   bay.addPort({ id: id('timing', 'value-in'), label: 'timing:value-in', dir: 'in', medium: 'value', shape: CV, deliver: echoed });
   addNodes(bay, S, ['scope', 'speaker', 'screen'], { portLabel: 'node:port' });
-  // The scope also draws the pitch as Rack sends it back, beside the pitch this page sent.
+  // The scope also draws the pitch as Rack sends it back, over the waveform.
   bay.addPort({ id: id('scope', 'value-in'), label: 'scope:value-in', dir: 'in', medium: 'value', shape: CV,
     deliver: (m) => { if (Number.isFinite(m.v?.['2'])) backPitch = m.v['2']; } });
   for (const [from, to] of [
@@ -202,18 +202,12 @@
   }
   const askScreen = () => board?.send({ type: 'screen.start', node: 'rack' });
 
-  // ── the pitch, sent and back: 4 s at 20 Hz, 0 to 2 V across the height ──
-  const CV_N = 80;
+  // ── the pitch back, over the waveform: the last 4 s at 20 Hz, 0 to 2 V across the height ──
   let backPitch = null;
-  const sentTrace = Array(CV_N).fill(-1), backTrace = Array(CV_N).fill(-1);
-  const toY = (v) => Math.max(-1, Math.min(1, v - 1));
-  const cvWave = createWaveShape({ label: 'pitch sent and back', height: 72, name: 'sent', colour: '--dim', points: sentTrace,
-    over: { name: 'back', colour: '--mi-blue', points: backTrace }, axes: { x: '4 s' } });
+  const backTrace = Array(80).fill(-1);
   setInterval(() => {
     if (!armed) return;
-    sentTrace.push(toY(pitchV)); sentTrace.shift();
-    backTrace.push(backPitch == null ? -1 : toY(backPitch)); backTrace.shift();
-    cvWave.set({ points: sentTrace, over: { name: 'back', colour: '--mi-blue', points: backTrace } });
+    backTrace.push(backPitch == null ? -1 : Math.max(-1, Math.min(1, backPitch - 1))); backTrace.shift();
   }, 50);
 
   // ── the scope, full width ────────────────────────────────────────────────
@@ -227,7 +221,8 @@
       for (let i = 1; i < buf.length - WINDOW; i++) if (buf[i - 1] < 0 && buf[i] >= 0) { i0 = i; break; }
       for (const v of buf) { const a = v < 0 ? -v : v; if (a > hi) hi = a; }
       level0 = hi;
-      wave.set({ points: Array.from(buf.subarray(i0, i0 + WINDOW), (v) => Math.max(-1, Math.min(1, v / FULL))), reason: '', name: '' });
+      wave.set({ points: Array.from(buf.subarray(i0, i0 + WINDOW), (v) => Math.max(-1, Math.min(1, v / FULL))), reason: '', name: 'sound',
+        over: { name: 'pitch back, 4 s', colour: '--mi-blue', points: backTrace } });
     }
     requestAnimationFrame(draw);
   }
@@ -402,7 +397,7 @@
 
   const top = el('div', 'cc-top');
   top.append(transport.el, pathChoice.el, testChoice.el);
-  d.stack.add(top, picture.el, wave.el, cvWave.el, sliders.el, pb.el);
+  d.stack.add(top, picture.el, wave.el, sliders.el, pb.el);
   window.__demo.bay = bay;
   window.__demo.probe = () => ({ armed, mode, test, level: level0, said: saidLast, cv: cvState, sentBatches, late,
     rtts: [...rtts], lags: [...lags], stats: board ? board.stats() : null,
