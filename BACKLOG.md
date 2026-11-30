@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/devices/ballet/: Rack split up in the patchbay**~~ DONE 2026-11-30. Asked: *"can we split rack up in the patchbay?"*. m1:rack becomes the poly voice's modules on site m1: osc (cvOSCcv), vco (square and sub saw), env (ADSR), vcf, vca, delay; the CV to vco, env and vcf, audio vco to vcf to vca to delay to the speakers, the envelope into the vca. (The hum/flutter commit ae08a74f is committed but NOT deployed, Rack NOT reloaded with the thicker voice, NOT pushed: the owner stopped that command.)
+
 - ~~**Rack: the ballet's voice is too thin and glassy**~~ DONE (2026-11-30). Said: *"vcv sound is too thin and glassy"*. The poly voice is one square VCO into a resonant VCF: add a saw an octave down and a little flat under every voice, lower the cutoff, take the resonance out, some drive, a softer attack. rig/m1/vcv/make-music.mjs, then rig/m1/update-rack.sh.
 
 - ~~**/devices/ballet/: pump and drop become real analogue instabilities**~~ DONE (2026-11-30). Asked: *"bump and drop to something analogue like thing like instabilty/flutter - find proper phenomena from analogue video"*. hum: hum bars from a ground loop, a broad dark band rolling slowly through the frame (along the line here), with the organ's 50 Hz hum louder; flutter: tape timebase flutter, the frame jittering along the line and the lines wavering, with the audio track's 5.5 Hz wow on the organ. pump and drop stay in video-fault.mjs, off the ballet.

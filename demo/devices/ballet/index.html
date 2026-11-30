@@ -55,7 +55,7 @@
   const P = { CAM: `${S}:camera:video-out`, FAULT_IN: `${S}:fault:video-in`, FAULT_OUT: `${S}:fault:video-out`, LINE_IN: `${S}:line:video-in`, LINE_OUT: `${S}:line:midi-out`,
     ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in`,
     MEM_IN: `${S}:memory:midi-in`, MEM_OUT: `${S}:memory:midi-out`,
-    LINE_CV: `${S}:line:value-out`, RACK_IN: `${MAC_SITE}:rack:value-in`, RACK_OUT: `${MAC_SITE}:rack:audio-out` };
+    LINE_CV: `${S}:line:value-out`, RACK_IN: `${MAC_SITE}:osc:value-in`, RACK_OUT: `${MAC_SITE}:delay:audio-out` };
   const bay = createBay();
   bay.addNode({ id: `${S}:camera`, kind: 'device', label: 'camera', place: 'browser' });
   // The camera's picture through a failing video line before the reading, so a slipping hold, tearing and rolling play.
@@ -79,10 +79,23 @@
   const CV = { of: 'cv' };
   const q = new URLSearchParams(location.search);
   const RACK_ROOM = q.get('room') || MAC_ROOM;
-  bay.addNode({ id: `${MAC_SITE}:rack`, kind: 'engine', label: 'VCV Rack on the Mac', place: RACK_ROOM });
+  // Rack split into the modules of the ballet's voice in rig/m1/vcv/cv-music.vcv, all on site m1.
+  const M = (n, p) => `${MAC_SITE}:${n}:${p}`;
+  for (const [n, label] of [['osc', 'cvOSCcv in Rack'], ['vco', 'square and sub saw'], ['env', 'ADSR per voice'], ['vcf', 'low-pass'], ['vca', 'VCA'], ['delay', 'delay']])
+    bay.addNode({ id: `${MAC_SITE}:${n}`, kind: 'engine', label, place: RACK_ROOM });
   bay.addPort({ id: P.LINE_CV, dir: 'out', medium: 'value', shape: CV });
   bay.addPort({ id: P.RACK_IN, dir: 'in', medium: 'value', shape: CV, deliver: (ev) => cvFrame.take(ev) });
+  bay.addPort({ id: M('osc', 'value-out'), dir: 'out', medium: 'value', shape: CV });
+  for (const n of ['vco', 'env', 'vcf', 'vca']) bay.addPort({ id: M(n, 'value-in'), dir: 'in', medium: 'value', shape: CV });
+  bay.addPort({ id: M('env', 'value-out'), dir: 'out', medium: 'value', shape: CV });
+  for (const n of ['vcf', 'vca', 'delay']) bay.addPort({ id: M(n, 'audio-in'), dir: 'in', medium: 'audio' });
+  for (const n of ['vco', 'vcf', 'vca']) bay.addPort({ id: M(n, 'audio-out'), dir: 'out', medium: 'audio' });
   bay.addPort({ id: P.RACK_OUT, dir: 'out', medium: 'audio' });
+  // The patch on the Mac: ch5 pitch to the VCOs, ch6 gates to the envelopes, ch7 density to the cutoff.
+  const RACK_PATCH = [[M('osc', 'value-out'), M('vco', 'value-in')], [M('osc', 'value-out'), M('env', 'value-in')],
+    [M('osc', 'value-out'), M('vcf', 'value-in')], [M('vco', 'audio-out'), M('vcf', 'audio-in')], [M('vcf', 'audio-out'), M('vca', 'audio-in')],
+    [M('env', 'value-out'), M('vca', 'value-in')], [M('vca', 'audio-out'), M('delay', 'audio-in')]];
+  for (const [a, b] of RACK_PATCH) { const r = bay.link(a, b, [], { site: MAC_SITE }); if (!r.ok) console.warn(`${a} -> ${b} refused: ${r.why}`); }
   addNodes(bay, S, ['scope'], { portLabel: 'node:port' });
   const SCOPE = `${S}:scope:audio-in`;
 
@@ -446,7 +459,7 @@
   const WINDOW = 512, FULL = 0.25, sbuf = new Float32Array(2048);
   let listening = null;
   const wave = createWaveShape({ reason: null, colour: '--hi', height: 120, name: '', show: 'wave' });
-  const spec = createWaveShape({ colour: '--hi', height: 120, name: '', show: 'spectrum' });
+  const spec = createWaveShape({ reason: null, colour: '--hi', height: 120, name: '', show: 'spectrum' });
   const scopes = el('div', 'bl-scopes'); scopes.append(wave.el, spec.el);
   setInterval(() => {
     const an = rack.sound ? rackAn : organAn;
@@ -510,7 +523,8 @@
     values: [{ key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;
   const pb = createPatchbay(bay, {
-    flowing: (l, medium) => running && (medium === 'audio' || medium === 'video' || (l.to === P.RACK_IN && rack.open && rack.sent > 0)) });
+    flowing: (l, medium) => (l.from.startsWith(`${MAC_SITE}:`) && l.to.startsWith(`${MAC_SITE}:`) ? !!rack.sound
+      : running && (medium === 'audio' || medium === 'video' || (l.to === P.RACK_IN && rack.open && rack.sent > 0))) });
   panel.el.classList.add('bl-mon');
   d.stack.add(top, panel.el, scopes, knobs, pb.el);
   draw();
