@@ -6,7 +6,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="DIMI ballet">
-<meta property="og:description" content="One line across the room plays a chord where a body crosses it, as in the 1971 Yle film.">
+<meta property="og:description" content="A bar reads the room row by row into a 32-step loop. Walk through it and the loop plays you.">
 <meta property="og:url" content="https://positron.studio/devices/ballet/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -24,22 +24,26 @@
 <link rel="stylesheet" href="/shell/concept.css">
 <style>
   .bl-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
-  .bl-knobs { display: flex; gap: 12px; overflow-x: auto; }
-  .bl-scopes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  @media (max-width: 560px) { .bl-scopes { grid-template-columns: 1fr; } }
+  .bl-knobs { display: flex; gap: 12px; overflow-x: auto; align-items: flex-start; }
   .bl-tube { display: block; width: 100%; height: 100%; touch-action: none; }
   /* Portrait, so the width is capped to keep the whole screen in view on a desk. */
   .bl-mon { width: min(100%, calc((100svh - 140px) * 3 / 4)); }
-  /* At the desk the faults stand in a column right of the monitor they act on; on a phone, a row under it. */
+  /* At the desk the three faults stand in a column right of the monitor they act on; on a phone, a row under it. */
   .bl-monrow { display: flex; gap: 24px; align-items: flex-start; }
   .bl-monrow .bl-mon { flex: 0 1 auto; min-width: 0; }
-  .bl-monrow .bl-faults { display: grid; grid-template-columns: repeat(3, auto); gap: 16px 12px; overflow: visible; }
+  .bl-monrow .bl-faults { flex-direction: column; gap: 16px; overflow: visible; }
   @media (max-width: 640px) {
     .bl-monrow { flex-direction: column; gap: 16px; }
-    .bl-monrow .bl-faults { justify-content: start; }
+    .bl-monrow .bl-faults { flex-direction: row; }
   }
 </style>
 <script type="module">
+  // The DIMI-O as Kurenniemi built it: a 32-step memory of 48 notes that a camera writes and a pointer plays, a
+  // "real-time programmable barrel organ" (Koivistoinen, thesis p. 204 to 205). The camera lay on its side, so the
+  // pointer's 32 columns are 32 rows down the room: each step the bar reads where a body crosses its row, writes that
+  // into the step's column, and plays the column, struck, as the film's running part (2:29 to 4:00) sounds. Standing
+  // still repeats a loop of the body's outline; keep decides whether it is forgotten or builds up.
+  // why: plans/plan-ballet.md, research/dimi-o-sound-2026-11-29.md, research/dimi-o-picture-2026-11-29.md
   import { conceptNav } from '/shell/concept-nav.mjs';
   import { mount, el } from '/shell/shell.mjs';
   import { createBay } from '/shell/bay.mjs';
@@ -51,104 +55,69 @@
   import { mulberry32 } from '/shell/seed.mjs';
   import { createVideoPanel } from '/shell/video-panel.mjs';
   import { createCamera } from '/shell/camera.mjs';
-  import { mtof, O_ATTACK, FILM_CHORDS } from '/devices/dimi/dimi.mjs';
+  import { mtof, FILM_CHORDS } from '/devices/dimi/dimi.mjs';
   import { SELFCHECK } from '/shell/selfcheck.mjs';
   import { createBoard } from '/shell/board.mjs';
   import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
   import { createCvFrame, createCvClock, cvMessage } from '/remote/cv-send.mjs';
   import { createVideoFault } from '/shell/video-fault.mjs';
-  import { createWaveShape, createCvView } from '/shell/synth-view.mjs';
+  import { createWaveShape } from '/shell/synth-view.mjs';
   import { addNodes } from '/shell/nodes.mjs';
 
-  // The DIMI-O as Yle filmed the ballet (1971-09-22, 2:25 to 6:42): the pointer is parked, so one line across the room
-  // is read; 48 cells along it are 48 semitones, a cell sounds where the picture is dark AND its pitch is a tone of the
-  // stored chord, and it sounds for as long as it stays lit. The 1971 camera lay on its side so its column was a
-  // line across the room; an upright camera reading a row gives the same line.
-  // why: plans/plan-dimi-o-gradual.md, research/dimi-o-picture-2026-11-29.md, research/dimi-o-sound-2026-11-29.md
-  const N = 48, LOW = 46;                       // A#2 at the left of the picture, A6 at the right (MEASURED, low at the left)
-  // The stored chord of the floor scene (4:37 to 6:42), MEASURED at 5:38 with her body across the whole bar: eight groups
-  // about a fifth apart, each one or two adjacent semitones, the eight lines on the 1971 monitor.
-  // why: research/dimi-o-notes-2026-11-29.md
-  // The stored chord is the film's 2:30 dominant seventh (F3 A3 C4 D#4 F4, research/dimi-o-sound-2026-11-29.md:31) over the
-  // line's four octaves; the floor scene's stack (46 52 58 59 65 66 73 79 80 86 93) has three semitone pairs and a body
-  // across it sounded as a clashing block (owner, 2026-11-30: "unilisteable nonmoving cluser").
-  const CHORD_ROWS = Array.from({ length: 48 }, (_, i) => 46 + i).filter((m) => [5, 9, 0, 3].includes(m % 12));
-  // At most VOICES notes at once: the lowest, the highest and two between, a voicing rather than a block.
-  const VOICES = 4;
-  function thin(cells) {
-    const on = []; for (let i = 0; i < N; i++) if (cells[i]) on.push(i);
-    if (on.length <= VOICES) return;
-    const keep = new Set(Array.from({ length: VOICES }, (_, k) => on[Math.round(k * (on.length - 1) / (VOICES - 1))]));
-    for (const i of on) if (!keep.has(i)) cells[i] = 0;
-  }
-  const STEP_MS = 190;                          // the film's step, tracked 1:13 to 1:20
-  const tone = Array.from({ length: N }, (_, i) => CHORD_ROWS.includes(LOW + i));
-  // The hidden operator at the panel (plans/plan-ballet.md section 3): film steps the stored chord through the film's
-  // progression (FILM_CHORDS, 2:29 to 4:00) as transposes, 12 s each, F first; follow lets the body's centre along the
-  // line pick I, IV or V. The transpose shifts which cells are chord tones, not the pitch a cell plays.
-  const near = (x) => ((x % 12) + 18) % 12 - 6;
-  const OP_FILM = FILM_CHORDS.map(([name, t]) => [name, near(t - 5)]), OP_FOLLOW = [['F', 0], ['B\u266d', 5], ['C', -5]];
-  const op = { mode: 'off', t: 0, name: 'F', at: 0, idx: 0 };
-  const toneAt = (i) => { const r = i - op.t; return r >= 0 && r < N && tone[r]; };
-  // The pointer (plans/plan-ballet.md section 5): hold at 0 parks the line where it is set, as in the ballet; above 0 it
-  // scans down the picture in 32 steps and wraps, 1 to 6.1 steps a second (the film's 1000 to 163 ms), so a body
-  // becomes a 32-step pattern. The camera lay on its side, so the DIMI-O's columns run down the room.
-  const ptr = { rate: 0.35, at: 0, acc: 0 };
-  // 0.2 to 0.8 of the height: the marks start at TOP (0.2), so the same air above and below
-  const lineY = () => (ptr.rate ? TOP_SCAN + (1 - 2 * TOP_SCAN) * ptr.at / 31 : look.line), TOP_SCAN = 0.2;
-  function ptrStep() {
-    if (!ptr.rate) { ptr.acc = 0; return; }
-    ptr.acc += (1 + 5.1 * ptr.rate) * STEP_MS / 1000;
-    while (ptr.acc >= 1) { ptr.acc -= 1; ptr.at = (ptr.at + 1) % 32; }
-  }
-  function opStep() {
-    const now = performance.now();
-    if (op.mode === 'film') {
-      if (now - op.at >= 12000) { op.idx = (op.idx + (op.at ? 1 : 0)) % OP_FILM.length; op.at = now; [op.name, op.t] = OP_FILM[op.idx]; }
-    } else if (op.mode === 'follow') {
-      let n = 0, sum = 0;
-      for (let i = 0; i < N; i++) if (dark[i]) { n++; sum += i; }
-      if (n) { [op.name, op.t] = OP_FOLLOW[Math.min(2, Math.floor(3 * (sum / n + 0.5) / N))]; }
-    } else { op.t = 0; op.name = 'F'; }
-    vals.set('chord', op.mode === 'off' ? '' : op.name);
-  }
-  const W = 120, H = 160;                       // the reading's own picture, portrait: the 1971 monitor stood on its side
+  // ── the instrument ──────────────────────────────────────────────────────
+  const N = 48, LOW = 46, COLS = 32;            // 48 semitones from A#2, low at the left; 32 steps
+  // The stored chord: the film's 2:30 dominant seventh (F A C E flat) over the four octaves. The floor scene's stack had
+  // three semitone pairs and sounded as a clashing block (owner, 2026-11-30).
+  const tone = Array.from({ length: N }, (_, i) => [5, 9, 0, 3].includes((LOW + i) % 12));
+  const VOICES = 4;                             // at most four notes a step: the lowest, the highest, two between
+  // The film's step rates (MEASURED, research/dimi-o-sound-2026-11-29.md: about 1 s, 350, 190 and 163 ms).
+  const SPEEDS = [['slow', 1000], ['350', 350], ['190', 190], ['163', 163]];
+  const SCAN = [0.2, 0.8];                      // the rows the bar steps through, the same air above and below
+  const W = 120, H = 160;                       // the reading's picture, portrait: the monitor on its side
+  const rowY = (c) => SCAN[0] + (SCAN[1] - SCAN[0]) * c / (COLS - 1);
+  const cellX = (i) => Math.round(W * (0.21 + 0.6 * (i + 0.5) / N));   // the marks' inset, as the 1971 still
 
-  const S = 'web';
-  // VCV Rack on the studio Mac is a site of its own, its modules the nodes (as cf-relay, cf-store).
-  const VCV = `${MAC_SITE}-vcv`;
-  const P = { CAM: `${S}:camera:video-out`, FAULT_IN: `${S}:fault:video-in`, FAULT_OUT: `${S}:fault:video-out`, LINE_IN: `${S}:line:video-in`, LINE_OUT: `${S}:line:midi-out`,
-    ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in`,
-    MEM_IN: `${S}:memory:midi-in`, MEM_OUT: `${S}:memory:midi-out`,
-    LINE_CV: `${S}:line:value-out`, RACK_IN: `${VCV}:osc:value-in`, RACK_OUT: `${VCV}:delay:audio-out` };
+  // The hidden operator: off holds F; film moves the stored chord through the film's progression (2:29 to 4:00), one
+  // chord a loop. A transpose moves which cells are chord tones, not the pitch a cell plays.
+  const near = (x) => ((x % 12) + 18) % 12 - 6;
+  const OP_FILM = FILM_CHORDS.map(([name, t]) => [name, near(t - 5)]);
+  const op = { mode: 'film', idx: 0, t: 0, name: 'F' };
+  const toneAt = (i) => { const r = i - op.t; return r >= 0 && r < N && tone[r]; };
+
+  const st = { running: false, speed: 190, keep: 0.5, col: 0, timer: 0 };
+  const mem = Array.from({ length: COLS }, () => new Uint8Array(N));
+  const rnd = mulberry32(1971);
+  const played = new Uint8Array(N), struckAt = new Float64Array(N);
+
+  // ── the patch ───────────────────────────────────────────────────────────
+  const S = 'web', VCV = `${MAC_SITE}-vcv`;
+  const P = { CAM: `${S}:camera:video-out`, FAULT_IN: `${S}:fault:video-in`, FAULT_OUT: `${S}:fault:video-out`,
+    BAR_IN: `${S}:bar:video-in`, BAR_OUT: `${S}:bar:midi-out`, MEM_IN: `${S}:memory:midi-in`, MEM_OUT: `${S}:memory:midi-out`,
+    MEM_CV: `${S}:memory:value-out`, ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in`,
+    RACK_IN: `${VCV}:osc:value-in`, RACK_OUT: `${VCV}:delay:audio-out` };
+  const q = new URLSearchParams(location.search);
+  const RACK_ROOM = q.get('room') || MAC_ROOM;
   const bay = createBay();
-  bay.addNode({ id: `${S}:camera`, kind: 'device', label: 'camera', place: 'browser' });
-  // The camera's picture through a failing video line before the reading, so a slipping hold, tearing and rolling play.
-  bay.addNode({ id: `${S}:fault`, kind: 'engine', label: 'video fault', place: 'browser' });
-  bay.addNode({ id: `${S}:line`, kind: 'engine', label: 'reading line', place: 'browser' });
-  bay.addNode({ id: `${S}:organ`, kind: 'engine', label: 'organ', place: 'browser' });
-  bay.addNode({ id: `${S}:speaker`, kind: 'screen', label: 'speakers', place: 'browser' });
-  bay.addNode({ id: `${S}:memory`, kind: 'store', label: 'memory 32', place: 'browser' });
+  for (const [n, kind, label] of [['camera', 'device', 'camera'], ['fault', 'engine', 'video fault'], ['bar', 'engine', 'the bar, 32 rows'],
+    ['memory', 'store', 'memory 32 by 48'], ['organ', 'engine', 'organ'], ['speaker', 'screen', 'speakers']])
+    bay.addNode({ id: `${S}:${n}`, kind, label, place: 'browser' });
+  const CV = { of: 'cv' };
   bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
   bay.addPort({ id: P.FAULT_IN, dir: 'in', medium: 'video' });
   bay.addPort({ id: P.FAULT_OUT, dir: 'out', medium: 'video' });
-  bay.addPort({ id: P.LINE_IN, dir: 'in', medium: 'video' });
-  bay.addPort({ id: P.LINE_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
-  bay.addPort({ id: P.ORG_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (e) => voice(e.d1 - LOW, e.d2 > 0) });
-  bay.addPort({ id: P.ORG_OUT, dir: 'out', medium: 'audio' });
-  bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
+  bay.addPort({ id: P.BAR_IN, dir: 'in', medium: 'video' });
+  bay.addPort({ id: P.BAR_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
   bay.addPort({ id: P.MEM_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: () => {} });
   bay.addPort({ id: P.MEM_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
-  // The line as CV into VCV Rack on the studio Mac (rig/m1/vcv/cv-music.vcv): a poly voice on ch5 to ch7, beside the
-  // sequence /remote/vcv/ plays on ch1 to ch4.
-  const CV = { of: 'cv' };
-  const q = new URLSearchParams(location.search);
-  const RACK_ROOM = q.get('room') || MAC_ROOM;
-  // Rack split into the modules of the ballet's voice in rig/m1/vcv/cv-music.vcv, on site m1-vcv.
+  bay.addPort({ id: P.MEM_CV, dir: 'out', medium: 'value', shape: CV });
+  bay.addPort({ id: P.ORG_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (e) => strike(e.d1 - LOW, e.d2) });
+  bay.addPort({ id: P.ORG_OUT, dir: 'out', medium: 'audio' });
+  bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
+  // VCV Rack on the studio Mac, its own site: the ballet's voice in rig/m1/vcv/cv-music.vcv (cvOSCcv ch5 pitches, ch6
+  // gates, ch7 density).
   const M = (n, p) => `${VCV}:${n}:${p}`;
-  for (const [n, label] of [['osc', 'cvOSCcv in Rack'], ['vco', 'square and sub saw'], ['env', 'ADSR per voice'], ['vcf', 'low-pass'], ['vca', 'VCA'], ['delay', 'delay']])
+  for (const [n, label] of [['osc', 'cvOSCcv in Rack'], ['vco', 'square and sub'], ['env', 'ADSR per voice'], ['vcf', 'low-pass'], ['vca', 'VCA'], ['delay', 'delay']])
     bay.addNode({ id: `${VCV}:${n}`, kind: 'engine', label, place: RACK_ROOM });
-  bay.addPort({ id: P.LINE_CV, dir: 'out', medium: 'value', shape: CV });
   bay.addPort({ id: P.RACK_IN, dir: 'in', medium: 'value', shape: CV, deliver: (ev) => cvFrame.take(ev) });
   bay.addPort({ id: M('osc', 'value-out'), dir: 'out', medium: 'value', shape: CV });
   for (const n of ['vco', 'env', 'vcf', 'vca']) bay.addPort({ id: M(n, 'value-in'), dir: 'in', medium: 'value', shape: CV });
@@ -156,146 +125,78 @@
   for (const n of ['vcf', 'vca', 'delay']) bay.addPort({ id: M(n, 'audio-in'), dir: 'in', medium: 'audio' });
   for (const n of ['vco', 'vcf', 'vca']) bay.addPort({ id: M(n, 'audio-out'), dir: 'out', medium: 'audio' });
   bay.addPort({ id: P.RACK_OUT, dir: 'out', medium: 'audio' });
-  // The patch on the Mac: ch5 pitch to the VCOs, ch6 gates to the envelopes, ch7 density to the cutoff.
-  const RACK_PATCH = [[M('osc', 'value-out'), M('vco', 'value-in')], [M('osc', 'value-out'), M('env', 'value-in')],
+  for (const [a, b] of [[M('osc', 'value-out'), M('vco', 'value-in')], [M('osc', 'value-out'), M('env', 'value-in')],
     [M('osc', 'value-out'), M('vcf', 'value-in')], [M('vco', 'audio-out'), M('vcf', 'audio-in')], [M('vcf', 'audio-out'), M('vca', 'audio-in')],
-    [M('env', 'value-out'), M('vca', 'value-in')], [M('vca', 'audio-out'), M('delay', 'audio-in')]];
-  for (const [a, b] of RACK_PATCH) { const r = bay.link(a, b, [], { site: VCV }); if (!r.ok) console.warn(`${a} -> ${b} refused: ${r.why}`); }
+    [M('env', 'value-out'), M('vca', 'value-in')], [M('vca', 'audio-out'), M('delay', 'audio-in')]]) bay.link(a, b, [], { site: VCV });
   addNodes(bay, S, ['scope'], { portLabel: 'node:port' });
   const SCOPE = `${S}:scope:audio-in`;
 
   const d = mount({ name: 'DIMI ballet', what: '', readout: null, index: '/', indexLabel: 'positron' });
   conceptNav('devices/ballet');
 
-  // ── links, held only while it runs ──────────────────────────────────────
   const held = [];
   function patch(on) {
-    if (!on) { while (held.length) bay.unlink(held.pop()); pb.refresh(); return; }
-    const memLinks = mem.on ? [[P.LINE_OUT, P.MEM_IN], [P.MEM_OUT, P.ORG_IN]] : [];
-    for (const [a, b] of [[P.CAM, P.FAULT_IN], [P.FAULT_OUT, P.LINE_IN], [P.LINE_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK], [P.ORG_OUT, SCOPE], ...memLinks]) {
+    while (held.length) bay.unlink(held.pop());
+    if (on) for (const [a, b] of [[P.CAM, P.FAULT_IN], [P.FAULT_OUT, P.BAR_IN], [P.BAR_OUT, P.MEM_IN], [P.MEM_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK], [P.ORG_OUT, SCOPE]]) {
       const r = bay.link(a, b, [], { site: S });
       if (r.ok) held.push(r.id); else d.log(`${a} -> ${b} refused: ${r.why}`, 'bad');
     }
     pb.refresh();
   }
 
-  // ── the organ: 48 squares, one band limit, as the floor ballet sounds ───
-  // Matched to 4:37 to 6:42 of the film: a held note keeps a raw square's odd harmonics up to about 4 kHz, so the low-pass
-  // is one fixed band edge (BAND) rather than a filter following each pitch; a note sounds about TILT dB an octave softer
-  // than the one below it; it switches on in a few ms, stays on while lit, and dies away in RELEASE; the film's 50 Hz
-  // hum and hiss come in at FLOOR, about 38 dB under a full chord. why: research/dimi-o-ballet-sound-2026-11-29.md
-  const BUS = 1.6, PEAK = 0.12, TILT = 5, RELEASE = 0.3, BAND = 5000, FLOOR = 0.003;
-  let ctx = null, gains = null, bus = null, floor = null, leak = null, organAn = null, rackAn = null;
+  // ── the organ: squares through one 5 kHz band edge, 5 dB an octave softer upwards, as the film measures, each note
+  // struck for most of a step and let go, so a held note re-sounds every step (2:43 to 2:57). why: research/dimi-o-ballet-sound-2026-11-29.md
+  const PEAK = 0.45, TILT = 5, BAND = 5000, FLOOR = 0.003, GATE = 0.6;
+  let ctx = null, gains = null, bus = null, floor = null, organAn = null;
+  const level = (i) => PEAK * 10 ** (-TILT * (LOW + i - 58) / 240);
   function organ() {
     if (gains) return;
     ctx = new AudioContext();
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = BAND; lp.connect(ctx.destination);
-    // 1.6, not the film's 0.8: at most four notes sound now, about 6 dB under the film's stack
-    bus = ctx.createGain(); bus.gain.value = BUS; bus.connect(lp);
-    gains = []; const oscs = [];
+    // a compressor in place of the film's limiter (about 1 % clipped at 4:49 and 5:38), so four loud notes do not clip
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 8; comp.knee.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
+    comp.connect(ctx.destination);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = BAND; lp.connect(comp);
+    bus = ctx.createGain(); bus.gain.value = 1; bus.connect(lp);
+    organAn = ctx.createAnalyser(); organAn.fftSize = 2048; comp.connect(organAn);
+    gains = [];
     for (let i = 0; i < N; i++) {
       const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'square'; o.frequency.value = mtof(LOW + i);
-      g.gain.value = 0; o.connect(g); g.connect(bus); o.start();
-      gains.push(g); oscs.push(o);
+      o.type = 'square'; o.frequency.value = mtof(LOW + i); g.gain.value = 0; o.connect(g); g.connect(bus); o.start();
+      gains.push(g);
     }
-    leak = videoLeak(lp, oscs);
-    organAn = ctx.createAnalyser(); organAn.fftSize = 2048; lp.connect(organAn);
-    // The floor under the film: mains hum at 50 Hz with its harmonics, and hiss, both measured in the quiet at 4:39 and 5:32.
+    // the film's floor: 50 Hz hum with its harmonics and hiss, about 38 dB under the loud passages
     const hum = ctx.createOscillator(), hiss = ctx.createBufferSource(), noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const h = [0, 1, 0.5, 0.35, 0.25, 0.25, 0.14, 0.12];
     hum.frequency.value = 50; hum.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(h.length), Float32Array.from(h), { disableNormalization: true }));
     const nd = noise.getChannelData(0); for (let k = 0; k < nd.length; k++) nd[k] = (Math.random() * 2 - 1) * 0.7;
     hiss.buffer = noise; hiss.loop = true;
     floor = ctx.createGain(); floor.gain.value = 0; hum.connect(floor); hiss.connect(floor); floor.connect(lp); hum.start(); hiss.start();
-    scanOsc = ctx.createOscillator(); scanG = ctx.createGain(); scanG.gain.value = 0;
-    scanOsc.frequency.value = mtof(SCAN_ROOT); scanOsc.connect(scanG); scanG.connect(lp); scanOsc.start();
   }
-  // The video line leaking into the sound, as a failing one does: the 50 Hz sync buzz (narrow pulses, so every harmonic)
-  // running at the slipping frame rate and beating against the hum, hiss with the noise, the organ pulled off pitch on a tear.
-  function videoLeak(out, voices) {
-    const buzz = ctx.createOscillator(), bz = ctx.createGain(), hiss = ctx.createBufferSource(), hz = ctx.createGain(), pull = ctx.createConstantSource();
-    const n = 40, re = new Float32Array(n), im = new Float32Array(n);
-    for (let k = 1; k < n; k++) re[k] = 1 / Math.sqrt(k);
-    buzz.setPeriodicWave(ctx.createPeriodicWave(re, im));
-    buzz.frequency.value = 50; bz.gain.value = 0; buzz.connect(bz); bz.connect(out); buzz.start();
-    const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), bd = b.getChannelData(0);
-    for (let k = 0; k < bd.length; k++) bd[k] = Math.random() * 2 - 1;
-    hiss.buffer = b; hiss.loop = true; hz.gain.value = 0; hiss.connect(hz); hz.connect(out); hiss.start();
-    pull.offset.value = 0; pull.start();
-    // the audio track's flutter: a 5.5 Hz wow in cents
-    const wow = ctx.createOscillator(), wowG = ctx.createGain();
-    wow.frequency.value = 5.5; wowG.gain.value = 0; wow.connect(wowG); wow.start();
-    for (const o of voices) { pull.connect(o.detune); wowG.connect(o.detune); }
-    return { buzz, bz, hz, pull, wowG };
-  }
-  // Each step: the buzz with the roll, the hold and the tear, a tear's shift as cents, flutter as wow. Hum is picture only.
-  // Silent while Rack plays.
-  // The line heard: the faulted picture along the reading line is one cycle of a waveform (its first 40 harmonics, about
-  // 3.5 kHz on F2), redrawn every step on the chord's root, so the body, the pointer and every fault are heard in the
-  // timbre. Its level follows how much the line varies, so a flat grey line is quiet.
-  const SCAN_ROOT = 41, SCAN_H = 40, scan = { level: 0.5 };
-  let scanOsc = null, scanG = null;
-  function scanStep() {
-    if (!scanOsc) return;
-    const y0 = Math.round(lineY() * (H - 1)), row = new Float32Array(W);
-    let mean = 0; for (let x = 0; x < W; x++) { row[x] = lum[y0 * W + x]; mean += row[x] / W; }
-    let v = 0; for (let x = 0; x < W; x++) { row[x] -= mean; v += row[x] * row[x] / W; }
-    const re = new Float32Array(SCAN_H + 1), im = new Float32Array(SCAN_H + 1);
-    for (let k = 1; k <= SCAN_H; k++) for (let x = 0; x < W; x++) { const a = 2 * Math.PI * k * x / W; re[k] += row[x] * Math.cos(a); im[k] += row[x] * Math.sin(a); }
-    scanOsc.setPeriodicWave(ctx.createPeriodicWave(re, im));
-    const t = ctx.currentTime, on = running && !rack.sound;
-    scanOsc.frequency.setTargetAtTime(mtof(SCAN_ROOT + op.t), t, 0.03);
-    scanG.gain.setTargetAtTime(on ? 0.18 * scan.level * Math.min(1, Math.sqrt(v) / 30) : 0, t, 0.04);
-  }
-  function leakStep() {
-    if (!leak) return;
-    const f = fault.get(), st = fault.state(), t = ctx.currentTime, on = running && !rack.sound;
-    leak.buzz.frequency.setTargetAtTime(st.hz, t, 0.05);
-    leak.bz.gain.setTargetAtTime(on ? 0.035 * Math.max(f.roll, f.tear) + 0.01 * f.noise : 0, t, 0.05);
-    leak.hz.gain.setTargetAtTime(on ? 0.05 * f.noise * f.noise : 0, t, 0.05);
-    leak.pull.offset.setTargetAtTime(on ? st.tear * 600 : 0, t, 0.02);
-    leak.wowG.gain.setTargetAtTime(on ? 45 * f.flutter : 0, t, 0.05);
-  }
-  const level = (i) => PEAK * 10 ** (-TILT * (LOW + i - 58) / 240);
-  // Switched, no envelope generator: on in O_ATTACK, held while the cell is lit, off over RELEASE (a time constant).
-  function voice(i, on) {
-    if (!gains || i < 0 || i >= N) return;
-    const g = gains[i].gain, t = ctx.currentTime;
+  function strike(i, vel) {
+    if (!gains || i < 0 || i >= N || !vel) return;
+    const g = gains[i].gain, t = ctx.currentTime, len = GATE * st.speed / 1000;
     g.cancelScheduledValues(t);
-    g.setTargetAtTime(on ? level(i) : 0, t, on ? O_ATTACK / 3 : RELEASE);
+    g.setValueAtTime(0, t); g.linearRampToValueAtTime(level(i), t + 0.004);
+    g.setTargetAtTime(0, t + len, 0.05);
   }
 
-  // ── the reading ─────────────────────────────────────────────────────────
+  // ── the reading: the body against the empty room, held like the film, then the faults ──
   const camera = createCamera({ log: (l, k) => d.log(l, k) });
   const small = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const sctx = small.getContext('2d', { willReadFrequently: true });
   const tube = Object.assign(document.createElement('canvas'), { width: W * 4, height: H * 4, className: 'bl-tube' });
   const tctx = tube.getContext('2d');
-  // A cell plays where the picture differs from the empty room by more than look.level, so touching the line sounds in
-  // any light. The room is learned from the first 10 frames after play and then follows the camera with a time
-  // constant of about 40 s (BG_RATE a step), so someone who stays still fades out slowly. Faults are read against it too.
-  const look = { line: 0.82, level: 40 };
-  const BG_RATE = 0.005, bg = new Float32Array(W * H);
+  // A pixel joins the body when it differs from the room by more than touch, and leaves under 0.6 of it after 0.5 s.
+  // The room is learned from the first 10 frames after play, then follows the camera over about 40 s. The faults act on
+  // the body (a twin with the same seed keeps the tube's picture in step), so an empty room stays silent.
+  const look = { level: 40 };
+  const raw = new Float32Array(W * H), lum = new Float32Array(W * H), bg = new Float32Array(W * H);
+  const body = new Uint8Array(W * H), bodyAt = new Float64Array(W * H), mask = new Float32Array(W * H), seen = new Float32Array(W * H);
   let bgFrames = 0;
-  // The body is found on the clean picture and held like the film (0.4 to 2.5 changes a second,
-  // research/dimi-o-ballet-sound-2026-11-29.md): a pixel joins it over the touch level and leaves only under 0.6 of it,
-  // after at least HOLD_MS, so camera noise at a body's edge cannot chatter a note. The faults then act on that body (a
-  // light mask on black, faulted in step with the picture by a twin with the same seed), and the line reads the result,
-  // so an empty room stays silent however hard the faults are turned.
-  const HOLD_MS = 500, OFF_SHARE = 0.6, body = new Uint8Array(W * H), bodyAt = new Float64Array(W * H);
-  const mask = new Float32Array(W * H), seen = new Float32Array(W * H);
-  const hit = (k) => seen[k] > 127;
-  // The 1971 monitor stood on its side, so a scan line is a column here and a roll moves the frame along the reading line.
   const fault = createVideoFault({ w: W, h: H, scan: 'columns', random: mulberry32(65) });
   const faultBody = createVideoFault({ w: W, h: H, scan: 'columns', random: mulberry32(65), ink: 'light' });
   const setFault = (o) => { fault.set(o); faultBody.set(o); };
-  const raw = new Float32Array(W * H);
-  let lum = new Float32Array(W * H), dark = new Uint8Array(N), sounding = new Uint8Array(N), running = false, timer = 0, raf = 0;
-  const picked = new Float64Array(N);          // when each note was last struck, for the flash
-  // The DIMI-O marks sit in an inset, about a fifth to four fifths across (the 1971 still).
-  const cellX = (i) => Math.round(W * (0.21 + 0.6 * (i + 0.5) / N));
-
+  setFault({ rate: 0.4, reps: 0.4 });
   function grab() {
     if (camera.video.readyState < 2) return false;
     const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, want = W / H;
@@ -303,200 +204,138 @@
     sctx.save(); sctx.translate(W, 0); sctx.scale(-1, 1);          // a mirror, so walking left moves left
     sctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H);
     sctx.restore();
-    const px = sctx.getImageData(0, 0, W, H).data;
+    const px = sctx.getImageData(0, 0, W, H).data, t = performance.now();
     for (let k = 0; k < W * H; k++) raw[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
     if (bgFrames < 10) { for (let k = 0; k < W * H; k++) bg[k] = (bg[k] * bgFrames + raw[k]) / (bgFrames + 1); bgFrames++; }
-    const t = performance.now();
     for (let k = 0; k < W * H; k++) {
       const dv = Math.abs(raw[k] - bg[k]);
       if (!body[k] && dv > look.level) { body[k] = 1; bodyAt[k] = t; }
-      else if (body[k] && dv < look.level * OFF_SHARE && t - bodyAt[k] > HOLD_MS) body[k] = 0;
+      else if (body[k] && dv < look.level * 0.6 && t - bodyAt[k] > 500) body[k] = 0;
       mask[k] = body[k] ? 255 : 0;
     }
     fault.apply(raw, lum, t);
     faultBody.apply(mask, seen, t);
-    const y0 = Math.round(lineY() * (H - 1));
-    for (let i = 0; i < N; i++) {
-      let s = 0, n = 0;
-      for (let y = Math.max(0, y0 - 1); y <= Math.min(H - 1, y0 + 1); y++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { s += seen[y * W + x]; n++; }
-      dark[i] = s / n > 127 ? 1 : 0;
-    }
     return true;
   }
-
-  // The DIMI-O's 32 column memory, filled from the camera: each step the head plays the column it reaches (what the line
-  // read one turn ago, 32 steps or about 6 s back) and writes the line into it. KEEP is the chance a stored note survives
-  // being written over, so repeats thin out or, near 1, build up. Seeded, so a run can be repeated.
-  // why: plans/plan-dimi-o-gradual.md, research/dimi-o-sound-2026-11-29.md (memory from camera, thesis p. 166)
-  const COLS = 32;
-  const mem = { on: false, keep: 0.8, head: 0, at: 0, cols: Array.from({ length: COLS }, () => new Uint8Array(N)), rnd: mulberry32(1971) };
-  const back = new Uint8Array(N), live = new Uint8Array(N), both = new Uint8Array(N);
-  function step() {
-    leakStep();
-    if (!grab()) return;
-    if (bgFrames >= 10) for (let k = 0; k < W * H; k++) bg[k] += (raw[k] - bg[k]) * BG_RATE;
-    opStep();
-    ptrStep();
-    scanStep();
-    for (let i = 0; i < N; i++) live[i] = dark[i] && toneAt(i) ? 1 : 0;
-    thin(live);
-    back.fill(0);
-    if (mem.on) {
-      const col = mem.cols[mem.head];
-      for (let i = 0; i < N; i++) { back[i] = col[i]; col[i] = live[i] || (col[i] && mem.rnd() < mem.keep) ? 1 : 0; }
-      mem.head = (mem.head + 1) % COLS; mem.at = performance.now();
-    }
-    toCv();
-    const t = performance.now();
-    for (let i = 0; i < N; i++) both[i] = live[i] || back[i] ? 1 : 0;
-    thin(both);
+  /** The cells of one row the body covers, as the bar reads them. */
+  function readRow(y, out) {
+    const y0 = Math.round(y * (H - 1));
     for (let i = 0; i < N; i++) {
-      const on = both[i];
-      if (on !== sounding[i]) changes.push(t);
-      if (on !== sounding[i]) bay.send(live[i] || !on ? P.LINE_OUT : P.MEM_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: on ? 100 : 0 });
-      if (on && !sounding[i]) picked[i] = performance.now();
-      sounding[i] = on;
+      let s = 0, n = 0;
+      for (let yy = Math.max(0, y0 - 1); yy <= Math.min(H - 1, y0 + 1); yy++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { s += seen[yy * W + x]; n++; }
+      out[i] = s / n > 127 ? 1 : 0;
     }
-    while (changes.length && changes[0] < t - 5000) changes.shift();
-    vals.set('chg', (changes.length / 5).toFixed(1));
   }
-  const changes = [];
+  function thin(cells) {
+    const on = []; for (let i = 0; i < N; i++) if (cells[i]) on.push(i);
+    if (on.length <= VOICES) return;
+    const keep = new Set(Array.from({ length: VOICES }, (_, k) => on[Math.round(k * (on.length - 1) / (VOICES - 1))]));
+    for (const i of on) if (!keep.has(i)) cells[i] = 0;
+  }
 
-  // ── VCV Rack: every chord tone the line reads is a voice of Rack's poly voice (rig/m1/vcv/cv-music.vcv, /ch/5 to /ch/7) ──
-  // ch5 a pitch per chord tone (1 V/oct, 0 V at C4), ch6 a gate per chord tone, lit while the organ would sound it (the
-  // line and the memory), ch7 the share of the line that is dark, 0 to 7 V, opening the filter. A batch carries them on its
-  // first sample only, 100 times a second. The fault pulls every voice as it pulls the organ.
+  // ── one step: read the bar's row, write it into the column (what was there survives at keep), play the column ──
+  const row = new Uint8Array(N);
+  function step() {
+    if (!st.running) return;
+    st.timer = setTimeout(step, st.speed);
+    if (!grab()) return;
+    const c = st.col;
+    if (c === 0 && op.mode === 'film') { [op.name, op.t] = OP_FILM[op.idx % OP_FILM.length]; op.idx++; }
+    if (op.mode === 'off') { op.t = 0; op.name = 'F'; }
+    readRow(rowY(c), row);
+    let wrote = 0;
+    for (let i = 0; i < N; i++) {
+      const now = row[i] && toneAt(i) ? 1 : 0;
+      if (now) wrote++;
+      mem[c][i] = now || (mem[c][i] && rnd() < st.keep) ? 1 : 0;
+    }
+    if (wrote) for (let i = 0; i < N; i++) if (row[i] && toneAt(i)) bay.send(P.BAR_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: 100 });
+    played.set(mem[c]); thin(played);
+    const t = performance.now();
+    let n = 0;
+    for (let i = 0; i < N; i++) if (played[i]) { n++; struckAt[i] = t; bay.send(P.MEM_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: 100 }); }
+    toRack(t, n);
+    vals.set('step', `${c + 1}`); vals.set('chord', op.name); vals.set('notes', String(n));
+    st.col = (c + 1) % COLS;
+  }
+
+  // ── VCV Rack: the step's notes as voices (ch5 a pitch per chord tone, ch6 its gate for the struck part of the step,
+  // ch7 the notes as 0 to 7 V opening the filter); only an agent that says it takes 8 channels ──
   const TONES_AT = tone.flatMap((t, i) => (t ? [i] : []));
-  // An agent that says it has 8 channels gets the voices; an older one (4) still gets the sequence: ch1 where along the
-  // line the body is (0 to 2 V), ch2 how much of it is dark (SEQ-3's step count), ch4 a gate per step.
-  const PITCH_V = 2, DENS_V = 7, GATE_V = 10, GATE_MS = STEP_MS / 2, TAIL_MS = 300;
-  const rack = { on: false, poly: false, arp: 0, board: null, open: false, link: null, sound: null, scope: null, sent: 0, last: null, steps: [], seenAt: -Infinity };
+  const GATE_V = 10, DENS_V = 7;
+  const rack = { on: false, poly: false, board: null, open: false, link: null, sound: null, scope: null, sent: 0, last: null, step: null, an: null };
   const MAY_SEND = !SELFCHECK || q.get('board') === '1';
   const cvFrame = createCvFrame(8);
-  function toCv() {
-    let n = 0, sum = 0;
-    for (let i = 0; i < N; i++) if (dark[i] || back[i]) { n++; sum += (i + 0.5) / N; }
-    // Rack arpeggiates the chord: the lit voices, low to high, one a step, round again.
-    const cellOf = (i) => i + op.t, litCell = (c) => c >= 0 && c < N && (live[c] || back[c]);
-    const lit = TONES_AT.flatMap((i, j) => (litCell(cellOf(i)) ? [j] : [])), voices = lit.length;
-    const arp = voices ? lit[rack.arp++ % voices] : -1;
-    const at = performance.now();
-    const s = { at, on: rack.poly ? voices > 0 : n > 0, arp, dens: DENS_V * n / N, pitch: n ? PITCH_V * sum / n : null };
-    if (s.on) rack.seenAt = at;
-    rack.steps.push(s); while (rack.steps.length > 3) rack.steps.shift();
-    if (rack.on) { vals.set('pitch', !s.on ? '' : rack.poly ? String(voices) : `${s.pitch.toFixed(2)} V`); vals.set('dens', voices ? `${s.dens.toFixed(2)} V` : ''); }
+  function toRack(at, n) {
+    rack.step = { at, cells: Uint8Array.from(played), dens: DENS_V * n / VOICES };
   }
-  const stepAt = (t) => { for (let k = rack.steps.length - 1; k >= 0; k--) if (rack.steps[k].at <= t) return rack.steps[k]; return null; };
   createCvClock({
-    active: () => rack.on && rack.open && MAY_SEND && running && performance.now() - rack.seenAt < TAIL_MS,
+    active: () => rack.on && rack.open && rack.poly && MAY_SEND && st.running && !!rack.step,
     onBatch: (ts) => {
-      if (!rack.poly) { sequence(ts); return; }
-      const s = stepAt(ts[0]);
-      const first = (x) => ts.map((_, i) => (i ? null : x));
-      // a tear pulls every voice as it pulls the organ (cents / 1200 volts), noise makes each one waver
-      const f = fault.get(), pull = fault.state().tear * 0.5;
-      const wow = f.flutter * 45 / 1200 * Math.sin(2 * Math.PI * 5.5 * ts[0] / 1000);
-      const pitches = TONES_AT.map((i) => (LOW + i + op.t - 60) / 12 + pull + wow + (Math.random() * 2 - 1) * 0.05 * f.noise);
-      bay.send(P.LINE_CV, { of: 'cv', ch: 5, t: ts, v: first(pitches) });
-      // the step's voice gated for the first half of the step, so each note is struck
-      const gates = TONES_AT.map((_, j) => (s?.on && j === s.arp && ts[0] - s.at < GATE_MS ? GATE_V : 0));
-      bay.send(P.LINE_CV, { of: 'cv', ch: 6, t: ts, v: first(gates) });
-      bay.send(P.LINE_CV, { of: 'cv', ch: 7, t: ts, v: first(s?.dens ?? 0) });
+      const s = rack.step, first = (x) => ts.map((_, i) => (i ? null : x)), on = ts[0] - s.at < GATE * st.speed;
+      bay.send(P.MEM_CV, { of: 'cv', ch: 5, t: ts, v: first(TONES_AT.map((i) => (LOW + i + op.t - 60) / 12)) });
+      bay.send(P.MEM_CV, { of: 'cv', ch: 6, t: ts, v: first(TONES_AT.map((i) => (on && s.cells[i + op.t] ? GATE_V : 0))) });
+      bay.send(P.MEM_CV, { of: 'cv', ch: 7, t: ts, v: first(s.dens) });
       rackSend(cvFrame.rows());
     },
   });
-  function sequence(ts) {
-    const at = ts.map(stepAt);
-    const v = (f) => at.map((s) => (s?.on ? f(s) : null));
-    if (at.some((s) => s?.on)) {
-      const f = fault.get(), jump = fault.state().tear * 4;
-      bay.send(P.LINE_CV, { of: 'cv', ch: 1, t: ts, v: v((s) => Math.max(0, s.pitch + jump + (Math.random() * 2 - 1) * 0.4 * f.noise)) });
-      bay.send(P.LINE_CV, { of: 'cv', ch: 2, t: ts, v: v((s) => s.dens) });
-    }
-    bay.send(P.LINE_CV, { of: 'cv', ch: 4, t: ts, v: ts.map((t, i) => (at[i]?.on && t - at[i].at < GATE_MS ? GATE_V : 0)) });
-    rackSend(cvFrame.rows());
-  }
   function rackSend(rows) {
     if (!rows || !rack.board || !rack.open || !MAY_SEND) return;
-    rack.board.send(cvMessage(rows));
-    cvView.push(rows);
-    rack.sent++; rack.last = rows;
+    rack.board.send(cvMessage(rows)); rack.sent++; rack.last = rows;
   }
-  // One batch with every gate at 0 V, so a stop never leaves a voice held.
   function rackQuiet() {
-    const t = performance.now(), off = TONES_AT.map(() => 0);
-    rackSend(Array.from({ length: 10 }, (_, i) => [Math.round((t + i) * 1000) / 1000, null, null, null, 0, null, rack.poly && !i ? off : null, null, null]));
-  }
-  function rackLink(on) {
-    if (on && !rack.link) {
-      const r = bay.link(P.LINE_CV, P.RACK_IN, [], {});
-      if (r.ok) { rack.link = r.id; d.log(`${P.LINE_CV} -> ${P.RACK_IN} via relay, room ${RACK_ROOM}`); } else d.log(`${P.LINE_CV} -> ${P.RACK_IN} refused: ${r.why}`, 'bad');
-    }
-    if (!on && rack.link) { bay.unlink(rack.link); rack.link = null; }
-    pb?.refresh();
+    const t = performance.now();
+    rackSend([[Math.round(t * 1000) / 1000, null, null, null, null, null, TONES_AT.map(() => 0), null, null]]);
   }
   function rackSound(on) {
     if (on && !rack.sound) {
-      const r = bay.link(P.RACK_OUT, P.SPK, [], { site: S, via: 'relay' });
-      if (r.ok) rack.sound = r.id; else d.log(`${P.RACK_OUT} -> ${P.SPK} refused: ${r.why}`, 'warn');
-      const r2 = bay.link(P.RACK_OUT, SCOPE, [], { site: S, via: 'relay' });
-      if (r2.ok) rack.scope = r2.id;
+      const r = bay.link(P.RACK_OUT, P.SPK, [], { site: S, via: 'relay' }); if (r.ok) rack.sound = r.id;
+      const r2 = bay.link(P.RACK_OUT, SCOPE, [], { site: S, via: 'relay' }); if (r2.ok) rack.scope = r2.id;
       const pl = rack.board?.playout();
-      if (pl) { rackAn = rack.board.ctx().createAnalyser(); rackAn.fftSize = 2048; pl.connect(rackAn); }
+      if (pl) { rack.an = rack.board.ctx().createAnalyser(); rack.an.fftSize = 2048; pl.connect(rack.an); }
     }
-    if (!on && rack.sound) { bay.unlink(rack.sound); rack.sound = null; if (rack.scope) { bay.unlink(rack.scope); rack.scope = null; } rackAn = null; }
-    // While Rack plays here the organ and its hum and hiss are silent; they come back when Rack stops.
-    if (ctx) {
-      const t = ctx.currentTime, quiet = !!rack.sound;
-      bus.gain.setTargetAtTime(quiet ? 0 : BUS, t, 0.05);
-      floor.gain.setTargetAtTime(quiet || !running ? 0 : FLOOR, t, 0.05);
-    }
+    if (!on && rack.sound) { bay.unlink(rack.sound); rack.sound = null; if (rack.scope) { bay.unlink(rack.scope); rack.scope = null; } rack.an = null; }
+    // while Rack plays here the organ and its floor are silent
+    if (ctx) { const t = ctx.currentTime; bus.gain.setTargetAtTime(rack.sound ? 0 : 1, t, 0.05); floor.gain.setTargetAtTime(rack.sound || !st.running ? 0 : FLOOR, t, 0.05); }
     pb?.refresh();
   }
   async function rackOn() {
-    rack.on = true; rackLink(true);
-    if (!MAY_SEND) d.log('A check is running, so nothing goes to the Mac. Add ?board=1 to let it through', 'warn');
-    if (!rack.board) {
-      let open; const opened = new Promise((r) => { open = r; });
-      rack.board = createBoard({ room: RACK_ROOM, of: 'studio Mac', showName: false, log: (l, k) => d.log(l, k), onOpen: () => open(true) });
-      d.log(`Reaching ${RACK_ROOM}`);
-      const ok = await Promise.race([opened, new Promise((r) => setTimeout(() => r(false), 8000))]);
-      if (!rack.on) return;
-      if (!ok) { d.log(`The relay did not open ${RACK_ROOM} within eight seconds`, 'warn'); return; }
-      rack.open = true;
-      const st = MAY_SEND ? await rack.board.ask({ type: 'cv.get' }, 'cv.state', 6000) : null;
-      if (!rack.on) return;
-      rack.poly = (st?.channels ?? 4) >= 8;
-      if (st) d.log(rack.poly ? 'The Mac takes 8 channels: every chord tone on the line is a voice in Rack' : 'The Mac\'s agent takes 4 channels: the line plays the sequence');
-      if (MAY_SEND && !st) d.log(`Nothing answers cv.get in ${RACK_ROOM}: the studio Mac is away`, 'warn');
-      else if (st && !st.rack) d.log('VCV Rack is not open on the Mac: open it from /remote/vcv/, then the body plays it', 'warn');
-      else if (st) {
-        d.log('VCV Rack is open on the Mac: cross the line');
-        await rack.board.startAudio();
-        const r = await rack.board.ask({ type: 'audio.start', node: 'rack', source: 'rack' }, 'audio.started', 8000);
-        if (!rack.on) return;
-        if (r?.ok) { rackSound(true); d.log('Rack\'s sound comes back here'); }
-        else d.log(`The Mac could not send Rack's sound${r?.reason ? `: ${r.reason}` : ''}`, 'warn');
-      }
-    }
-  }
-  function rackOff(why = 'Rack off') {
+    rack.on = true;
+    const r = bay.link(P.MEM_CV, P.RACK_IN, [], {});
+    if (r.ok) rack.link = r.id; else d.log(`${P.MEM_CV} -> ${P.RACK_IN} refused: ${r.why}`, 'bad');
+    pb.refresh();
+    if (!MAY_SEND) { d.log('A check is running, so nothing goes to the Mac. Add ?board=1 to let it through', 'warn'); return; }
+    let open; const opened = new Promise((res) => { open = res; });
+    rack.board = createBoard({ room: RACK_ROOM, of: 'studio Mac', showName: false, log: (l, k) => d.log(l, k), onOpen: () => open(true) });
+    d.log(`Reaching ${RACK_ROOM}`);
+    const ok = await Promise.race([opened, new Promise((res) => setTimeout(() => res(false), 8000))]);
     if (!rack.on) return;
-    rack.on = false; rackLink(false);
+    if (!ok) { d.log(`The relay did not open ${RACK_ROOM} within eight seconds`, 'warn'); return; }
+    rack.open = true;
+    const s = await rack.board.ask({ type: 'cv.get' }, 'cv.state', 6000);
+    if (!rack.on) return;
+    if (!s) { d.log(`Nothing answers cv.get in ${RACK_ROOM}: the studio Mac is away`, 'warn'); return; }
+    rack.poly = (s.channels ?? 4) >= 8;
+    if (!rack.poly) { d.log('The Mac\'s agent takes 4 channels; the ballet needs 8 (rig/m1/update-rack.sh)', 'warn'); return; }
+    if (!s.rack) { d.log('VCV Rack is not open on the Mac', 'warn'); return; }
+    await rack.board.startAudio();
+    const a = await rack.board.ask({ type: 'audio.start', node: 'rack', source: 'rack' }, 'audio.started', 8000);
+    if (!rack.on) return;
+    if (a?.ok) { rackSound(true); d.log('Rack plays the loop; its sound comes back here'); }
+    else d.log(`The Mac could not send Rack's sound${a?.reason ? `: ${a.reason}` : ''}`, 'warn');
+  }
+  function rackOff() {
+    if (!rack.on) return;
+    rack.on = false;
+    if (rack.link) { bay.unlink(rack.link); rack.link = null; }
     if (rack.board) { rackQuiet(); const b = rack.board; if (rack.sound) b.send({ type: 'audio.stop', node: 'rack' }); setTimeout(() => b.close(), 300); }
-    rackSound(false);
-    rack.board = null; rack.open = false;
-    vals.set('pitch', ''); vals.set('dens', '');
-    d.log(`${why}: the gate is at 0 V and the room is left`);
+    rackSound(false); rack.board = null; rack.open = false;
+    d.log('Rack off');
   }
 
-  // The monitor, as the 1971 still: the camera picture in continuous blue tones (dark backdrop, lit floor), the DIMI-O
-  // marks in an inset about half the screen wide (the 48 rows do not fill it), each chord tone a thin double line with a
-  // hook at the top, bright only where the picture is dark, the parked pointer a thick dark band across the inset with
-  // light rungs where a note sounds; then the tube face.
-  // why: research/dimi-o-picture-2026-11-29.md
-  const TW = tube.width, TH = tube.height, TOP = 0.2;
-  // The film's tones, read off the still: navy grey shadow, pale blue middle, near white floor, little saturation.
+  // ── the monitor: the camera in the film's blue tones, the chord lines, the stored loop drawn on them (a dot where a
+  // column holds a note, at the row that wrote it), the bar on the row being read, then the tube face ──
+  const TW = tube.width, TH = tube.height;
   const TONES = [[34, 40, 70], [92, 112, 176], [168, 190, 236], [226, 236, 252]];
   const shade = (v) => {
     const t = Math.min(1, Math.max(0, (v - 12) / 215)) * (TONES.length - 1), i = Math.min(TONES.length - 2, Math.floor(t)), k = t - i;
@@ -509,47 +348,30 @@
     tctx.imageSmoothingEnabled = true;
     tctx.drawImage(off, 0, 0, TW, TH);
   }
-  function marks(live) {
-    const sx = TW / W, sy = TH / H, yBar = lineY() * TH, band = 0.03 * TH, lw = 3;
-    tctx.fillStyle = 'rgb(232 242 255)';
+  function marks() {
+    const sx = TW / W, y0 = rowY(0) * TH, y1 = rowY(COLS - 1) * TH, lw = 2, band = 0.022 * TH;
     for (let i = 0; i < N; i++) {
       if (!toneAt(i)) continue;
       const x = cellX(i) * sx;
-      for (let y = Math.round(TOP * TH); y < yBar; y += 2) {
-        if (live && !hit(Math.min(H - 1, Math.floor(y / sy)) * W + cellX(i))) continue;
-        tctx.fillRect(x - lw / 2, y, lw, 2);
-      }
-      tctx.fillRect(x - lw / 2, TOP * TH, lw + 5, 2.5);
+      tctx.fillStyle = 'rgb(232 242 255 / 0.35)'; tctx.fillRect(x - lw / 2, y0, lw, y1 - y0);
+      tctx.fillStyle = 'rgb(232 242 255)';
+      for (let c = 0; c < COLS; c++) if (mem[c][i]) tctx.fillRect(x - 3, rowY(c) * TH - 3, 6, 6);
     }
-    const x0 = cellX(0) * sx - 0.01 * TW, x1 = cellX(N - 1) * sx + 0.01 * TW;
-    tctx.fillStyle = 'rgb(38 52 104)'; tctx.fillRect(x0, yBar - band / 2, x1 - x0, band);
-    tctx.fillStyle = 'rgb(232 242 255)';
-    // A pick, as it is heard: a rung flashes when its note starts and fades to a steady light while it is held, and its
-    // line glows just above the bar.
+    const yb = rowY((st.col + COLS - 1) % COLS) * TH, x0 = cellX(0) * sx - 0.01 * TW, x1 = cellX(N - 1) * sx + 0.01 * TW;
+    tctx.fillStyle = 'rgb(38 52 104 / 0.85)'; tctx.fillRect(x0, yb - band / 2, x1 - x0, band);
     const t = performance.now();
     for (let i = 0; i < N; i++) {
-      if (!sounding[i]) continue;
-      const k = Math.max(0, 1 - (t - picked[i]) / STEP_MS), x = cellX(i) * sx;
-      tctx.fillStyle = `rgb(232 242 255 / ${0.45 + 0.55 * k})`;
-      tctx.fillRect(x - lw / 2 - k * 2, yBar - band / 2, lw + k * 4, band);
-      const g = tctx.createLinearGradient(0, yBar - band / 2 - 0.12 * TH, 0, yBar - band / 2);
-      g.addColorStop(0, 'rgb(232 242 255 / 0)'); g.addColorStop(1, `rgb(232 242 255 / ${0.7 * k})`);
-      tctx.fillStyle = g; tctx.fillRect(x - lw / 2 - 3, yBar - band / 2 - 0.12 * TH, lw + 6, 0.12 * TH);
+      const k = Math.max(0, 1 - (t - struckAt[i]) / st.speed);
+      if (!k) continue;
+      tctx.fillStyle = `rgb(232 242 255 / ${k})`; tctx.fillRect(cellX(i) * sx - 4, yb - band / 2, 8, band);
     }
   }
-  // The 1971 tube face: sides and edges bowed slightly out, big rounded corners, the picture darker towards the edges.
   function face() {
     const L = TW * 0.05, R = TW * 0.95, T = TH * 0.035, B = TH * 0.965, r = TW * 0.11, bx = TW * 0.018, by = TH * 0.01;
     const p = new Path2D();
-    p.moveTo(L + r, T);
-    p.quadraticCurveTo(TW / 2, T - by, R - r, T);
-    p.quadraticCurveTo(R, T, R, T + r);
-    p.quadraticCurveTo(R + bx, TH / 2, R, B - r);
-    p.quadraticCurveTo(R, B, R - r, B);
-    p.quadraticCurveTo(TW / 2, B + by, L + r, B);
-    p.quadraticCurveTo(L, B, L, B - r);
-    p.quadraticCurveTo(L - bx, TH / 2, L, T + r);
-    p.quadraticCurveTo(L, T, L + r, T);
+    p.moveTo(L + r, T); p.quadraticCurveTo(TW / 2, T - by, R - r, T); p.quadraticCurveTo(R, T, R, T + r);
+    p.quadraticCurveTo(R + bx, TH / 2, R, B - r); p.quadraticCurveTo(R, B, R - r, B); p.quadraticCurveTo(TW / 2, B + by, L + r, B);
+    p.quadraticCurveTo(L, B, L, B - r); p.quadraticCurveTo(L - bx, TH / 2, L, T + r); p.quadraticCurveTo(L, T, L + r, T);
     return p;
   }
   const FACE = face();
@@ -561,107 +383,76 @@
     tctx.fillStyle = 'rgb(14 15 19)'; tctx.fill(bezel, 'evenodd');
   }
   function draw() {
-    raf = requestAnimationFrame(draw);
-    if (!running || !grab()) { idle(); return; }
-    picture(); marks(true); glass();
-  }
-  function idle() {
-    const g = tctx.createLinearGradient(0, 0, 0, TH);
-    g.addColorStop(0, 'rgb(34 40 70)'); g.addColorStop(0.55, 'rgb(92 112 176)'); g.addColorStop(0.75, 'rgb(190 208 244)'); g.addColorStop(1, 'rgb(226 236 252)');
-    tctx.fillStyle = g; tctx.fillRect(0, 0, TW, TH);
-    marks(false); glass();
+    requestAnimationFrame(draw);
+    if (st.running && camera.video.readyState >= 2) { grab(); picture(); }
+    else {
+      const g = tctx.createLinearGradient(0, 0, 0, TH);
+      g.addColorStop(0, 'rgb(34 40 70)'); g.addColorStop(0.55, 'rgb(92 112 176)'); g.addColorStop(0.75, 'rgb(190 208 244)'); g.addColorStop(1, 'rgb(226 236 252)');
+      tctx.fillStyle = g; tctx.fillRect(0, 0, TW, TH);
+    }
+    marks(); glass();
   }
 
-  // ── the scope: what the speakers play, the organ or Rack's sound while it plays here; a window from a rising zero crossing ──
-  const WINDOW = 512, FULL = 0.25, sbuf = new Float32Array(2048);
-  let listening = null;
+  // ── the scope: what the speakers play ──
   const wave = createWaveShape({ reason: null, colour: '--hi', height: 120, name: '', show: 'wave' });
-  const spec = createWaveShape({ reason: null, colour: '--hi', height: 120, name: '', show: 'spectrum' });
-  const scopes = el('div', 'bl-scopes'); scopes.append(wave.el, spec.el);
-  // What goes out to Rack, as sent: each voice a bar at its pitch while its gate is open (ch5, ch6), the density on ch7;
-  // an older agent gets the sequence (ch1 pitch, ch2 steps, ch4 gate), drawn as lines.
-  const cvView = createCvView({ name: 'cv to m1-vcv', height: 120, voices: { pitch: 5, gate: 6 }, range: [-1.8, 3.4],
-    lines: [{ ch: 7, name: 'density', min: 0, max: 7 }, { ch: 1, name: 'pitch', min: 0, max: 2 }, { ch: 2, name: 'steps', min: 0, max: 7 }, { ch: 4, name: 'gate', min: 0, max: 10 }] });
+  const sbuf = new Float32Array(2048);
   setInterval(() => {
-    const an = rack.sound ? rackAn : organAn;
-    if (!an || (!running && !rack.sound)) return;
-    if (an !== listening) { listening = an; spec.listen(an); }
+    const an = rack.sound ? rack.an : organAn;
+    if (!an || (!st.running && !rack.sound)) return;
     an.getFloatTimeDomainData(sbuf);
-    let i0 = 0;
-    for (let i = 1; i < sbuf.length - WINDOW; i++) if (sbuf[i - 1] < 0 && sbuf[i] >= 0) { i0 = i; break; }
-    wave.set({ points: Array.from(sbuf.subarray(i0, i0 + WINDOW), (v) => Math.max(-1, Math.min(1, v / FULL))), reason: '', name: rack.sound ? 'Rack' : 'organ' });
-    spec.set({ name: 'spectrum' });
+    let i0 = 0; for (let i = 1; i < sbuf.length - 512; i++) if (sbuf[i - 1] < 0 && sbuf[i] >= 0) { i0 = i; break; }
+    wave.set({ points: Array.from(sbuf.subarray(i0, i0 + 512), (v) => Math.max(-1, Math.min(1, v / 0.25))), reason: '', name: rack.sound ? 'Rack' : 'organ' });
   }, 33);
-
-  // Drag on the monitor to move the line, as the tape line on the stage.
-  tube.addEventListener('pointerdown', (e) => {
-    const move = (ev) => { const r = tube.getBoundingClientRect(); look.line = Math.min(0.97, Math.max(0.03, (ev.clientY - r.top) / r.height)); kLine.set(Math.round(look.line * 100)); };
-    move(e); tube.setPointerCapture(e.pointerId);
-    tube.onpointermove = move; tube.onpointerup = () => { tube.onpointermove = null; };
-  });
 
   async function start() {
     organ(); await ctx.resume(); floor.gain.setTargetAtTime(FLOOR, ctx.currentTime, 0.05);
     await camera.start();
-    bgFrames = 0;
-    running = true; patch(true);
-    timer = setInterval(step, STEP_MS);
-    play.set('stop', 'stop'); d.log('camera and organ on: the empty room is learned now, then touch the line');
+    bgFrames = 0; st.col = 0; op.idx = 0; st.running = true; patch(true);
+    st.timer = setTimeout(step, 600);
+    play.set('stop', 'stop'); d.log('the empty room is learned now; then walk through it');
   }
   function stop() {
-    running = false; clearInterval(timer);
+    st.running = false; clearTimeout(st.timer);
     if (floor) floor.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
-    leakStep();
-    scanStep();
-    for (let i = 0; i < N; i++) if (sounding[i]) { bay.send(P.LINE_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: 0 }); sounding[i] = 0; }
     if (rack.on) rackQuiet();
     patch(false); camera.stop();
     play.set('play', 'start the camera and the organ'); d.log('stopped');
   }
-  addEventListener('pagehide', () => { if (running) stop(); rackOff('page closed'); });
+  addEventListener('pagehide', () => { if (st.running) stop(); rackOff(); });
 
-  const play = createIconButton({ icon: 'play', label: 'start the camera and the organ', onPress: () => (running ? stop() : start()) });
-  const kLine = createKnob({ label: 'line', min: 3, max: 97, step: 1, value: Math.round(look.line * 100), unit: '%',
-    title: 'how far down the picture the reading line lies', onInput: (v) => { look.line = v / 100; } });
-  const kLevel = createKnob({ label: 'touch', min: 5, max: 120, step: 1, value: look.level,
-    title: 'how much a cell must differ from the empty room to play', onInput: (v) => { look.level = v; } });
-  const top = el('div', 'bl-top'); top.append(play.el, el('span', 'cc-say', 'Cross the line. Where you cross it is the pitch.'));
-  const memT = createToggle({ label: 'memory', checked: false, title: 'the line is written into 32 columns and comes back one turn later',
-    onChange: (on) => { mem.on = on; if (!on) for (const c of mem.cols) c.fill(0); mem.head = 0; if (running) { patch(false); patch(true); } d.log(on ? 'memory on, 32 steps' : 'memory off and cleared'); } });
-  const kKeep = createKnob({ label: 'keep', min: 0, max: 1, step: 0.01, value: mem.keep, title: 'the chance a remembered note survives the next turn', onInput: (v) => { mem.keep = v; } });
-  const rackT = createToggle({ label: 'rack', checked: false, title: 'send the body as CV to VCV Rack on the studio Mac (joins room m1-1)',
+  // ── controls ──
+  const play = createIconButton({ icon: 'play', label: 'start the camera and the organ', onPress: () => (st.running ? stop() : start()) });
+  const top = el('div', 'bl-top'); top.append(play.el, el('span', 'cc-say', 'Step off, press play, then walk through the room.'));
+  const speed = createChoice({ label: 'speed', options: SPEEDS.map(([name, ms]) => [ms, name]), at: 2,
+    title: (ms) => `a step every ${ms} ms, a loop in ${(ms * COLS / 1000).toFixed(1)} s`, onPick: (ms) => { st.speed = ms; } });
+  const kKeep = createKnob({ label: 'keep', min: 0, max: 1, step: 0.01, value: st.keep,
+    title: 'how much of the loop survives where nobody is now: 0 forgets at once, 1 never', onInput: (v) => { st.keep = v; } });
+  const kTouch = createKnob({ label: 'touch', min: 5, max: 120, step: 1, value: look.level,
+    title: 'how much the picture must differ from the empty room to count as a body', onInput: (v) => { look.level = v; } });
+  const opChoice = createChoice({ label: 'chord', options: [['off', 'F'], ['film', 'film']], at: 1,
+    title: (v) => (v === 'off' ? 'always F' : 'the film\'s progression, a chord a loop'), onPick: (v) => { op.mode = v; op.idx = 0; } });
+  const rackT = createToggle({ label: 'rack', checked: false, title: 'play the loop on VCV Rack on the studio Mac too (room m1-1)',
     onChange: (on) => (on ? rackOn() : rackOff()) });
-  const faultKnob = (k, title) => createKnob({ label: k, min: 0, max: 100, step: 1, value: 0, unit: '%', title,
-    onInput: (v) => setFault({ [k]: v / 100 }) });
-  const kHold = createKnob({ label: 'hold', min: 0, max: 100, step: 1, value: 35, unit: '%',
-    title: 'the pointer: parked at 0, above it the line scans down the room in 32 steps, faster as it rises',
-    onInput: (v) => { ptr.rate = v / 100; if (!v) ptr.at = 0; } });
-  const kEcho = faultKnob('echo', 'the picture again some lines later: the chord gets a copy a fixed interval up');
-  const kReps = faultKnob('reps', 'how many copies the echo makes, 1 to 6, each further along and fainter');
-  const kHum = faultKnob('hum', 'hum bars: a ground loop puts light and dark bands in the picture and bends it');
-  const kBeat = faultKnob('beat', 'how fast the hum bars roll, 0.1 to 10 a second');
-  const kFlutter = faultKnob('flutter', 'tape flutter: the frame jitters along the line and the pitch wavers');
-  const kTear = faultKnob('tear', 'how far a tear throws the lines, and pulls the pitch');
-  const kRate = faultKnob('rate', 'how often a tear comes, once in 5 s to 4 a second');
-  const kRoll = faultKnob('roll', 'the vertical hold slips and the frame rolls through its black bar');
-  const opChoice = createChoice({ label: 'operator', options: [['off', 'off'], ['film', 'film'], ['follow', 'follow']], at: 0,
-    title: (v) => ({ off: 'the floor chord, no operator', film: 'the film\'s progression, a chord every 12 s', follow: 'your place along the line picks F, B flat or C' })[v],
-    onPick: (v) => { op.mode = v; op.at = 0; op.idx = 0; d.log(v === 'off' ? 'operator off: the floor chord' : v === 'film' ? 'operator: the film\'s progression, a chord every 12 s' : 'operator follows you: left F, middle B flat, right C'); } });
-  const kScan = createKnob({ label: 'scan', min: 0, max: 1, step: 0.01, value: scan.level, title: 'the line heard: the picture along the reading line as a waveform under the organ', onInput: (v) => { scan.level = v; } });
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, kScan.el, memT.el, kKeep.el, rackT.el, opChoice.el);
-  // the video faults, their own row under the monitor they act on
-  const faults = el('div', 'bl-knobs bl-faults'); faults.append(kHold.el, kTear.el, kRate.el, kRoll.el, kEcho.el, kReps.el, kHum.el, kBeat.el, kFlutter.el);
+  const faultKnob = (k, title) => createKnob({ label: k, min: 0, max: 100, step: 1, value: 0, unit: '%', title, onInput: (v) => setFault({ [k]: v / 100 }) });
+  const faults = el('div', 'bl-knobs bl-faults');
+  faults.append(faultKnob('tear', 'lines lose sync and are thrown along: parts of the body land on other notes').el,
+    faultKnob('roll', 'the frame rolls along the line: the body\'s notes slide up through the chord').el,
+    faultKnob('echo', 'the picture again some lines later: every note gets a copy a fixed interval up').el);
+  const knobs = el('div', 'bl-knobs'); knobs.append(speed.el, kKeep.el, kTouch.el, opChoice.el, rackT.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
-    values: [{ key: 'chord', label: 'chord', reserve: 2 }, { key: 'chg', label: 'changes/s', reserve: 4 }, { key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
+    values: [{ key: 'step', label: 'step', reserve: 2 }, { key: 'chord', label: 'chord', reserve: 2 }, { key: 'notes', label: 'notes', reserve: 1 }] });
   const vals = panel.values;
-  const pb = createPatchbay(bay, {
-    flowing: (l, medium) => (l.from.startsWith(`${VCV}:`) && l.to.startsWith(`${VCV}:`) ? !!rack.sound
-      : running && (medium === 'audio' || medium === 'video' || (l.to === P.RACK_IN && rack.open && rack.sent > 0))) });
+  const pb = createPatchbay(bay, { flowing: (l, medium) => (l.from.startsWith(`${VCV}:`) && l.to.startsWith(`${VCV}:`) ? !!rack.sound
+    : l.to === P.RACK_IN ? rack.open && rack.sent > 0 : st.running && (medium === 'audio' || medium === 'video' || medium === 'midi')) });
   panel.el.classList.add('bl-mon');
   const monRow = el('div', 'bl-monrow'); monRow.append(panel.el, faults);
-  d.stack.add(top, monRow, scopes, cvView.el, knobs, pb.el);
+  d.stack.add(top, monRow, knobs, wave.el, pb.el);
   draw();
-  window.__demo.ballet = { hold: (v) => { ptr.rate = v; if (!v) ptr.at = 0; return lineY(); }, operator: (m) => { op.mode = m; op.at = 0; op.idx = 0; return op.name; }, chord: () => op.name, cv: cvView, rack: (on) => rackT.set(on), rackOn: () => rack.on, rackOpen: () => rack.open, sent: () => rack.sent, last: () => rack.last,
-    steps: () => rack.steps.map((s) => ({ ...s })), fault: (o) => (o ? setFault(o) : fault.get()), links: () => bay.links().map((l) => `${l.from} -> ${l.to}`), dark: () => Array.from(dark), look: (o) => Object.assign(look, o), tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
+  window.__demo.ballet = {
+    running: () => st.running, col: () => st.col, played: () => Array.from(played), stored: () => mem.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0),
+    keep: (v) => { st.keep = v; kKeep.set(v); }, speed: (ms) => { st.speed = ms; }, look: (o) => Object.assign(look, o),
+    fault: (o) => (o ? setFault(o) : fault.get()), operator: (m) => { op.mode = m; op.idx = 0; }, chord: () => op.name,
+    rack: (on) => rackT.set(on), rackOn: () => rack.on, sent: () => rack.sent, links: () => bay.links().map((l) => `${l.from} -> ${l.to}`),
+  };
   d.ready();
 </script>
