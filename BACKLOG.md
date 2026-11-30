@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: more droney lows**~~ DONE 2026-11-30. Said: *"more droeny lows"*. Low plucks swell over up to 0.3 s and ring about 5 s; the tone under a low hand about twice as loud and slower to let go. Also open: Rack not heard because the M1's lid is closed (the built-in speakers, Rack's device and the tap's clock, stop); asked the owner to open the lid or allow a virtual default output; hand model asked (*"do hand model"*), waiting.
+
 - ~~**/remote/dance/: the low part droney; Rack not on the Mac speakers**~~ DONE 2026-11-30. Said: *"lower part should me more drnoy"* and *"rack: do not want its spekaer oputpu"* (the M1 output muted; its process tap still sends Rack's sound to the page). Low hand: slower attack, ring to about 2.5 s, the soft tone louder and steadier.
 
 - ~~**/remote/dance/: stop Rack; the filter more open upwards**~~ DONE 2026-11-30. Asked: *"stop rack"* (quit on the M1) and *"upwards more open filter?"*: a pluck opens from about 400 Hz (hand low) to about 8 kHz (hand high) and settles at 300 Hz to 3 kHz, not a fixed 380; the tone 300 Hz to 4.8 kHz.
