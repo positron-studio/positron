@@ -31,6 +31,7 @@ export const CONCEPTS = [
   { id: 'remote/piano', title: 'Piano and Rhodes on Pi', say: 'A piano and a Rhodes on a Pi in another building, played from here over the relay or direct.' },
   { id: 'remote/live', title: 'Live on Mac', say: 'Keys here play Ableton Live on the studio Mac. Its sound comes back over the relay.' },
   { id: 'remote/vcv', title: 'Rack on Mac', say: 'Four CVs from here play VCV Rack on the studio Mac. Its sound, gate, pitch and window come back.' },
+  { id: 'remote/dance', title: 'DIMI dance', say: 'Everyone who opens it dances into one DIMI memory. The bodies overlap and the memory plays them.' },
   { id: 'remote/plaits', title: 'Plaits on Pi', say: "Emilie Gillet's Plaits running on a Pi in another building. Play it and turn its knobs from here." },
   { id: 'devices/text', title: 'Text on Pi screen', say: 'Type a line and it shows on a small screen on the Pi. Its four keys show up here.' },
   { id: 'devices/dots', title: 'Dots on Pi screen', say: 'A short score plays as rings of dots on the Pi\'s small screen, the dot piano of the Pico.' },
