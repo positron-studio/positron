@@ -704,6 +704,74 @@ export function captureTrace(buf, from, len, points = 512) {
   return out;
 }
 
+/**
+ * CV as it goes out: rows `[t, ch1 .. chN]` (t in ms on performance.now's clock, a value, an array per voice, or null
+ * to hold the last), drawn over the last `seconds`. `voices: { pitch, gate }` names a poly pair: each voice is a bar at
+ * its pitch (volts up the height, `range`) while its gate is over 1 V. `lines` are plain channels, each on its own
+ * scale: { ch, name, min, max }. Repaints only while something arrived in the window.
+ */
+export function createCvView({ host, height = 120, seconds = 4, voices = null, lines = [], range = [-2, 4],
+                               name = 'cv', ground = '--card2' } = {}) {
+  const f = figure({ host, cls: 'pos-sv-cv', height, label: `${name}, the last ${seconds} s`, ground });
+  const VALUE = '#9ad16b';                       // the value medium's colour in the patchbay (MEDIUM_COLOURS)
+  const held = [], seen = new Set(), PAD = 8;
+  let pitch = [], gate = [], raf = 0, lastAt = -Infinity;
+  const win = seconds * 1000;
+  function push(rows) {
+    if (!Array.isArray(rows)) return;
+    for (const r of rows) {
+      if (!Array.isArray(r) || !Number.isFinite(r[0])) continue;
+      const e = { t: r[0], v: {} };
+      if (voices) {
+        if (Array.isArray(r[voices.pitch])) pitch = r[voices.pitch];
+        if (Array.isArray(r[voices.gate])) gate = r[voices.gate];
+        e.p = pitch; e.g = gate;
+      }
+      for (const L of lines) { if (Number.isFinite(r[L.ch])) { e.v[L.ch] = r[L.ch]; seen.add(L.ch); } }
+      held.push(e);
+    }
+    lastAt = performance.now();
+    while (held.length && held[0].t < lastAt - win - 500) held.shift();
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+  function tick() {
+    raf = 0;
+    f.paint();
+    if (performance.now() - lastAt < win) raf = requestAnimationFrame(tick);
+  }
+  f.setDraw(() => {
+    const { W, H, ctx, C } = f;
+    const now = performance.now(), yTop = PAD, yBot = H - PAD - 10;
+    const x = (t) => PAD + (1 - (now - t) / win) * (W - PAD * 2);
+    const yV = (v) => yBot - ((v - range[0]) / (range[1] - range[0])) * (yBot - yTop);
+    if (voices) for (let i = 0; i < held.length; i++) {
+      const e = held[i], x0 = Math.max(PAD, x(e.t)), x1 = Math.min(W - PAD, x(held[i + 1]?.t ?? now));
+      if (x1 <= PAD) continue;
+      ctx.fillStyle = VALUE;
+      for (let j = 0; j < e.g.length; j++) if (e.g[j] > 1 && Number.isFinite(e.p[j])) ctx.fillRect(x0, yV(e.p[j]) - 1.5, Math.max(1, x1 - x0), 3);
+    }
+    for (const L of lines) {
+      if (!seen.has(L.ch)) continue;
+      const yL = (v) => yBot - ((v - L.min) / (L.max - L.min)) * (yBot - yTop);
+      ctx.strokeStyle = C.ink; ctx.lineWidth = 1; ctx.beginPath();
+      let on = false, last = null;
+      for (const e of held) {
+        const v = e.v[L.ch] ?? last; last = v;
+        if (!Number.isFinite(v)) continue;
+        const xx = Math.max(PAD, x(e.t)), yy = yL(Math.max(L.min, Math.min(L.max, v)));
+        if (on) ctx.lineTo(xx, yy); else { ctx.moveTo(xx, yy); on = true; }
+      }
+      ctx.stroke();
+    }
+    const foot = H - 4;
+    f.say(name, PAD, foot, { colour: voices ? VALUE : C.faint, room: W / 2 });
+    const names = lines.filter((L) => seen.has(L.ch)).map((L) => L.name).join(', ');
+    f.say(names ? `${names}, ${seconds} s` : `${seconds} s`, W - PAD, foot, { align: 'right', room: W / 2 - PAD });
+  });
+  f.resize(); f.paint();
+  return { el: f.wrap, push, clear: () => { held.length = 0; seen.clear(); f.paint(); }, probe: () => ({ rows: held.length, paints: f.paints }) };
+}
+
 export function createWaveShape({ host, label = '', height = 96, name = '', ground = '--card2',
                                   shape, duty = 0.5, reason = '', cycles = 2,
                                   points, colour = '--dim', over = null, axes = null, trail: trailOpt = 0,
