@@ -219,7 +219,6 @@
   function step() {
     leakStep();
     if (!grab()) return;
-    toCv();
     for (let i = 0; i < N; i++) live[i] = dark[i] && tone[i] ? 1 : 0;
     back.fill(0);
     if (mem.on) {
@@ -227,6 +226,7 @@
       for (let i = 0; i < N; i++) { back[i] = col[i]; col[i] = live[i] || (col[i] && mem.rnd() < mem.keep) ? 1 : 0; }
       mem.head = (mem.head + 1) % COLS; mem.at = performance.now();
     }
+    toCv();
     for (let i = 0; i < N; i++) {
       const on = live[i] || back[i] ? 1 : 0;
       if (on !== sounding[i]) bay.send(live[i] || !on ? P.LINE_OUT : P.MEM_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: on ? 100 : 0 });
@@ -245,7 +245,8 @@
   const cvFrame = createCvFrame();
   function toCv() {
     let n = 0, sum = 0;
-    for (let i = 0; i < N; i++) if (dark[i]) { n++; sum += (i + 0.5) / N; }
+    // the line and what the memory plays back, so an echo still clocks Rack after the body has gone
+    for (let i = 0; i < N; i++) if (dark[i] || back[i]) { n++; sum += (i + 0.5) / N; }
     const at = performance.now();
     const s = n ? { at, on: true, pitch: PITCH_V * sum / n, dens: DENS_V * n / N } : { at, on: false, pitch: null, dens: null };
     if (n) rack.seenAt = at;
@@ -259,7 +260,9 @@
       const at = ts.map(stepAt);
       const v = (f) => at.map((s) => (s?.on ? f(s) : null));
       if (at.some((s) => s?.on)) {
-        bay.send(P.LINE_CV, { of: 'cv', ch: 1, t: ts, v: v((s) => s.pitch) });
+        // the fault leaks into the pitch CV as it does into the organ: noise as jitter, a tear as a jump (Rack quantizes it)
+        const f = fault.get(), jump = fault.state().tear * 4;
+        bay.send(P.LINE_CV, { of: 'cv', ch: 1, t: ts, v: v((s) => Math.max(0, s.pitch + jump + (Math.random() * 2 - 1) * 0.4 * f.noise)) });
         bay.send(P.LINE_CV, { of: 'cv', ch: 2, t: ts, v: v((s) => s.dens) });
       }
       bay.send(P.LINE_CV, { of: 'cv', ch: 4, t: ts, v: ts.map((t, i) => (at[i]?.on && t - at[i].at < GATE_MS ? GATE_V : 0)) });
