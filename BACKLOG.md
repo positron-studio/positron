@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/devices/ballet/: Rack's modules on their own site, m1-vcv**~~ DONE 2026-11-30. Asked: *"m1:vcv:vco or m1:vcv-vco or m1-vcv:vco?"*, recommended m1-vcv:vco (a program with parts is its own site, as cf-relay, cf-store, cf-edgecast; ids stay site:node:port), answered *"yes"*. /remote/vcv/ split not yet asked for.
+
 - ~~**/devices/ballet/: Rack split up in the patchbay**~~ DONE 2026-11-30. Asked: *"can we split rack up in the patchbay?"*. m1:rack becomes the poly voice's modules on site m1: osc (cvOSCcv), vco (square and sub saw), env (ADSR), vcf, vca, delay; the CV to vco, env and vcf, audio vco to vcf to vca to delay to the speakers, the envelope into the vca. (The hum/flutter commit is deployed, 6a1f286c; Rack reloaded with the thicker voice on the owner's "restart": 21 modules, 33 cables, cv.state channels 8.)
 
 - ~~**Rack: the ballet's voice is too thin and glassy**~~ DONE (2026-11-30). Said: *"vcv sound is too thin and glassy"*. The poly voice is one square VCO into a resonant VCF: add a saw an octave down and a little flat under every voice, lower the cutoff, take the resonance out, some drive, a softer attack. rig/m1/vcv/make-music.mjs, then rig/m1/update-rack.sh.
