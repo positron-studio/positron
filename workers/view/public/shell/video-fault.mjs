@@ -13,8 +13,9 @@
  * @param o.scan     'rows' (a line is a row, the frame runs top to bottom) or 'columns' (a monitor on its side:
  *                   a line is a column, the frame runs left to right)
  * @param o.random   a 0..1 source, Math.random by default (pass a seeded one for repeatable checks)
- * @returns { set({ noise, tear, rate, hold, roll, echo, reps, hum, flutter, pump, drop }), get(), apply(src, dst, nowMs), idle(), state() }
+ * @returns { set({ noise, tear, rate, hold, roll, echo, reps, hum, beat, flutter, pump, drop }), get(), apply(src, dst, nowMs), idle(), state() }
  *   tear: how far a tear throws the lines, up to 0.6 of a line; rate: how often, 0.2 to 4 a second
+ *   hum: the bars' contrast and bend; beat: their speed, the slip between mains and field, 0.1 to 10 a second
  *   echo: how far the copy lands, up to 48 lines; reps: 1 to 6 copies, each one echo further and fainter
  *   state(): { tear: the current tear's shift as a share of a line, -0.5 to 0.5; hz: the frame rate the slipping hold
  *   runs at, 50 when held }, for whatever wants the fault to leak into sound
@@ -25,12 +26,12 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
   const at = across ? (line, k) => k * w + line : (line, k) => line * w + k;
   const BLANK = Math.round(LINES * 0.08);                      // the vertical blanking interval, in lines
   const HBLANK = Math.round(LEN * 0.19);                       // the line's own blanking, 12 of 64 us
-  const p = { noise: 0, tear: 0, rate: 0, hold: 0, roll: 0, echo: 0, reps: 0, hum: 0, flutter: 0, pump: 0, drop: 0 };
+  const p = { noise: 0, tear: 0, rate: 0, hold: 0, roll: 0, echo: 0, reps: 0, hum: 0, beat: 0, flutter: 0, pump: 0, drop: 0 };
   const shift = new Float32Array(LINES);
   let rollPos = 0, holdPos = 0, lastT = 0, tearAt = -1, tearOff = 0, pumpPh = 0, humPh = 0, walk = 0, blackUntil = -Infinity, copy = null;
 
   const set = (o) => { for (const k of Object.keys(p)) if (Number.isFinite(o?.[k])) p[k] = Math.min(1, Math.max(0, o[k])); };
-  const idle = () => Object.entries(p).every(([k, v]) => !v || k === 'reps' || k === 'rate');
+  const idle = () => Object.entries(p).every(([k, v]) => !v || k === 'reps' || k === 'rate' || k === 'beat');
 
   function apply(src, dst, now = performance.now()) {
     if (idle() && !rollPos) { dst.set(src); lastT = now; return dst; }
@@ -52,11 +53,13 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
     // Flutter: the transport's speed wavers (about 5.5 and 13 Hz plus a slow walk), so the frame jitters by up to 8 lines
     // and the lines waver along themselves in a wave down the frame.
     const ts = now / 1000;
+    if (p.hum) humPh = (humPh + dt * (0.1 + 9.9 * p.beat * p.beat) * 2 * Math.PI) % (2 * Math.PI);
     walk = walk * 0.98 + (random() - 0.5) * 0.4;
     const jitter = p.flutter ? p.flutter * 5 * (Math.sin(2 * Math.PI * 5.5 * ts) + 0.5 * Math.sin(2 * Math.PI * 13 * ts + 1) + walk) : 0;
     for (let l = 0; l < LINES; l++) {
       shift[l] = (random() - 0.5) * 2 * p.tear + (tearAt >= 0 && l >= tearAt ? tearOff * Math.exp(-(l - tearAt) / 24) : 0)
-        + (p.flutter ? p.flutter * LEN * 0.04 * Math.sin(2 * Math.PI * (2 * l / LINES + 3 * ts)) : 0);
+        + (p.flutter ? p.flutter * LEN * 0.04 * Math.sin(2 * Math.PI * (2 * l / LINES + 3 * ts)) : 0)
+        + (p.hum ? p.hum * LEN * 0.05 * Math.cos(4 * Math.PI * l / LINES + humPh) : 0);
     }
     // A dropout: one line, a short white streak.
     const streak = p.noise && random() < p.noise * 0.3 ? { l: Math.floor(random() * LINES), k: Math.floor(random() * LEN), n: 6 + Math.floor(random() * 30) } : null;
@@ -90,12 +93,12 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
         }
       }
     }
-    // Hum bars: one broad dark band, a quarter of the frame, rolling through it about every 4 s.
+    // Hum bars: 100 Hz ripple, so two bars a frame, each a light band and a dark one (the ripple swings the level both
+    // ways), rolling at the beat between mains and field; the bend above pushes the lines along where they are.
     if (p.hum) {
-      humPh += dt * 0.25 * 2 * Math.PI;
       for (let l = 0; l < LINES; l++) {
-        const b = 0.5 + 0.5 * Math.sin(2 * Math.PI * l / LINES + humPh), g = 1 - p.hum * 0.8 * b * b * b;
-        for (let k = 0; k < LEN; k++) dst[at(l, k)] *= g;
+        const g = 1 + p.hum * 0.9 * Math.sin(4 * Math.PI * l / LINES + humPh);
+        for (let k = 0; k < LEN; k++) { const i = at(l, k), v = dst[i] * g + p.hum * 40 * (g - 1); dst[i] = v < 0 ? 0 : v > 255 ? 255 : v; }
       }
     }
     // Pump: the gain control hunting, about 0.65 Hz with a wander, taking up to 75 % of the light away at the bottom.
