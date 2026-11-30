@@ -101,19 +101,20 @@
   // than the one below it; it switches on in a few ms, stays on while lit, and dies away in RELEASE; the film's 50 Hz
   // hum and hiss come in at FLOOR, about 38 dB under a full chord. why: research/dimi-o-ballet-sound-2026-11-29.md
   const PEAK = 0.12, TILT = 5, RELEASE = 0.3, BAND = 5000, FLOOR = 0.003;
-  let ctx = null, gains = null, bus = null, floor = null;
+  let ctx = null, gains = null, bus = null, floor = null, leak = null;
   function organ() {
     if (gains) return;
     ctx = new AudioContext();
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = BAND; lp.connect(ctx.destination);
     bus = ctx.createGain(); bus.gain.value = 0.8; bus.connect(lp);
-    gains = [];
+    gains = []; const oscs = [];
     for (let i = 0; i < N; i++) {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = 'square'; o.frequency.value = mtof(LOW + i);
       g.gain.value = 0; o.connect(g); g.connect(bus); o.start();
-      gains.push(g);
+      gains.push(g); oscs.push(o);
     }
+    leak = videoLeak(lp, oscs);
     // The floor under the film: mains hum at 50 Hz with its harmonics, and hiss, both measured in the quiet at 4:39 and 5:32.
     const hum = ctx.createOscillator(), hiss = ctx.createBufferSource(), noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const h = [0, 1, 0.5, 0.35, 0.25, 0.25, 0.14, 0.12];
@@ -121,6 +122,30 @@
     const nd = noise.getChannelData(0); for (let k = 0; k < nd.length; k++) nd[k] = (Math.random() * 2 - 1) * 0.7;
     hiss.buffer = noise; hiss.loop = true;
     floor = ctx.createGain(); floor.gain.value = 0; hum.connect(floor); hiss.connect(floor); floor.connect(lp); hum.start(); hiss.start();
+  }
+  // The video line leaking into the sound, as a failing one does: the 50 Hz sync buzz (narrow pulses, so every harmonic)
+  // running at the slipping frame rate and beating against the hum, hiss with the noise, the organ pulled off pitch on a tear.
+  function videoLeak(out, voices) {
+    const buzz = ctx.createOscillator(), bz = ctx.createGain(), hiss = ctx.createBufferSource(), hz = ctx.createGain(), pull = ctx.createConstantSource();
+    const n = 40, re = new Float32Array(n), im = new Float32Array(n);
+    for (let k = 1; k < n; k++) re[k] = 1 / Math.sqrt(k);
+    buzz.setPeriodicWave(ctx.createPeriodicWave(re, im));
+    buzz.frequency.value = 50; bz.gain.value = 0; buzz.connect(bz); bz.connect(out); buzz.start();
+    const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), bd = b.getChannelData(0);
+    for (let k = 0; k < bd.length; k++) bd[k] = Math.random() * 2 - 1;
+    hiss.buffer = b; hiss.loop = true; hz.gain.value = 0; hiss.connect(hz); hz.connect(out); hiss.start();
+    pull.offset.value = 0; pull.start();
+    for (const o of voices) pull.connect(o.detune);
+    return { buzz, bz, hz, pull };
+  }
+  // Each step: the buzz with the roll and the tear, hiss with the noise, a tear's shift as cents. Silent while Rack plays.
+  function leakStep() {
+    if (!leak) return;
+    const f = fault.get(), st = fault.state(), t = ctx.currentTime, on = running && !rack.sound;
+    leak.buzz.frequency.setTargetAtTime(st.hz, t, 0.05);
+    leak.bz.gain.setTargetAtTime(on ? 0.035 * Math.max(f.roll, f.tear) + 0.01 * f.noise : 0, t, 0.05);
+    leak.hz.gain.setTargetAtTime(on ? 0.05 * f.noise * f.noise : 0, t, 0.05);
+    leak.pull.offset.setTargetAtTime(on ? st.tear * 600 : 0, t, 0.02);
   }
   const level = (i) => PEAK * 10 ** (-TILT * (LOW + i - 58) / 240);
   // Switched, no envelope generator: on in O_ATTACK, held while the cell is lit, off over RELEASE (a time constant).
@@ -173,6 +198,7 @@
   const mem = { on: false, keep: 0.8, head: 0, at: 0, cols: Array.from({ length: COLS }, () => new Uint8Array(N)), rnd: mulberry32(1971) };
   const back = new Uint8Array(N), live = new Uint8Array(N);
   function step() {
+    leakStep();
     if (!grab()) return;
     toCv();
     for (let i = 0; i < N; i++) live[i] = dark[i] && tone[i] ? 1 : 0;
@@ -387,6 +413,7 @@
   function stop() {
     running = false; clearInterval(timer);
     if (floor) floor.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    leakStep();
     for (let i = 0; i < N; i++) if (sounding[i]) { bay.send(P.LINE_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: 0 }); sounding[i] = 0; }
     if (rack.on) rackQuiet();
     patch(false); camera.stop();

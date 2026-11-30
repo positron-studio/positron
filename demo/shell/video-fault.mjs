@@ -8,7 +8,9 @@
  * @param o.scan     'rows' (a line is a row, the frame runs top to bottom) or 'columns' (a monitor on its side:
  *                   a line is a column, the frame runs left to right)
  * @param o.random   a 0..1 source, Math.random by default (pass a seeded one for repeatable checks)
- * @returns { set({ noise, tear, roll }), get(), apply(src, dst, nowMs), idle() }
+ * @returns { set({ noise, tear, roll }), get(), apply(src, dst, nowMs), idle(), state() }
+ *   state(): { tear: the current tear's shift as a share of a line, -0.5 to 0.5; hz: the frame rate the slipping hold
+ *   runs at, 50 when held }, for whatever wants the fault to leak into sound
  */
 export function createVideoFault({ w, h, scan = 'rows', random = Math.random } = {}) {
   const across = scan === 'columns';
@@ -29,30 +31,32 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
     // Roll: up to three frames a second at full, squared so the low end of the knob drifts slowly.
     const period = LINES + BLANK;
     rollPos = p.roll ? (rollPos + p.roll * p.roll * 3 * period * dt) % period : 0;
-    // Tearing: a line now and then loses horizontal sync; the lines after it hook back over about 12 lines.
-    if (p.tear && random() < p.tear * 0.12) { tearAt = Math.floor(random() * LINES); tearOff = (random() * 2 - 1) * LEN * 0.35 * p.tear; }
-    tearOff *= 0.9;
+    // Tearing: a line now and then loses horizontal sync; the lines after it hook back over about 24 lines.
+    if (p.tear && random() < p.tear * 0.25) { tearAt = Math.floor(random() * LINES); tearOff = (random() * 2 - 1) * LEN * 0.5 * p.tear; }
+    tearOff *= 0.93;
     for (let l = 0; l < LINES; l++) {
-      shift[l] = (random() - 0.5) * 4 * p.tear + (tearAt >= 0 && l >= tearAt ? tearOff * Math.exp(-(l - tearAt) / 12) : 0);
+      shift[l] = (random() - 0.5) * 10 * p.tear + (tearAt >= 0 && l >= tearAt ? tearOff * Math.exp(-(l - tearAt) / 24) : 0);
     }
     // A dropout: one line, a short white streak.
     const drop = p.noise && random() < p.noise * 0.3 ? { l: Math.floor(random() * LINES), k: Math.floor(random() * LEN), n: 6 + Math.floor(random() * 30) } : null;
-    const amp = 140 * p.noise * p.noise + 40 * p.noise;
+    // long streaks and a bias per line, so a reader that averages a few samples still sees them
+    const amp = 260 * p.noise;
     for (let l = 0; l < LINES; l++) {
       const s = Math.floor(l + rollPos) % period;            // which source line this screen line shows
-      const blank = s >= LINES, off = shift[l], bias = (random() - 0.5) * 24 * p.noise;
+      const blank = s >= LINES, off = shift[l], bias = (random() - 0.5) * 90 * p.noise;
       let n = 0;
       for (let k = 0; k < LEN; k++) {
         // one-pole low-pass along the line: the noise of a band-limited signal, streaks rather than dots
-        n = 0.62 * n + 0.38 * (random() * 2 - 1);
+        n = 0.85 * n + 0.15 * (random() * 2 - 1);
         const kk = Math.round(k + off);
         let v = blank || kk < 0 || kk >= LEN ? 0 : src[at(s, kk)];
-        v += n * amp * 1.8 + bias;
+        v += n * amp * 2.4 + bias;
         if (drop && drop.l === l && k >= drop.k && k < drop.k + drop.n) v = 245;
         dst[at(l, k)] = v < 0 ? 0 : v > 255 ? 255 : v;
       }
     }
     return dst;
   }
-  return { set, get: () => ({ ...p }), apply, idle };
+  const state = () => ({ tear: tearOff / LEN, hz: 50 + p.roll * p.roll * 3 });
+  return { set, get: () => ({ ...p }), apply, idle, state };
 }
