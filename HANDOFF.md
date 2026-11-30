@@ -1,3 +1,36 @@
+# Handoff, 2026-11-30, session 103: the roundtable picture, the ballet rethought into /remote/dance/, Rack on the M1
+
+- **Roundtable is Tue 2026-12-01 16:00 EET** (Nordic-Baltic-British synth studies, Zoom https://helsinki.zoom.us/j/63189966050).
+  **https://positron.studio/slides/cv/**: two slides, the CV hardware chain (Browser, Cloudflare relay, Raspberry Pi,
+  MCP4728 CV board, Elektor Formant, sound back by WebRTC). The owner asked for /present/-style pages; none made yet.
+- **New page https://positron.studio/remote/dance/ (the gesture harp, what the owner wants to show).** Camera on a 1970s
+  tube (film blues, slight GPU bulge, darker rim); nine strings (the film's 2:30 F7 chord, F3 to F5) plucked when a
+  pointer crosses them; a soft tone follows the pointer; a low hand drones (slow swell, ring to about 5 s), a high one
+  plucks bright (filter about 400 Hz to 8 kHz). **follow**: movement (the moving centre, up to two by grouping) or
+  **hands** (MediaPipe hand landmarker, index fingertips, model vendored at demo/devices/dimi/vendor/hand_landmarker.task,
+  7.8 MB, build.mjs ships it). A take records on the kit deck and strip and loops. Shared room `dance` (or ?room=) over
+  the relay, each visitor a pointer. rack switch sends plucks to VCV (ch5 pitches, ch6 gates). Card in concept-list.
+  Tested only headless (fake camera, a hand photo); not with a real hand. History in the page: the grid/sequencer
+  version is 57d51c68.
+- **/devices/ballet/ went through many rewrites today and the owner was unhappy with all of them**; it ended as a minimal
+  camera-written 32-step loop with the organ, three faults (tear, roll, echo) driving Rack's pitch, cutoff and ratchets
+  (commit 958b1ac2 onwards). The reusable fault module demo/shell/video-fault.mjs (noise, tear+rate, hold, roll, echo+reps,
+  hum+beat, flutter, pump, drop; ink light or dark; state()) came out of it. plans/plan-ballet.md has the listening
+  (the film's floor shot fed as the camera, 18 headless runs) and every change.
+- **Lesson saved as memory (rethink-means-concept):** asked four times to rethink, I kept tweaking; the verdict was
+  *"poor soulless copy"*. A rethink is a concept first, then the smallest build.
+- **VCV on the M1:** cv-music.vcv has the poly voice on ch5 to ch7 (square plus sine sub, VCF, plucked ADSR, Sum at 1,
+  delay); the agent takes 8 channels (rig/m1/cv-rack.mjs, 26 tests); rig/m1/update-rack.sh pushes and restarts once.
+  The M1 was restarted at 16:52. **Traps found:** two Racks running at once (stop both, open one); after crashes Rack
+  sits on a macOS "Reopen windows?" dialog and then opens an EMPTY patch (check `Loading patch` in
+  ~/Library/Application Support/Rack2/log.txt, autosave module count); the audio tap is clocked by the default system
+  output, so a CLOSED LID gives 0 bytes (`ioreg -r -k AppleClamshellState`). Test the tap by hand:
+  `~/positron-rack/bin/audiotap Rack > /tmp/x.raw` for 3 s. Now: one Rack with cv-music.vcv, tap 1.1 MB in 3 s,
+  speakers at volume 0 (the owner does not want Rack in the room).
+- **Open:** the CV visualisation question was answered by createCvView (synth-view.mjs, on the ballet); the base note
+  column on the grid page was offered and dropped with the grid; /present/ slides for tomorrow not made.
+- No headless Chrome left; deploys from <scratchpad>/deploy-wt (the 504b7e9e session's) with CLOUDFLARE_ACCOUNT_ID set.
+
 # Handoff, 2026-11-30, session 102: live sources, the DIMI ballet, VCV Rack on the M1, the Circuit over USB
 
 - **/radio/world/** (https://positron.studio/radio/world/): 41 Locus Sonus mics (7 http ones through
