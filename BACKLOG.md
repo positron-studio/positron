@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: no grey; one dancer writes too much**~~ DONE 2026-11-30 (two tabs: 42 stored notes, was 146; the memory reads as a line, not blocks). Said: *"gray is nonsuitable color for lines"* (saturated blues, navy empty cells, done) and *"one video affects too much"*: each dancer writes at most the 2 notes where it moves most at the bar, by the size of the movement.
+
 - ~~**/remote/dance/: the tube shows the video, a small grid beside it shows the notes**~~ DONE 2026-11-30. Said: *"my image: small grid on right bulb shape with part video (bluetitned)"*. Tube: blue video, ghosts, the dark bar, no lines. Grid on its right: 32 step rows by the chord's notes, the memory in each person's blue, the current row marked, the notes playing now glowing.
 
 - ~~**/remote/dance/: show how the picture makes the notes**~~ DONE 2026-11-30. Said: *"i am lost how notes and video are related"* (screenshot of the version before the last deploy). Explained in chat; built: a line lights up and glows while the note the bar just read on it sounds, with a bright point where the movement crossed the bar.

@@ -58,7 +58,7 @@
   const ROOM = (q.get('room') || 'dance').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'dance';
   const me = randomId(8);
   // blues only, the 1971 monitor's family: pale, cyan, deep, ice, steel, sky
-  const TINTS = [[200, 220, 255], [120, 210, 240], [110, 150, 240], [225, 240, 255], [140, 175, 220], [150, 200, 255]];
+  const TINTS = [[90, 160, 255], [60, 200, 255], [120, 130, 255], [140, 190, 255], [70, 140, 235], [100, 220, 245]];
   const tintOf = (id) => TINTS[[...id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % TINTS.length];
 
   // memory per dancer: what each one's body wrote into each column; what plays is all of them together
@@ -136,7 +136,7 @@
   const camera = createCamera({ log: (l, k) => d.log(l, k) });
   const small = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const sctx = small.getContext('2d', { willReadFrequently: true });
-  const raw = new Float32Array(W * H), prev = new Float32Array(W * H), body = new Uint8Array(W * H);
+  const raw = new Float32Array(W * H), prev = new Float32Array(W * H), body = new Uint8Array(W * H), moved = new Float32Array(W * H);
   let bgFrames = 0;
   let touch = 24;                               // how much a pixel must change between steps to count as movement
   function grab() {
@@ -149,14 +149,22 @@
     const px = sctx.getImageData(0, 0, W, H).data;
     for (let k = 0; k < W * H; k++) raw[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
     const first = bgFrames++ === 0;
-    for (let k = 0; k < W * H; k++) { body[k] = !first && Math.abs(raw[k] - prev[k]) > touch ? 1 : 0; prev[k] = raw[k]; }
+    for (let k = 0; k < W * H; k++) { moved[k] = first ? 0 : Math.abs(raw[k] - prev[k]); body[k] = moved[k] > touch ? 1 : 0; prev[k] = raw[k]; }
     return true;
   }
-  const cellsAt = (mask, y) => {
-    const y0 = Math.round(y * (H - 1)), out = [];
-    for (let i = 0; i < N; i++) if (tone[i] && mask[y0 * W + cellX(i)]) out.push(i);
-    return out;
+  // A dancer writes at most PER_STEP notes a step: the chord tones where it moves most at the bar, over touch.
+  const PER_STEP = 2;
+  const cellsAt = (y) => {
+    const y0 = Math.round(y * (H - 1)), score = [];
+    for (let i = 0; i < N; i++) {
+      if (!tone[i]) continue;
+      let m = 0, n = 0;
+      for (let yy = Math.max(0, y0 - 2); yy <= Math.min(H - 1, y0 + 2); yy++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { m += moved[yy * W + x]; n++; }
+      if (m / n > touch) score.push([m / n, i]);
+    }
+    return score.sort((a, b) => b[0] - a[0]).slice(0, PER_STEP).map(([, i]) => i).sort((a, b) => a - b);
   };
+
   // the mask as 600 bytes of base64 (60 by 80 bits), so the others can draw you
   const packMask = (m) => { const b = new Uint8Array(W * H / 8); for (let k = 0; k < W * H; k++) if (m[k]) b[k >> 3] |= 1 << (k & 7); return btoa(String.fromCharCode(...b)); };
   const unpackMask = (s) => { const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), m = new Uint8Array(W * H); for (let k = 0; k < W * H; k++) m[k] = (b[k >> 3] >> (k & 7)) & 1; return m; };
@@ -188,7 +196,7 @@
     const [name, t] = chordOf(loop);
     const self = person(me);
     if (grab()) {
-      const cells = cellsAt(body, rowY(c));
+      const cells = cellsAt(rowY(c));
       write(self, c, cells);
       self.mask = Uint8Array.from(body); self.fresh = true; self.at = performance.now();
       wire?.send({ type: 'dance', who: me, c, cells, mask: packMask(body) });
@@ -332,8 +340,8 @@
     const now = performance.now();
     for (let r = 0; r < COLS; r++) GRID_COLS.forEach((i, j) => {
       const x = j * (CELL + GAP), y = r * (CELL + GAP);
-      let fill = 'rgb(60 72 110 / 0.35)';
-      for (const p of people.values()) if (p.mem[r][i]) { const [cr, cg, cb] = p.tint; fill = `rgb(${cr} ${cg} ${cb} / 0.6)`; }
+      let fill = 'rgb(28 38 82 / 0.6)';
+      for (const p of people.values()) if (p.mem[r][i]) { const [cr, cg, cb] = p.tint; fill = `rgb(${cr} ${cg} ${cb} / 0.9)`; }
       if (r === col && lit[i]) { const k = Math.max(0.4, 1 - (now - litAt[i]) / (STEP * 1.5)); fill = `rgb(240 248 255 / ${k})`; }
       gx.fillStyle = fill; gx.fillRect(x, y, CELL, CELL);
     });
