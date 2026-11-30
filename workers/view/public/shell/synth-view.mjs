@@ -707,7 +707,9 @@ export function captureTrace(buf, from, len, points = 512) {
 export function createWaveShape({ host, label = '', height = 96, name = '', ground = '--card2',
                                   shape, duty = 0.5, reason = '', cycles = 2,
                                   points, colour = '--dim', over = null, axes = null, trail: trailOpt = 0,
-                                  mode = 'free', window: windowMs = 250, fade = 1, source: sourceOpt = null, full = 0.5 } = {}) {
+                                  mode = 'free', window: windowMs = 250, fade = 1, source: sourceOpt = null, full = 0.5,
+                                  show = null } = {}) {
+  // `show`: 'wave' or 'spectrum' fixes the view with no press to flip it, for a page that draws both side by side.
   // Triggered: `trigger(atMs)` takes the window from that hit's onset off `source` (an AnalyserNode)
   // and holds it. Free mode is the default.
   // why: lessons/kit-synth-view.md#triggered-mode
@@ -733,12 +735,12 @@ export function createWaveShape({ host, label = '', height = 96, name = '', grou
    * Wave or spectrum, toggled by a press once a free-running scope has an analyser (`listen()`).
    * The choice is kept per page; the default is the wave.
    */
-  let view = 'wave';
-  try { if (!TRIG && localStorage.getItem(VIEW_KEY()) === 'spectrum') view = 'spectrum'; } catch {}
+  let view = show || 'wave';
+  try { if (!TRIG && !show && localStorage.getItem(VIEW_KEY()) === 'spectrum') view = 'spectrum'; } catch {}
   const sg = { canvas: document.createElement('canvas') };
   let sgRgb = null;
-  const toggles = () => !TRIG && !!source;
-  const spectrumOn = () => toggles() && view === 'spectrum';
+  const toggles = () => !TRIG && !!source && !show;
+  const spectrumOn = () => !TRIG && !!source && view === 'spectrum';
   function arm() {
     if (!toggles() || f.wrap.dataset.views) return;
     f.wrap.dataset.views = '1';
