@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: less kitsch**~~ DONE 2026-11-30. Said: *"too kitch / digital / fake looking. bulb is ok. intelance not"*. Scan lines and flicker removed, the notes' glow down to a trace; bulge and rim kept.
+
 - ~~**/remote/dance/: see what the sensitivity catches**~~ DONE 2026-11-30. Said: *"i have no visual feedback on sensitity"*. A soft pale glow over what counts as your movement, renewed each step.
 
 - ~~**/remote/dance/: knobs in units that mean something**~~ DONE (2026-11-30). Said: *"keep unit makes no sense"*, *"what is touch?"*; proposed and answered *"yes"*: keep becomes stays (1 loop to forever), touch becomes sensitivity (0 to 100 %, high plays small movements); then the 70s monitor look.
