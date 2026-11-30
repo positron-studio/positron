@@ -298,7 +298,6 @@
     const sx = Math.round((u * k + 1) / 2 * TW), sy = Math.round((v * k + 1) / 2 * TH);
     bulgeMap[y * TW + x] = sx < 0 || sy < 0 || sx >= TW || sy >= TH ? -1 : sy * TW + sx;
   }
-  let flicker = 0;
   // The 1971 tube: bowed edges, big round corners, darker towards the rim (as on /devices/ballet/).
   function facePath() {
     const L = TW * 0.05, R = TW * 0.95, T = TH * 0.035, B = TH * 0.965, r = TW * 0.11, bx = TW * 0.018, by = TH * 0.01;
@@ -343,7 +342,7 @@
       if (r === col && lit[i]) fill = `rgb(245 250 255 / ${Math.max(0.6, 1 - (now - litAt[i]) / (STEP * 1.5))})`;
       const bx = x - cw / 2 + 1, by = y - rh / 2 + 1;
       // soft notes: a glow round each, no outlines for the empty cells
-      if (fill) { tctx.save(); tctx.shadowColor = fill; tctx.shadowBlur = 10; tctx.fillStyle = fill; tctx.fillRect(bx + 1, by + 1, cw - 4, rh - 4); tctx.restore(); }
+      if (fill) { tctx.save(); tctx.shadowColor = fill; tctx.shadowBlur = 3; tctx.fillStyle = fill; tctx.fillRect(bx + 1, by + 1, cw - 4, rh - 4); tctx.restore(); }
     });
     // the bar: Kurenniemi's dark pointer band across the grid on the row being played, the notes it plays shining through
     // it as light rungs, as on the 1971 monitor
@@ -361,10 +360,7 @@
     const src = new Uint32Array(tctx.getImageData(0, 0, TW, TH).data.buffer);
     for (let k = 0; k < out32.length; k++) { const m = bulgeMap[k]; out32[k] = m < 0 ? 0xff130f0e : src[m]; }
     screen.putImageData(outImg, 0, 0);
-    // a slight soft flicker and faint scan lines, then the bezel outside the face
-    flicker = flicker * 0.8 + (Math.random() - 0.5) * 0.04;
-    screen.fillStyle = flicker > 0 ? `rgba(255 255 255 / ${flicker * 0.5})` : `rgba(0 0 0 / ${-flicker})`; screen.fillRect(0, 0, TW, TH);
-    screen.fillStyle = 'rgba(0 0 0 / 0.07)'; for (let y = 0; y < TH; y += 3) screen.fillRect(0, y, TW, 1);
+    // the bezel outside the face (no scan lines, no flicker: they read as a digital effect)
     const bezel = new Path2D(); bezel.rect(0, 0, TW, TH); bezel.addPath(FACE);
     screen.fillStyle = 'rgb(14 15 19)'; screen.fill(bezel, 'evenodd');
   }
