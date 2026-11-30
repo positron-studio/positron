@@ -13,7 +13,8 @@
  * @param o.scan     'rows' (a line is a row, the frame runs top to bottom) or 'columns' (a monitor on its side:
  *                   a line is a column, the frame runs left to right)
  * @param o.random   a 0..1 source, Math.random by default (pass a seeded one for repeatable checks)
- * @returns { set({ noise, tear, hold, roll, echo, reps, hum, flutter, pump, drop }), get(), apply(src, dst, nowMs), idle(), state() }
+ * @returns { set({ noise, tear, rate, hold, roll, echo, reps, hum, flutter, pump, drop }), get(), apply(src, dst, nowMs), idle(), state() }
+ *   tear: how far a tear throws the lines, up to 0.6 of a line; rate: how often, 0.2 to 4 a second
  *   echo: how far the copy lands, up to 48 lines; reps: 1 to 6 copies, each one echo further and fainter
  *   state(): { tear: the current tear's shift as a share of a line, -0.5 to 0.5; hz: the frame rate the slipping hold
  *   runs at, 50 when held }, for whatever wants the fault to leak into sound
@@ -24,12 +25,12 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
   const at = across ? (line, k) => k * w + line : (line, k) => line * w + k;
   const BLANK = Math.round(LINES * 0.08);                      // the vertical blanking interval, in lines
   const HBLANK = Math.round(LEN * 0.19);                       // the line's own blanking, 12 of 64 us
-  const p = { noise: 0, tear: 0, hold: 0, roll: 0, echo: 0, reps: 0, hum: 0, flutter: 0, pump: 0, drop: 0 };
+  const p = { noise: 0, tear: 0, rate: 0, hold: 0, roll: 0, echo: 0, reps: 0, hum: 0, flutter: 0, pump: 0, drop: 0 };
   const shift = new Float32Array(LINES);
   let rollPos = 0, holdPos = 0, lastT = 0, tearAt = -1, tearOff = 0, pumpPh = 0, humPh = 0, walk = 0, blackUntil = -Infinity, copy = null;
 
   const set = (o) => { for (const k of Object.keys(p)) if (Number.isFinite(o?.[k])) p[k] = Math.min(1, Math.max(0, o[k])); };
-  const idle = () => Object.entries(p).every(([k, v]) => !v || k === 'reps');
+  const idle = () => Object.entries(p).every(([k, v]) => !v || k === 'reps' || k === 'rate');
 
   function apply(src, dst, now = performance.now()) {
     if (idle() && !rollPos) { dst.set(src); lastT = now; return dst; }
@@ -42,16 +43,19 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
     // drifting at up to a line's length a second.
     const lineP = LEN + HBLANK, slope = p.hold * 3 * lineP / LINES;
     holdPos = p.hold ? (holdPos + p.hold * lineP * dt) % lineP : 0;
-    // Tearing: a line now and then loses horizontal sync; the lines after it hook back over about 24 lines.
-    if (p.tear && random() < p.tear * 0.25) { tearAt = Math.floor(random() * LINES); tearOff = (random() * 2 - 1) * LEN * 0.5 * p.tear; }
-    tearOff *= 0.93;
+    // Tearing: at `rate` a line loses horizontal sync and the lines after it are thrown along themselves, hooking back
+    // over about 24 lines; the throw dies away over about 0.35 s.
+    if (p.tear && random() < (0.2 + 3.8 * p.rate) * dt) {
+      tearAt = Math.floor(random() * LINES); tearOff = (random() < 0.5 ? -1 : 1) * (0.4 + 0.6 * random()) * LEN * 0.6 * p.tear;
+    }
+    tearOff *= Math.exp(-dt / 0.35);
     // Flutter: the transport's speed wavers (about 5.5 and 13 Hz plus a slow walk), so the frame jitters by up to 8 lines
     // and the lines waver along themselves in a wave down the frame.
     const ts = now / 1000;
     walk = walk * 0.98 + (random() - 0.5) * 0.4;
     const jitter = p.flutter ? p.flutter * 5 * (Math.sin(2 * Math.PI * 5.5 * ts) + 0.5 * Math.sin(2 * Math.PI * 13 * ts + 1) + walk) : 0;
     for (let l = 0; l < LINES; l++) {
-      shift[l] = (random() - 0.5) * 10 * p.tear + (tearAt >= 0 && l >= tearAt ? tearOff * Math.exp(-(l - tearAt) / 24) : 0)
+      shift[l] = (random() - 0.5) * 2 * p.tear + (tearAt >= 0 && l >= tearAt ? tearOff * Math.exp(-(l - tearAt) / 24) : 0)
         + (p.flutter ? p.flutter * LEN * 0.04 * Math.sin(2 * Math.PI * (2 * l / LINES + 3 * ts)) : 0);
     }
     // A dropout: one line, a short white streak.
