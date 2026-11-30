@@ -69,7 +69,18 @@
   // The stored chord of the floor scene (4:37 to 6:42), MEASURED at 5:38 with her body across the whole bar: eight groups
   // about a fifth apart, each one or two adjacent semitones, the eight lines on the 1971 monitor.
   // why: research/dimi-o-notes-2026-11-29.md
-  const CHORD_ROWS = [46, 52, 58, 59, 65, 66, 73, 79, 80, 86, 93];
+  // The stored chord is the film's 2:30 dominant seventh (F3 A3 C4 D#4 F4, research/dimi-o-sound-2026-11-29.md:31) over the
+  // line's four octaves; the floor scene's stack (46 52 58 59 65 66 73 79 80 86 93) has three semitone pairs and a body
+  // across it sounded as a clashing block (owner, 2026-11-30: "unilisteable nonmoving cluser").
+  const CHORD_ROWS = Array.from({ length: 48 }, (_, i) => 46 + i).filter((m) => [5, 9, 0, 3].includes(m % 12));
+  // At most VOICES notes at once: the lowest, the highest and two between, a voicing rather than a block.
+  const VOICES = 4;
+  function thin(cells) {
+    const on = []; for (let i = 0; i < N; i++) if (cells[i]) on.push(i);
+    if (on.length <= VOICES) return;
+    const keep = new Set(Array.from({ length: VOICES }, (_, k) => on[Math.round(k * (on.length - 1) / (VOICES - 1))]));
+    for (const i of on) if (!keep.has(i)) cells[i] = 0;
+  }
   const STEP_MS = 190;                          // the film's step, tracked 1:13 to 1:20
   const tone = Array.from({ length: N }, (_, i) => CHORD_ROWS.includes(LOW + i));
   // The hidden operator at the panel (plans/plan-ballet.md section 3): film steps the stored chord through the film's
@@ -79,6 +90,16 @@
   const OP_FILM = FILM_CHORDS.map(([name, t]) => [name, near(t - 5)]), OP_FOLLOW = [['F', 0], ['B\u266d', 5], ['C', -5]];
   const op = { mode: 'off', t: 0, name: 'F', at: 0, idx: 0 };
   const toneAt = (i) => { const r = i - op.t; return r >= 0 && r < N && tone[r]; };
+  // The pointer (plans/plan-ballet.md section 5): hold at 0 parks the line where it is set, as in the ballet; above 0 it
+  // scans down the picture in 32 steps and wraps, 1 to 6.1 steps a second (the film's 1000 to 163 ms), so a body
+  // becomes a 32-step pattern. The camera lay on its side, so the DIMI-O's columns run down the room.
+  const ptr = { rate: 0.35, at: 0, acc: 0 };
+  const lineY = () => (ptr.rate ? 0.2 + 0.77 * ptr.at / 31 : look.line);
+  function ptrStep() {
+    if (!ptr.rate) { ptr.acc = 0; return; }
+    ptr.acc += (1 + 5.1 * ptr.rate) * STEP_MS / 1000;
+    while (ptr.acc >= 1) { ptr.acc -= 1; ptr.at = (ptr.at + 1) % 32; }
+  }
   function opStep() {
     const now = performance.now();
     if (op.mode === 'film') {
@@ -210,7 +231,7 @@
     if (!leak) return;
     const f = fault.get(), st = fault.state(), t = ctx.currentTime, on = running && !rack.sound;
     leak.buzz.frequency.setTargetAtTime(st.hz, t, 0.05);
-    leak.bz.gain.setTargetAtTime(on ? 0.035 * Math.max(f.roll, f.tear, f.hold) + 0.01 * f.noise : 0, t, 0.05);
+    leak.bz.gain.setTargetAtTime(on ? 0.035 * Math.max(f.roll, f.tear) + 0.01 * f.noise : 0, t, 0.05);
     leak.hz.gain.setTargetAtTime(on ? 0.05 * f.noise * f.noise : 0, t, 0.05);
     leak.pull.offset.setTargetAtTime(on ? st.tear * 600 : 0, t, 0.02);
     leak.wowG.gain.setTargetAtTime(on ? 45 * f.flutter : 0, t, 0.05);
@@ -273,7 +294,7 @@
     }
     fault.apply(raw, lum, t);
     faultBody.apply(mask, seen, t);
-    const y0 = Math.round(look.line * (H - 1));
+    const y0 = Math.round(lineY() * (H - 1));
     for (let i = 0; i < N; i++) {
       let s = 0, n = 0;
       for (let y = Math.max(0, y0 - 1); y <= Math.min(H - 1, y0 + 1); y++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { s += seen[y * W + x]; n++; }
@@ -288,13 +309,15 @@
   // why: plans/plan-dimi-o-gradual.md, research/dimi-o-sound-2026-11-29.md (memory from camera, thesis p. 166)
   const COLS = 32;
   const mem = { on: false, keep: 0.8, head: 0, at: 0, cols: Array.from({ length: COLS }, () => new Uint8Array(N)), rnd: mulberry32(1971) };
-  const back = new Uint8Array(N), live = new Uint8Array(N);
+  const back = new Uint8Array(N), live = new Uint8Array(N), both = new Uint8Array(N);
   function step() {
     leakStep();
     if (!grab()) return;
     if (bgFrames >= 10) for (let k = 0; k < W * H; k++) bg[k] += (raw[k] - bg[k]) * BG_RATE;
     opStep();
+    ptrStep();
     for (let i = 0; i < N; i++) live[i] = dark[i] && toneAt(i) ? 1 : 0;
+    thin(live);
     back.fill(0);
     if (mem.on) {
       const col = mem.cols[mem.head];
@@ -303,8 +326,10 @@
     }
     toCv();
     const t = performance.now();
+    for (let i = 0; i < N; i++) both[i] = live[i] || back[i] ? 1 : 0;
+    thin(both);
     for (let i = 0; i < N; i++) {
-      const on = live[i] || back[i] ? 1 : 0;
+      const on = both[i];
       if (on !== sounding[i]) changes.push(t);
       if (on !== sounding[i]) bay.send(live[i] || !on ? P.LINE_OUT : P.MEM_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: on ? 100 : 0 });
       if (on && !sounding[i]) picked[i] = performance.now();
@@ -463,7 +488,7 @@
     tctx.drawImage(off, 0, 0, TW, TH);
   }
   function marks(live) {
-    const sx = TW / W, sy = TH / H, yBar = look.line * TH, band = 0.03 * TH, lw = 3;
+    const sx = TW / W, sy = TH / H, yBar = lineY() * TH, band = 0.03 * TH, lw = 3;
     tctx.fillStyle = 'rgb(232 242 255)';
     for (let i = 0; i < N; i++) {
       if (!toneAt(i)) continue;
@@ -585,7 +610,9 @@
     onChange: (on) => (on ? rackOn() : rackOff()) });
   const faultKnob = (k, title) => createKnob({ label: k, min: 0, max: 100, step: 1, value: 0, unit: '%', title,
     onInput: (v) => setFault({ [k]: v / 100 }) });
-  const kHold = faultKnob('hold', 'the horizontal hold slips: the picture shears into bands and a black stripe sweeps the line');
+  const kHold = createKnob({ label: 'hold', min: 0, max: 100, step: 1, value: 35, unit: '%',
+    title: 'the pointer: parked at 0, above it the line scans down the room in 32 steps, faster as it rises',
+    onInput: (v) => { ptr.rate = v / 100; if (!v) ptr.at = 0; } });
   const kEcho = faultKnob('echo', 'the picture again some lines later: the chord gets a copy a fixed interval up');
   const kReps = faultKnob('reps', 'how many copies the echo makes, 1 to 6, each further along and fainter');
   const kHum = faultKnob('hum', 'hum bars: a ground loop puts light and dark bands in the picture and bends it');
@@ -610,7 +637,7 @@
   const monRow = el('div', 'bl-monrow'); monRow.append(panel.el, faults);
   d.stack.add(top, monRow, scopes, cvView.el, knobs, pb.el);
   draw();
-  window.__demo.ballet = { operator: (m) => { op.mode = m; op.at = 0; op.idx = 0; return op.name; }, chord: () => op.name, cv: cvView, rack: (on) => rackT.set(on), rackOn: () => rack.on, rackOpen: () => rack.open, sent: () => rack.sent, last: () => rack.last,
+  window.__demo.ballet = { hold: (v) => { ptr.rate = v; if (!v) ptr.at = 0; return lineY(); }, operator: (m) => { op.mode = m; op.at = 0; op.idx = 0; return op.name; }, chord: () => op.name, cv: cvView, rack: (on) => rackT.set(on), rackOn: () => rack.on, rackOpen: () => rack.open, sent: () => rack.sent, last: () => rack.last,
     steps: () => rack.steps.map((s) => ({ ...s })), fault: (o) => (o ? setFault(o) : fault.get()), links: () => bay.links().map((l) => `${l.from} -> ${l.to}`), dark: () => Array.from(dark), look: (o) => Object.assign(look, o), tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
   d.ready();
 </script>
