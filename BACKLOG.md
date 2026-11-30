@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: square marks on the bar, brighter notes**~~ DONE 2026-11-30. Said: *"why nonsquare white on black bar? make it square"*, *"blue is too dark to stand out for notes"*. White squares the size of a cell on the bar; light sky blues with a thin dark edge.
+
 - ~~**/remote/dance/: the circle in the centre looks fake**~~ DONE 2026-11-30. Said: *"circle in ceter looks fake"*. The rim darkening follows the tube's shape (an ellipse as tall as the screen), so no lit disc.
 
 - ~~**/remote/dance/: the Yle video feel, no glow**~~ DONE 2026-11-30 (also *"do not like thay white ghost stuff really. you had better handing of it"*: the movement glow removed). Said: *"note we have monotir to the side"* (asked back: the tube is already the monitor on its side), *"glow also look fake"*, *"look at the yy video feel"*. Camera at low resolution mapped onto the film's blues (the ballet's TONES), scaled up smooth, no CSS filters; movement a little brighter inside the picture; notes plain squares.
