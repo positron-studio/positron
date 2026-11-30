@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/devices/ballet/: video controls on their own row**~~ DONE 2026-11-30. Asked: *"video controls separate row"*. The nine faults under the monitor; line, touch, memory, keep, rack under the scopes.
+
 - ~~**/devices/ballet/: hum more like analogue video, faster, more contrast**~~ DONE 2026-11-30. Asked: *"hum more anaolovideolike and faster max rate / contrast?"*. hum becomes contrast: light AND dark bands (the ripple swings both ways), two bars a frame (100 Hz ripple), and the bend (lines pushed along themselves where a bar is); beat sets the speed, the slip between mains and field, 0.1 to 10 Hz.
 
 - ~~**/devices/ballet/: tear is cool but annoying**~~ DONE 2026-11-30 (counted over 10 s at 60 frames a second: 2, 16, 26 tears at rate 0, half, full). Asked: *"tear is cool but how to improve it, its bit annyoing? more range? freq?"*. Tears were rolled per picture update (about 65 a second, so several tears a second at half) and every line shook on every frame. Now tear sets the range (up to 0.6 of a line) and rate how often (0.2 to 4 a second, on the clock), each tear hooking back over about 0.35 s, no constant shake.
