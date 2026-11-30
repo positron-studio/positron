@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: the grid on the video, no ghosts**~~ DONE 2026-11-30 (also asked *"what touch do?"*, answered in chat). Asked: *"put grid on top of the video. rm those user video fx"*. The memory grid drawn inside the tube at the notes' x and the bar's rows; the tinted movement trails removed.
+
 - ~~**/remote/dance/: no grey; one dancer writes too much**~~ DONE 2026-11-30 (two tabs: 42 stored notes, was 146; the memory reads as a line, not blocks). Said: *"gray is nonsuitable color for lines"* (saturated blues, navy empty cells, done) and *"one video affects too much"*: each dancer writes at most the 2 notes where it moves most at the bar, by the size of the movement.
 
 - ~~**/remote/dance/: the tube shows the video, a small grid beside it shows the notes**~~ DONE 2026-11-30. Said: *"my image: small grid on right bulb shape with part video (bluetitned)"*. Tube: blue video, ghosts, the dark bar, no lines. Grid on its right: 32 step rows by the chord's notes, the memory in each person's blue, the current row marked, the notes playing now glowing.
