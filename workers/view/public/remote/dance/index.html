@@ -28,6 +28,10 @@
   .dn-tube { display: block; width: 100%; height: 100%; }
   .dn-mon { width: min(100%, calc((100svh - 140px) * 3 / 4)); }
   .dn-link { font: 13px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+  /* the tube and, on its right, the memory grid; on a phone the grid goes under */
+  .dn-pair { display: flex; gap: 24px; align-items: center; }
+  .dn-grid { width: 192px; height: auto; flex: none; image-rendering: auto; }
+  @media (max-width: 640px) { .dn-pair { flex-direction: column; align-items: flex-start; } }
 </style>
 <script type="module">
   // One DIMI-O memory for everybody who opens the page. Kurenniemi's loop (a body is seen, the image is memory, the memory
@@ -188,6 +192,7 @@
   }
 
   let voicing = [], lastHit = 0;
+  const lit = new Uint8Array(N), litAt = new Float64Array(N);   // the lines whose notes the bar played, for the monitor
   function step() {
     if (!st.running) return;
     st.timer = setTimeout(step, STEP - (Date.now() % STEP) + 5);
@@ -207,7 +212,9 @@
     for (const [id, p] of people) if (id !== me && performance.now() - p.at > 4000) people.delete(id);
     // what plays: everybody's column, only the chord's tones (transposed by t), folded into C4 to C6, at most four
     const all = new Set();
-    for (const p of people.values()) for (let i = 0; i < N; i++) if (p.mem[c][i]) { const r = i + t; if (r >= 0 && r < N && tone[i]) all.add(fold(LOW + r)); }
+    lit.fill(0);
+    for (const p of people.values()) for (let i = 0; i < N; i++) if (p.mem[c][i]) {
+      lit[i] = 1; litAt[i] = performance.now(); const r = i + t; if (r >= 0 && r < N && tone[i]) all.add(fold(LOW + r)); }
     let now = [...all].sort((a, b) => a - b);
     if (now.length > 4) now = [0, 1, 2, 3].map((k) => now[Math.round(k * (now.length - 1) / 3)]);
     const tm = performance.now();
@@ -315,13 +322,6 @@
     tctx.restore();
     const px = TW / W;
     const { col } = clock();
-    for (let i = 0; i < N; i++) {
-      if (!tone[i]) continue;
-      const x = (cellX(i) + 0.5) * px;
-      // the chord lines, thin and calm; the stored notes are not drawn (they flicker as the memory changes)
-      tctx.fillStyle = 'rgb(10 14 30 / 0.22)'; tctx.fillRect(x - 1.5, rowY(0) * TH, 3, (rowY(COLS - 1) - rowY(0)) * TH);
-      tctx.fillStyle = 'rgb(236 244 255 / 0.5)'; tctx.fillRect(x - 0.6, rowY(0) * TH, 1.2, (rowY(COLS - 1) - rowY(0)) * TH);
-    }
     // the bar: the DIMI-O's dark pointer band across the marks, as the 1971 monitor drew it
     const yb = rowY(col) * TH, x0 = (cellX(0) - 1) * px, x1 = (cellX(N - 1) + 2) * px, band = 0.024 * TH;
     tctx.fillStyle = 'rgb(20 26 56 / 0.9)'; tctx.fillRect(x0, yb - band / 2, x1 - x0, band);
@@ -331,6 +331,26 @@
     tctx.fillStyle = v; tctx.fillRect(0, 0, TW, TH);
     const bezel = new Path2D(); bezel.rect(0, 0, TW, TH); bezel.addPath(FACE);
     tctx.fillStyle = 'rgb(14 15 19)'; tctx.fill(bezel, 'evenodd');
+    drawGrid(col);
+  }
+  // ── the memory beside the tube: a row per step (the bar's rows, top to bottom), a column per chord note (low to high);
+  // what is stored in each dancer's blue, the bar's row marked, the notes it plays now glowing ──
+  const GRID_COLS = tone.flatMap((t, i) => (t ? [i] : [])), CELL = 10, GAP = 2;
+  const grid = Object.assign(document.createElement('canvas'), { className: 'dn-grid' });
+  grid.width = GRID_COLS.length * (CELL + GAP) * 2; grid.height = COLS * (CELL + GAP) * 2;
+  const gx = grid.getContext('2d'); gx.scale(2, 2);
+  function drawGrid(col) {
+    const gw = GRID_COLS.length * (CELL + GAP), gh = COLS * (CELL + GAP);
+    gx.clearRect(0, 0, gw, gh);
+    gx.fillStyle = 'rgb(20 26 56 / 0.9)'; gx.fillRect(0, col * (CELL + GAP) - 1, gw, CELL + 2);
+    const now = performance.now();
+    for (let r = 0; r < COLS; r++) GRID_COLS.forEach((i, j) => {
+      const x = j * (CELL + GAP), y = r * (CELL + GAP);
+      let fill = 'rgb(60 72 110 / 0.35)';
+      for (const p of people.values()) if (p.mem[r][i]) { const [cr, cg, cb] = p.tint; fill = `rgb(${cr} ${cg} ${cb} / 0.6)`; }
+      if (r === col && lit[i]) { const k = Math.max(0.4, 1 - (now - litAt[i]) / (STEP * 1.5)); fill = `rgb(240 248 255 / ${k})`; }
+      gx.fillStyle = fill; gx.fillRect(x, y, CELL, CELL);
+    });
   }
 
   // ── controls ──
@@ -369,7 +389,8 @@
   panel.el.classList.add('dn-mon');
   const row = el('div', 'dn-row'); row.append(kKeep.el, kTouch.el, rackT.el);
   const pb = createPatchbay(bay, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
-  d.stack.add(top, panel.el, row, pb.el);
+  const pair = el('div', 'dn-pair'); pair.append(panel.el, grid);
+  d.stack.add(top, pair, row, pb.el);
   draw();
   window.__demo.dance = { me, people: () => people.size, voicing: () => voicing.slice(), running: () => st.running, room: ROOM,
     stored: () => [...people.values()].reduce((a, p) => a + p.mem.reduce((x, c) => x + c.reduce((y, z) => y + z, 0), 0), 0) };
