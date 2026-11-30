@@ -205,13 +205,18 @@
   const look = { line: 0.82, level: 40 };
   const BG_RATE = 0.005, bg = new Float32Array(W * H);
   let bgFrames = 0;
-  const hit = (k) => Math.abs(lum[k] - bg[k]) > look.level;
-  // Held like the film (0.4 to 2.5 changes a second, research/dimi-o-ballet-sound-2026-11-29.md): a cell lights over the
-  // touch level and goes out only under 0.6 of it, after at least HOLD_MS lit, so camera noise at a body's edge cannot
-  // chatter a note.
-  const HOLD_MS = 500, OFF_SHARE = 0.6, litAt = new Float64Array(N);
+  // The body is found on the clean picture and held like the film (0.4 to 2.5 changes a second,
+  // research/dimi-o-ballet-sound-2026-11-29.md): a pixel joins it over the touch level and leaves only under 0.6 of it,
+  // after at least HOLD_MS, so camera noise at a body's edge cannot chatter a note. The faults then act on that body (a
+  // light mask on black, faulted in step with the picture by a twin with the same seed), and the line reads the result,
+  // so an empty room stays silent however hard the faults are turned.
+  const HOLD_MS = 500, OFF_SHARE = 0.6, body = new Uint8Array(W * H), bodyAt = new Float64Array(W * H);
+  const mask = new Float32Array(W * H), seen = new Float32Array(W * H);
+  const hit = (k) => seen[k] > 127;
   // The 1971 monitor stood on its side, so a scan line is a column here and a roll moves the frame along the reading line.
-  const fault = createVideoFault({ w: W, h: H, scan: 'columns' });
+  const fault = createVideoFault({ w: W, h: H, scan: 'columns', random: mulberry32(65) });
+  const faultBody = createVideoFault({ w: W, h: H, scan: 'columns', random: mulberry32(65), ink: 'light' });
+  const setFault = (o) => { fault.set(o); faultBody.set(o); };
   const raw = new Float32Array(W * H);
   let lum = new Float32Array(W * H), dark = new Uint8Array(N), sounding = new Uint8Array(N), running = false, timer = 0, raf = 0;
   const picked = new Float64Array(N);          // when each note was last struck, for the flash
@@ -228,14 +233,20 @@
     const px = sctx.getImageData(0, 0, W, H).data;
     for (let k = 0; k < W * H; k++) raw[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
     if (bgFrames < 10) { for (let k = 0; k < W * H; k++) bg[k] = (bg[k] * bgFrames + raw[k]) / (bgFrames + 1); bgFrames++; }
-    fault.apply(raw, lum);
+    const t = performance.now();
+    for (let k = 0; k < W * H; k++) {
+      const dv = Math.abs(raw[k] - bg[k]);
+      if (!body[k] && dv > look.level) { body[k] = 1; bodyAt[k] = t; }
+      else if (body[k] && dv < look.level * OFF_SHARE && t - bodyAt[k] > HOLD_MS) body[k] = 0;
+      mask[k] = body[k] ? 255 : 0;
+    }
+    fault.apply(raw, lum, t);
+    faultBody.apply(mask, seen, t);
     const y0 = Math.round(look.line * (H - 1));
     for (let i = 0; i < N; i++) {
       let s = 0, n = 0;
-      for (let y = Math.max(0, y0 - 1); y <= Math.min(H - 1, y0 + 1); y++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { s += Math.abs(lum[y * W + x] - bg[y * W + x]); n++; }
-      const dv = s / n, t = performance.now();
-      if (!dark[i] && dv > look.level) { dark[i] = 1; litAt[i] = t; }
-      else if (dark[i] && dv < look.level * OFF_SHARE && t - litAt[i] > HOLD_MS) dark[i] = 0;
+      for (let y = Math.max(0, y0 - 1); y <= Math.min(H - 1, y0 + 1); y++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { s += seen[y * W + x]; n++; }
+      dark[i] = s / n > 127 ? 1 : 0;
     }
     return true;
   }
@@ -540,7 +551,7 @@
   const rackT = createToggle({ label: 'rack', checked: false, title: 'send the body as CV to VCV Rack on the studio Mac (joins room m1-1)',
     onChange: (on) => (on ? rackOn() : rackOff()) });
   const faultKnob = (k, title) => createKnob({ label: k, min: 0, max: 100, step: 1, value: 0, unit: '%', title,
-    onInput: (v) => fault.set({ [k]: v / 100 }) });
+    onInput: (v) => setFault({ [k]: v / 100 }) });
   const kHold = faultKnob('hold', 'the horizontal hold slips: the picture shears into bands and a black stripe sweeps the line');
   const kEcho = faultKnob('echo', 'the picture again some lines later: the chord gets a copy a fixed interval up');
   const kReps = faultKnob('reps', 'how many copies the echo makes, 1 to 6, each further along and fainter');
@@ -564,6 +575,6 @@
   d.stack.add(top, monRow, scopes, cvView.el, knobs, pb.el);
   draw();
   window.__demo.ballet = { cv: cvView, rack: (on) => rackT.set(on), rackOn: () => rack.on, rackOpen: () => rack.open, sent: () => rack.sent, last: () => rack.last,
-    steps: () => rack.steps.map((s) => ({ ...s })), fault: (o) => (o ? fault.set(o) : fault.get()), links: () => bay.links().map((l) => `${l.from} -> ${l.to}`), dark: () => Array.from(dark), look: (o) => Object.assign(look, o), tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
+    steps: () => rack.steps.map((s) => ({ ...s })), fault: (o) => (o ? setFault(o) : fault.get()), links: () => bay.links().map((l) => `${l.from} -> ${l.to}`), dark: () => Array.from(dark), look: (o) => Object.assign(look, o), tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
   d.ready();
 </script>

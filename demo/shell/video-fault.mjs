@@ -12,7 +12,10 @@
  * @param o.w, o.h   the buffer's size
  * @param o.scan     'rows' (a line is a row, the frame runs top to bottom) or 'columns' (a monitor on its side:
  *                   a line is a column, the frame runs left to right)
- * @param o.random   a 0..1 source, Math.random by default (pass a seeded one for repeatable checks)
+ * @param o.random   a 0..1 source, Math.random by default; two faults given the same seeded source, the same settings and the
+ *                   same `now` on same-sized buffers move together
+ * @param o.ink      'dark' (a picture where dark is the subject: an echo darkens) or 'light' (a mask where light is the
+ *                   subject, black the empty field: an echo lightens, blanking and dark bands hide it)
  * @returns { set({ noise, tear, rate, hold, roll, echo, reps, hum, beat, flutter, pump, drop }), get(), apply(src, dst, nowMs), idle(), state() }
  *   tear: how far a tear throws the lines, up to 0.6 of a line; rate: how often, 0.2 to 4 a second
  *   hum: the bars' contrast and bend; beat: their speed, the slip between mains and field, 0.1 to 10 a second
@@ -20,7 +23,7 @@
  *   state(): { tear: the current tear's shift as a share of a line, -0.5 to 0.5; hz: the frame rate the slipping hold
  *   runs at, 50 when held }, for whatever wants the fault to leak into sound
  */
-export function createVideoFault({ w, h, scan = 'rows', random = Math.random } = {}) {
+export function createVideoFault({ w, h, scan = 'rows', random = Math.random, ink = 'dark' } = {}) {
   const across = scan === 'columns';
   const LINES = across ? w : h, LEN = across ? h : w;          // lines per frame, samples per line
   const at = across ? (line, k) => k * w + line : (line, k) => line * w + k;
@@ -88,8 +91,9 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
       copy.set(dst);
       for (let r = 1, amt = 0.85; r <= reps && r * lag < LINES; r++, amt *= 0.9) {
         for (let l = r * lag; l < LINES; l++) for (let k = 0; k < LEN; k++) {
-          const i = at(l, k), g = 255 - amt * (255 - copy[at(l - r * lag, k)]);
-          if (g < dst[i]) dst[i] = g;
+          const i = at(l, k), c = copy[at(l - r * lag, k)];
+          if (ink === 'light') { const g = amt * c; if (g > dst[i]) dst[i] = g; }
+          else { const g = 255 - amt * (255 - c); if (g < dst[i]) dst[i] = g; }
         }
       }
     }
