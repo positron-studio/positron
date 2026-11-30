@@ -1,5 +1,9 @@
 ## Open
 
+- ~~**/devices/ballet/: the spectrogram is hard to find**~~ DONE 2026-11-30. Asked: *"where is specrte?"*. It was a press on the scope, armed only after play, its only hint a faint word in the corner. Show it on its own beside the waveform: a `show` option on createWaveShape (synth-view.mjs) fixes a scope to wave or spectrum.
+
+- **/devices/ballet/: the body plays Rack polyphonically** (2026-11-30). Asked: *"does it make sense to play patter on vcv?"*, answered: not on the ballet; picked *"1"*: every chord tone the line reads (and the memory plays back) is a voice in Rack, pitch and gate per voice over cvOSCcv's polyphonic channels; a second patch on the Mac with a poly voice instead of SEQ-3; /remote/vcv/ keeps the sequence.
+
 - ~~**/devices/ballet/: a spectral view**~~ DONE 2026-11-30. Asked: *"add spectral viz (reusable comp?)"*. The kit already has it: createWaveShape's spectrogram (synth-view.mjs) once given an analyser by listen(); a press on the scope flips wave and spectrum, remembered per page. Wired on the ballet for the organ and for Rack's sound.
 
 - ~~**/devices/ballet/: with Rack, memory and the video fault change nothing you hear**~~ DONE 2026-11-30 (checked with a fake camera: the line cleared, the echoes still sent 11 cells, 1.60 V on ch2; not heard on the Mac yet). Said: *"for rack there is no change mem on off / video fx"* *"(change in sound)"*. The CV is read from the live line only (toCv before the memory step), and a few flipped cells barely move a centroid that Rack quantizes. Fix: the CV reads the line and what the memory plays back, so echoes keep clocking Rack after the body has gone; the fault leaks into the pitch CV as it does into the organ (noise as jitter, a tear as a jump).
