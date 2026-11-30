@@ -163,19 +163,12 @@
   // than the one below it; it switches on in a few ms, stays on while lit, and dies away in RELEASE; the film's 50 Hz
   // hum and hiss come in at FLOOR, about 38 dB under a full chord. why: research/dimi-o-ballet-sound-2026-11-29.md
   const PEAK = 0.12, TILT = 5, RELEASE = 0.3, BAND = 5000, FLOOR = 0.003;
-  let humGate = null, humLfo = null, humDepth = null;
   let ctx = null, gains = null, bus = null, floor = null, leak = null, organAn = null, rackAn = null;
   function organ() {
     if (gains) return;
     ctx = new AudioContext();
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = BAND; lp.connect(ctx.destination);
-    bus = ctx.createGain(); bus.gain.value = 0.8;
-    // The hum gate: the organ switched at the hum bars' beat rate, the knob setting how deep (plans/plan-ballet.md section 5).
-    // A square with its 3rd and 5th only, so the edges are quick without clicking.
-    humGate = ctx.createGain(); humGate.gain.value = 1; bus.connect(humGate); humGate.connect(lp);
-    humLfo = ctx.createOscillator(); humDepth = ctx.createGain(); humDepth.gain.value = 0;
-    humLfo.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(6), Float32Array.from([0, 1, 0, 1 / 3, 0, 1 / 5])));
-    humLfo.connect(humDepth); humDepth.connect(humGate.gain); humLfo.start();
+    bus = ctx.createGain(); bus.gain.value = 0.8; bus.connect(lp);
     gains = []; const oscs = [];
     for (let i = 0; i < N; i++) {
       const o = ctx.createOscillator(), g = ctx.createGain();
@@ -211,7 +204,7 @@
     for (const o of voices) { pull.connect(o.detune); wowG.connect(o.detune); }
     return { buzz, bz, hz, pull, wowG };
   }
-  // Each step: the buzz with the roll, the hold and the tear, a tear's shift as cents, flutter as wow, hum bars as hum.
+  // Each step: the buzz with the roll, the hold and the tear, a tear's shift as cents, flutter as wow. Hum is picture only.
   // Silent while Rack plays.
   function leakStep() {
     if (!leak) return;
@@ -221,12 +214,6 @@
     leak.hz.gain.setTargetAtTime(on ? 0.05 * f.noise * f.noise : 0, t, 0.05);
     leak.pull.offset.setTargetAtTime(on ? st.tear * 600 : 0, t, 0.02);
     leak.wowG.gain.setTargetAtTime(on ? 45 * f.flutter : 0, t, 0.05);
-    // the gate swings between 1 - hum and 1 at the bars' rate (video-fault.mjs: 0.1 + 9.9 beat squared a second)
-    humLfo.frequency.setTargetAtTime(0.1 + 9.9 * f.beat * f.beat, t, 0.05);
-    humGate.gain.setTargetAtTime(1 - 0.5 * f.hum, t, 0.05);
-    humDepth.gain.setTargetAtTime(0.5 * f.hum, t, 0.05);
-    // the ground loop that rolls the hum bars hums in the sound too
-    if (on) floor.gain.setTargetAtTime(FLOOR * (1 + 25 * f.hum), t, 0.1);
   }
   const level = (i) => PEAK * 10 ** (-TILT * (LOW + i - 58) / 240);
   // Switched, no envelope generator: on in O_ATTACK, held while the cell is lit, off over RELEASE (a time constant).
@@ -601,7 +588,7 @@
   const kHold = faultKnob('hold', 'the horizontal hold slips: the picture shears into bands and a black stripe sweeps the line');
   const kEcho = faultKnob('echo', 'the picture again some lines later: the chord gets a copy a fixed interval up');
   const kReps = faultKnob('reps', 'how many copies the echo makes, 1 to 6, each further along and fainter');
-  const kHum = faultKnob('hum', 'hum bars: a ground loop puts light and dark bands in the picture, bends it, and hums in the sound');
+  const kHum = faultKnob('hum', 'hum bars: a ground loop puts light and dark bands in the picture and bends it');
   const kBeat = faultKnob('beat', 'how fast the hum bars roll, 0.1 to 10 a second');
   const kFlutter = faultKnob('flutter', 'tape flutter: the frame jitters along the line and the pitch wavers');
   const kTear = faultKnob('tear', 'how far a tear throws the lines, and pulls the pitch');
