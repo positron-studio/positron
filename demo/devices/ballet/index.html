@@ -74,8 +74,8 @@
   bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
   bay.addPort({ id: P.MEM_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: () => {} });
   bay.addPort({ id: P.MEM_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
-  // The body as CV into VCV Rack on the studio Mac, as /remote/vcv/ sends it (rig/m1/vcv/cv-music.vcv): ch1 pitch,
-  // ch2 how many steps SEQ-3 plays, ch4 a gate per step that clocks it; ch3 is not linked.
+  // The line as CV into VCV Rack on the studio Mac (rig/m1/vcv/cv-music.vcv): a poly voice on ch5 to ch7, beside the
+  // sequence /remote/vcv/ plays on ch1 to ch4.
   const CV = { of: 'cv' };
   const q = new URLSearchParams(location.search);
   const RACK_ROOM = q.get('room') || MAC_ROOM;
@@ -223,49 +223,63 @@
     }
   }
 
-  // ── VCV Rack: where along the line the body is sets pitch, how much of the line it covers sets the step count ──
-  // Each step: ch1 = the centre of the dark cells, 0 V at the left to 2 V at the right; ch2 = the share of the line that
-  // is dark, 0 to 7 V (one step to eight in SEQ-3); ch4 = 10 V for the first half of the step, then 0. An empty line
-  // sends nothing but a few batches holding the gate at 0 V, so Rack's sequence waits and goes quiet.
+  // ── VCV Rack: every chord tone the line reads is a voice of Rack's poly voice (rig/m1/vcv/cv-music.vcv, /ch/5 to /ch/7) ──
+  // ch5 a pitch per chord tone (1 V/oct, 0 V at C4), ch6 a gate per chord tone, lit while the organ would sound it (the
+  // line and the memory), ch7 the share of the line that is dark, 0 to 7 V, opening the filter. A batch carries them on its
+  // first sample only, 100 times a second. The fault pulls every voice as it pulls the organ.
+  const TONES_AT = tone.flatMap((t, i) => (t ? [i] : []));
+  // An agent that says it has 8 channels gets the voices; an older one (4) still gets the sequence: ch1 where along the
+  // line the body is (0 to 2 V), ch2 how much of it is dark (SEQ-3's step count), ch4 a gate per step.
   const PITCH_V = 2, DENS_V = 7, GATE_V = 10, GATE_MS = STEP_MS / 2, TAIL_MS = 300;
-  const rack = { on: false, board: null, open: false, link: null, sound: null, scope: null, sent: 0, last: null, steps: [], seenAt: -Infinity };
+  const rack = { on: false, poly: false, board: null, open: false, link: null, sound: null, scope: null, sent: 0, last: null, steps: [], seenAt: -Infinity };
   const MAY_SEND = !SELFCHECK || q.get('board') === '1';
-  const cvFrame = createCvFrame();
+  const cvFrame = createCvFrame(8);
   function toCv() {
     let n = 0, sum = 0;
-    // the line and what the memory plays back, so an echo still clocks Rack after the body has gone
     for (let i = 0; i < N; i++) if (dark[i] || back[i]) { n++; sum += (i + 0.5) / N; }
+    const gates = TONES_AT.map((i) => (live[i] || back[i] ? GATE_V : 0)), voices = gates.filter(Boolean).length;
     const at = performance.now();
-    const s = n ? { at, on: true, pitch: PITCH_V * sum / n, dens: DENS_V * n / N } : { at, on: false, pitch: null, dens: null };
-    if (n) rack.seenAt = at;
+    const s = { at, on: rack.poly ? voices > 0 : n > 0, gates, dens: DENS_V * n / N, pitch: n ? PITCH_V * sum / n : null };
+    if (s.on) rack.seenAt = at;
     rack.steps.push(s); while (rack.steps.length > 3) rack.steps.shift();
-    if (rack.on) { vals.set('pitch', n ? `${s.pitch.toFixed(2)} V` : ''); vals.set('dens', n ? `${s.dens.toFixed(2)} V` : ''); }
+    if (rack.on) { vals.set('pitch', !s.on ? '' : rack.poly ? String(voices) : `${s.pitch.toFixed(2)} V`); vals.set('dens', voices ? `${s.dens.toFixed(2)} V` : ''); }
   }
   const stepAt = (t) => { for (let k = rack.steps.length - 1; k >= 0; k--) if (rack.steps[k].at <= t) return rack.steps[k]; return null; };
   createCvClock({
     active: () => rack.on && rack.open && MAY_SEND && running && performance.now() - rack.seenAt < TAIL_MS,
     onBatch: (ts) => {
-      const at = ts.map(stepAt);
-      const v = (f) => at.map((s) => (s?.on ? f(s) : null));
-      if (at.some((s) => s?.on)) {
-        // the fault leaks into the pitch CV as it does into the organ: noise as jitter, a tear as a jump (Rack quantizes it)
-        const f = fault.get(), jump = fault.state().tear * 4;
-        bay.send(P.LINE_CV, { of: 'cv', ch: 1, t: ts, v: v((s) => Math.max(0, s.pitch + jump + (Math.random() * 2 - 1) * 0.4 * f.noise)) });
-        bay.send(P.LINE_CV, { of: 'cv', ch: 2, t: ts, v: v((s) => s.dens) });
-      }
-      bay.send(P.LINE_CV, { of: 'cv', ch: 4, t: ts, v: ts.map((t, i) => (at[i]?.on && t - at[i].at < GATE_MS ? GATE_V : 0)) });
+      if (!rack.poly) { sequence(ts); return; }
+      const s = stepAt(ts[0]);
+      const first = (x) => ts.map((_, i) => (i ? null : x));
+      // a tear pulls every voice as it pulls the organ (cents / 1200 volts), noise makes each one waver
+      const f = fault.get(), pull = fault.state().tear * 0.5;
+      const pitches = TONES_AT.map((i) => (LOW + i - 60) / 12 + pull + (Math.random() * 2 - 1) * 0.05 * f.noise);
+      bay.send(P.LINE_CV, { of: 'cv', ch: 5, t: ts, v: first(pitches) });
+      bay.send(P.LINE_CV, { of: 'cv', ch: 6, t: ts, v: first(s?.gates ?? TONES_AT.map(() => 0)) });
+      bay.send(P.LINE_CV, { of: 'cv', ch: 7, t: ts, v: first(s?.dens ?? 0) });
       rackSend(cvFrame.rows());
     },
   });
+  function sequence(ts) {
+    const at = ts.map(stepAt);
+    const v = (f) => at.map((s) => (s?.on ? f(s) : null));
+    if (at.some((s) => s?.on)) {
+      const f = fault.get(), jump = fault.state().tear * 4;
+      bay.send(P.LINE_CV, { of: 'cv', ch: 1, t: ts, v: v((s) => Math.max(0, s.pitch + jump + (Math.random() * 2 - 1) * 0.4 * f.noise)) });
+      bay.send(P.LINE_CV, { of: 'cv', ch: 2, t: ts, v: v((s) => s.dens) });
+    }
+    bay.send(P.LINE_CV, { of: 'cv', ch: 4, t: ts, v: ts.map((t, i) => (at[i]?.on && t - at[i].at < GATE_MS ? GATE_V : 0)) });
+    rackSend(cvFrame.rows());
+  }
   function rackSend(rows) {
     if (!rows || !rack.board || !rack.open || !MAY_SEND) return;
     rack.board.send(cvMessage(rows));
     rack.sent++; rack.last = rows;
   }
-  // One batch with the gate at 0 V, so a stop mid-step never leaves 10 V on SEQ-3's clock.
+  // One batch with every gate at 0 V, so a stop never leaves a voice held.
   function rackQuiet() {
-    const t = performance.now();
-    rackSend(Array.from({ length: 10 }, (_, i) => [Math.round((t + i) * 1000) / 1000, null, null, null, 0]));
+    const t = performance.now(), off = TONES_AT.map(() => 0);
+    rackSend(Array.from({ length: 10 }, (_, i) => [Math.round((t + i) * 1000) / 1000, null, null, null, 0, null, rack.poly && !i ? off : null, null, null]));
   }
   function rackLink(on) {
     if (on && !rack.link) {
@@ -306,6 +320,8 @@
       rack.open = true;
       const st = MAY_SEND ? await rack.board.ask({ type: 'cv.get' }, 'cv.state', 6000) : null;
       if (!rack.on) return;
+      rack.poly = (st?.channels ?? 4) >= 8;
+      if (st) d.log(rack.poly ? 'The Mac takes 8 channels: every chord tone on the line is a voice in Rack' : 'The Mac\'s agent takes 4 channels: the line plays the sequence');
       if (MAY_SEND && !st) d.log(`Nothing answers cv.get in ${RACK_ROOM}: the studio Mac is away`, 'warn');
       else if (st && !st.rack) d.log('VCV Rack is not open on the Mac: open it from /remote/vcv/, then the body plays it', 'warn');
       else if (st) {
@@ -470,7 +486,7 @@
   const kRoll = faultKnob('roll', 'the vertical hold slips and the frame rolls through its black bar');
   const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kNoise.el, kTear.el, kRoll.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
-    values: [{ key: 'pitch', label: 'pitch', reserve: 6 }, { key: 'dens', label: 'density', reserve: 6 }] });
+    values: [{ key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;
   const pb = createPatchbay(bay, {
     flowing: (l, medium) => running && (medium === 'audio' || medium === 'video' || (l.to === P.RACK_IN && rack.open && rack.sent > 0)) });

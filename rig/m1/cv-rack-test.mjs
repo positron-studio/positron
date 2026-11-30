@@ -97,6 +97,23 @@ eclock += 60; echo.onPacket(oscMessage('/echo/2', [99]));
 check('and do go out after it', reports.length === 1 && reports[0].v['2'] === 99);
 check('a broken packet parses to nothing and does not throw', oscParse(Buffer.from([1, 2, 3])).length === 0 && oscParse(Buffer.from('#bundle\0xxxxxxxx\0\0\0\x40', 'latin1')).length === 0);
 
+// ── a poly channel: an array of volts is one OSC message with a float per voice ──
+{
+  const sent = [];
+  let pc = 50_000;
+  const poly = createCvPlayout({ now: () => pc, send: (b) => sent.push(oscParse(b)) });
+  poly.take('ballet', [[pc - 1, null, null, null, null, [-1, 0.5, 20], [10, 0, 10], 3.5, null]]);
+  pc += CV_DELAY_MS + 5; poly.tick();
+  const msgs = sent.flat();
+  const ch5 = msgs.find((m) => m.addr === '/ch/5'), ch6 = msgs.find((m) => m.addr === '/ch/6'), ch7 = msgs.find((m) => m.addr === '/ch/7');
+  check('a poly channel goes out as one message with a float per voice, clamped to 10 V', ch5?.args.length === 3 && ch5.args[2] === 10 && ch5.args[0] === -1, JSON.stringify(ch5?.args));
+  check('beside it a gate per voice and a plain channel 7', ch6?.args.join() === '10,0,10' && ch7?.args.length === 1 && ch7.args[0] === 3.5);
+  check('channels 1 to 4, null, send nothing', !msgs.some((m) => /^\/ch\/[1-4]$/.test(m.addr)));
+  poly.take('ballet', [[pc - 1, null, null, null, null, Array(17).fill(1), ['x'], null, null]]);
+  pc += CV_DELAY_MS + 5; const before = sent.length; poly.tick();
+  check('NEGATIVE: 17 voices or a non-number is no value, not a broken message', sent.length === before);
+}
+
 rx.close(); tx.close();
 console.log(`\n${ok} ok, ${bad} failed`);
 process.exit(bad ? 1 : 0);

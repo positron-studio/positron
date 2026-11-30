@@ -18,7 +18,7 @@ import { createMainDirect } from '../board/rtc.mjs';
 import { ObsClient } from './obs-control.mjs';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createCvPlayout, createEchoReader, RACK_RX, RACK_TX } from './cv-rack.mjs';
+import { createCvPlayout, createEchoReader, RACK_RX, RACK_TX, CV_CHANNELS } from './cv-rack.mjs';
 import { createScreen, rackCapture } from './screen-rack.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : d; };
@@ -33,7 +33,7 @@ const RATE = 48000, FRAME = RATE / 50, FRAME_MS = 20, CH = 1;
 // Sound stops when no page has said anything for this long: nobody listening costs 50 relay messages a second.
 const QUIET_MS = 20_000;
 // The patch Rack opens with is a file beside this one, never a path a page names (rig/m1/vcv/cv-demo.vcv).
-const RACK_PATCH = fileURLToPath(new URL('./vcv/cv-demo.vcv', import.meta.url));
+const RACK_PATCH = fileURLToPath(new URL('./vcv/cv-music.vcv', import.meta.url));
 const APPS = { live: { proc: 'Live', open: 'Ableton Live 11 Standard' }, obs: { proc: 'OBS', open: 'OBS' },
   rack: { proc: 'Rack', open: 'VCV Rack 2 Free', args: ['--args', RACK_PATCH] } };
 
@@ -335,7 +335,7 @@ async function handle(m, reply) {
     case 'screen.stop':
       screen.leave(m.from, 'it asked'); return reply('screen.state', { ok: true, ...screen.stats() });
     case 'cv.get':
-      return reply('cv.state', { ok: cvUp, rack: running.rack, rx: RACK_RX, tx: RACK_TX, ...cvPlay.stats(), echo: cvEcho.stats() });
+      return reply('cv.state', { ok: cvUp, rack: running.rack, rx: RACK_RX, tx: RACK_TX, channels: CV_CHANNELS, ...cvPlay.stats(), echo: cvEcho.stats() });
     case 'live.get':
       return reply('live.state', await liveState());
     case 'live.set': {

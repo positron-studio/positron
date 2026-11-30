@@ -1,7 +1,9 @@
 // node rig/m1/vcv/make-music.mjs: writes cv-music.vcv, the musical patch for /remote/vcv/, beside cv-demo.vcv.
 // Fundamental and Core only. Port and param ids from VCVRack/Fundamental v2 sources (enums read 2026-11-30).
 // The page's four CVs: /ch/1 pitch transposes the melody, /ch/2 sets how many of SEQ-3's eight steps play (0 V one,
-// 7 V all eight), /ch/3 ramp feeds the delay, /ch/4 gate clocks the sequencer. /devices/ballet/ sends ch2 as density. cvOSCcv's value outputs are 1, 3, 5, 7 (channels 1 to 4), its echo inputs 1 and 3.
+// 7 V all eight), /ch/3 ramp feeds the delay, /ch/4 gate clocks the sequencer. cvOSCcv's value outputs are 1, 3, 5, 7
+// (channels 1 to 4), its echo inputs 1 and 3. /devices/ballet/ plays a polyphonic voice of its own on /ch/5 to /ch/7
+// (outputs 9, 11, 13): one float per voice is one channel of a poly cable (oscCV.cpp setChannels(numVals)).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +44,15 @@ const mods = [
   // Scope: the audio on trace 1, the gate on trace 2.
   { id: 20, ...FUND, model: 'Scope', pos: [29, 1], params: P({ 0: 2, 2: 1, 3: -5 }) },
   { ...audio, id: 21, pos: [55, 1] },
+  // The ballet's voice: /ch/5 a pitch per chord tone, /ch/6 a gate per chord tone, /ch/7 how much of the line is dark.
+  // Squares as the DIMI-O's, an organ envelope held while the cell is lit, the cutoff opened by the density.
+  { id: 30, ...FUND, model: 'VCO', pos: [0, 2], params: P({ 2: 0, 5: 0.5 }) },
+  { id: 31, ...FUND, model: 'ADSR', pos: [10, 2], params: P({ 0: adsr(5), 1: adsr(400), 2: 0.6, 3: adsr(300) }) },
+  { id: 32, ...FUND, model: 'VCF', pos: [19, 2], params: P({ 0: 0.55, 2: 0.2, 3: 0.6, 4: 0 }) },
+  { id: 33, ...FUND, model: 'VCA', pos: [27, 2], params: P({ 0: 1, 1: 1 }) },
+  { id: 34, ...FUND, model: 'Sum', pos: [35, 2], params: P({ 0: 0.3 }) },
+  // Mixer C: the sequence and the ballet's voice into the delay, so both pages play through one patch.
+  { id: 35, ...FUND, model: 'Mixer', pos: [39, 2], params: P({ 0: 1 }) },
 ];
 
 let cid = 200;
@@ -58,12 +69,22 @@ const cables = [
   C(10, 0, 17, 4, '#00b56e'),    // SEQ-3 trig -> ADSR gate
   C(16, 0, 18, 2, '#f3374b'),    // VCF low-pass -> VCA in 1
   C(17, 0, 18, 1, '#00b56e'),    // envelope -> VCA linear CV 1
-  C(18, 0, 19, 4, '#f3374b'),    // -> delay in
+  C(18, 0, 35, 0, '#f3374b'),    // -> mixer C
+  C(35, 0, 19, 4, '#f3374b'),    // mixer C -> delay in
   C(1, 5, 19, 1, '#3695ef'),     // ramp -> delay feedback CV
   C(19, 0, 21, 0, '#f3374b'), C(19, 0, 21, 1, '#f3374b'),   // -> speakers, both sides
   C(19, 0, 20, 0, '#f3374b'),    // -> scope trace 1
   C(1, 7, 20, 1, '#00b56e'),     // gate -> scope trace 2
   C(1, 7, 1, 1, '#a76ef0'), C(1, 1, 1, 3, '#a76ef0'),       // echo: gate and pitch back to the page
+  // the ballet's poly voice
+  C(1, 9, 30, 0, '#3695ef'),     // ch5 pitches -> VCO 1V/oct
+  C(30, 3, 32, 3, '#f3374b'),    // square -> VCF in
+  C(1, 13, 32, 0, '#3695ef'),    // ch7 density -> cutoff
+  C(1, 11, 31, 4, '#00b56e'),    // ch6 gates -> ADSR gate
+  C(32, 0, 33, 2, '#f3374b'),    // low-pass -> VCA in 1
+  C(31, 0, 33, 1, '#00b56e'),    // envelopes -> VCA linear CV 1
+  C(33, 0, 34, 0, '#f3374b'),    // every voice -> Sum
+  C(34, 0, 35, 1, '#f3374b'),    // -> mixer C
 ];
 
 const patch = { version: '2.6.4', zoom: 1, gridOffset: [0, 0], modules: mods, cables };

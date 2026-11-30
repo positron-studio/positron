@@ -1,5 +1,5 @@
 // CV from a page into VCV Rack's trowaSoft cvOSCcv over OSC on this machine, and cvOSCcv's echo back out.
-// A page sends batches of samples `[t, v1, v2, v3, v4]` stamped on its own clock (ms); each sample is played out
+// A page sends batches of samples `[t, v1 .. v8]` (a value, an array of up to 16 for a poly channel, or null) stamped on its own clock (ms); each sample is played out
 // `delayMs` after its stamp, mapped onto this clock by the fastest transit seen lately, so no shared clock is needed.
 // Values are volts: cvOSCcv's channels keep `convertVals` off, so an OSC float is the voltage on its output.
 // why: plans/plan-cv-demo.md (option A)
@@ -7,7 +7,9 @@
 /** cvOSCcv listens here (its Rx port) and sends its CV to OSC side here (its Tx port), set in rig/m1/vcv/cv-demo.vcv. */
 export const RACK_RX = 7401;
 export const RACK_TX = 7400;
-export const CV_CHANNELS = 4;
+export const CV_CHANNELS = 8;
+/** A channel may carry one float per voice, a poly cable in Rack; at most 16, as Rack's cables. */
+export const CV_VOICES = 16;
 /** The playout delay. 60 ms (plans/plan-cv-app.md, a 0 to 30 ms jitter line) left 3 % of samples late over the relay
  * from the M2, 94 ms late on average (MEASURED 2026-11-30), so 150. */
 export const CV_DELAY_MS = 150;
@@ -59,6 +61,14 @@ export function oscParse(buf) {
   return out;
 }
 
+const clampV = (x) => Math.max(-10, Math.min(10, x));
+/** A sample's channel: volts, an array of 1 to CV_VOICES volts (a poly channel), or null for no value. */
+function volts(x) {
+  if (Number.isFinite(x)) return clampV(x);
+  if (Array.isArray(x) && x.length >= 1 && x.length <= CV_VOICES && x.every(Number.isFinite)) return x.map(clampV);
+  return null;
+}
+
 /**
  * The playout. `take(from, rows)` queues a page's batch; `tick()` sends every sample whose time has come, as one
  * bundle of the channels that changed. `send(buf)` is the UDP write; `now()` this machine's clock in ms.
@@ -90,7 +100,7 @@ export function createCvPlayout({ send, now = () => performance.now(), delayMs =
     for (const r of ok) {
       const due = r[0] + off + delayMs;
       const v = [];
-      for (let c = 0; c < channels; c++) { const x = r[c + 1]; v.push(Number.isFinite(x) ? Math.max(-10, Math.min(10, x)) : null); }
+      for (let c = 0; c < channels; c++) v.push(volts(r[c + 1]));
       if (due < n) { st.late++; st.lateMs = Math.max(st.lateMs, n - due); }
       let i = queue.length;
       while (i > 0 && queue[i - 1].due > due) i--;
@@ -108,9 +118,10 @@ export function createCvPlayout({ send, now = () => performance.now(), delayMs =
       const msgs = [];
       for (let c = 0; c < channels; c++) {
         if (v[c] == null) continue;
-        if (v[c] === last[c] && n - lastAt[c] < RESTATE_MS) continue;
-        last[c] = v[c]; lastAt[c] = n;
-        msgs.push(oscMessage(`/ch/${c + 1}`, [v[c]]));
+        const key = Array.isArray(v[c]) ? v[c].join(',') : v[c];
+        if (key === last[c] && n - lastAt[c] < RESTATE_MS) continue;
+        last[c] = key; lastAt[c] = n;
+        msgs.push(oscMessage(`/ch/${c + 1}`, Array.isArray(v[c]) ? v[c] : [v[c]]));
       }
       st.played++;
       if (msgs.length) { send(msgs.length === 1 ? msgs[0] : oscBundle(msgs)); st.packets++; }
