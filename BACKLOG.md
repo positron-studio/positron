@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/vcv/: the echoed pitch on the scope**~~ DONE 2026-11-30. Asked: *"what value out on m1:rack do"*, then *"yep but it to scope"*. m1:rack:value-out also links to web:scope:value-in; under the waveform a 4 s strip draws the pitch sent and the pitch cvOSCcv sends back (/echo/2), 0 to 2 V.
+
 - **A picture of the CV hardware for the synth studies roundtable** (2026-11-30). Asked: *"i need to show something visual for the cv hardware we are planning to build"*, picked *one diagram page*. For the Nordic-Baltic-British synth studies roundtable, 2026-12-01 16:00 EET on Zoom. A deck at /slides/cv/: title, then one diagram, Browser to Cloudflare relay to Raspberry Pi to the MCP4728 CV board to the Elektor Formant, sound back. Numbers from HANDOFF session 98 (Toomas's board) and plans/plan-cv-demo.md.
 
 - ~~**/devices/ballet/: organ off while Rack plays**~~ DONE 2026-11-30 (asked: *"turn off organ when rack is playing"*): the organ bus and the hum and hiss go to 0 while Rack's sound comes back, and return when it stops.
