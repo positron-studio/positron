@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**Rack: the ballet voice is quiet, muddy and dark**~~ DONE 2026-11-30, Rack reloaded. Said: *"radck is quiet and muddy and drask"*. The arpeggio strikes one voice at a time through Sum at 0.35 (set for a chord), the cutoff at 0.42 with a saw sub. Sum to 1, the sub a sine (weight without mud), the cutoff up to 0.62 with a little resonance.
+
 - ~~**/devices/ballet/: the scanning line keeps clear of the screen edges**~~ DONE 2026-11-30. Asked: *"line should not go all the way to btotom of ceen. spae vert padding"*. The pointer scans 0.2 to 0.8 of the height (was 0.2 to 0.97), the same air above and below.
 
 - ~~**/devices/ballet/: an unlistenable, non-moving cluster**~~ DONE (2026-11-30). Said: *"i do nto undestaad whant you improved with the plan. its same mess as it was"*, then *"unilisteable nonmoving cluser of ntoes"*. The floor chord has three semitone pairs and every covered tone sounds and holds. Fix: the 2:30 dominant seventh (F A C E flat) as the stored chord, at most 4 notes at once (lowest, highest, two between), the pointer scanning by default (hold, about 3 steps a second).

@@ -45,16 +45,17 @@ const mods = [
   { id: 20, ...FUND, model: 'Scope', pos: [29, 1], params: P({ 0: 2, 2: 1, 3: -5 }) },
   { ...audio, id: 21, pos: [55, 1] },
   // The ballet's voice: /ch/5 a pitch per chord tone, /ch/6 a gate per chord tone, /ch/7 how much of the line is dark.
-  // A square as the DIMI-O's with a saw an octave down and a little flat under it (one square alone through a resonant
-  // filter read as thin and glassy, 2026-11-30), a low cutoff with no resonance and some drive, opened by the density,
+  // A square as the DIMI-O's with a sine an octave down and a little flat under it (a square alone read as thin and glassy,
+  // a saw sub and a low cutoff as muddy and dark, 2026-11-30), the cutoff fairly open with a little resonance, opened further by the density,
   // and a plucked envelope: the ballet arpeggiates the body's chord, one voice struck a step.
   { id: 30, ...FUND, model: 'VCO', pos: [0, 2], params: P({ 2: 0, 5: 0.5 }) },
   { id: 36, ...FUND, model: 'VCO', pos: [0, 3], params: P({ 2: -12.08, 5: 0.5 }) },
-  { id: 37, ...FUND, model: 'Mixer', pos: [10, 3], params: P({ 0: 0.6 }) },
+  { id: 37, ...FUND, model: 'Mixer', pos: [10, 3], params: P({ 0: 0.8 }) },
   { id: 31, ...FUND, model: 'ADSR', pos: [10, 2], params: P({ 0: adsr(3), 1: adsr(320), 2: 0.12, 3: adsr(280) }) },
-  { id: 32, ...FUND, model: 'VCF', pos: [19, 2], params: P({ 0: 0.42, 2: 0, 3: 0.45, 4: 0.35 }) },
+  { id: 32, ...FUND, model: 'VCF', pos: [19, 2], params: P({ 0: 0.62, 2: 0.18, 3: 0.4, 4: 0.2 }) },
   { id: 33, ...FUND, model: 'VCA', pos: [27, 2], params: P({ 0: 1, 1: 1 }) },
-  { id: 34, ...FUND, model: 'Sum', pos: [35, 2], params: P({ 0: 0.35 }) },
+  // One voice struck at a time (the arpeggio), so the sum at full level; 0.35 was set for a held chord and read as quiet.
+  { id: 34, ...FUND, model: 'Sum', pos: [35, 2], params: P({ 0: 1 }) },
   // Mixer C: the sequence and the ballet's voice into the delay, so both pages play through one patch.
   { id: 35, ...FUND, model: 'Mixer', pos: [39, 2], params: P({ 0: 1 }) },
 ];
@@ -84,7 +85,7 @@ const cables = [
   C(1, 9, 30, 0, '#3695ef'),     // ch5 pitches -> VCO 1V/oct
   C(1, 9, 36, 0, '#3695ef'),     // and to the sub VCO
   C(30, 3, 37, 0, '#f3374b'),    // square -> mixer D
-  C(36, 2, 37, 1, '#f3374b'),    // sub saw -> mixer D
+  C(36, 0, 37, 1, '#f3374b'),    // sub sine -> mixer D (the saw read as muddy)
   C(37, 0, 32, 3, '#f3374b'),    // -> VCF in
   C(1, 13, 32, 0, '#3695ef'),    // ch7 density -> cutoff
   C(1, 11, 31, 4, '#00b56e'),    // ch6 gates -> ADSR gate
