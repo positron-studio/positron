@@ -16,18 +16,19 @@
   .dn-link { font: 13px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
 </style>
 <script type="module">
-  // One DIMI-O memory for everybody who opens the page. Kurenniemi's loop (a body is seen, the image is memory, the memory
-  // is sound, the dancer watches the monitor and answers) with the room made of many places: each visitor's camera
-  // writes into the same 32 step memory over the relay, the monitor shows every body laid over the others in its own
-  // tint, a shared clock moves the bar and the chord, and every browser plays the memory. One visitor can send it to VCV
-  // Rack on the studio Mac. why: plans/plan-ballet.md, research/dimi-o-sound-2026-11-29.md
+  // A gesture harp after the 1971 Yle film, where a hand sweeping the DIMI-O's picture sounds like a harp. The camera's
+  // moving centre is a pointer (as /draw/ records a mouse); the chord's notes are strings across the picture, plucked as
+  // the pointer crosses them, and a soft tone follows the pointer. A take is recorded on the kit's timeline (as
+  // /synth/timeline/) and loops, so one person can play over their own gesture. Everyone who opens the link is a pointer
+  // of their own. The step sequencer version is commit 57d51c68. why: plans/plan-ballet.md
   import { conceptNav } from '/shell/concept-nav.mjs';
   import { mount, el } from '/shell/shell.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
-  import { createIconButton } from '/shell/icon-button.mjs';
+  import { createIconButton, setIcon } from '/shell/icon-button.mjs';
   import { createKnob } from '/shell/knob.mjs';
   import { createToggle } from '/shell/toggle.mjs';
+  import { createChoice } from '/shell/choice.mjs';
   import { createVideoPanel } from '/shell/video-panel.mjs';
   import { createCamera } from '/shell/camera.mjs';
   import { mtof, FILM_CHORDS } from '/devices/dimi/dimi.mjs';
@@ -36,68 +37,48 @@
   import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
   import { createCvFrame, createCvClock, cvMessage } from '/remote/cv-send.mjs';
   import { openWire, randomId } from '/shell/wire.mjs';
+  import { createBar, barButton } from '/shell/bar.mjs';
+  import { createTransportControl, transportApi, publishTransport, transportOnBay } from '/shell/transport-control.mjs';
+  import { playToggle, clockView } from '/shell/transport-views.mjs';
+  import { createStripView } from '/shell/strip.mjs';
+  import { createGlue } from '/shell/glue.mjs';
+  import { createDeck } from '/timeline/transport.mjs';
 
-  // ── the instrument: 32 steps of 48 semitones, the film's 2:30 chord, the film's progression one chord a loop ──
-  const N = 48, LOW = 46, COLS = 32, STEP = 350;            // 350 ms, one of the film's speeds: a loop in 11.2 s
-  const tone = Array.from({ length: N }, (_, i) => [5, 9, 0, 3].includes((LOW + i) % 12));
+  // ── the harp: the film's 2:30 chord (F A C E flat) as nine strings, F3 to F5, low at the left ──
+  const BASE = [53, 57, 60, 63, 65, 69, 72, 75, 77];
+  const STRINGS = BASE.length;
+  const strX = (s) => 0.14 + 0.72 * (s + 0.5) / STRINGS;          // across the picture, 0 to 1
+  const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const nameOf = (m) => `${NAMES[m % 12]}${Math.floor(m / 12) - 1}`;
+  // the chord: F, or the film's progression, one chord every 16 s on the wall clock so everybody changes together
   const near = (x) => ((x % 12) + 18) % 12 - 6;
   const CHORDS = FILM_CHORDS.map(([name, t]) => [name, near(t - 5)]);
-  const W = 60, H = 80, SCAN = [0.12, 0.88];
-  const rowY = (c) => SCAN[0] + (SCAN[1] - SCAN[0]) * c / (COLS - 1);
-  const GRID = Array.from({ length: N }, (_, i) => i).filter((i) => [5, 9, 0, 3].includes((46 + i) % 12));
-  // the chord's 16 tones as 16 evenly spaced columns over the middle three fifths, read and drawn at the same place
-  // square cells: a column as wide as the rows are apart, the 16 of them centred
-  const PITCH = (SCAN[1] - SCAN[0]) * H / (32 - 1);
-  const colX = (j) => W / 2 + (j + 0.5 - GRID.length / 2) * PITCH;
-  const cellX = (i) => Math.min(W - 1, Math.round(colX(Math.max(0, GRID.indexOf(i)))));
-  const fold = (m) => { while (m > 84) m -= 12; while (m < 60) m += 12; return m; };    // C4 to C6
-  // The shared clock: every browser derives the step and the chord from the wall clock, so they agree without asking.
-  const clock = () => { const s = Math.floor(Date.now() / STEP); return { col: s % COLS, loop: Math.floor(s / COLS) }; };
-  const chordOf = (loop) => CHORDS[loop % CHORDS.length];
+  const chord = { mode: 'F' };
+  const chordNow = () => (chord.mode === 'film' ? CHORDS[Math.floor(Date.now() / 16000) % CHORDS.length] : ['F', 0]);
+  const pitchOf = (s) => BASE[s] + chordNow()[1];
 
   const q = new URLSearchParams(location.search);
   const ROOM = (q.get('room') || 'dance').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'dance';
   const me = randomId(8);
-  // blues only, the 1971 monitor's family: pale, cyan, deep, ice, steel, sky
   const TINTS = [[120, 200, 255], [160, 215, 255], [100, 180, 255], [185, 225, 255], [135, 205, 250], [150, 195, 255]];
-  const tintOf = (id) => TINTS[[...id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % TINTS.length];
-
-  // memory per dancer: what each one's body wrote into each column; what plays is all of them together
-  const st = { running: false, keep: 1 - 1 / 3, timer: 0, lastCol: -1 };
-  const people = new Map();       // id -> { mem: Uint8Array[COLS][N], mask, at, tint }
-  const person = (id) => {
-    let p = people.get(id);
-    if (!p) {
-      const ghost = new OffscreenCanvas(W, H);
-      p = { mem: Array.from({ length: COLS }, () => new Uint8Array(N)), mask: null, fresh: false, at: 0, tint: tintOf(id), ghost, gctx: ghost.getContext('2d') };
-      people.set(id, p);
-    }
-    return p;
-  };
-  function write(p, c, cells) {
-    const col = p.mem[c];
-    for (let i = 0; i < N; i++) col[i] = cells.includes(i) || (col[i] && Math.random() < st.keep) ? 1 : 0;
-  }
+  const tintOf = (id) => TINTS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
 
   // ── the patch ──
   const S = 'web', VCV = `${MAC_SITE}-vcv`;
-  const P = { CAM: `${S}:camera:video-out`, BAR_IN: `${S}:bar:video-in`, BAR_OUT: `${S}:bar:value-out`,
-    MEM_IN: `${S}:memory:value-in`, MEM_OUT: `${S}:memory:midi-out`, MEM_CV: `${S}:memory:value-out`,
-    ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in`,
+  const P = { CAM: `${S}:camera:video-out`, PTR_IN: `${S}:pointer:video-in`, PTR_OUT: `${S}:pointer:value-out`,
+    HARP_IN: `${S}:harp:value-in`, HARP_OUT: `${S}:harp:audio-out`, HARP_CV: `${S}:harp:value-out`, SPK: `${S}:speaker:audio-in`,
     RACK_IN: `${VCV}:voice:value-in`, RACK_OUT: `${VCV}:voice:audio-out` };
   const bay = createBay();
-  for (const [n, kind, label] of [['camera', 'device', 'your camera'], ['bar', 'engine', 'the bar, 32 rows'], ['memory', 'store', 'shared memory'],
-    ['organ', 'engine', 'organ'], ['speaker', 'screen', 'speakers']]) bay.addNode({ id: `${S}:${n}`, kind, label, place: 'browser' });
+  for (const [n, kind, label] of [['camera', 'device', 'your camera'], ['pointer', 'engine', 'moving centre'], ['harp', 'engine', 'harp, nine strings'],
+    ['speaker', 'screen', 'speakers']]) bay.addNode({ id: `${S}:${n}`, kind, label, place: 'browser' });
   bay.addNode({ id: `${VCV}:voice`, kind: 'engine', label: 'VCV Rack on the Mac', place: MAC_ROOM });
   const CV = { of: 'cv' };
   bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
-  bay.addPort({ id: P.BAR_IN, dir: 'in', medium: 'video' });
-  bay.addPort({ id: P.BAR_OUT, dir: 'out', medium: 'value' });
-  bay.addPort({ id: P.MEM_IN, dir: 'in', medium: 'value', deliver: () => {} });
-  bay.addPort({ id: P.MEM_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
-  bay.addPort({ id: P.MEM_CV, dir: 'out', medium: 'value', shape: CV });
-  bay.addPort({ id: P.ORG_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (e) => note(e.d1, e.d2 > 0) });
-  bay.addPort({ id: P.ORG_OUT, dir: 'out', medium: 'audio' });
+  bay.addPort({ id: P.PTR_IN, dir: 'in', medium: 'video' });
+  bay.addPort({ id: P.PTR_OUT, dir: 'out', medium: 'value' });
+  bay.addPort({ id: P.HARP_IN, dir: 'in', medium: 'value', deliver: () => {} });
+  bay.addPort({ id: P.HARP_OUT, dir: 'out', medium: 'audio' });
+  bay.addPort({ id: P.HARP_CV, dir: 'out', medium: 'value', shape: CV });
   bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
   bay.addPort({ id: P.RACK_IN, dir: 'in', medium: 'value', shape: CV, deliver: (ev) => cvFrame.take(ev) });
   bay.addPort({ id: P.RACK_OUT, dir: 'out', medium: 'audio' });
@@ -105,146 +86,169 @@
   const d = mount({ name: 'DIMI dance', what: '', readout: null, index: '/', indexLabel: 'positron' });
   conceptNav('remote/dance');
 
-  // ── the organ: squares through a 5 kHz band edge, 5 dB an octave softer upwards, a soft root pedal, notes held until
-  // the memory moves them (research/dimi-o-ballet-sound-2026-11-29.md, plans/plan-ballet.md section 11) ──
-  const PEAK = 0.4, TILT = 5, PEDAL = 41;
-  let ctx = null, gains = null, bus = null, pedal = null, pedalG = null;
-  const level = (i) => PEAK * 10 ** (-TILT * (LOW + i - 58) / 240);
-  function organ() {
-    if (gains) return;
+  // ── the sound: the Rack voice the owner liked, in the browser: a square with a sine an octave down, through a warm
+  // low-pass (brighter the higher the hand), plucked and dying away, into a 375 ms delay; and one soft tone per pointer ──
+  let ctx = null, bus = null;
+  const tones = new Map();
+  function audio() {
+    if (ctx) return;
     ctx = new AudioContext();
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 8; comp.knee.value = 6;
-    comp.connect(ctx.destination);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5000; lp.connect(comp);
-    bus = ctx.createGain(); bus.gain.value = 1; bus.connect(lp);
-    gains = [];
-    for (let i = 0; i < N; i++) {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'square'; o.frequency.value = mtof(LOW + i); g.gain.value = 0; o.connect(g); g.connect(bus); o.start(); gains.push(g);
-    }
-    pedal = ctx.createOscillator(); pedalG = ctx.createGain(); pedal.type = 'square'; pedal.frequency.value = mtof(PEDAL);
-    pedalG.gain.value = 0; pedal.connect(pedalG); pedalG.connect(bus); pedal.start();
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6; comp.connect(ctx.destination);
+    bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(comp);
+    const dl = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain(), dlp = ctx.createBiquadFilter();
+    dl.delayTime.value = 0.375; fb.gain.value = 0.38; wet.gain.value = 0.32; dlp.type = 'lowpass'; dlp.frequency.value = 2600;
+    bus.connect(dl); dl.connect(dlp); dlp.connect(fb); fb.connect(dl); dlp.connect(wet); wet.connect(comp);
   }
-  function note(m, on) {
-    const i = m - LOW;
-    if (!gains || i < 0 || i >= N) return;
-    const g = gains[i].gain, t = ctx.currentTime;
-    g.cancelScheduledValues(t);
-    if (on) { g.setValueAtTime(0, t); g.linearRampToValueAtTime(level(i), t + 0.004); } else g.setTargetAtTime(0, t, 0.17);
+  function pluck(s, vel, bright) {
+    if (!ctx || rack.sound) return;
+    const t = ctx.currentTime, f = mtof(pitchOf(s));
+    const sq = ctx.createOscillator(), sub = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), sg = ctx.createGain();
+    sq.type = 'square'; sq.frequency.value = f; sub.type = 'sine'; sub.frequency.value = f / 2 * 0.997; sg.gain.value = 0.6;
+    lp.type = 'lowpass'; lp.Q.value = 0.7; lp.frequency.setValueAtTime(500 * 2 ** (bright * 3), t); lp.frequency.setTargetAtTime(380, t, 0.35);
+    sq.connect(lp); sub.connect(sg); sg.connect(lp); lp.connect(g); g.connect(bus);
+    const peak = 0.16 * (0.35 + 0.65 * vel);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.004); g.gain.setTargetAtTime(0, t + 0.004, 0.42);
+    sq.start(t); sub.start(t); sq.stop(t + 2.6); sub.stop(t + 2.6);
+  }
+  // the gradient: a soft tone that glides with the pointer across the strings, as loud as the movement is quick
+  function toneFor(id) {
+    let v = tones.get(id);
+    if (!v && ctx) {
+      const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+      o.type = 'triangle'; o2.type = 'sine'; lp.type = 'lowpass'; lp.frequency.value = 900; g.gain.value = 0;
+      o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(bus); o.start(); o2.start();
+      v = { o, o2, lp, g }; tones.set(id, v);
+    }
+    return v;
+  }
+  function steer(id, p) {
+    const v = toneFor(id); if (!v) return;
+    const t = ctx.currentTime, posn = Math.min(STRINGS - 1, Math.max(0, (p.x - 0.14) / 0.72 * STRINGS - 0.5));
+    const lo = Math.floor(posn), hi = Math.min(STRINGS - 1, lo + 1), m = pitchOf(lo) + (pitchOf(hi) - pitchOf(lo)) * (posn - lo);
+    v.o.frequency.setTargetAtTime(mtof(m - 12), t, 0.08); v.o2.frequency.setTargetAtTime(mtof(m - 24), t, 0.08);
+    v.lp.frequency.setTargetAtTime(400 * 2 ** ((1 - p.y) * 2.5), t, 0.1);
+    v.g.gain.setTargetAtTime(rack.sound ? 0 : Math.min(0.07, p.on ? p.v * 0.09 : 0), t, 0.12);
   }
 
-  // ── the camera: only what moved since the last step (350 ms) writes, so standing still is silence ──
+  // ── the camera: where it moved since the last frame, as one pointer (the moving centre), x and y 0 to 1 ──
   const camera = createCamera({ log: (l, k) => d.log(l, k) });
+  const W = 48, H = 64;
   const small = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const sctx = small.getContext('2d', { willReadFrequently: true });
-  const raw = new Float32Array(W * H), prev = new Float32Array(W * H), body = new Uint8Array(W * H), moved = new Float32Array(W * H);
-  let bgFrames = 0;
-  let touch = 70 - 0.64 * 70;                               // how much a pixel must change between steps to count as movement
-  function grab() {
-    if (camera.video.readyState < 2) return false;
-    const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, want = W / H;
-    const cw = Math.min(vw, vh * want), ch = cw / want;
-    sctx.save(); sctx.translate(W, 0); sctx.scale(-1, 1);
-    sctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H);
-    sctx.restore();
-    const px = sctx.getImageData(0, 0, W, H).data;
-    for (let k = 0; k < W * H; k++) raw[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
-    const first = bgFrames++ === 0;
-    for (let k = 0; k < W * H; k++) { moved[k] = first ? 0 : Math.abs(raw[k] - prev[k]); body[k] = moved[k] > touch ? 1 : 0; prev[k] = raw[k]; }
-    return true;
-  }
-  // A dancer writes at most PER_STEP notes a step: the chord tones where it moves most at the bar, over touch.
-  const PER_STEP = 2;
-  const cellsAt = (y) => {
-    const y0 = Math.round(y * (H - 1)), score = [];
-    for (let i = 0; i < N; i++) {
-      if (!tone[i]) continue;
-      let m = 0, n = 0;
-      for (let yy = Math.max(0, y0 - 2); yy <= Math.min(H - 1, y0 + 2); yy++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { m += moved[yy * W + x]; n++; }
-      if (m / n > touch) score.push([m / n, i]);
-    }
-    return score.sort((a, b) => b[0] - a[0]).slice(0, PER_STEP).map(([, i]) => i).sort((a, b) => a - b);
+  const prev = new Float32Array(W * H), cur = new Float32Array(W * H);
+  let touch = 70 - 0.64 * 70, framesIn = 0;
+  const pointers = new Map();          // id -> { x, y, v, on, at, tint, trail: [[x, y, t]] }
+  const pointer = (id) => {
+    let p = pointers.get(id);
+    if (!p) { p = { x: 0.5, y: 0.5, v: 0, on: false, at: 0, tint: tintOf(id), trail: [], last: [] }; pointers.set(id, p); }
+    return p;
   };
+  function sense() {
+    if (camera.video.readyState < 2) return null;
+    const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;
+    sctx.save(); sctx.translate(W, 0); sctx.scale(-1, 1); sctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H); sctx.restore();
+    const px = sctx.getImageData(0, 0, W, H).data;
+    let sx = 0, sy = 0, n = 0;
+    for (let k = 0; k < W * H; k++) {
+      cur[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
+      if (framesIn > 2 && Math.abs(cur[k] - prev[k]) > touch) { sx += k % W; sy += Math.floor(k / W); n++; }
+      // against a running average of the last few frames (about 100 ms), so a slow hand counts too
+      prev[k] = framesIn ? prev[k] * 0.8 + cur[k] * 0.2 : cur[k];
+    }
+    framesIn++;
+    // at least 0.6 % of the picture must move, so camera noise is no gesture
+    return n > W * H * 0.006 ? { x: sx / n / (W - 1), y: sy / n / (H - 1) } : null;
+  }
+  /** A pointer moves to (x, y): it plucks every string it crossed, by how fast, and steers its tone. */
+  function move(id, x, y, on, now) {
+    const p = pointer(id), dt = Math.max(16, now - (p.at || now - 33));
+    const ox = p.x, oy = p.y;
+    if (on) { p.x = p.on ? ox + (x - ox) * 0.4 : x; p.y = p.on ? oy + (y - oy) * 0.4 : y; }
+    const v = on && p.on ? Math.min(1, Math.hypot(p.x - ox, p.y - oy) / dt * 60) : 0;
+    p.v = p.v * 0.6 + v * 0.4; p.at = now;
+    if (on && p.on) for (let s = 0; s < STRINGS; s++) {
+      const sxp = strX(s);
+      // a string the same pointer plucked under 200 ms ago waits, so a hand resting on it does not buzz
+      if ((ox - sxp) * (p.x - sxp) < 0 && now - (p.last[s] || 0) > 200) {
+        p.last[s] = now;
+        const vel = Math.min(1, 0.25 + p.v * 1.5);
+        pluck(s, vel, 1 - p.y); flash[s] = { at: now, tint: p.tint }; toRack(s, now);
+        if (takeArmed) { const at = pos(); deck.sched.schedule({ at, kind: 'pluck', id: `p${nid++}`, payload: { s, vel, y: p.y } }); takes.push({ at, s }); }
+      }
+    }
+    p.on = on;
+    if (on) p.trail.push([p.x, p.y, now]);
+    while (p.trail.length && now - p.trail[0][2] > 1500) p.trail.shift();
+    steer(id, p);
+    return p;
+  }
 
-  // the mask as 600 bytes of base64 (60 by 80 bits), so the others can draw you
-  const packMask = (m) => { const b = new Uint8Array(W * H / 8); for (let k = 0; k < W * H; k++) if (m[k]) b[k >> 3] |= 1 << (k & 7); return btoa(String.fromCharCode(...b)); };
-  const unpackMask = (s) => { const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), m = new Uint8Array(W * H); for (let k = 0; k < W * H; k++) m[k] = (b[k >> 3] >> (k & 7)) & 1; return m; };
-
-  // ── the room: every step each dancer writes its row and its outline; everybody merges everybody ──
-  let wire = null;
+  // ── the room: each pointer sent 20 times a second; the others' plucks are worked out here from their pointers ──
+  let wire = null, lastSent = 0;
   function join() {
     wire = openWire(`dance-${ROOM}`, {
       onMessage: (got) => {
         const m = got.msg;
-        if (got.kind !== 'json' || m?.type !== 'dance' || m.who === me) return;
-        const p = person(m.who);
-        if (Number.isInteger(m.c) && Array.isArray(m.cells)) write(p, m.c, m.cells.filter((i) => Number.isInteger(i) && i >= 0 && i < N));
-        if (typeof m.mask === 'string') { try { p.mask = unpackMask(m.mask); p.fresh = true; } catch { p.mask = null; } }
-        p.at = performance.now();
+        if (got.kind !== 'json' || m?.type !== 'harp' || m.who === me) return;
+        if ([m.x, m.y].every(Number.isFinite)) move(m.who, m.x, m.y, !!m.on, performance.now());
       },
-      onOpen: () => d.log(`in room ${ROOM}: everybody here writes into one memory`),
+      onOpen: () => d.log(`in room ${ROOM}: everybody here plays the same harp`),
     });
   }
 
-  let voicing = [], lastHit = 0;
-  const lit = new Uint8Array(N), litAt = new Float64Array(N);   // the lines whose notes the bar played, for the monitor
-  function step() {
-    if (!st.running) return;
-    st.timer = setTimeout(step, STEP - (Date.now() % STEP) + 5);
-    const { col: c, loop } = clock();
-    if (c === st.lastCol) return;
-    st.lastCol = c;
-    const [name, t] = chordOf(loop);
-    const self = person(me);
-    if (grab()) {
-      const cells = cellsAt(rowY(c));
-      write(self, c, cells);
-      self.mask = Uint8Array.from(body); self.fresh = true; self.at = performance.now();
-      wire?.send({ type: 'dance', who: me, c, cells, mask: packMask(body) });
-      bay.send(P.BAR_OUT, { of: 'cells', v: cells.length });
-    }
-    // the others leave when they go quiet for 4 s
-    for (const [id, p] of people) if (id !== me && performance.now() - p.at > 4000) people.delete(id);
-    // what plays: everybody's column, only the chord's tones (transposed by t), folded into C4 to C6, at most four
-    const all = new Set();
-    lit.fill(0);
-    for (const p of people.values()) for (let i = 0; i < N; i++) if (p.mem[c][i]) {
-      lit[i] = 1; litAt[i] = performance.now(); const r = i + t; if (r >= 0 && r < N && tone[i]) all.add(fold(LOW + r)); }
-    let now = [...all].sort((a, b) => a - b);
-    if (now.length > 4) now = [0, 1, 2, 3].map((k) => now[Math.round(k * (now.length - 1) / 3)]);
-    const tm = performance.now();
-    if (now.length) {
-      for (const m of voicing) if (!now.includes(m)) bay.send(P.MEM_OUT, { cls: 'note', ch: 1, d1: m, d2: 0 });
-      for (const m of now) if (!voicing.includes(m)) bay.send(P.MEM_OUT, { cls: 'note', ch: 1, d1: m, d2: 100 });
-      voicing = now; lastHit = tm;
-    } else if (voicing.length && tm - lastHit > 3000) {
-      for (const m of voicing) bay.send(P.MEM_OUT, { cls: 'note', ch: 1, d1: m, d2: 0 });
-      voicing = [];
-    }
-    if (pedal) { const ct = ctx.currentTime; pedal.frequency.setTargetAtTime(mtof(PEDAL + t), ct, 0.05); pedalG.gain.setTargetAtTime(level(PEDAL - LOW) * 0.45, ct, 0.2); }
-    rack.step = { at: tm, voicing: voicing.slice() };
-    vals.set('people', String(people.size)); vals.set('chord', name); vals.set('step', String(c + 1));
+  // ── the take: plucks recorded on a deck at the playhead, drawn on the strip, looped from the top ──
+  const TAKE_MS = 30000;
+  let takeArmed = false, nid = 0, takeLen = 0;
+  const takes = [];
+  const adapter = {
+    caps: { rates: [1], continuous: false },
+    actuate(payload) {
+      if (takeArmed) return;
+      pluck(payload.s, payload.vel, 1 - payload.y); flash[payload.s] = { at: performance.now(), tint: [230, 240, 255] }; toRack(payload.s, performance.now());
+    },
+    reduce() { return {}; },
+    assertState() { return {}; },
+  };
+  const deck = createDeck({ items: [], adapters: { pluck: adapter }, range: [0, TAKE_MS] });
+  const pos = () => deck.transport.position();
+  function record() {
+    deck.pause(); deck.sched.clear(); takes.length = 0; takeLen = 0;
+    deck.setRange([0, TAKE_MS]); deck.seek(0);
+    takeArmed = true; deck.play(); face();
+    d.log('recording: play, then press stop to loop what you played');
   }
+  function stopRecording() {
+    const end = pos();
+    takeArmed = false; deck.pause();
+    takeLen = Math.max(2000, end + 300);
+    deck.setRange([0, takeLen]); deck.seek(0); strip.strip.fit(0, takeLen);
+    deck.play(); face();
+    d.log(`looping ${(takeLen / 1000).toFixed(1)} s; play over it`);
+  }
+  function face() { setIcon(recBtn, takeArmed ? 'stop' : 'record', takeArmed ? 'stop and loop' : 'record a take'); }
 
-  // ── VCV Rack: the voicing as four voices (ch5 pitches, ch6 gates, ch7 how many), for whoever switches it on ──
-  const rack = { on: false, board: null, open: false, sound: null, link: null, sent: 0, step: null, poly: false };
+  // ── VCV Rack: a pluck is a short gate on its string's voice (ch5 a pitch per string, ch6 the gates), for whoever
+  // switches it on ──
+  const rack = { on: false, board: null, open: false, sound: null, link: null, sent: 0, poly: false };
+  const gateUntil = new Float64Array(STRINGS);
+  function toRack(s, now) { gateUntil[s] = now + 90; }
   const MAY_SEND = !SELFCHECK || q.get('board') === '1';
   const cvFrame = createCvFrame(8);
+  const st = { running: false };
   createCvClock({
-    active: () => rack.on && rack.open && rack.poly && MAY_SEND && st.running && !!rack.step,
+    active: () => rack.on && rack.open && rack.poly && MAY_SEND && st.running,
     onBatch: (ts) => {
-      const v = rack.step.voicing, first = (x) => ts.map((_, i) => (i ? null : x));
-      const pitches = [0, 1, 2, 3].map((k) => ((v[k] ?? 60) - 60) / 12);
-      bay.send(P.MEM_CV, { of: 'cv', ch: 5, t: ts, v: first(pitches) });
-      bay.send(P.MEM_CV, { of: 'cv', ch: 6, t: ts, v: first([0, 1, 2, 3].map((k) => (v[k] != null ? 10 : 0))) });
-      bay.send(P.MEM_CV, { of: 'cv', ch: 7, t: ts, v: first(v.length * 1.75) });
+      const first = (x) => ts.map((_, i) => (i ? null : x)), now = performance.now();
+      bay.send(P.HARP_CV, { of: 'cv', ch: 5, t: ts, v: first(Array.from({ length: STRINGS }, (_, s) => (pitchOf(s) - 60) / 12)) });
+      bay.send(P.HARP_CV, { of: 'cv', ch: 6, t: ts, v: first(Array.from({ length: STRINGS }, (_, s) => (now < gateUntil[s] ? 10 : 0))) });
+      bay.send(P.HARP_CV, { of: 'cv', ch: 7, t: ts, v: first(3.5) });
       const rows = cvFrame.rows();
       if (rows && rack.board) { rack.board.send(cvMessage(rows)); rack.sent++; }
     },
   });
   async function rackOn() {
     rack.on = true;
-    const r = bay.link(P.MEM_CV, P.RACK_IN, [], {}); if (r.ok) rack.link = r.id;
+    const r = bay.link(P.HARP_CV, P.RACK_IN, [], {}); if (r.ok) rack.link = r.id;
     pb.refresh();
     if (!MAY_SEND) { d.log('A check is running, so nothing goes to the Mac', 'warn'); return; }
     let open; const opened = new Promise((res) => { open = res; });
@@ -258,8 +262,7 @@
     const a = await rack.board.ask({ type: 'audio.start', node: 'rack', source: 'rack' }, 'audio.started', 8000);
     if (a?.ok && rack.on) {
       const l = bay.link(P.RACK_OUT, P.SPK, [], { site: S, via: 'relay' }); if (l.ok) rack.sound = l.id;
-      if (bus) bus.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
-      d.log('Rack plays the shared memory; its sound comes back here');
+      d.log('Rack plays the harp; its sound comes back here');
     }
     pb.refresh();
   }
@@ -268,14 +271,11 @@
     if (rack.link) { bay.unlink(rack.link); rack.link = null; }
     if (rack.sound) { bay.unlink(rack.sound); rack.sound = null; }
     if (rack.board) { const b = rack.board; b.send({ type: 'audio.stop', node: 'rack' }); setTimeout(() => b.close(), 300); rack.board = null; }
-    rack.open = false;
-    if (bus) bus.gain.setTargetAtTime(1, ctx.currentTime, 0.05);
-    pb.refresh();
+    rack.open = false; pb.refresh();
   }
 
-  // ── the monitor: the film's blue, every body in its tint, the chord lines with the stored notes as rungs, the bar ──
-  const tube = Object.assign(document.createElement('canvas'), { width: W * 8, height: H * 8, className: 'dn-tube' });
-  // everything is drawn into a frame, then shown on the tube through a slight bulge, as glass bends a 1970s picture
+  // ── the tube: your camera in the film's blues (as /devices/ballet/), the strings, each pointer's path, a slight bulge ──
+  const tube = Object.assign(document.createElement('canvas'), { width: 480, height: 640, className: 'dn-tube' });
   const screen = tube.getContext('2d'), TW = tube.width, TH = tube.height;
   const frame = new OffscreenCanvas(TW, TH), tctx = frame.getContext('2d', { willReadFrequently: true });
   const BULGE = 0.075, bulgeMap = new Int32Array(TW * TH), outImg = new ImageData(TW, TH), out32 = new Uint32Array(outImg.data.buffer);
@@ -284,7 +284,6 @@
     const sx = Math.round((u * k + 1) / 2 * TW), sy = Math.round((v * k + 1) / 2 * TH);
     bulgeMap[y * TW + x] = sx < 0 || sy < 0 || sx >= TW || sy >= TH ? -1 : sy * TW + sx;
   }
-  // The 1971 tube: bowed edges, big round corners, darker towards the rim (as on /devices/ballet/).
   function facePath() {
     const L = TW * 0.05, R = TW * 0.95, T = TH * 0.035, B = TH * 0.965, r = TW * 0.11, bx = TW * 0.018, by = TH * 0.01;
     const p = new Path2D();
@@ -294,113 +293,121 @@
     return p;
   }
   const FACE = facePath();
-  // the film's tones, read off the 1971 still (as /devices/ballet/): navy grey shadow, pale blue middle, near white floor
   const TONES = [[34, 40, 70], [92, 112, 176], [168, 190, 236], [226, 236, 252]];
   const shade = (v) => {
     const t = Math.min(1, Math.max(0, (v - 12) / 215)) * (TONES.length - 1), i = Math.min(TONES.length - 2, Math.floor(t)), k = t - i;
     return TONES[i].map((c, j) => c + (TONES[i + 1][j] - c) * k);
   };
-  const VW = W * 2, VH = H * 2, vid = new OffscreenCanvas(VW, VH), vctx = vid.getContext('2d', { willReadFrequently: true }), vimg = new ImageData(VW, VH);
-  // each body drawn small, then scaled up smoothed and blurred, so it reads as a picture on a tube, not a grid
-  const bodyImg = new ImageData(W, H), bodyOff = new OffscreenCanvas(W, H), bctx = bodyOff.getContext('2d');
+  const VW = 120, VH = 160, vid = new OffscreenCanvas(VW, VH), vctx = vid.getContext('2d', { willReadFrequently: true }), vimg = new ImageData(VW, VH);
+  const flash = Array.from({ length: STRINGS }, () => ({ at: -1e9, tint: [230, 240, 255] }));
   function draw() {
     requestAnimationFrame(draw);
-    const g = tctx.createLinearGradient(0, 0, 0, TH);
-    g.addColorStop(0, 'rgb(26 30 56)'); g.addColorStop(0.6, 'rgb(66 82 146)'); g.addColorStop(1, 'rgb(140 162 214)');
-    tctx.fillStyle = g; tctx.fillRect(0, 0, TW, TH);
-    // you: your camera at the reading's own low resolution, each brightness mapped onto the film's blues (navy shadow,
-    // pale blue middle, near white light, as /devices/ballet/), scaled up smooth: no filters, no overlays
+    const now = performance.now();
+    if (st.running) {
+      const g = sense();
+      move(me, g ? g.x : 0, g ? g.y : 0, !!g, now);
+      if (now - lastSent > 50) { lastSent = now; const p = pointer(me); wire?.send({ type: 'harp', who: me, x: +p.x.toFixed(3), y: +p.y.toFixed(3), on: p.on }); }
+    }
+    for (const [id, p] of pointers) if (id !== me && now - p.at > 4000) { const v = tones.get(id); if (v) v.g.gain.value = 0; pointers.delete(id); }
+    if (takeLen && !takeArmed && pos() >= takeLen - 20) deck.seek(0);
+
+    const bg = tctx.createLinearGradient(0, 0, 0, TH);
+    bg.addColorStop(0, 'rgb(26 30 56)'); bg.addColorStop(0.6, 'rgb(66 82 146)'); bg.addColorStop(1, 'rgb(140 162 214)');
+    tctx.fillStyle = bg; tctx.fillRect(0, 0, TW, TH);
     if (st.running && camera.video.readyState >= 2) {
-      const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;
+      const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, cw = Math.min(vw, vh * VW / VH), ch = cw * VH / VW;
       vctx.save(); vctx.translate(VW, 0); vctx.scale(-1, 1); vctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, VW, VH); vctx.restore();
       const px4 = vctx.getImageData(0, 0, VW, VH).data, dta = vimg.data;
-      for (let k = 0; k < VW * VH; k++) {
-        const c = shade(0.299 * px4[4 * k] + 0.587 * px4[4 * k + 1] + 0.114 * px4[4 * k + 2]);
-        dta[4 * k] = c[0]; dta[4 * k + 1] = c[1]; dta[4 * k + 2] = c[2]; dta[4 * k + 3] = 255;
-      }
+      for (let k = 0; k < VW * VH; k++) { const c = shade(0.299 * px4[4 * k] + 0.587 * px4[4 * k + 1] + 0.114 * px4[4 * k + 2]); dta[4 * k] = c[0]; dta[4 * k + 1] = c[1]; dta[4 * k + 2] = c[2]; dta[4 * k + 3] = 255; }
       vctx.putImageData(vimg, 0, 0);
       tctx.save(); tctx.imageSmoothingEnabled = true; tctx.imageSmoothingQuality = 'high'; tctx.drawImage(vid, 0, 0, TW, TH); tctx.restore();
     }
-    const px = TW / W;
-    const { col } = clock();
-    // the memory on the picture, a full grid on black: a row per step down, a column per chord note across; your notes
-    // light in your blue as you draw them, the bar's row is lighter, the notes playing now are white
-    const now = performance.now(), cw = PITCH * px, rh = (rowY(1) - rowY(0)) * TH;
-    for (let r = 0; r < COLS; r++) GRID.forEach((i, j) => {
-      const x = colX(j) * px, y = rowY(r) * TH;
-      let fill = null;
-      for (const p of people.values()) if (p.mem[r][i]) { const [cr, cg, cb] = p.tint; fill = `rgb(${cr} ${cg} ${cb})`; }
-      if (r === col && lit[i]) fill = `rgb(245 250 255 / ${Math.max(0.6, 1 - (now - litAt[i]) / (STEP * 1.5))})`;
-      const bx = x - cw / 2 + 1, by = y - rh / 2 + 1;
-      // soft notes: a glow round each, no outlines for the empty cells
-      // a thin dark edge, so a note reads on the pale floor as well as the dark backdrop
-      if (fill) { tctx.fillStyle = 'rgb(10 16 40 / 0.8)'; tctx.fillRect(bx, by, cw - 2, rh - 2); tctx.fillStyle = fill; tctx.fillRect(bx + 1.5, by + 1.5, cw - 5, rh - 5); }
-    });
-    // the bar: Kurenniemi's dark pointer band across the grid on the row being played, the notes it plays shining through
-    // it as light rungs, as on the 1971 monitor
-    {
-      const yb = rowY(col) * TH, x0 = colX(0) * px - cw * 0.9, x1 = colX(GRID.length - 1) * px + cw * 0.9, band = rh * 1.1;
-      tctx.fillStyle = 'rgb(16 20 46 / 0.95)'; tctx.fillRect(x0, yb - band / 2, x1 - x0, band);
-      GRID.forEach((i, j) => { if (!lit[i]) return; const k = Math.max(0.55, 1 - (now - litAt[i]) / (STEP * 1.5));
-        const sq = Math.min(cw, band) - 3; tctx.fillStyle = `rgb(240 248 255 / ${k})`; tctx.fillRect(colX(j) * px - sq / 2, yb - sq / 2, sq, sq); });
+    // the strings: thin and still; plucked, they shiver and settle like a string
+    for (let s = 0; s < STRINGS; s++) {
+      const x = strX(s) * TW, y0 = TH * 0.1, y1 = TH * 0.9, k = Math.max(0, 1 - (now - flash[s].at) / 900);
+      tctx.strokeStyle = k > 0 ? `rgb(${flash[s].tint.join(' ')} / ${0.45 + 0.5 * k})` : 'rgb(230 240 255 / 0.32)';
+      tctx.lineWidth = 1.2 + 1.4 * k;
+      tctx.beginPath();
+      for (let y = y0; y <= y1; y += 8) { const w = k * 5 * Math.sin((y - y0) / (y1 - y0) * Math.PI) * Math.sin(now / 18 + s); if (y === y0) tctx.moveTo(x + w, y); else tctx.lineTo(x + w, y); }
+      tctx.stroke();
     }
-    // the glass: darker to the rim, then the bezel outside the face
-    // darker towards the rim, following the tube's own shape (an ellipse as tall as the screen), so no lit disc shows
+    // each pointer: its path over the last second and a half as a fading line, and a small ring where it is
+    for (const p of pointers.values()) {
+      const [r, g2, b] = p.tint;
+      for (let i = 1; i < p.trail.length; i++) {
+        const a = p.trail[i - 1], c = p.trail[i], age = 1 - (now - c[2]) / 1500;
+        tctx.strokeStyle = `rgb(${r} ${g2} ${b} / ${0.7 * age})`; tctx.lineWidth = 2;
+        tctx.beginPath(); tctx.moveTo(a[0] * TW, a[1] * TH); tctx.lineTo(c[0] * TW, c[1] * TH); tctx.stroke();
+      }
+      if (p.on) { tctx.strokeStyle = `rgb(${r} ${g2} ${b})`; tctx.lineWidth = 2; tctx.beginPath(); tctx.arc(p.x * TW, p.y * TH, 9, 0, 2 * Math.PI); tctx.stroke(); }
+    }
+    // darker to the rim, following the tube's shape, then the bulge and the bezel
     tctx.save(); tctx.translate(TW / 2, TH / 2); tctx.scale(1, TH / TW);
-    const v = tctx.createRadialGradient(0, 0, TW * 0.36, 0, 0, TW * 0.72);
-    v.addColorStop(0, 'rgba(0 0 10 / 0)'); v.addColorStop(1, 'rgba(0 0 10 / 0.6)');
-    tctx.fillStyle = v; tctx.fillRect(-TW / 2, -TW / 2, TW, TW); tctx.restore();
-    // the bulge: every pixel of the tube taken from a little further out the nearer it is to the rim
+    const vg = tctx.createRadialGradient(0, 0, TW * 0.36, 0, 0, TW * 0.72);
+    vg.addColorStop(0, 'rgba(0 0 10 / 0)'); vg.addColorStop(1, 'rgba(0 0 10 / 0.6)');
+    tctx.fillStyle = vg; tctx.fillRect(-TW / 2, -TW / 2, TW, TW); tctx.restore();
     const src = new Uint32Array(tctx.getImageData(0, 0, TW, TH).data.buffer);
     for (let k = 0; k < out32.length; k++) { const m = bulgeMap[k]; out32[k] = m < 0 ? 0xff130f0e : src[m]; }
     screen.putImageData(outImg, 0, 0);
-    // the bezel outside the face (no scan lines, no flicker: they read as a digital effect)
     const bezel = new Path2D(); bezel.rect(0, 0, TW, TH); bezel.addPath(FACE);
     screen.fillStyle = 'rgb(14 15 19)'; screen.fill(bezel, 'evenodd');
+    vals.set('chord', chordNow()[0]); vals.set('people', String(pointers.size));
   }
+
   // ── controls ──
-  async function start() {
-    organ(); await ctx.resume();
-    await camera.start();
-    bgFrames = 0; st.running = true; st.lastCol = -1;
-    if (!wire) join();
-    for (const [a, b] of [[P.CAM, P.BAR_IN], [P.BAR_OUT, P.MEM_IN], [P.MEM_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK]]) { const r = bay.link(a, b, [], { site: S }); if (r.ok) held.push(r.id); }
-    pb.refresh();
-    step();
-    play.set('stop', 'stop'); d.log('step out of view for a moment, then dance');
-  }
   const held = [];
+  async function start() {
+    audio(); await ctx.resume();
+    await camera.start();
+    framesIn = 0; st.running = true;
+    if (!wire) join();
+    for (const [a, b] of [[P.CAM, P.PTR_IN], [P.PTR_OUT, P.HARP_IN], [P.HARP_OUT, P.SPK]]) { const r = bay.link(a, b, [], { site: S }); if (r.ok) held.push(r.id); }
+    pb.refresh();
+    play.set('stop', 'stop'); d.log('move your hand across the strings');
+  }
   function stop() {
-    st.running = false; clearTimeout(st.timer);
-    for (const m of voicing) note(m, false); voicing = [];
-    if (pedalG) pedalG.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+    st.running = false;
+    for (const v of tones.values()) v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
     camera.stop();
     while (held.length) bay.unlink(held.pop());
     pb.refresh();
-    play.set('play', 'join the dance'); d.log('stopped');
+    play.set('play', 'start the camera'); d.log('stopped');
   }
   addEventListener('pagehide', () => { if (st.running) stop(); wire?.close(); if (rack.on) rackOff(); });
 
-  const play = createIconButton({ icon: 'play', label: 'join the dance', onPress: () => (st.running ? stop() : start()) });
-  const link = `${location.origin}${location.pathname}?room=${ROOM}`;
+  const play = createIconButton({ icon: 'play', label: 'start the camera', onPress: () => (st.running ? stop() : start()) });
   const top = el('div', 'dn-top');
-  top.append(play.el, el('span', 'cc-say', 'Everyone who opens this link dances into the same memory.'), el('span', 'dn-link', link));
-  // stays: about how many loops a drawn note lasts (a note survives each pass at 1 - 1/loops); the last step is forever
-  const kKeep = createKnob({ label: 'stays', min: 1, max: 10, step: 1, value: 3,
-    format: (n) => (n >= 10 ? 'forever' : n === 1 ? '1 loop' : `${n} loops`),
-    title: 'about how long a note you drew stays in the memory, a loop being about 11 s', onInput: (n) => { st.keep = n >= 10 ? 1 : 1 - 1 / n; } });
-  // sensitivity: 100 % plays the smallest movement, 0 % only big clear ones (a pixel change of 6 to 70 of 255)
-  const kTouch = createKnob({ label: 'sensitivity', min: 0, max: 100, step: 1, value: 70, unit: '%', title: 'how small a movement plays: high plays small movements, low only big clear ones', onInput: (v) => { touch = 70 - 0.64 * v; } });
-  const rackT = createToggle({ label: 'rack', checked: false, title: 'play the shared memory on VCV Rack on the studio Mac', onChange: (on) => (on ? rackOn() : rackOff()) });
-  const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'one memory'),
-    values: [{ key: 'people', label: 'people', reserve: 2 }, { key: 'chord', label: 'chord', reserve: 2 }, { key: 'step', label: 'step', reserve: 2 }] });
+  top.append(play.el, el('span', 'cc-say', 'Move a hand across the strings. Record a take and play over it.'), el('span', 'dn-link', `${location.origin}${location.pathname}?room=${ROOM}`));
+  const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'harp'),
+    values: [{ key: 'chord', label: 'chord', reserve: 2 }, { key: 'people', label: 'people', reserve: 2 }] });
   const vals = panel.values;
   panel.el.classList.add('dn-mon');
-  const row = el('div', 'dn-row'); row.append(kKeep.el, kTouch.el, rackT.el);
+  // the take: the transport bar and the strip of what was plucked
+  const glue = el('div');
+  const control = createTransportControl(deck);
+  const send = transportOnBay(bay, { site: S, control });
+  const recBtn = barButton({ icon: 'record', aria: 'record a take', title: 'record a take', onPress: () => (takeArmed ? stopRecording() : record()) });
+  const bar = createBar({ start: [playToggle(control, { send }).el, recBtn], middle: [clockView(control).el] });
+  glue.append(bar.el);
+  publishTransport(transportApi(control, { el: bar.el }));
+  const strip = createStripView(glue, deck, {
+    size: 'auto', follow: true, gutter: 80,
+    lanes: [{ id: 'take', kind: 'pluck', label: 'take', height: 72, width: 2, as: 'ticks', terse: true,
+      rows: () => takes.map((r, i) => ({ at: r.at, id: `t${i}`, kind: 'pluck', payload: r })),
+      describeRow: (r) => [nameOf(pitchOf(r.payload.s))] }],
+  });
+  const takeBlock = createGlue(bar.el, strip.surface);
+  const kSens = createKnob({ label: 'sensitivity', min: 0, max: 100, step: 1, value: 70, unit: '%',
+    title: 'how small a movement plays: high plays small movements, low only big clear ones', onInput: (v) => { touch = 70 - 0.64 * v; } });
+  const chordChoice = createChoice({ label: 'chord', options: [['F', 'F'], ['film', 'film']], at: 0,
+    title: (v) => (v === 'F' ? 'always F' : 'the film\'s progression, a chord every 16 s'), onPick: (v) => { chord.mode = v; } });
+  const rackT = createToggle({ label: 'rack', checked: false, title: 'play the harp on VCV Rack on the studio Mac', onChange: (on) => (on ? rackOn() : rackOff()) });
+  const row = el('div', 'dn-row'); row.append(kSens.el, chordChoice.el, rackT.el);
   const pb = createPatchbay(bay, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
-  d.stack.add(top, panel.el, row, pb.el);
-  draw();
-  window.__demo.dance = { me, people: () => people.size, voicing: () => voicing.slice(), running: () => st.running, room: ROOM,
-    stored: () => [...people.values()].reduce((a, p) => a + p.mem.reduce((x, c) => x + c.reduce((y, z) => y + z, 0), 0), 0) };
+  d.stack.add(top, panel.el, takeBlock, row, pb.el);
+  draw(); face();
+  window.__demo.dance = { me, running: () => st.running, pointer: () => { const p = pointer(me); return { x: p.x, y: p.y, v: p.v, on: p.on }; },
+    people: () => pointers.size, plucks: () => takes.length, record: () => record(), stopRecording: () => stopRecording(),
+    flashes: () => flash.map((f) => f.at), move: (x, y, on) => move(me, x, y, on, performance.now()) };
   d.ready();
 </script>

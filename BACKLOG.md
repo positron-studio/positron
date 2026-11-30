@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: a gesture harp with a timeline**~~ BUILT 2026-11-30 (fake camera: the pointer follows the moving shape, 60 plucks in 6 s with a 200 ms rest per string, a take recorded and looped, sound, no errors; not tried with a real hand). Said: *"the demo has to be feasible without any of our users ... hand movement or body movement triggered like harp, like gradient of sound ... instead of being locked to a sequencer ... capturing the gestures and movements ... positron's timeline to visualize that ... play those triggered expressions"*, *"see also draw demo, etc."*, then *"go"*. The camera's moving centre as a pointer (as /draw/ records a mouse), strings plucked as it crosses them, a continuous tone following it, recorded on the kit timeline (as /synth/timeline/), looped back with the /draw/ transport; one lane per person.
+
 - ~~**/remote/dance/: square marks on the bar, brighter notes**~~ DONE 2026-11-30. Said: *"why nonsquare white on black bar? make it square"*, *"blue is too dark to stand out for notes"*. White squares the size of a cell on the bar; light sky blues with a thin dark edge.
 
 - ~~**/remote/dance/: the circle in the centre looks fake**~~ DONE 2026-11-30. Said: *"circle in ceter looks fake"*. The rim darkening follows the tube's shape (an ellipse as tall as the screen), so no lit disc.
