@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="DIMI dance">
+<meta property="og:description" content="Everyone who opens it dances into one DIMI memory. The bodies overlap and the memory plays them.">
+<meta property="og:url" content="https://positron.studio/remote/dance/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>DIMI dance</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/concept.css">
+<style>
+  .dn-top { display: flex; align-items: center; gap: 12px; min-width: 0; flex-wrap: wrap; }
+  .dn-row { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+  .dn-tube { display: block; width: 100%; height: 100%; }
+  .dn-mon { width: min(100%, calc((100svh - 140px) * 3 / 4)); }
+  .dn-link { font: 13px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+</style>
+<script type="module">
+  // One DIMI-O memory for everybody who opens the page. Kurenniemi's loop (a body is seen, the image is memory, the memory
+  // is sound, the dancer watches the monitor and answers) with the room made of many places: each visitor's camera
+  // writes into the same 32 step memory over the relay, the monitor shows every body laid over the others in its own
+  // tint, a shared clock moves the bar and the chord, and every browser plays the memory. One visitor can send it to VCV
+  // Rack on the studio Mac. why: plans/plan-ballet.md, research/dimi-o-sound-2026-11-29.md
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { createIconButton } from '/shell/icon-button.mjs';
+  import { createKnob } from '/shell/knob.mjs';
+  import { createToggle } from '/shell/toggle.mjs';
+  import { createVideoPanel } from '/shell/video-panel.mjs';
+  import { createCamera } from '/shell/camera.mjs';
+  import { mtof, FILM_CHORDS } from '/devices/dimi/dimi.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { createBoard } from '/shell/board.mjs';
+  import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
+  import { createCvFrame, createCvClock, cvMessage } from '/remote/cv-send.mjs';
+  import { openWire, randomId } from '/shell/wire.mjs';
+
+  // ── the instrument: 32 steps of 48 semitones, the film's 2:30 chord, the film's progression one chord a loop ──
+  const N = 48, LOW = 46, COLS = 32, STEP = 350;            // 350 ms, one of the film's speeds: a loop in 11.2 s
+  const tone = Array.from({ length: N }, (_, i) => [5, 9, 0, 3].includes((LOW + i) % 12));
+  const near = (x) => ((x % 12) + 18) % 12 - 6;
+  const CHORDS = FILM_CHORDS.map(([name, t]) => [name, near(t - 5)]);
+  const W = 60, H = 80, SCAN = [0.2, 0.8];
+  const rowY = (c) => SCAN[0] + (SCAN[1] - SCAN[0]) * c / (COLS - 1);
+  const cellX = (i) => Math.min(W - 1, Math.round(W * (0.21 + 0.6 * (i + 0.5) / N)));
+  const fold = (m) => { while (m > 84) m -= 12; while (m < 60) m += 12; return m; };    // C4 to C6
+  // The shared clock: every browser derives the step and the chord from the wall clock, so they agree without asking.
+  const clock = () => { const s = Math.floor(Date.now() / STEP); return { col: s % COLS, loop: Math.floor(s / COLS) }; };
+  const chordOf = (loop) => CHORDS[loop % CHORDS.length];
+
+  const q = new URLSearchParams(location.search);
+  const ROOM = (q.get('room') || 'dance').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'dance';
+  const me = randomId(8);
+  const TINTS = [[255, 214, 102], [120, 220, 200], [240, 120, 150], [150, 170, 255], [190, 240, 120], [255, 160, 90]];
+  const tintOf = (id) => TINTS[[...id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % TINTS.length];
+
+  // memory per dancer: what each one's body wrote into each column; what plays is all of them together
+  const st = { running: false, keep: 0.6, timer: 0, lastCol: -1 };
+  const people = new Map();       // id -> { mem: Uint8Array[COLS][N], mask, at, tint }
+  const person = (id) => {
+    let p = people.get(id);
+    if (!p) { p = { mem: Array.from({ length: COLS }, () => new Uint8Array(N)), mask: null, at: 0, tint: tintOf(id) }; people.set(id, p); }
+    return p;
+  };
+  function write(p, c, cells) {
+    const col = p.mem[c];
+    for (let i = 0; i < N; i++) col[i] = cells.includes(i) || (col[i] && Math.random() < st.keep) ? 1 : 0;
+  }
+
+  // ── the patch ──
+  const S = 'web', VCV = `${MAC_SITE}-vcv`;
+  const P = { CAM: `${S}:camera:video-out`, BAR_IN: `${S}:bar:video-in`, BAR_OUT: `${S}:bar:value-out`,
+    MEM_IN: `${S}:memory:value-in`, MEM_OUT: `${S}:memory:midi-out`, MEM_CV: `${S}:memory:value-out`,
+    ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in`,
+    RACK_IN: `${VCV}:voice:value-in`, RACK_OUT: `${VCV}:voice:audio-out` };
+  const bay = createBay();
+  for (const [n, kind, label] of [['camera', 'device', 'your camera'], ['bar', 'engine', 'the bar, 32 rows'], ['memory', 'store', 'shared memory'],
+    ['organ', 'engine', 'organ'], ['speaker', 'screen', 'speakers']]) bay.addNode({ id: `${S}:${n}`, kind, label, place: 'browser' });
+  bay.addNode({ id: `${VCV}:voice`, kind: 'engine', label: 'VCV Rack on the Mac', place: MAC_ROOM });
+  const CV = { of: 'cv' };
+  bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
+  bay.addPort({ id: P.BAR_IN, dir: 'in', medium: 'video' });
+  bay.addPort({ id: P.BAR_OUT, dir: 'out', medium: 'value' });
+  bay.addPort({ id: P.MEM_IN, dir: 'in', medium: 'value', deliver: () => {} });
+  bay.addPort({ id: P.MEM_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
+  bay.addPort({ id: P.MEM_CV, dir: 'out', medium: 'value', shape: CV });
+  bay.addPort({ id: P.ORG_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (e) => note(e.d1, e.d2 > 0) });
+  bay.addPort({ id: P.ORG_OUT, dir: 'out', medium: 'audio' });
+  bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
+  bay.addPort({ id: P.RACK_IN, dir: 'in', medium: 'value', shape: CV, deliver: (ev) => cvFrame.take(ev) });
+  bay.addPort({ id: P.RACK_OUT, dir: 'out', medium: 'audio' });
+
+  const d = mount({ name: 'DIMI dance', what: '', readout: null, index: '/', indexLabel: 'positron' });
+  conceptNav('remote/dance');
+
+  // ── the organ: squares through a 5 kHz band edge, 5 dB an octave softer upwards, a soft root pedal, notes held until
+  // the memory moves them (research/dimi-o-ballet-sound-2026-11-29.md, plans/plan-ballet.md section 11) ──
+  const PEAK = 0.4, TILT = 5, PEDAL = 41;
+  let ctx = null, gains = null, bus = null, pedal = null, pedalG = null;
+  const level = (i) => PEAK * 10 ** (-TILT * (LOW + i - 58) / 240);
+  function organ() {
+    if (gains) return;
+    ctx = new AudioContext();
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 8; comp.knee.value = 6;
+    comp.connect(ctx.destination);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5000; lp.connect(comp);
+    bus = ctx.createGain(); bus.gain.value = 1; bus.connect(lp);
+    gains = [];
+    for (let i = 0; i < N; i++) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'square'; o.frequency.value = mtof(LOW + i); g.gain.value = 0; o.connect(g); g.connect(bus); o.start(); gains.push(g);
+    }
+    pedal = ctx.createOscillator(); pedalG = ctx.createGain(); pedal.type = 'square'; pedal.frequency.value = mtof(PEDAL);
+    pedalG.gain.value = 0; pedal.connect(pedalG); pedalG.connect(bus); pedal.start();
+  }
+  function note(m, on) {
+    const i = m - LOW;
+    if (!gains || i < 0 || i >= N) return;
+    const g = gains[i].gain, t = ctx.currentTime;
+    g.cancelScheduledValues(t);
+    if (on) { g.setValueAtTime(0, t); g.linearRampToValueAtTime(level(i), t + 0.004); } else g.setTargetAtTime(0, t, 0.17);
+  }
+
+  // ── the camera: your body against the empty room (learned at play, followed over about 40 s) ──
+  const camera = createCamera({ log: (l, k) => d.log(l, k) });
+  const small = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const sctx = small.getContext('2d', { willReadFrequently: true });
+  const raw = new Float32Array(W * H), bg = new Float32Array(W * H), body = new Uint8Array(W * H);
+  let bgFrames = 0;
+  const TOUCH = 40;
+  function grab() {
+    if (camera.video.readyState < 2) return false;
+    const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, want = W / H;
+    const cw = Math.min(vw, vh * want), ch = cw / want;
+    sctx.save(); sctx.translate(W, 0); sctx.scale(-1, 1);
+    sctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H);
+    sctx.restore();
+    const px = sctx.getImageData(0, 0, W, H).data;
+    for (let k = 0; k < W * H; k++) raw[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
+    if (bgFrames < 10) { for (let k = 0; k < W * H; k++) bg[k] = (bg[k] * bgFrames + raw[k]) / (bgFrames + 1); bgFrames++; }
+    else for (let k = 0; k < W * H; k++) bg[k] += (raw[k] - bg[k]) * 0.002;
+    for (let k = 0; k < W * H; k++) body[k] = Math.abs(raw[k] - bg[k]) > TOUCH ? 1 : 0;
+    return true;
+  }
+  const cellsAt = (mask, y) => {
+    const y0 = Math.round(y * (H - 1)), out = [];
+    for (let i = 0; i < N; i++) if (tone[i] && mask[y0 * W + cellX(i)]) out.push(i);
+    return out;
+  };
+  // the mask as 600 bytes of base64 (60 by 80 bits), so the others can draw you
+  const packMask = (m) => { const b = new Uint8Array(W * H / 8); for (let k = 0; k < W * H; k++) if (m[k]) b[k >> 3] |= 1 << (k & 7); return btoa(String.fromCharCode(...b)); };
+  const unpackMask = (s) => { const b = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)), m = new Uint8Array(W * H); for (let k = 0; k < W * H; k++) m[k] = (b[k >> 3] >> (k & 7)) & 1; return m; };
+
+  // ── the room: every step each dancer writes its row and its outline; everybody merges everybody ──
+  let wire = null;
+  function join() {
+    wire = openWire(`dance-${ROOM}`, {
+      onMessage: (got) => {
+        const m = got.msg;
+        if (got.kind !== 'json' || m?.type !== 'dance' || m.who === me) return;
+        const p = person(m.who);
+        if (Number.isInteger(m.c) && Array.isArray(m.cells)) write(p, m.c, m.cells.filter((i) => Number.isInteger(i) && i >= 0 && i < N));
+        if (typeof m.mask === 'string') { try { p.mask = unpackMask(m.mask); } catch { p.mask = null; } }
+        p.at = performance.now();
+      },
+      onOpen: () => d.log(`in room ${ROOM}: everybody here writes into one memory`),
+    });
+  }
+
+  let voicing = [], lastHit = 0;
+  function step() {
+    if (!st.running) return;
+    st.timer = setTimeout(step, STEP - (Date.now() % STEP) + 5);
+    const { col: c, loop } = clock();
+    if (c === st.lastCol) return;
+    st.lastCol = c;
+    const [name, t] = chordOf(loop);
+    const self = person(me);
+    if (grab()) {
+      const cells = cellsAt(body, rowY(c));
+      write(self, c, cells);
+      self.mask = body; self.at = performance.now();
+      wire?.send({ type: 'dance', who: me, c, cells, mask: packMask(body) });
+      bay.send(P.BAR_OUT, { of: 'cells', v: cells.length });
+    }
+    // the others leave when they go quiet for 4 s
+    for (const [id, p] of people) if (id !== me && performance.now() - p.at > 4000) people.delete(id);
+    // what plays: everybody's column, only the chord's tones (transposed by t), folded into C4 to C6, at most four
+    const all = new Set();
+    for (const p of people.values()) for (let i = 0; i < N; i++) if (p.mem[c][i]) { const r = i + t; if (r >= 0 && r < N && tone[i]) all.add(fold(LOW + r)); }
+    let now = [...all].sort((a, b) => a - b);
+    if (now.length > 4) now = [0, 1, 2, 3].map((k) => now[Math.round(k * (now.length - 1) / 3)]);
+    const tm = performance.now();
+    if (now.length) {
+      for (const m of voicing) if (!now.includes(m)) bay.send(P.MEM_OUT, { cls: 'note', ch: 1, d1: m, d2: 0 });
+      for (const m of now) if (!voicing.includes(m)) bay.send(P.MEM_OUT, { cls: 'note', ch: 1, d1: m, d2: 100 });
+      voicing = now; lastHit = tm;
+    } else if (voicing.length && tm - lastHit > 3000) {
+      for (const m of voicing) bay.send(P.MEM_OUT, { cls: 'note', ch: 1, d1: m, d2: 0 });
+      voicing = [];
+    }
+    if (pedal) { const ct = ctx.currentTime; pedal.frequency.setTargetAtTime(mtof(PEDAL + t), ct, 0.05); pedalG.gain.setTargetAtTime(level(PEDAL - LOW) * 0.45, ct, 0.2); }
+    rack.step = { at: tm, voicing: voicing.slice() };
+    vals.set('people', String(people.size)); vals.set('chord', name); vals.set('step', String(c + 1));
+  }
+
+  // ── VCV Rack: the voicing as four voices (ch5 pitches, ch6 gates, ch7 how many), for whoever switches it on ──
+  const rack = { on: false, board: null, open: false, sound: null, link: null, sent: 0, step: null, poly: false };
+  const MAY_SEND = !SELFCHECK || q.get('board') === '1';
+  const cvFrame = createCvFrame(8);
+  createCvClock({
+    active: () => rack.on && rack.open && rack.poly && MAY_SEND && st.running && !!rack.step,
+    onBatch: (ts) => {
+      const v = rack.step.voicing, first = (x) => ts.map((_, i) => (i ? null : x));
+      const pitches = [0, 1, 2, 3].map((k) => ((v[k] ?? 60) - 60) / 12);
+      bay.send(P.MEM_CV, { of: 'cv', ch: 5, t: ts, v: first(pitches) });
+      bay.send(P.MEM_CV, { of: 'cv', ch: 6, t: ts, v: first([0, 1, 2, 3].map((k) => (v[k] != null ? 10 : 0))) });
+      bay.send(P.MEM_CV, { of: 'cv', ch: 7, t: ts, v: first(v.length * 1.75) });
+      const rows = cvFrame.rows();
+      if (rows && rack.board) { rack.board.send(cvMessage(rows)); rack.sent++; }
+    },
+  });
+  async function rackOn() {
+    rack.on = true;
+    const r = bay.link(P.MEM_CV, P.RACK_IN, [], {}); if (r.ok) rack.link = r.id;
+    pb.refresh();
+    if (!MAY_SEND) { d.log('A check is running, so nothing goes to the Mac', 'warn'); return; }
+    let open; const opened = new Promise((res) => { open = res; });
+    rack.board = createBoard({ room: MAC_ROOM, of: 'studio Mac', showName: false, log: (l, k) => d.log(l, k), onOpen: () => open(true) });
+    if (!await Promise.race([opened, new Promise((res) => setTimeout(() => res(false), 8000))]) || !rack.on) { d.log('The studio Mac did not answer', 'warn'); return; }
+    rack.open = true;
+    const s = await rack.board.ask({ type: 'cv.get' }, 'cv.state', 6000);
+    rack.poly = (s?.channels ?? 4) >= 8;
+    if (!s?.rack || !rack.poly) { d.log('VCV Rack is not ready on the Mac', 'warn'); return; }
+    await rack.board.startAudio();
+    const a = await rack.board.ask({ type: 'audio.start', node: 'rack', source: 'rack' }, 'audio.started', 8000);
+    if (a?.ok && rack.on) {
+      const l = bay.link(P.RACK_OUT, P.SPK, [], { site: S, via: 'relay' }); if (l.ok) rack.sound = l.id;
+      if (bus) bus.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      d.log('Rack plays the shared memory; its sound comes back here');
+    }
+    pb.refresh();
+  }
+  function rackOff() {
+    rack.on = false;
+    if (rack.link) { bay.unlink(rack.link); rack.link = null; }
+    if (rack.sound) { bay.unlink(rack.sound); rack.sound = null; }
+    if (rack.board) { const b = rack.board; b.send({ type: 'audio.stop', node: 'rack' }); setTimeout(() => b.close(), 300); rack.board = null; }
+    rack.open = false;
+    if (bus) bus.gain.setTargetAtTime(1, ctx.currentTime, 0.05);
+    pb.refresh();
+  }
+
+  // ── the monitor: the film's blue, every body in its tint, the chord lines with the stored notes as rungs, the bar ──
+  const tube = Object.assign(document.createElement('canvas'), { width: W * 8, height: H * 8, className: 'dn-tube' });
+  const tctx = tube.getContext('2d'), TW = tube.width, TH = tube.height;
+  function draw() {
+    requestAnimationFrame(draw);
+    const g = tctx.createLinearGradient(0, 0, 0, TH);
+    g.addColorStop(0, 'rgb(28 32 58)'); g.addColorStop(0.6, 'rgb(70 86 150)'); g.addColorStop(1, 'rgb(150 170 220)');
+    tctx.fillStyle = g; tctx.fillRect(0, 0, TW, TH);
+    const px = TW / W, py = TH / H;
+    for (const [id, p] of people) {
+      if (!p.mask) continue;
+      const [r, gg, b] = p.tint;
+      tctx.fillStyle = `rgb(${r} ${gg} ${b} / ${id === me ? 0.55 : 0.45})`;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (p.mask[y * W + x]) tctx.fillRect(x * px, y * py, px + 0.5, py + 0.5);
+    }
+    const { col, loop } = clock(), t = chordOf(loop)[1];
+    for (let i = 0; i < N; i++) {
+      if (!tone[i]) continue;
+      const x = (cellX(i) + 0.5) * px;
+      tctx.fillStyle = 'rgb(232 242 255 / 0.25)'; tctx.fillRect(x - 1, rowY(0) * TH, 2, (rowY(COLS - 1) - rowY(0)) * TH);
+      for (let c = 0; c < COLS; c++) for (const p of people.values()) if (p.mem[c][i]) {
+        const [r, gg, b] = p.tint; tctx.fillStyle = `rgb(${r} ${gg} ${b})`; tctx.fillRect(x - 5, rowY(c) * TH - 1, 10, 2);
+      }
+    }
+    const yb = rowY(col) * TH;
+    tctx.fillStyle = 'rgb(232 242 255 / 0.85)'; tctx.fillRect((cellX(0) - 1) * px, yb - 2, (cellX(N - 1) - cellX(0) + 3) * px, 4);
+    void t;
+  }
+
+  // ── controls ──
+  async function start() {
+    organ(); await ctx.resume();
+    await camera.start();
+    bgFrames = 0; st.running = true; st.lastCol = -1;
+    if (!wire) join();
+    for (const [a, b] of [[P.CAM, P.BAR_IN], [P.BAR_OUT, P.MEM_IN], [P.MEM_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK]]) { const r = bay.link(a, b, [], { site: S }); if (r.ok) held.push(r.id); }
+    pb.refresh();
+    step();
+    play.set('stop', 'stop'); d.log('step out of view for a moment, then dance');
+  }
+  const held = [];
+  function stop() {
+    st.running = false; clearTimeout(st.timer);
+    for (const m of voicing) note(m, false); voicing = [];
+    if (pedalG) pedalG.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+    camera.stop();
+    while (held.length) bay.unlink(held.pop());
+    pb.refresh();
+    play.set('play', 'join the dance'); d.log('stopped');
+  }
+  addEventListener('pagehide', () => { if (st.running) stop(); wire?.close(); if (rack.on) rackOff(); });
+
+  const play = createIconButton({ icon: 'play', label: 'join the dance', onPress: () => (st.running ? stop() : start()) });
+  const link = `${location.origin}${location.pathname}?room=${ROOM}`;
+  const top = el('div', 'dn-top');
+  top.append(play.el, el('span', 'cc-say', 'Everyone who opens this link dances into the same memory.'), el('span', 'dn-link', link));
+  const kKeep = createKnob({ label: 'keep', min: 0, max: 1, step: 0.01, value: st.keep, title: 'how long what was danced stays in the memory', onInput: (v) => { st.keep = v; } });
+  const rackT = createToggle({ label: 'rack', checked: false, title: 'play the shared memory on VCV Rack on the studio Mac', onChange: (on) => (on ? rackOn() : rackOff()) });
+  const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'one memory'),
+    values: [{ key: 'people', label: 'people', reserve: 2 }, { key: 'chord', label: 'chord', reserve: 2 }, { key: 'step', label: 'step', reserve: 2 }] });
+  const vals = panel.values;
+  panel.el.classList.add('dn-mon');
+  const row = el('div', 'dn-row'); row.append(kKeep.el, rackT.el);
+  const pb = createPatchbay(bay, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
+  d.stack.add(top, panel.el, row, pb.el);
+  draw();
+  window.__demo.dance = { me, people: () => people.size, voicing: () => voicing.slice(), running: () => st.running, room: ROOM,
+    stored: () => [...people.values()].reduce((a, p) => a + p.mem.reduce((x, c) => x + c.reduce((y, z) => y + z, 0), 0), 0) };
+  d.ready();
+</script>
