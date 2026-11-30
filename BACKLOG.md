@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: hand tracking**~~ DONE 2026-11-30. Asked: *"do hand model"*, *"do hands in bg"*. A follow choice (movement, hands): MediaPipe's hand landmarker (vendored, 7.8 MB, loaded only on hands and play), each index fingertip a pointer through the same move(). Headless: model ready, 0 hands on the fake camera, two fingertips found on a test photo; not tried with a real hand. Also 2026-11-30: the M1 restarted on the owner's word; Rack had been stuck on a macOS Reopen dialog, then opened with an empty patch; reopened with cv-music.vcv, the capture sends again (1.1 MB in 3 s), speakers at volume 0.
+
 - ~~**/remote/dance/: more droney lows**~~ DONE 2026-11-30. Said: *"more droeny lows"*. Low plucks swell over up to 0.3 s and ring about 5 s; the tone under a low hand about twice as loud and slower to let go. Also open: Rack not heard because the M1's lid is closed (the built-in speakers, Rack's device and the tap's clock, stop); asked the owner to open the lid or allow a virtual default output; hand model asked (*"do hand model"*), waiting.
 
 - ~~**/remote/dance/: the low part droney; Rack not on the Mac speakers**~~ DONE 2026-11-30. Said: *"lower part should me more drnoy"* and *"rack: do not want its spekaer oputpu"* (the M1 output muted; its process tap still sends Rack's sound to the page). Low hand: slower attack, ring to about 2.5 s, the soft tone louder and steadier.

@@ -176,6 +176,42 @@
     if (ga.length > min * 0.5 && gb.length > min * 0.5 && (b - a) / W > 0.2) return [centre(ga), centre(gb)];
     return [centre([...ga, ...gb])];
   }
+  // ── hands: MediaPipe's hand landmarker (vendored with /devices/dimi/'s segmenter), each index fingertip a pointer, up to
+  // two, left first. Loaded only when hands is chosen and the camera runs; a still hand stays a pointer, so it can drone. ──
+  const VENDOR = '/devices/dimi/vendor';
+  const follow = { mode: 'movement', hands: null, loading: null, lastAt: 0, last: [], found: 0 };
+  function loadHands() {
+    if (follow.hands || follow.loading) return follow.loading;
+    d.log('hands: loading the hand model (about 8 MB, once)');
+    follow.loading = (async () => {
+      const { FilesetResolver, HandLandmarker } = await import(`${VENDOR}/vision_bundle.mjs`);
+      const files = { wasmLoaderPath: `${VENDOR}/vision_wasm_internal.js`, wasmBinaryPath: `${VENDOR}/vision_wasm_internal.wasm` };
+      const opts = (delegate) => ({ baseOptions: { modelAssetPath: `${VENDOR}/hand_landmarker.task`, delegate }, runningMode: 'VIDEO', numHands: 2 });
+      try { follow.hands = await HandLandmarker.createFromOptions(files, opts('GPU')); }
+      catch { follow.hands = await HandLandmarker.createFromOptions(files, opts('CPU')); }
+      d.log('hands: ready, your index fingers are the pointers');
+    })().catch((e) => {
+      follow.loading = null; follow.mode = 'movement'; followChoice.set(0, true);
+      d.log(`hands: the model did not load (${e.message}), following movement instead`, 'warn');
+    });
+    return follow.loading;
+  }
+  /** Index fingertips (landmark 8) in the picture's own frame: the centred 3:4 crop, mirrored. At most 30 times a second. */
+  function senseHands(now) {
+    const v = camera.video;
+    if (!follow.hands || v.readyState < 2) return [];
+    if (now - follow.lastAt < 33) return follow.last;
+    follow.lastAt = now;
+    let res; try { res = follow.hands.detectForVideo(v, now); } catch { return follow.last; }
+    const vw = v.videoWidth, vh = v.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;
+    const pts = (res?.landmarks || []).map((lm) => lm[8]).filter(Boolean)
+      .map((t) => ({ x: 1 - (t.x * vw - (vw - cw) / 2) / cw, y: (t.y * vh - (vh - ch) / 2) / ch }))
+      .filter((q) => q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1)
+      .sort((a, b) => a.x - b.x);
+    follow.found = pts.length; follow.last = pts;
+    return pts;
+  }
+
   /** A pointer moves to (x, y): it plucks every string it crossed, by how fast, and steers its tone. */
   function move(id, x, y, on, now) {
     const p = pointer(id), dt = Math.max(16, now - (p.at || now - 33));
@@ -342,7 +378,7 @@
     requestAnimationFrame(draw);
     const now = performance.now();
     if (st.running) {
-      const hands = sense() || [];
+      const hands = follow.mode === 'hands' && follow.hands ? senseHands(now) : (sense() || []);
       for (let h = 0; h < 2; h++) { const g = hands[h]; move(`${me}${h}`, g ? g.x : 0, g ? g.y : 0, !!g, now); }
       if (now - lastSent > 50) {
         lastSent = now;
@@ -397,6 +433,7 @@
     audio(); await ctx.resume();
     await camera.start();
     framesIn = 0; st.running = true;
+    if (follow.mode === 'hands') loadHands();
     if (!wire) join();
     for (const [a, b] of [[P.CAM, P.PTR_IN], [P.PTR_OUT, P.HARP_IN], [P.HARP_OUT, P.SPK]]) { const r = bay.link(a, b, [], { site: S }); if (r.ok) held.push(r.id); }
     pb.refresh();
@@ -439,11 +476,26 @@
   const chordChoice = createChoice({ label: 'chord', options: [['F', 'F'], ['film', 'film']], at: 0,
     title: (v) => (v === 'F' ? 'always F' : 'the film\'s progression, a chord every 16 s'), onPick: (v) => { chord.mode = v; } });
   const rackT = createToggle({ label: 'rack', checked: false, title: 'play the harp on VCV Rack on the studio Mac', onChange: (on) => (on ? rackOn() : rackOff()) });
-  const row = el('div', 'dn-row'); row.append(kSens.el, chordChoice.el, rackT.el);
+  const followChoice = createChoice({ label: 'follow', options: [['movement', 'movement'], ['hands', 'hands']], at: 0,
+    title: (v) => (v === 'movement' ? 'anything that moves is the pointer' : 'your index fingertips are the pointers, up to two'),
+    onPick: (v) => { follow.mode = v; if (v === 'hands' && st.running) loadHands(); } });
+  const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el, rackT.el);
   const pb = createPatchbay(bay, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
   d.stack.add(top, panel.el, takeBlock, row, pb.el);
   draw(); face();
-  window.__demo.dance = { me, running: () => st.running, pointer: () => [0, 1].map((h) => { const p = pointer(`${me}${h}`); return { x: p.x, y: p.y, v: p.v, on: p.on }; }),
+  window.__demo.dance = {
+    follow: (m) => { if (m) followChoice.set(m === 'hands' ? 1 : 0); return follow.mode; },
+    handsReady: () => !!follow.hands, handsFound: () => follow.found,
+    // a still image through the same model, for a check with no camera: fingertips in image coordinates, 0 to 1
+    detectImage: async (url) => {
+      await loadHands(); if (!follow.hands) return null;
+      const img = new Image(); img.crossOrigin = 'anonymous'; img.src = url; await img.decode();
+      await follow.hands.setOptions({ runningMode: 'IMAGE' });
+      const res = follow.hands.detect(img);
+      await follow.hands.setOptions({ runningMode: 'VIDEO' });
+      return (res.landmarks || []).map((lm) => ({ x: +lm[8].x.toFixed(3), y: +lm[8].y.toFixed(3) }));
+    },
+    me, running: () => st.running, pointer: () => [0, 1].map((h) => { const p = pointer(`${me}${h}`); return { x: p.x, y: p.y, v: p.v, on: p.on }; }),
     people: () => pointers.size, plucks: () => takes.length, record: () => record(), stopRecording: () => stopRecording(),
     flashes: () => flash.map((f) => f.at), move: (x, y, on, h = 0) => move(`${me}${h}`, x, y, on, performance.now()) };
   d.ready();

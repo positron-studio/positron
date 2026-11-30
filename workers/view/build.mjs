@@ -201,6 +201,8 @@ const FILES = [
   // one page reads it; loaded only when body mode is first used. The wasm is 14.7 MB. Its .mjs and .js ship with the concept folder.
   ['demo/devices/dimi/vendor/vision_wasm_internal.wasm', 'devices/dimi/vendor/vision_wasm_internal.wasm'],
   ['demo/devices/dimi/vendor/selfie_segmenter.tflite', 'devices/dimi/vendor/selfie_segmenter.tflite'],
+  // MediaPipe's hand landmarker for /remote/dance/'s hands mode (7.8 MB), loaded only when hands is chosen
+  ['demo/devices/dimi/vendor/hand_landmarker.task', 'devices/dimi/vendor/hand_landmarker.task'],
   ['demo/devices/dimi/vendor/LICENSE-mediapipe', 'devices/dimi/vendor/LICENSE-mediapipe'],
 
   // The Faust compiler for /fau/: 6,162,473 bytes, fetched on the first press. The .data is served
