@@ -183,3 +183,14 @@ One download (the 10:26 film, 52 MB, session scratchpad only). 18 headless Chrom
 killed: a single 7 MB return over the DevTools socket; recordings are now fetched in 1 MB pieces), every one closed. About
 40 minutes of wall time. Scripts in the session scratchpad: `ballet-listen/listen.mjs` (capture), `analyze.mjs`
 (measures), `sweep.sh`.
+
+## 10. Built, 2026-11-30 (on the owner's "start")
+
+- **Stage 1, the operator**: a choice off, film, follow under the monitor; a chord cell in the monitor's footer. film
+  steps FILM_CHORDS as transposes of the floor chord (nearest within a tritone, F first), 12 s each; follow: the body's
+  centre in the left, middle or right third picks F, B flat or C. MEASURED on the floor shot, 40 s: F, B flat, D flat in
+  order; 4.6 changes a second, 4.5 notes at once (6.9 and 6.4 off).
+- **Stage 3, hum to gate**: the organ bus switched between 1 minus hum and 1 at the bars' rate (0.1 plus 9.9 beat squared
+  a second), a square with its 3rd and 5th. MEASURED, hum 0.8, beat 0.5: envelope peak 2.58 Hz (the beat), 2.7 % of the
+  modulation energy, against 0.5 % with hum off. Under the 5 % target in section 5: deeper or with a sharper edge if the
+  owner hears tremolo rather than rhythm.
