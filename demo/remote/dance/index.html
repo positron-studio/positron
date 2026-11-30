@@ -294,11 +294,9 @@
         const [r, gg, b] = p.tint; tctx.fillStyle = `rgb(${r} ${gg} ${b} / 0.7)`; tctx.fillRect(x - 4, rowY(c) * TH - 0.75, 8, 1.5);
       }
     }
-    // the bar: a soft band of light, not a hard line
-    const yb = rowY(col) * TH, x0 = (cellX(0) - 1) * px, x1 = (cellX(N - 1) + 2) * px;
-    const bar = tctx.createLinearGradient(0, yb - 10, 0, yb + 10);
-    bar.addColorStop(0, 'rgb(232 242 255 / 0)'); bar.addColorStop(0.5, 'rgb(232 242 255 / 0.55)'); bar.addColorStop(1, 'rgb(232 242 255 / 0)');
-    tctx.fillStyle = bar; tctx.fillRect(x0, yb - 10, x1 - x0, 20);
+    // the bar: the DIMI-O's dark pointer band across the marks, as the 1971 monitor drew it
+    const yb = rowY(col) * TH, x0 = (cellX(0) - 1) * px, x1 = (cellX(N - 1) + 2) * px, band = 0.024 * TH;
+    tctx.fillStyle = 'rgb(20 26 56 / 0.9)'; tctx.fillRect(x0, yb - band / 2, x1 - x0, band);
     // the glass: darker to the rim, then the bezel outside the face
     const v = tctx.createRadialGradient(TW / 2, TH * 0.55, TW * 0.3, TW / 2, TH * 0.55, TH * 0.6);
     v.addColorStop(0, 'rgba(0 0 0 / 0)'); v.addColorStop(1, 'rgba(0 0 10 / 0.55)');

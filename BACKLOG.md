@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: the dark cursor back**~~ DONE 2026-11-30. Said: *"black cursor line was fine"*. The DIMI-O's dark pointer band again instead of the light one.
+
 - ~~**/remote/dance/: blue tones, soft picture, a tube**~~ DONE 2026-11-30. Asked: *"keep blueish tones no orange"*, *"pixel grid, horiz lines look harsh"*, *"bulb shape?"*. Tints all blues, bodies drawn smoothed and blurred, rungs and bar thinner and softer, the 1971 tube face (bowed, round corners, vignette).
 
 - ~~**/remote/dance/: adjust contrast**~~ DONE 2026-11-30. Asked: *"can i adjust contrast?"*. A touch knob (5 to 120, how much a pixel must differ from the empty room).
