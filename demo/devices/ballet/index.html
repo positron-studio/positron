@@ -31,6 +31,7 @@
   import { createBoard } from '/shell/board.mjs';
   import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
   import { createCvFrame, createCvClock, cvMessage } from '/remote/cv-send.mjs';
+  import { createVideoFault } from '/shell/video-fault.mjs';
 
   // The DIMI-O as Yle filmed the ballet (1971-09-22, 2:25 to 6:42): the pointer is parked, so one line across the room
   // is read; 48 cells along it are 48 semitones, a cell sounds where the picture is dark AND its pitch is a tone of the
@@ -47,17 +48,21 @@
   const W = 120, H = 160;                       // the reading's own picture, portrait: the 1971 monitor stood on its side
 
   const S = 'web';
-  const P = { CAM: `${S}:camera:video-out`, LINE_IN: `${S}:line:video-in`, LINE_OUT: `${S}:line:midi-out`,
+  const P = { CAM: `${S}:camera:video-out`, FAULT_IN: `${S}:fault:video-in`, FAULT_OUT: `${S}:fault:video-out`, LINE_IN: `${S}:line:video-in`, LINE_OUT: `${S}:line:midi-out`,
     ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in`,
     MEM_IN: `${S}:memory:midi-in`, MEM_OUT: `${S}:memory:midi-out`,
     LINE_CV: `${S}:line:value-out`, RACK_IN: `${MAC_SITE}:rack:value-in`, RACK_OUT: `${MAC_SITE}:rack:audio-out` };
   const bay = createBay();
   bay.addNode({ id: `${S}:camera`, kind: 'device', label: 'camera', place: 'browser' });
+  // The camera's picture through a failing video line before the reading, so noise, tearing and rolling play.
+  bay.addNode({ id: `${S}:fault`, kind: 'engine', label: 'video fault', place: 'browser' });
   bay.addNode({ id: `${S}:line`, kind: 'engine', label: 'reading line', place: 'browser' });
   bay.addNode({ id: `${S}:organ`, kind: 'engine', label: 'organ', place: 'browser' });
   bay.addNode({ id: `${S}:speaker`, kind: 'screen', label: 'speakers', place: 'browser' });
   bay.addNode({ id: `${S}:memory`, kind: 'store', label: 'memory 32', place: 'browser' });
   bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
+  bay.addPort({ id: P.FAULT_IN, dir: 'in', medium: 'video' });
+  bay.addPort({ id: P.FAULT_OUT, dir: 'out', medium: 'video' });
   bay.addPort({ id: P.LINE_IN, dir: 'in', medium: 'video' });
   bay.addPort({ id: P.LINE_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
   bay.addPort({ id: P.ORG_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (e) => voice(e.d1 - LOW, e.d2 > 0) });
@@ -83,7 +88,7 @@
   function patch(on) {
     if (!on) { while (held.length) bay.unlink(held.pop()); pb.refresh(); return; }
     const memLinks = mem.on ? [[P.LINE_OUT, P.MEM_IN], [P.MEM_OUT, P.ORG_IN]] : [];
-    for (const [a, b] of [[P.CAM, P.LINE_IN], [P.LINE_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK], ...memLinks]) {
+    for (const [a, b] of [[P.CAM, P.FAULT_IN], [P.FAULT_OUT, P.LINE_IN], [P.LINE_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK], ...memLinks]) {
       const r = bay.link(a, b, [], { site: S });
       if (r.ok) held.push(r.id); else d.log(`${a} -> ${b} refused: ${r.why}`, 'bad');
     }
@@ -133,6 +138,9 @@
   const tube = Object.assign(document.createElement('canvas'), { width: W * 4, height: H * 4, className: 'bl-tube' });
   const tctx = tube.getContext('2d');
   const look = { line: 0.82, level: 90 };
+  // The 1971 monitor stood on its side, so a scan line is a column here and a roll moves the frame along the reading line.
+  const fault = createVideoFault({ w: W, h: H, scan: 'columns' });
+  const raw = new Float32Array(W * H);
   let lum = new Float32Array(W * H), dark = new Uint8Array(N), sounding = new Uint8Array(N), running = false, timer = 0, raf = 0;
   const picked = new Float64Array(N);          // when each note was last struck, for the flash
   // The DIMI-O marks sit in an inset, about a fifth to four fifths across (the 1971 still).
@@ -146,7 +154,8 @@
     sctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, W, H);
     sctx.restore();
     const px = sctx.getImageData(0, 0, W, H).data;
-    for (let k = 0; k < W * H; k++) lum[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
+    for (let k = 0; k < W * H; k++) raw[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
+    fault.apply(raw, lum);
     const y0 = Math.round(look.line * (H - 1));
     for (let i = 0; i < N; i++) {
       let s = 0, n = 0;
@@ -396,7 +405,12 @@
   const kKeep = createKnob({ label: 'keep', min: 0, max: 1, step: 0.01, value: mem.keep, title: 'the chance a remembered note survives the next turn', onInput: (v) => { mem.keep = v; } });
   const rackT = createToggle({ label: 'rack', checked: false, title: 'send the body as CV to VCV Rack on the studio Mac (joins room m1-1)',
     onChange: (on) => (on ? rackOn() : rackOff()) });
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el);
+  const faultKnob = (k, title) => createKnob({ label: k, min: 0, max: 100, step: 1, value: 0, unit: '%', title,
+    onInput: (v) => fault.set({ [k]: v / 100 }) });
+  const kNoise = faultKnob('noise', 'noise along each scan line, with dropouts');
+  const kTear = faultKnob('tear', 'lines lose sync and shift along themselves');
+  const kRoll = faultKnob('roll', 'the vertical hold slips and the frame rolls through its black bar');
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kNoise.el, kTear.el, kRoll.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
     values: [{ key: 'pitch', label: 'pitch', reserve: 6 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;
@@ -406,6 +420,6 @@
   d.stack.add(top, panel.el, knobs, pb.el);
   draw();
   window.__demo.ballet = { rack: (on) => rackT.set(on), rackOn: () => rack.on, rackOpen: () => rack.open, sent: () => rack.sent, last: () => rack.last,
-    steps: () => rack.steps.map((s) => ({ ...s })), links: () => bay.links().map((l) => `${l.from} -> ${l.to}`), dark: () => Array.from(dark), look: (o) => Object.assign(look, o), tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
+    steps: () => rack.steps.map((s) => ({ ...s })), fault: (o) => (o ? fault.set(o) : fault.get()), links: () => bay.links().map((l) => `${l.from} -> ${l.to}`), dark: () => Array.from(dark), look: (o) => Object.assign(look, o), tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
   d.ready();
 </script>
