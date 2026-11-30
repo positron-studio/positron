@@ -94,7 +94,8 @@
   // scans down the picture in 32 steps and wraps, 1 to 6.1 steps a second (the film's 1000 to 163 ms), so a body
   // becomes a 32-step pattern. The camera lay on its side, so the DIMI-O's columns run down the room.
   const ptr = { rate: 0.35, at: 0, acc: 0 };
-  const lineY = () => (ptr.rate ? 0.2 + 0.77 * ptr.at / 31 : look.line);
+  // 0.2 to 0.8 of the height: the marks start at TOP (0.2), so the same air above and below
+  const lineY = () => (ptr.rate ? TOP_SCAN + (1 - 2 * TOP_SCAN) * ptr.at / 31 : look.line), TOP_SCAN = 0.2;
   function ptrStep() {
     if (!ptr.rate) { ptr.acc = 0; return; }
     ptr.acc += (1 + 5.1 * ptr.rate) * STEP_MS / 1000;
