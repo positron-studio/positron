@@ -62,7 +62,11 @@
   const people = new Map();       // id -> { mem: Uint8Array[COLS][N], mask, at, tint }
   const person = (id) => {
     let p = people.get(id);
-    if (!p) { p = { mem: Array.from({ length: COLS }, () => new Uint8Array(N)), mask: null, at: 0, tint: tintOf(id) }; people.set(id, p); }
+    if (!p) {
+      const ghost = new OffscreenCanvas(W, H);
+      p = { mem: Array.from({ length: COLS }, () => new Uint8Array(N)), mask: null, fresh: false, at: 0, tint: tintOf(id), ghost, gctx: ghost.getContext('2d') };
+      people.set(id, p);
+    }
     return p;
   };
   function write(p, c, cells) {
@@ -124,13 +128,13 @@
     if (on) { g.setValueAtTime(0, t); g.linearRampToValueAtTime(level(i), t + 0.004); } else g.setTargetAtTime(0, t, 0.17);
   }
 
-  // ── the camera: your body against the empty room (learned at play, followed over about 40 s) ──
+  // ── the camera: only what moved since the last step (350 ms) writes, so standing still is silence ──
   const camera = createCamera({ log: (l, k) => d.log(l, k) });
   const small = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const sctx = small.getContext('2d', { willReadFrequently: true });
-  const raw = new Float32Array(W * H), bg = new Float32Array(W * H), body = new Uint8Array(W * H);
+  const raw = new Float32Array(W * H), prev = new Float32Array(W * H), body = new Uint8Array(W * H);
   let bgFrames = 0;
-  let touch = 40;                               // how much a pixel must differ from the empty room
+  let touch = 24;                               // how much a pixel must change between steps to count as movement
   function grab() {
     if (camera.video.readyState < 2) return false;
     const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, want = W / H;
@@ -140,9 +144,8 @@
     sctx.restore();
     const px = sctx.getImageData(0, 0, W, H).data;
     for (let k = 0; k < W * H; k++) raw[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
-    if (bgFrames < 10) { for (let k = 0; k < W * H; k++) bg[k] = (bg[k] * bgFrames + raw[k]) / (bgFrames + 1); bgFrames++; }
-    else for (let k = 0; k < W * H; k++) bg[k] += (raw[k] - bg[k]) * 0.002;
-    for (let k = 0; k < W * H; k++) body[k] = Math.abs(raw[k] - bg[k]) > touch ? 1 : 0;
+    const first = bgFrames++ === 0;
+    for (let k = 0; k < W * H; k++) { body[k] = !first && Math.abs(raw[k] - prev[k]) > touch ? 1 : 0; prev[k] = raw[k]; }
     return true;
   }
   const cellsAt = (mask, y) => {
@@ -163,7 +166,7 @@
         if (got.kind !== 'json' || m?.type !== 'dance' || m.who === me) return;
         const p = person(m.who);
         if (Number.isInteger(m.c) && Array.isArray(m.cells)) write(p, m.c, m.cells.filter((i) => Number.isInteger(i) && i >= 0 && i < N));
-        if (typeof m.mask === 'string') { try { p.mask = unpackMask(m.mask); } catch { p.mask = null; } }
+        if (typeof m.mask === 'string') { try { p.mask = unpackMask(m.mask); p.fresh = true; } catch { p.mask = null; } }
         p.at = performance.now();
       },
       onOpen: () => d.log(`in room ${ROOM}: everybody here writes into one memory`),
@@ -182,7 +185,7 @@
     if (grab()) {
       const cells = cellsAt(body, rowY(c));
       write(self, c, cells);
-      self.mask = body; self.at = performance.now();
+      self.mask = Uint8Array.from(body); self.fresh = true; self.at = performance.now();
       wire?.send({ type: 'dance', who: me, c, cells, mask: packMask(body) });
       bay.send(P.BAR_OUT, { of: 'cells', v: cells.length });
     }
@@ -274,14 +277,26 @@
     const g = tctx.createLinearGradient(0, 0, 0, TH);
     g.addColorStop(0, 'rgb(26 30 56)'); g.addColorStop(0.6, 'rgb(66 82 146)'); g.addColorStop(1, 'rgb(140 162 214)');
     tctx.fillStyle = g; tctx.fillRect(0, 0, TW, TH);
+    // you: your own camera in the film's blues, mirrored, so you can see yourself
+    if (st.running && camera.video.readyState >= 2) {
+      const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;
+      tctx.save(); tctx.globalAlpha = 0.85; tctx.filter = 'grayscale(1) sepia(1) hue-rotate(185deg) saturate(1.6) brightness(0.85) contrast(1.1)';
+      tctx.translate(TW, 0); tctx.scale(-1, 1);
+      tctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, TW, TH);
+      tctx.restore();
+    }
+    // the movement of everybody, you included, as ghosts: each step's movement added to a trail that fades
     tctx.save();
-    tctx.imageSmoothingEnabled = true; tctx.imageSmoothingQuality = 'high'; tctx.filter = 'blur(10px)';
+    tctx.imageSmoothingEnabled = true; tctx.imageSmoothingQuality = 'high'; tctx.filter = 'blur(6px)'; tctx.globalCompositeOperation = 'screen';
     for (const [id, p] of people) {
-      if (!p.mask) continue;
-      const [r, gg, b] = p.tint, a = id === me ? 170 : 140, dta = bodyImg.data;
-      for (let k = 0; k < W * H; k++) { dta[4 * k] = r; dta[4 * k + 1] = gg; dta[4 * k + 2] = b; dta[4 * k + 3] = p.mask[k] ? a : 0; }
-      bctx.putImageData(bodyImg, 0, 0);
-      tctx.drawImage(bodyOff, 0, 0, TW, TH);
+      p.gctx.globalCompositeOperation = 'destination-out'; p.gctx.fillStyle = 'rgba(0 0 0 / 0.045)'; p.gctx.fillRect(0, 0, W, H);
+      p.gctx.globalCompositeOperation = 'source-over';
+      if (p.fresh && p.mask) {
+        const [r, gg, b] = p.tint, dta = bodyImg.data;
+        for (let k = 0; k < W * H; k++) { dta[4 * k] = r; dta[4 * k + 1] = gg; dta[4 * k + 2] = b; dta[4 * k + 3] = p.mask[k] ? 230 : 0; }
+        bctx.putImageData(bodyImg, 0, 0); p.gctx.drawImage(bodyOff, 0, 0); p.fresh = false;
+      }
+      tctx.drawImage(p.ghost, 0, 0, TW, TH);
     }
     tctx.restore();
     const px = TW / W;
@@ -289,10 +304,9 @@
     for (let i = 0; i < N; i++) {
       if (!tone[i]) continue;
       const x = (cellX(i) + 0.5) * px;
-      tctx.fillStyle = 'rgb(232 242 255 / 0.14)'; tctx.fillRect(x - 0.75, rowY(0) * TH, 1.5, (rowY(COLS - 1) - rowY(0)) * TH);
-      for (let c = 0; c < COLS; c++) for (const p of people.values()) if (p.mem[c][i]) {
-        const [r, gg, b] = p.tint; tctx.fillStyle = `rgb(${r} ${gg} ${b} / 0.7)`; tctx.fillRect(x - 4, rowY(c) * TH - 0.75, 8, 1.5);
-      }
+      // the chord lines, thin and calm; the stored notes are not drawn (they flicker as the memory changes)
+      tctx.fillStyle = 'rgb(10 14 30 / 0.22)'; tctx.fillRect(x - 1.5, rowY(0) * TH, 3, (rowY(COLS - 1) - rowY(0)) * TH);
+      tctx.fillStyle = 'rgb(236 244 255 / 0.5)'; tctx.fillRect(x - 0.6, rowY(0) * TH, 1.2, (rowY(COLS - 1) - rowY(0)) * TH);
     }
     // the bar: the DIMI-O's dark pointer band across the marks, as the 1971 monitor drew it
     const yb = rowY(col) * TH, x0 = (cellX(0) - 1) * px, x1 = (cellX(N - 1) + 2) * px, band = 0.024 * TH;
@@ -333,7 +347,7 @@
   const top = el('div', 'dn-top');
   top.append(play.el, el('span', 'cc-say', 'Everyone who opens this link dances into the same memory.'), el('span', 'dn-link', link));
   const kKeep = createKnob({ label: 'keep', min: 0, max: 1, step: 0.01, value: st.keep, title: 'how long what was danced stays in the memory', onInput: (v) => { st.keep = v; } });
-  const kTouch = createKnob({ label: 'touch', min: 5, max: 120, step: 1, value: touch, title: 'how much you must differ from the empty room: lower is more sensitive', onInput: (v) => { touch = v; } });
+  const kTouch = createKnob({ label: 'touch', min: 5, max: 120, step: 1, value: touch, title: 'how much you must move to play: lower is more sensitive', onInput: (v) => { touch = v; } });
   const rackT = createToggle({ label: 'rack', checked: false, title: 'play the shared memory on VCV Rack on the studio Mac', onChange: (on) => (on ? rackOn() : rackOff()) });
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'one memory'),
     values: [{ key: 'people', label: 'people', reserve: 2 }, { key: 'chord', label: 'chord', reserve: 2 }, { key: 'step', label: 'step', reserve: 2 }] });
