@@ -47,10 +47,11 @@
   import { createIconButton } from '/shell/icon-button.mjs';
   import { createKnob } from '/shell/knob.mjs';
   import { createToggle } from '/shell/toggle.mjs';
+  import { createChoice } from '/shell/choice.mjs';
   import { mulberry32 } from '/shell/seed.mjs';
   import { createVideoPanel } from '/shell/video-panel.mjs';
   import { createCamera } from '/shell/camera.mjs';
-  import { mtof, O_ATTACK } from '/devices/dimi/dimi.mjs';
+  import { mtof, O_ATTACK, FILM_CHORDS } from '/devices/dimi/dimi.mjs';
   import { SELFCHECK } from '/shell/selfcheck.mjs';
   import { createBoard } from '/shell/board.mjs';
   import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
@@ -71,6 +72,24 @@
   const CHORD_ROWS = [46, 52, 58, 59, 65, 66, 73, 79, 80, 86, 93];
   const STEP_MS = 190;                          // the film's step, tracked 1:13 to 1:20
   const tone = Array.from({ length: N }, (_, i) => CHORD_ROWS.includes(LOW + i));
+  // The hidden operator at the panel (plans/plan-ballet.md section 3): film steps the stored chord through the film's
+  // progression (FILM_CHORDS, 2:29 to 4:00) as transposes, 12 s each, F first; follow lets the body's centre along the
+  // line pick I, IV or V. The transpose shifts which cells are chord tones, not the pitch a cell plays.
+  const near = (x) => ((x % 12) + 18) % 12 - 6;
+  const OP_FILM = FILM_CHORDS.map(([name, t]) => [name, near(t - 5)]), OP_FOLLOW = [['F', 0], ['B\u266d', 5], ['C', -5]];
+  const op = { mode: 'off', t: 0, name: 'F', at: 0, idx: 0 };
+  const toneAt = (i) => { const r = i - op.t; return r >= 0 && r < N && tone[r]; };
+  function opStep() {
+    const now = performance.now();
+    if (op.mode === 'film') {
+      if (now - op.at >= 12000) { op.idx = (op.idx + (op.at ? 1 : 0)) % OP_FILM.length; op.at = now; [op.name, op.t] = OP_FILM[op.idx]; }
+    } else if (op.mode === 'follow') {
+      let n = 0, sum = 0;
+      for (let i = 0; i < N; i++) if (dark[i]) { n++; sum += i; }
+      if (n) { [op.name, op.t] = OP_FOLLOW[Math.min(2, Math.floor(3 * (sum / n + 0.5) / N))]; }
+    } else { op.t = 0; op.name = 'F'; }
+    vals.set('chord', op.mode === 'off' ? '' : op.name);
+  }
   const W = 120, H = 160;                       // the reading's own picture, portrait: the 1971 monitor stood on its side
 
   const S = 'web';
@@ -144,12 +163,19 @@
   // than the one below it; it switches on in a few ms, stays on while lit, and dies away in RELEASE; the film's 50 Hz
   // hum and hiss come in at FLOOR, about 38 dB under a full chord. why: research/dimi-o-ballet-sound-2026-11-29.md
   const PEAK = 0.12, TILT = 5, RELEASE = 0.3, BAND = 5000, FLOOR = 0.003;
+  let humGate = null, humLfo = null, humDepth = null;
   let ctx = null, gains = null, bus = null, floor = null, leak = null, organAn = null, rackAn = null;
   function organ() {
     if (gains) return;
     ctx = new AudioContext();
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = BAND; lp.connect(ctx.destination);
-    bus = ctx.createGain(); bus.gain.value = 0.8; bus.connect(lp);
+    bus = ctx.createGain(); bus.gain.value = 0.8;
+    // The hum gate: the organ switched at the hum bars' beat rate, the knob setting how deep (plans/plan-ballet.md section 5).
+    // A square with its 3rd and 5th only, so the edges are quick without clicking.
+    humGate = ctx.createGain(); humGate.gain.value = 1; bus.connect(humGate); humGate.connect(lp);
+    humLfo = ctx.createOscillator(); humDepth = ctx.createGain(); humDepth.gain.value = 0;
+    humLfo.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(6), Float32Array.from([0, 1, 0, 1 / 3, 0, 1 / 5])));
+    humLfo.connect(humDepth); humDepth.connect(humGate.gain); humLfo.start();
     gains = []; const oscs = [];
     for (let i = 0; i < N; i++) {
       const o = ctx.createOscillator(), g = ctx.createGain();
@@ -195,6 +221,10 @@
     leak.hz.gain.setTargetAtTime(on ? 0.05 * f.noise * f.noise : 0, t, 0.05);
     leak.pull.offset.setTargetAtTime(on ? st.tear * 600 : 0, t, 0.02);
     leak.wowG.gain.setTargetAtTime(on ? 45 * f.flutter : 0, t, 0.05);
+    // the gate swings between 1 - hum and 1 at the bars' rate (video-fault.mjs: 0.1 + 9.9 beat squared a second)
+    humLfo.frequency.setTargetAtTime(0.1 + 9.9 * f.beat * f.beat, t, 0.05);
+    humGate.gain.setTargetAtTime(1 - 0.5 * f.hum, t, 0.05);
+    humDepth.gain.setTargetAtTime(0.5 * f.hum, t, 0.05);
     // the ground loop that rolls the hum bars hums in the sound too
     if (on) floor.gain.setTargetAtTime(FLOOR * (1 + 25 * f.hum), t, 0.1);
   }
@@ -276,7 +306,8 @@
     leakStep();
     if (!grab()) return;
     if (bgFrames >= 10) for (let k = 0; k < W * H; k++) bg[k] += (raw[k] - bg[k]) * BG_RATE;
-    for (let i = 0; i < N; i++) live[i] = dark[i] && tone[i] ? 1 : 0;
+    opStep();
+    for (let i = 0; i < N; i++) live[i] = dark[i] && toneAt(i) ? 1 : 0;
     back.fill(0);
     if (mem.on) {
       const col = mem.cols[mem.head];
@@ -312,7 +343,8 @@
     let n = 0, sum = 0;
     for (let i = 0; i < N; i++) if (dark[i] || back[i]) { n++; sum += (i + 0.5) / N; }
     // Rack arpeggiates the chord: the lit voices, low to high, one a step, round again.
-    const lit = TONES_AT.flatMap((i, j) => (live[i] || back[i] ? [j] : [])), voices = lit.length;
+    const cellOf = (i) => i + op.t, litCell = (c) => c >= 0 && c < N && (live[c] || back[c]);
+    const lit = TONES_AT.flatMap((i, j) => (litCell(cellOf(i)) ? [j] : [])), voices = lit.length;
     const arp = voices ? lit[rack.arp++ % voices] : -1;
     const at = performance.now();
     const s = { at, on: rack.poly ? voices > 0 : n > 0, arp, dens: DENS_V * n / N, pitch: n ? PITCH_V * sum / n : null };
@@ -330,7 +362,7 @@
       // a tear pulls every voice as it pulls the organ (cents / 1200 volts), noise makes each one waver
       const f = fault.get(), pull = fault.state().tear * 0.5;
       const wow = f.flutter * 45 / 1200 * Math.sin(2 * Math.PI * 5.5 * ts[0] / 1000);
-      const pitches = TONES_AT.map((i) => (LOW + i - 60) / 12 + pull + wow + (Math.random() * 2 - 1) * 0.05 * f.noise);
+      const pitches = TONES_AT.map((i) => (LOW + i + op.t - 60) / 12 + pull + wow + (Math.random() * 2 - 1) * 0.05 * f.noise);
       bay.send(P.LINE_CV, { of: 'cv', ch: 5, t: ts, v: first(pitches) });
       // the step's voice gated for the first half of the step, so each note is struck
       const gates = TONES_AT.map((_, j) => (s?.on && j === s.arp && ts[0] - s.at < GATE_MS ? GATE_V : 0));
@@ -447,7 +479,7 @@
     const sx = TW / W, sy = TH / H, yBar = look.line * TH, band = 0.03 * TH, lw = 3;
     tctx.fillStyle = 'rgb(232 242 255)';
     for (let i = 0; i < N; i++) {
-      if (!tone[i]) continue;
+      if (!toneAt(i)) continue;
       const x = cellX(i) * sx;
       for (let y = Math.round(TOP * TH); y < yBar; y += 2) {
         if (live && !hit(Math.min(H - 1, Math.floor(y / sy)) * W + cellX(i))) continue;
@@ -575,11 +607,14 @@
   const kTear = faultKnob('tear', 'how far a tear throws the lines, and pulls the pitch');
   const kRate = faultKnob('rate', 'how often a tear comes, once in 5 s to 4 a second');
   const kRoll = faultKnob('roll', 'the vertical hold slips and the frame rolls through its black bar');
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el);
+  const opChoice = createChoice({ label: 'operator', options: [['off', 'off'], ['film', 'film'], ['follow', 'follow']], at: 0,
+    title: (v) => ({ off: 'the floor chord, no operator', film: 'the film\'s progression, a chord every 12 s', follow: 'your place along the line picks F, B flat or C' })[v],
+    onPick: (v) => { op.mode = v; op.at = 0; op.idx = 0; d.log(v === 'off' ? 'operator off: the floor chord' : v === 'film' ? 'operator: the film\'s progression, a chord every 12 s' : 'operator follows you: left F, middle B flat, right C'); } });
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, opChoice.el);
   // the video faults, their own row under the monitor they act on
   const faults = el('div', 'bl-knobs bl-faults'); faults.append(kHold.el, kTear.el, kRate.el, kRoll.el, kEcho.el, kReps.el, kHum.el, kBeat.el, kFlutter.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
-    values: [{ key: 'chg', label: 'changes/s', reserve: 4 }, { key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
+    values: [{ key: 'chord', label: 'chord', reserve: 2 }, { key: 'chg', label: 'changes/s', reserve: 4 }, { key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;
   const pb = createPatchbay(bay, {
     flowing: (l, medium) => (l.from.startsWith(`${VCV}:`) && l.to.startsWith(`${VCV}:`) ? !!rack.sound
@@ -588,7 +623,7 @@
   const monRow = el('div', 'bl-monrow'); monRow.append(panel.el, faults);
   d.stack.add(top, monRow, scopes, cvView.el, knobs, pb.el);
   draw();
-  window.__demo.ballet = { cv: cvView, rack: (on) => rackT.set(on), rackOn: () => rack.on, rackOpen: () => rack.open, sent: () => rack.sent, last: () => rack.last,
+  window.__demo.ballet = { operator: (m) => { op.mode = m; op.at = 0; op.idx = 0; return op.name; }, chord: () => op.name, cv: cvView, rack: (on) => rackT.set(on), rackOn: () => rack.on, rackOpen: () => rack.open, sent: () => rack.sent, last: () => rack.last,
     steps: () => rack.steps.map((s) => ({ ...s })), fault: (o) => (o ? setFault(o) : fault.get()), links: () => bay.links().map((l) => `${l.from} -> ${l.to}`), dark: () => Array.from(dark), look: (o) => Object.assign(look, o), tones: tone.filter(Boolean).length, sounding: () => Array.from(sounding), running: () => running, memory: (on) => memT.set(on), stored: () => mem.cols.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0) };
   d.ready();
 </script>
