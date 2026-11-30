@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/devices/ballet/: hum only changes the picture**~~ DONE 2026-11-30. Asked: *"hum: no sound fx, just video, right?"*, answered: three sound effects; then *"hum should only change video"*: the gate and the louder mains hum removed.
+
 - ~~**/devices/ballet/: plan-ballet stage 1 (the operator) and the hum gate**~~ DONE 2026-11-30 (plans/plan-ballet.md section 10). Said: *"start"* after the plan, on the suggestion of stage 1 and the hum part of stage 3 first. operator off/film/follow (FILM_CHORDS as transposes of the stored chord, 12 s each; follow: body centre picks I, IV, V); hum gates the organ bus at the beat rate.
 
 - ~~**/devices/ballet/: rethink and plan**~~ PLAN DONE 2026-11-30: plans/plan-ballet.md (then *"do lot of listening. use browser"*: the film's floor shot fed in as the camera, 18 headless runs). Building waits on the owner's pick of stages. Asked: *"rethink and plan the ballet. autotranspose? patern editor/selector? be true to kureniemi but gradually grow out of his sfx and to our modular stuff to get somethign video-playable. currently many video controls do nada and we do not use them properly"*. A plan in plans/ (plan-ballet.md), not code: what the DIMI-O did, stages from it to the modular, what each video control is for, transpose and pattern selection.

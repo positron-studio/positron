@@ -194,3 +194,6 @@ killed: a single 7 MB return over the DevTools socket; recordings are now fetche
   a second), a square with its 3rd and 5th. MEASURED, hum 0.8, beat 0.5: envelope peak 2.58 Hz (the beat), 2.7 % of the
   modulation energy, against 0.5 % with hum off. Under the 5 % target in section 5: deeper or with a sharper edge if the
   owner hears tremolo rather than rhythm.
+- **Hum gate removed the same day.** The owner: *"hum should only change video"*. Hum is picture only now (its bands
+  still change what the line reads); the gate and the louder mains hum are gone. The missing rhythm in section 5 needs
+  another face.
