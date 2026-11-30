@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/devices/ballet/: the organ still is not interesting**~~ BUILT 2026-11-30, not heard by the owner yet (floor shot, 20 s: hum darkens the sound 1955 to 1357 Hz and adds 8 dB, roll 1630 Hz and 4 dB, tear raises frame-to-frame change 0.13 to 0.22; echo barely; organ bus raised to 1.6 for four voices). Said: *"still fail so hear intereting sound"*, then *"i mean non-rack"*; asked to pick a direction, answered *"tell me"*. Recommended and building: the line heard as sound, a drone whose waveform is the faulted picture along the reading line (one cycle, redrawn each step, on the chord's root, following the operator), so the body, the pointer and every fault change the timbre directly; a scan level knob, beside the organ.
+
 - ~~**Rack: the ballet voice is quiet, muddy and dark**~~ DONE 2026-11-30, Rack reloaded. Said: *"radck is quiet and muddy and drask"*. The arpeggio strikes one voice at a time through Sum at 0.35 (set for a chord), the cutoff at 0.42 with a saw sub. Sum to 1, the sub a sine (weight without mud), the cutoff up to 0.62 with a little resonance.
 
 - ~~**/devices/ballet/: the scanning line keeps clear of the screen edges**~~ DONE 2026-11-30. Asked: *"line should not go all the way to btotom of ceen. spae vert padding"*. The pointer scans 0.2 to 0.8 of the height (was 0.2 to 0.97), the same air above and below.

@@ -202,3 +202,9 @@ killed: a single 7 MB return over the DevTools socket; recordings are now fetche
   between), and hold is the pointer (section 5), on by default at 35: the line scans down the room in 32 steps at about
   2.8 a second. MEASURED, floor shot, 30 s: at most 4 notes, 2.2 on average, 80 distinct note sets, silent 40 % of the
   time (page list).
+- **The line heard (scan), the same day.** The owner, of the organ: *"still fail so hear intereting sound"*, *"i mean
+  non-rack"*, and on a choice of direction *"tell me"*. A drone whose waveform is the faulted picture along the reading
+  line (40 harmonics on F2, redrawn every step, following the operator), level by how much the line varies, a scan knob.
+  MEASURED, floor shot, 20 s: centroid 1955 Hz clean, 1357 Hz with hum 0.8 (+8 dB), 1630 Hz with roll 0.6, tear 0.9
+  raises frame-to-frame spectral change from 0.13 to 0.22; echo barely changes it (it acts on the body only). No
+  rhythm line appears (envelope peak 1.0 Hz, 1.0 to 1.5 %).
