@@ -183,7 +183,13 @@
   const sctx = small.getContext('2d', { willReadFrequently: true });
   const tube = Object.assign(document.createElement('canvas'), { width: W * 4, height: H * 4, className: 'bl-tube' });
   const tctx = tube.getContext('2d');
-  const look = { line: 0.82, level: 90 };
+  // A cell plays where the picture differs from the empty room by more than look.level, so touching the line sounds in
+  // any light. The room is learned from the first 10 frames after play and then follows the camera with a time
+  // constant of about 40 s (BG_RATE a step), so someone who stays still fades out slowly. Faults are read against it too.
+  const look = { line: 0.82, level: 40 };
+  const BG_RATE = 0.005, bg = new Float32Array(W * H);
+  let bgFrames = 0;
+  const hit = (k) => Math.abs(lum[k] - bg[k]) > look.level;
   // The 1971 monitor stood on its side, so a scan line is a column here and a roll moves the frame along the reading line.
   const fault = createVideoFault({ w: W, h: H, scan: 'columns' });
   const raw = new Float32Array(W * H);
@@ -201,12 +207,13 @@
     sctx.restore();
     const px = sctx.getImageData(0, 0, W, H).data;
     for (let k = 0; k < W * H; k++) raw[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
+    if (bgFrames < 10) { for (let k = 0; k < W * H; k++) bg[k] = (bg[k] * bgFrames + raw[k]) / (bgFrames + 1); bgFrames++; }
     fault.apply(raw, lum);
     const y0 = Math.round(look.line * (H - 1));
     for (let i = 0; i < N; i++) {
       let s = 0, n = 0;
-      for (let y = Math.max(0, y0 - 1); y <= Math.min(H - 1, y0 + 1); y++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { s += lum[y * W + x]; n++; }
-      dark[i] = s / n < look.level ? 1 : 0;
+      for (let y = Math.max(0, y0 - 1); y <= Math.min(H - 1, y0 + 1); y++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { s += Math.abs(lum[y * W + x] - bg[y * W + x]); n++; }
+      dark[i] = s / n > look.level ? 1 : 0;
     }
     return true;
   }
@@ -221,6 +228,7 @@
   function step() {
     leakStep();
     if (!grab()) return;
+    if (bgFrames >= 10) for (let k = 0; k < W * H; k++) bg[k] += (raw[k] - bg[k]) * BG_RATE;
     for (let i = 0; i < N; i++) live[i] = dark[i] && tone[i] ? 1 : 0;
     back.fill(0);
     if (mem.on) {
@@ -384,7 +392,7 @@
       if (!tone[i]) continue;
       const x = cellX(i) * sx;
       for (let y = Math.round(TOP * TH); y < yBar; y += 2) {
-        if (live && lum[Math.min(H - 1, Math.floor(y / sy)) * W + cellX(i)] >= look.level) continue;
+        if (live && !hit(Math.min(H - 1, Math.floor(y / sy)) * W + cellX(i))) continue;
         tctx.fillRect(x - lw / 2, y, lw, 2);
       }
       tctx.fillRect(x - lw / 2, TOP * TH, lw + 5, 2.5);
@@ -467,9 +475,10 @@
   async function start() {
     organ(); await ctx.resume(); floor.gain.setTargetAtTime(FLOOR, ctx.currentTime, 0.05);
     await camera.start();
+    bgFrames = 0;
     running = true; patch(true);
     timer = setInterval(step, STEP_MS);
-    play.set('stop', 'stop'); d.log('camera and organ on; the line is read every 190 ms');
+    play.set('stop', 'stop'); d.log('camera and organ on: the empty room is learned now, then touch the line');
   }
   function stop() {
     running = false; clearInterval(timer);
@@ -485,8 +494,8 @@
   const play = createIconButton({ icon: 'play', label: 'start the camera and the organ', onPress: () => (running ? stop() : start()) });
   const kLine = createKnob({ label: 'line', min: 3, max: 97, step: 1, value: Math.round(look.line * 100), unit: '%',
     title: 'how far down the picture the reading line lies', onInput: (v) => { look.line = v / 100; } });
-  const kLevel = createKnob({ label: 'dark', min: 0, max: 255, step: 1, value: look.level,
-    title: 'a cell darker than this plays', onInput: (v) => { look.level = v; } });
+  const kLevel = createKnob({ label: 'touch', min: 5, max: 120, step: 1, value: look.level,
+    title: 'how much a cell must differ from the empty room to play', onInput: (v) => { look.level = v; } });
   const top = el('div', 'bl-top'); top.append(play.el, el('span', 'cc-say', 'Cross the line. Where you cross it is the pitch.'));
   const memT = createToggle({ label: 'memory', checked: false, title: 'the line is written into 32 columns and comes back one turn later',
     onChange: (on) => { mem.on = on; if (!on) for (const c of mem.cols) c.fill(0); mem.head = 0; if (running) { patch(false); patch(true); } d.log(on ? 'memory on, 32 steps' : 'memory off and cleared'); } });
@@ -496,9 +505,12 @@
   const faultKnob = (k, title) => createKnob({ label: k, min: 0, max: 100, step: 1, value: 0, unit: '%', title,
     onInput: (v) => fault.set({ [k]: v / 100 }) });
   const kHold = faultKnob('hold', 'the horizontal hold slips: the picture shears into bands and a black stripe sweeps the line');
+  const kEcho = faultKnob('echo', 'the picture again some lines later: the chord gets a copy a fixed interval up');
+  const kPump = faultKnob('pump', 'the gain control hunts: the picture darkens and brightens, the chord swells and thins');
+  const kDrop = faultKnob('drop', 'lost frames go black for a moment: every chord tone at once');
   const kTear = faultKnob('tear', 'lines lose sync and shift along themselves');
   const kRoll = faultKnob('roll', 'the vertical hold slips and the frame rolls through its black bar');
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kHold.el, kTear.el, kRoll.el);
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kHold.el, kTear.el, kRoll.el, kEcho.el, kPump.el, kDrop.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
     values: [{ key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;
