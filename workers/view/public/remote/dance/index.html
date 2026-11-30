@@ -73,7 +73,7 @@
   const ROOM = (q.get('room') || 'dance').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'dance';
   const me = randomId(8);
   // blues only, the 1971 monitor's family: pale, cyan, deep, ice, steel, sky
-  const TINTS = [[80, 150, 255], [120, 180, 255], [60, 130, 240], [150, 200, 255], [95, 165, 250], [130, 185, 245]];
+  const TINTS = [[120, 200, 255], [160, 215, 255], [100, 180, 255], [185, 225, 255], [135, 205, 250], [150, 195, 255]];
   const tintOf = (id) => TINTS[[...id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % TINTS.length];
 
   // memory per dancer: what each one's body wrote into each column; what plays is all of them together
@@ -347,7 +347,8 @@
       if (r === col && lit[i]) fill = `rgb(245 250 255 / ${Math.max(0.6, 1 - (now - litAt[i]) / (STEP * 1.5))})`;
       const bx = x - cw / 2 + 1, by = y - rh / 2 + 1;
       // soft notes: a glow round each, no outlines for the empty cells
-      if (fill) { tctx.fillStyle = fill; tctx.fillRect(bx + 1, by + 1, cw - 4, rh - 4); }
+      // a thin dark edge, so a note reads on the pale floor as well as the dark backdrop
+      if (fill) { tctx.fillStyle = 'rgb(10 16 40 / 0.8)'; tctx.fillRect(bx, by, cw - 2, rh - 2); tctx.fillStyle = fill; tctx.fillRect(bx + 1.5, by + 1.5, cw - 5, rh - 5); }
     });
     // the bar: Kurenniemi's dark pointer band across the grid on the row being played, the notes it plays shining through
     // it as light rungs, as on the 1971 monitor
@@ -355,7 +356,7 @@
       const yb = rowY(col) * TH, x0 = colX(0) * px - cw * 0.9, x1 = colX(GRID.length - 1) * px + cw * 0.9, band = rh * 1.1;
       tctx.fillStyle = 'rgb(16 20 46 / 0.95)'; tctx.fillRect(x0, yb - band / 2, x1 - x0, band);
       GRID.forEach((i, j) => { if (!lit[i]) return; const k = Math.max(0.55, 1 - (now - litAt[i]) / (STEP * 1.5));
-        tctx.fillStyle = `rgb(240 248 255 / ${k})`; tctx.fillRect(colX(j) * px - cw * 0.3, yb - band / 2, cw * 0.6, band); });
+        const sq = Math.min(cw, band) - 3; tctx.fillStyle = `rgb(240 248 255 / ${k})`; tctx.fillRect(colX(j) * px - sq / 2, yb - sq / 2, sq, sq); });
     }
     // the glass: darker to the rim, then the bezel outside the face
     // darker towards the rim, following the tube's own shape (an ellipse as tall as the screen), so no lit disc shows
