@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/devices/ballet/: tear is cool but annoying**~~ DONE 2026-11-30 (counted over 10 s at 60 frames a second: 2, 16, 26 tears at rate 0, half, full). Asked: *"tear is cool but how to improve it, its bit annyoing? more range? freq?"*. Tears were rolled per picture update (about 65 a second, so several tears a second at half) and every line shook on every frame. Now tear sets the range (up to 0.6 of a line) and rate how often (0.2 to 4 a second, on the clock), each tear hooking back over about 0.35 s, no constant shake.
+
 - ~~**/devices/ballet/: Rack's modules on their own site, m1-vcv**~~ DONE 2026-11-30. Asked: *"m1:vcv:vco or m1:vcv-vco or m1-vcv:vco?"*, recommended m1-vcv:vco (a program with parts is its own site, as cf-relay, cf-store, cf-edgecast; ids stay site:node:port), answered *"yes"*. /remote/vcv/ split not yet asked for.
 
 - ~~**/devices/ballet/: Rack split up in the patchbay**~~ DONE 2026-11-30. Asked: *"can we split rack up in the patchbay?"*. m1:rack becomes the poly voice's modules on site m1: osc (cvOSCcv), vco (square and sub saw), env (ADSR), vcf, vca, delay; the CV to vco, env and vcf, audio vco to vcf to vca to delay to the speakers, the envelope into the vca. (The hum/flutter commit is deployed, 6a1f286c; Rack reloaded with the thicker voice on the owner's "restart": 21 modules, 33 cables, cv.state channels 8.)

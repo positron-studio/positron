@@ -518,9 +518,10 @@
   const kReps = faultKnob('reps', 'how many copies the echo makes, 1 to 6, each further along and fainter');
   const kHum = faultKnob('hum', 'hum bars: a ground loop rolls a dark band slowly through the picture, and hums in the sound');
   const kFlutter = faultKnob('flutter', 'tape flutter: the frame jitters along the line and the pitch wavers');
-  const kTear = faultKnob('tear', 'lines lose sync and shift along themselves');
+  const kTear = faultKnob('tear', 'how far a tear throws the lines, and pulls the pitch');
+  const kRate = faultKnob('rate', 'how often a tear comes, once in 5 s to 4 a second');
   const kRoll = faultKnob('roll', 'the vertical hold slips and the frame rolls through its black bar');
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kHold.el, kTear.el, kRoll.el, kEcho.el, kReps.el, kHum.el, kFlutter.el);
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kHold.el, kTear.el, kRate.el, kRoll.el, kEcho.el, kReps.el, kHum.el, kFlutter.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
     values: [{ key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;
