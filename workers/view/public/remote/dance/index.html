@@ -358,9 +358,11 @@
         tctx.fillStyle = `rgb(240 248 255 / ${k})`; tctx.fillRect(colX(j) * px - cw * 0.3, yb - band / 2, cw * 0.6, band); });
     }
     // the glass: darker to the rim, then the bezel outside the face
-    const v = tctx.createRadialGradient(TW / 2, TH * 0.52, TW * 0.26, TW / 2, TH * 0.52, TH * 0.6);
-    v.addColorStop(0, 'rgba(0 0 0 / 0)'); v.addColorStop(1, 'rgba(0 0 10 / 0.68)');
-    tctx.fillStyle = v; tctx.fillRect(0, 0, TW, TH);
+    // darker towards the rim, following the tube's own shape (an ellipse as tall as the screen), so no lit disc shows
+    tctx.save(); tctx.translate(TW / 2, TH / 2); tctx.scale(1, TH / TW);
+    const v = tctx.createRadialGradient(0, 0, TW * 0.36, 0, 0, TW * 0.72);
+    v.addColorStop(0, 'rgba(0 0 10 / 0)'); v.addColorStop(1, 'rgba(0 0 10 / 0.6)');
+    tctx.fillStyle = v; tctx.fillRect(-TW / 2, -TW / 2, TW, TW); tctx.restore();
     // the bulge: every pixel of the tube taken from a little further out the nearer it is to the rim
     const src = new Uint32Array(tctx.getImageData(0, 0, TW, TH).data.buffer);
     for (let k = 0; k < out32.length; k++) { const m = bulgeMap[k]; out32[k] = m < 0 ? 0xff130f0e : src[m]; }
