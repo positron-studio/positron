@@ -197,3 +197,8 @@ killed: a single 7 MB return over the DevTools socket; recordings are now fetche
 - **Hum gate removed the same day.** The owner: *"hum should only change video"*. Hum is picture only now (its bands
   still change what the line reads); the gate and the louder mains hum are gone. The missing rhythm in section 5 needs
   another face.
+- **The cluster, the same day.** The owner: *"unilisteable nonmoving cluser of ntoes"*. The stored chord is now the 2:30
+  dominant seventh (F A C E flat over four octaves, 16 rows), at most 4 notes sound at once (lowest, highest, two
+  between), and hold is the pointer (section 5), on by default at 35: the line scans down the room in 32 steps at about
+  2.8 a second. MEASURED, floor shot, 30 s: at most 4 notes, 2.2 on average, 80 distinct note sets, silent 40 % of the
+  time (page list).

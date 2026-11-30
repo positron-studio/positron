@@ -1,5 +1,9 @@
 ## Open
 
+- ~~**/devices/ballet/: an unlistenable, non-moving cluster**~~ DONE (2026-11-30). Said: *"i do nto undestaad whant you improved with the plan. its same mess as it was"*, then *"unilisteable nonmoving cluser of ntoes"*. The floor chord has three semitone pairs and every covered tone sounds and holds. Fix: the 2:30 dominant seventh (F A C E flat) as the stored chord, at most 4 notes at once (lowest, highest, two between), the pointer scanning by default (hold, about 3 steps a second).
+
+- ~~**/devices/ballet/: hold becomes the pointer**~~ DONE (2026-11-30). Asked: *"what transpose. do hold"* (transpose answered in chat: the operator shifts which cells are chord tones). plan-ballet section 5: hold 0 parks the line; above 0 the line scans down the picture in 32 steps and wraps, 1 to 6.1 steps a second (the film's 1000 to 163 ms), the bar moving on the monitor; the shear is dropped from this knob. On by default at 35 (floor shot, 30 s: at most 4 notes, 2.2 on average, 80 distinct note sets, silent 40 % of the time).
+
 - ~~**/devices/ballet/: hum only changes the picture**~~ DONE 2026-11-30. Asked: *"hum: no sound fx, just video, right?"*, answered: three sound effects; then *"hum should only change video"*: the gate and the louder mains hum removed.
 
 - ~~**/devices/ballet/: plan-ballet stage 1 (the operator) and the hum gate**~~ DONE 2026-11-30 (plans/plan-ballet.md section 10). Said: *"start"* after the plan, on the suggestion of stage 1 and the hum part of stage 3 first. operator off/film/follow (FILM_CHORDS as transposes of the stored chord, 12 s each; follow: body centre picks I, IV, V); hum gates the organ bus at the beat rate.
