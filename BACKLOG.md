@@ -1,5 +1,11 @@
 ## Open
 
+- ~~**/remote/dance/: Rack not heard**~~ 2026-11-30. Said: *"can not hear rack"*. Rack was not running on the M1 (no new crash report this time; the CV was arriving); reopened with cv-music.vcv. Toggle rack off and on to get its sound back.
+
+- ~~**/remote/dance/: thicker lines, antialiased**~~ DONE (2026-11-30). Asked: *"thikcer lines a bit. antialias"*. The bulge moves to a WebGL pass with linear filtering (the pixel remap was nearest, hence the jaggies); strings, paths and rings a little thicker; the bezel on an overlay.
+
+- ~~**/remote/dance/: two hands**~~ DONE (2026-11-30). Asked: *"2 hands?"*. The moving pixels split into up to two groups (two-means on x, each group big enough and apart), each its own pointer plucking and with its own tone; others' two hands sent the same way.
+
 - ~~**/remote/dance/: a gesture harp with a timeline**~~ BUILT 2026-11-30 (fake camera: the pointer follows the moving shape, 60 plucks in 6 s with a 200 ms rest per string, a take recorded and looped, sound, no errors; not tried with a real hand). Said: *"the demo has to be feasible without any of our users ... hand movement or body movement triggered like harp, like gradient of sound ... instead of being locked to a sequencer ... capturing the gestures and movements ... positron's timeline to visualize that ... play those triggered expressions"*, *"see also draw demo, etc."*, then *"go"*. The camera's moving centre as a pointer (as /draw/ records a mouse), strings plucked as it crosses them, a continuous tone following it, recorded on the kit timeline (as /synth/timeline/), looped back with the /draw/ transport; one lane per person.
 
 - ~~**/remote/dance/: square marks on the bar, brighter notes**~~ DONE 2026-11-30. Said: *"why nonsquare white on black bar? make it square"*, *"blue is too dark to stand out for notes"*. White squares the size of a cell on the bar; light sky blues with a thin dark edge.
