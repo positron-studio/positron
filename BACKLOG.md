@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: the Yle video feel, no glow**~~ DONE 2026-11-30 (also *"do not like thay white ghost stuff really. you had better handing of it"*: the movement glow removed). Said: *"note we have monotir to the side"* (asked back: the tube is already the monitor on its side), *"glow also look fake"*, *"look at the yy video feel"*. Camera at low resolution mapped onto the film's blues (the ballet's TONES), scaled up smooth, no CSS filters; movement a little brighter inside the picture; notes plain squares.
+
 - ~~**/remote/dance/: less kitsch**~~ DONE 2026-11-30. Said: *"too kitch / digital / fake looking. bulb is ok. intelance not"*. Scan lines and flicker removed, the notes' glow down to a trace; bulge and rim kept.
 
 - ~~**/remote/dance/: see what the sensitivity catches**~~ DONE 2026-11-30. Said: *"i have no visual feedback on sensitity"*. A soft pale glow over what counts as your movement, renewed each step.
