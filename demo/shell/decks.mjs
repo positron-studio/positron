@@ -3,7 +3,7 @@
 // Nothing opens on a visit: Faust and the AudioContext arrive only on a `Test tone` press.
 // why: lessons/kit-decks.md#header
 
-import { createSlidePlayer, fitBox } from './slide.mjs';
+import { createSlidePlayer, fitBox, slideDiagram } from './slide.mjs';
 import { createCodeBox } from './code-box.mjs';
 import { SYNTH_STEPS } from './synth-steps.mjs';
 import { synthSlot } from './slide-synth.mjs';
@@ -200,6 +200,43 @@ const LONELY = [
 
 
 /**
+ * CV over the network, for the synth studies roundtable (2026-12-01): the hardware being built,
+ * one picture. Numbers from HANDOFF session 98 (the MCP4728 board) and plans/plan-cv-demo.md.
+ */
+const CV_CHAIN = slideDiagram({
+  nodes: [
+    { id: 'cbr', label: 'Browser', kind: 'here', tech: 'browser', desc: 'CV as floats, 1 kHz', join: false,
+      children: [{ id: 'csl', label: 'sliders', tech: 'browser' }, { id: 'csp', label: 'speakers', tech: 'sound' }] },
+    { id: 'ccf', label: 'Cloudflare', tech: 'cloudflare', desc: 'relay, 10 values a message',
+      children: [{ id: 'crl', label: 'relay', tech: 'relay' }] },
+    { id: 'cpi', label: 'Raspberry Pi', kind: 'device', tech: 'raspberry', desc: 'playout, I2C at 1 kHz', join: false,
+      children: [{ id: 'cpo', label: 'playout' }, { id: 'cai', label: 'audio in' }] },
+    { id: 'ccv', label: 'CV board', kind: 'device', tech: 'device', desc: '4 x 12 bit, ±10 V',
+      children: [{ id: 'cda', label: 'MCP4728' }, { id: 'cop', label: 'op-amp' }] },
+    { id: 'cfm', label: 'Formant', kind: 'device', tech: 'sound', desc: 'Elektor Formant, 1 V/oct',
+      children: [{ id: 'cvo', label: 'VCO' }, { id: 'cvf', label: 'VCF' }] },
+  ],
+  links: [
+    { from: 'csl', to: 'crl' },
+    { from: 'crl', to: 'cpo' },
+    { from: 'cpo', to: 'cda' },
+    { from: 'cop', to: 'cvo' },
+    { from: 'cvf', to: 'cai', back: true },
+    { from: 'cai', to: 'csp', back: true },
+  ],
+}, { w: 880 });
+const CV = [
+  { name: 'title', title: 'CV over the network', by: 'A Raspberry Pi turns numbers into voltages for a modular synth' },
+  { name: 'chain', say: 'CV from a browser to a modular synth', sayStep: 3, slot: CV_CHAIN,
+    cap: 'sound comes back from the Pi as WebRTC',
+    notes: 'Being built, not running yet. Toomas is building the CV board: an MCP4728, four 12 bit outputs, '
+      + 'Eurorack power, a jumper for 0 to 10 V or plus minus 10 V and a trimmer per output. 12 bit is about 3 cents a step '
+      + 'at 0 to 10 V. The Pi plays each value at a fixed delay on a shared clock, so a jittery line does not '
+      + 'make the pitch jitter. The first target is the Elektor Formant at ECCM. Running today: the same path into '
+      + 'VCV Rack on a Mac, at positron.studio/remote/vcv.' },
+];
+
+/**
  * The decks. `title` is the name a half width player shows in its footer; a deck page has no
  * sentence under its heading.
  * why: lessons/kit-decks.md#decks
@@ -210,6 +247,7 @@ export const DECKS = [
   // why: lessons/kit-decks.md#parked
   { name: 'synths', title: 'Synths in code', slides: SYNTHS },
   { name: 'lonely', title: 'Lonely Software', slides: LONELY },
+  { name: 'cv', title: 'CV over the network', slides: CV },
 ];
 
 /** Where a deck's own page is: `/slides/<name>/`. */

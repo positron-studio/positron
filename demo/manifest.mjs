@@ -432,6 +432,9 @@ export const DEMOS = [
   { name: 'slides/lonely', title: 'lonely', group: 'slides', act: 0, created: '2026-11-10', built: true, unlisted: true,
     one: 'The Lonely Software essay as a talk, with its three patch pictures.',
     tags: ['shell', 'no network'] },
+  { name: 'slides/cv', title: 'cv', group: 'slides', act: 0, created: '2026-11-30', built: true, unlisted: true,
+    one: 'The CV hardware being built, from a browser through a Raspberry Pi to a modular synth.',
+    tags: ['shell', 'no network'] },
 
   // `unlisted`: deployed and graded, not advertised; byGroup() drops it. Unlisted is not secret.
   // why: lessons/manifest.md#unlisted
