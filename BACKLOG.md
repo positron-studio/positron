@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: stop Rack; the filter more open upwards**~~ DONE 2026-11-30. Asked: *"stop rack"* (quit on the M1) and *"upwards more open filter?"*: a pluck opens from about 400 Hz (hand low) to about 8 kHz (hand high) and settles at 300 Hz to 3 kHz, not a fixed 380; the tone 300 Hz to 4.8 kHz.
+
 - ~~**/remote/dance/: Rack not heard**~~ 2026-11-30. Said: *"can not hear rack"*. Rack was not running on the M1 (no new crash report this time; the CV was arriving); reopened with cv-music.vcv. Toggle rack off and on to get its sound back.
 
 - ~~**/remote/dance/: thicker lines, antialiased**~~ DONE (2026-11-30). Asked: *"thikcer lines a bit. antialias"*. The bulge moves to a WebGL pass with linear filtering (the pixel remap was nearest, hence the jaggies); strings, paths and rings a little thicker; the bezel on an overlay.
