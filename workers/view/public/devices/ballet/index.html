@@ -93,13 +93,13 @@
   const S = 'web', VCV = `${MAC_SITE}-vcv`;
   const P = { CAM: `${S}:camera:video-out`, FAULT_IN: `${S}:fault:video-in`, FAULT_OUT: `${S}:fault:video-out`,
     BAR_IN: `${S}:bar:video-in`, BAR_OUT: `${S}:bar:midi-out`, MEM_IN: `${S}:memory:midi-in`, MEM_OUT: `${S}:memory:midi-out`,
-    MEM_CV: `${S}:memory:value-out`, ORG_IN: `${S}:organ:midi-in`, ORG_OUT: `${S}:organ:audio-out`, SPK: `${S}:speaker:audio-in`,
+    MEM_CV: `${S}:memory:value-out`, SPK: `${S}:speaker:audio-in`,
     RACK_IN: `${VCV}:osc:value-in`, RACK_OUT: `${VCV}:delay:audio-out` };
   const q = new URLSearchParams(location.search);
   const RACK_ROOM = q.get('room') || MAC_ROOM;
   const bay = createBay();
   for (const [n, kind, label] of [['camera', 'device', 'camera'], ['fault', 'engine', 'video fault'], ['bar', 'engine', 'the bar, 32 rows'],
-    ['memory', 'store', 'memory 32 by 48'], ['organ', 'engine', 'organ'], ['speaker', 'screen', 'speakers']])
+    ['memory', 'store', 'memory 32 by 48'], ['speaker', 'screen', 'speakers']])
     bay.addNode({ id: `${S}:${n}`, kind, label, place: 'browser' });
   const CV = { of: 'cv' };
   bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
@@ -110,8 +110,6 @@
   bay.addPort({ id: P.MEM_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: () => {} });
   bay.addPort({ id: P.MEM_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
   bay.addPort({ id: P.MEM_CV, dir: 'out', medium: 'value', shape: CV });
-  bay.addPort({ id: P.ORG_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (e) => strike(e.d1 - LOW, e.d2) });
-  bay.addPort({ id: P.ORG_OUT, dir: 'out', medium: 'audio' });
   bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
   // VCV Rack on the studio Mac, its own site: the ballet's voice in rig/m1/vcv/cv-music.vcv (cvOSCcv ch5 pitches, ch6
   // gates, ch7 density).
@@ -137,47 +135,11 @@
   const held = [];
   function patch(on) {
     while (held.length) bay.unlink(held.pop());
-    if (on) for (const [a, b] of [[P.CAM, P.FAULT_IN], [P.FAULT_OUT, P.BAR_IN], [P.BAR_OUT, P.MEM_IN], [P.MEM_OUT, P.ORG_IN], [P.ORG_OUT, P.SPK], [P.ORG_OUT, SCOPE]]) {
+    if (on) for (const [a, b] of [[P.CAM, P.FAULT_IN], [P.FAULT_OUT, P.BAR_IN], [P.BAR_OUT, P.MEM_IN]]) {
       const r = bay.link(a, b, [], { site: S });
       if (r.ok) held.push(r.id); else d.log(`${a} -> ${b} refused: ${r.why}`, 'bad');
     }
     pb.refresh();
-  }
-
-  // ── the organ: squares through one 5 kHz band edge, 5 dB an octave softer upwards, as the film measures, each note
-  // struck for most of a step and let go, so a held note re-sounds every step (2:43 to 2:57). why: research/dimi-o-ballet-sound-2026-11-29.md
-  const PEAK = 0.45, TILT = 5, BAND = 5000, FLOOR = 0.003, GATE = 0.6;
-  let ctx = null, gains = null, bus = null, floor = null, organAn = null;
-  const level = (i) => PEAK * 10 ** (-TILT * (LOW + i - 58) / 240);
-  function organ() {
-    if (gains) return;
-    ctx = new AudioContext();
-    // a compressor in place of the film's limiter (about 1 % clipped at 4:49 and 5:38), so four loud notes do not clip
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 8; comp.knee.value = 6; comp.attack.value = 0.003; comp.release.value = 0.15;
-    comp.connect(ctx.destination);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = BAND; lp.connect(comp);
-    bus = ctx.createGain(); bus.gain.value = 1; bus.connect(lp);
-    organAn = ctx.createAnalyser(); organAn.fftSize = 2048; comp.connect(organAn);
-    gains = [];
-    for (let i = 0; i < N; i++) {
-      const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'square'; o.frequency.value = mtof(LOW + i); g.gain.value = 0; o.connect(g); g.connect(bus); o.start();
-      gains.push(g);
-    }
-    // the film's floor: 50 Hz hum with its harmonics and hiss, about 38 dB under the loud passages
-    const hum = ctx.createOscillator(), hiss = ctx.createBufferSource(), noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    const h = [0, 1, 0.5, 0.35, 0.25, 0.25, 0.14, 0.12];
-    hum.frequency.value = 50; hum.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(h.length), Float32Array.from(h), { disableNormalization: true }));
-    const nd = noise.getChannelData(0); for (let k = 0; k < nd.length; k++) nd[k] = (Math.random() * 2 - 1) * 0.7;
-    hiss.buffer = noise; hiss.loop = true;
-    floor = ctx.createGain(); floor.gain.value = 0; hum.connect(floor); hiss.connect(floor); floor.connect(lp); hum.start(); hiss.start();
-  }
-  function strike(i, vel) {
-    if (!gains || i < 0 || i >= N || !vel) return;
-    const g = gains[i].gain, t = ctx.currentTime, len = GATE * st.speed / 1000;
-    g.cancelScheduledValues(t);
-    g.setValueAtTime(0, t); g.linearRampToValueAtTime(level(i), t + 0.004);
-    g.setTargetAtTime(0, t + len, 0.05);
   }
 
   // ── the reading: the body against the empty room, held like the film, then the faults ──
@@ -269,13 +231,25 @@
   function toRack(at, n) {
     rack.step = { at, cells: Uint8Array.from(played), dens: DENS_V * n / VOICES };
   }
+  // The faults play Rack, not only the reading: a tear throws every voice off pitch and it glides back as the tear heals
+  // (ch5, up to about an octave); a roll sweeps the cutoff open and shut once a roll (ch7, on top of the density); echo
+  // strikes the step again, up to four times within it (ch6).
+  const GATE = 0.6;
+  function rackAt(t) {
+    const s = rack.step, f = fault.get(), fs = fault.state();
+    const pull = fs.tear * 4, hits = 1 + Math.round(f.echo * 3), sub = st.speed / hits, dt = t - s.at;
+    const on = dt < st.speed && dt % sub < GATE * sub;
+    const sweep = f.roll ? f.roll * 6 * (0.5 - 0.5 * Math.cos(2 * Math.PI * fs.roll)) : 0;
+    return { pitches: TONES_AT.map((i) => (LOW + i + op.t - 60) / 12 + pull), gates: TONES_AT.map((i) => (on && s.cells[i + op.t] ? GATE_V : 0)),
+      cutoff: Math.min(10, s.dens + sweep) };
+  }
   createCvClock({
     active: () => rack.on && rack.open && rack.poly && MAY_SEND && st.running && !!rack.step,
     onBatch: (ts) => {
-      const s = rack.step, first = (x) => ts.map((_, i) => (i ? null : x)), on = ts[0] - s.at < GATE * st.speed;
-      bay.send(P.MEM_CV, { of: 'cv', ch: 5, t: ts, v: first(TONES_AT.map((i) => (LOW + i + op.t - 60) / 12)) });
-      bay.send(P.MEM_CV, { of: 'cv', ch: 6, t: ts, v: first(TONES_AT.map((i) => (on && s.cells[i + op.t] ? GATE_V : 0))) });
-      bay.send(P.MEM_CV, { of: 'cv', ch: 7, t: ts, v: first(s.dens) });
+      const c = rackAt(ts[0]), first = (x) => ts.map((_, i) => (i ? null : x));
+      bay.send(P.MEM_CV, { of: 'cv', ch: 5, t: ts, v: first(c.pitches) });
+      bay.send(P.MEM_CV, { of: 'cv', ch: 6, t: ts, v: first(c.gates) });
+      bay.send(P.MEM_CV, { of: 'cv', ch: 7, t: ts, v: first(c.cutoff) });
       rackSend(cvFrame.rows());
     },
   });
@@ -295,8 +269,6 @@
       if (pl) { rack.an = rack.board.ctx().createAnalyser(); rack.an.fftSize = 2048; pl.connect(rack.an); }
     }
     if (!on && rack.sound) { bay.unlink(rack.sound); rack.sound = null; if (rack.scope) { bay.unlink(rack.scope); rack.scope = null; } rack.an = null; }
-    // while Rack plays here the organ and its floor are silent
-    if (ctx) { const t = ctx.currentTime; bus.gain.setTargetAtTime(rack.sound ? 0 : 1, t, 0.05); floor.gain.setTargetAtTime(rack.sound || !st.running ? 0 : FLOOR, t, 0.05); }
     pb?.refresh();
   }
   async function rackOn() {
@@ -397,31 +369,30 @@
   const wave = createWaveShape({ reason: null, colour: '--hi', height: 120, name: '', show: 'wave' });
   const sbuf = new Float32Array(2048);
   setInterval(() => {
-    const an = rack.sound ? rack.an : organAn;
-    if (!an || (!st.running && !rack.sound)) return;
+    const an = rack.an;
+    if (!an || !rack.sound) return;
     an.getFloatTimeDomainData(sbuf);
     let i0 = 0; for (let i = 1; i < sbuf.length - 512; i++) if (sbuf[i - 1] < 0 && sbuf[i] >= 0) { i0 = i; break; }
-    wave.set({ points: Array.from(sbuf.subarray(i0, i0 + 512), (v) => Math.max(-1, Math.min(1, v / 0.25))), reason: '', name: rack.sound ? 'Rack' : 'organ' });
+    wave.set({ points: Array.from(sbuf.subarray(i0, i0 + 512), (v) => Math.max(-1, Math.min(1, v / 0.25))), reason: '', name: 'Rack' });
   }, 33);
 
   async function start() {
-    organ(); await ctx.resume(); floor.gain.setTargetAtTime(FLOOR, ctx.currentTime, 0.05);
     await camera.start();
     bgFrames = 0; st.col = 0; op.idx = 0; st.running = true; patch(true);
     st.timer = setTimeout(step, 600);
     play.set('stop', 'stop'); d.log('the empty room is learned now; then walk through it');
+    if (!rack.on) rackT.set(true);
   }
   function stop() {
     st.running = false; clearTimeout(st.timer);
-    if (floor) floor.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     if (rack.on) rackQuiet();
     patch(false); camera.stop();
-    play.set('play', 'start the camera and the organ'); d.log('stopped');
+    play.set('play', 'start the camera and Rack'); d.log('stopped');
   }
   addEventListener('pagehide', () => { if (st.running) stop(); rackOff(); });
 
   // ── controls ──
-  const play = createIconButton({ icon: 'play', label: 'start the camera and the organ', onPress: () => (st.running ? stop() : start()) });
+  const play = createIconButton({ icon: 'play', label: 'start the camera and Rack', onPress: () => (st.running ? stop() : start()) });
   const top = el('div', 'bl-top'); top.append(play.el, el('span', 'cc-say', 'Step off, press play, then walk through the room.'));
   const speed = createChoice({ label: 'speed', options: SPEEDS, at: 2,
     title: (ms) => `a step every ${ms} ms, a loop in ${(ms * COLS / 1000).toFixed(1)} s`, onPick: (ms) => { st.speed = ms; } });
@@ -431,7 +402,7 @@
     title: 'how much the picture must differ from the empty room to count as a body', onInput: (v) => { look.level = v; } });
   const opChoice = createChoice({ label: 'chord', options: [['F', 'off'], ['film', 'film']], at: 1,
     title: (v) => (v === 'off' ? 'always F' : 'the film\'s progression, a chord a loop'), onPick: (v) => { op.mode = v; op.idx = 0; } });
-  const rackT = createToggle({ label: 'rack', checked: false, title: 'play the loop on VCV Rack on the studio Mac too (room m1-1)',
+  const rackT = createToggle({ label: 'rack', checked: false, title: 'the voice: VCV Rack on the studio Mac (room m1-1), its sound back here',
     onChange: (on) => (on ? rackOn() : rackOff()) });
   const faultKnob = (k, title) => createKnob({ label: k, min: 0, max: 100, step: 1, value: 0, unit: '%', title, onInput: (v) => setFault({ [k]: v / 100 }) });
   const faults = el('div', 'bl-knobs bl-faults');
@@ -452,7 +423,7 @@
     running: () => st.running, col: () => st.col, played: () => Array.from(played), stored: () => mem.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0),
     keep: (v) => { st.keep = v; kKeep.set(v); }, speed: (ms) => { st.speed = ms; }, look: (o) => Object.assign(look, o),
     fault: (o) => (o ? setFault(o) : fault.get()), operator: (m) => { op.mode = m; op.idx = 0; }, chord: () => op.name,
-    rack: (on) => rackT.set(on), rackOn: () => rack.on, sent: () => rack.sent, links: () => bay.links().map((l) => `${l.from} -> ${l.to}`),
+    rack: (on) => rackT.set(on), cvAt: (dt) => { if (!rack.step) rack.step = { at: 0, cells: Uint8Array.from(played), dens: 2 }; return rackAt(rack.step.at + dt); }, rackOn: () => rack.on, sent: () => rack.sent, links: () => bay.links().map((l) => `${l.from} -> ${l.to}`),
   };
   d.ready();
 </script>

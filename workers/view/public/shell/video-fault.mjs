@@ -20,7 +20,7 @@
  *   tear: how far a tear throws the lines, up to 0.6 of a line; rate: how often, 0.2 to 4 a second
  *   hum: the bars' contrast and bend; beat: their speed, the slip between mains and field, 0.1 to 10 a second
  *   echo: how far the copy lands, up to 48 lines; reps: 1 to 6 copies, each one echo further and fainter
- *   state(): { tear: the current tear's shift as a share of a line, -0.5 to 0.5; hz: the frame rate the slipping hold
+ *   state(): { tear: the current tear's shift as a share of a line, -0.5 to 0.5; roll: where the roll is, 0 to 1; hz: the frame rate the slipping hold
  *   runs at, 50 when held }, for whatever wants the fault to leak into sound
  */
 export function createVideoFault({ w, h, scan = 'rows', random = Math.random, ink = 'dark' } = {}) {
@@ -116,6 +116,6 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random, in
     if (now < blackUntil) dst.fill(0);
     return dst;
   }
-  const state = (now = performance.now()) => ({ tear: tearOff / LEN, hz: 50 + p.roll * 2, black: now < blackUntil });
+  const state = (now = performance.now()) => ({ tear: tearOff / LEN, roll: rollPos / (LINES + BLANK), hz: 50 + p.roll * 2, black: now < blackUntil });
   return { set, get: () => ({ ...p }), apply, idle, state };
 }
