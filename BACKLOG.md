@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/devices/ballet/: a scope**~~ DONE 2026-11-30. Asked: *"add scope to ballet"*. A waveform scope of what the speakers play (the organ with the leak, or Rack's sound while RACK plays here), as /remote/vcv/ draws one; web:scope in the bay.
+
 - ~~**/devices/ballet/: the video fault barely changes the sound**~~ DONE 2026-11-30 (stronger streaks and tears; sync buzz, hiss and pitch pull leak into the organ. MEASURED with a fake camera, 16 readings: clean 0 cells changed a step, noise 50 % 5.3, tear 50 % 0.5, roll 50 % 0 on that all-dark picture; all three 5.5). Also asked: *"sound changes from video only, right? what is the point of memory"*, answered in chat. Said: *"does not accet sound almost none"*. The noise is averaged away by the 3 by 3 reading and the tear shifts lines along themselves, where a still room has little to move. Make the faults reach the reading harder (longer streaks, larger per line bias, more tearing) and leak into the sound as a real video line does: a 50 Hz sync buzz that beats against the hum as the hold slips, hiss with the noise, the organ pulled off pitch on a tear.
 
 - **A CV visualisation?** (2026-11-30). Asked: *"a cv visualiztiation?"*, mid-way through the ballet video fault. Not yet clear which CV and where (the ballet's three channels to Rack, /remote/vcv/, or the roundtable deck); asked back in chat.
