@@ -329,6 +329,14 @@
       if (fill) { tctx.fillStyle = fill; tctx.fillRect(bx, by, cw - 2, rh - 2); }
       else { tctx.strokeStyle = r === col ? 'rgb(225 238 255 / 0.55)' : 'rgb(225 238 255 / 0.16)'; tctx.lineWidth = 1; tctx.strokeRect(bx + 0.5, by + 0.5, cw - 3, rh - 3); }
     });
+    // the bar: Kurenniemi's dark pointer band across the grid on the row being played, the notes it plays shining through
+    // it as light rungs, as on the 1971 monitor
+    {
+      const yb = rowY(col) * TH, x0 = colX(0) * px - cw * 0.9, x1 = colX(GRID.length - 1) * px + cw * 0.9, band = rh * 1.1;
+      tctx.fillStyle = 'rgb(16 20 46 / 0.95)'; tctx.fillRect(x0, yb - band / 2, x1 - x0, band);
+      GRID.forEach((i, j) => { if (!lit[i]) return; const k = Math.max(0.55, 1 - (now - litAt[i]) / (STEP * 1.5));
+        tctx.fillStyle = `rgb(240 248 255 / ${k})`; tctx.fillRect(colX(j) * px - cw * 0.3, yb - band / 2, cw * 0.6, band); });
+    }
     // the glass: darker to the rim, then the bezel outside the face
     const v = tctx.createRadialGradient(TW / 2, TH * 0.55, TW * 0.3, TW / 2, TH * 0.55, TH * 0.6);
     v.addColorStop(0, 'rgba(0 0 0 / 0)'); v.addColorStop(1, 'rgba(0 0 10 / 0.55)');
