@@ -208,3 +208,27 @@ killed: a single 7 MB return over the DevTools socket; recordings are now fetche
   MEASURED, floor shot, 20 s: centroid 1955 Hz clean, 1357 Hz with hum 0.8 (+8 dB), 1630 Hz with roll 0.6, tear 0.9
   raises frame-to-frame spectral change from 0.13 to 0.22; echo barely changes it (it acts on the body only). No
   rhythm line appears (envelope peak 1.0 Hz, 1.0 to 1.5 %).
+
+## 11. The rethink, 2026-11-30 (built)
+
+The owner: *"i am lost in the organ sound and behavour ... listen what you produce and figure out what to do and reting
+the whole thing"*, then *"if needed, strip whole thign down to minimal ui / fucnationy"*. Listening to the page as it
+was (floor shot fed as the camera): about -29 dB against the film's -13, silent 40 to 52 % of the time, about 2 notes
+held, nothing repeating, and a dozen controls whose effect was not heard. The parked line was a reading of one scene;
+the DIMI-O itself was a camera-written 32-step barrel organ.
+
+The page is rewritten minimal (the previous one is commit 23c4a58a):
+- the bar steps down the room through 32 rows at one of the film's speeds (1 s, 350, 190, 163 ms); each step it reads
+  where a body crosses its row, writes that into the step's memory column (what was there survives at keep), and plays
+  the column struck for 60 % of the step (the film's running part re-gates every step);
+- the stored chord is the film's 2:30 dominant seventh; at most 4 notes a step; the operator moves the chord once a loop
+  through the film's progression (or holds F);
+- three faults only, acting on the body before the bar reads it: tear, roll, echo;
+- the stored loop is drawn on the monitor as dots on the chord lines, so what will play is visible;
+- Rack plays the same struck notes (ch5 to ch7);
+- a compressor in place of the film's limiter.
+
+MEASURED, floor shot, 20 to 30 s: RMS -13.8 dB, peak 0.91, no clipping; about 2 notes a step, rests about 30 to 40 %
+of the steps (rows with no body), rows 14 to 42 of 48; tear, roll and echo each move the range (roll down to 13.8,
+echo up to 42.5). With the film's moving dancer about 20 % of steps repeat one loop later; a still body repeats.
+NOT heard by the owner yet.
