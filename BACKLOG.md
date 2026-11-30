@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: show how the picture makes the notes**~~ DONE 2026-11-30. Said: *"i am lost how notes and video are related"* (screenshot of the version before the last deploy). Explained in chat; built: a line lights up and glows while the note the bar just read on it sounds, with a bright point where the movement crossed the bar.
+
 - ~~**/remote/dance/: movement only, ghosts, see yourself**~~ DONE 2026-11-30 (then *"contrasty vert lines"* and *"those note lines are ugly and nervous"*: the stored-note rungs removed, the chord lines thin and calm). Said: *"2 videos already get all notes. act on movement only? gohost? very hard to see myself there"*. Write only where the picture moved (frame difference, held 250 ms), touch is the movement threshold; your own camera as the monitor's picture in the film's blues with your movement glowing on it; the others as ghosts leaving fading trails.
 
 - ~~**/remote/dance/: the dark cursor back**~~ DONE 2026-11-30. Said: *"black cursor line was fine"*. The DIMI-O's dark pointer band again instead of the light one.

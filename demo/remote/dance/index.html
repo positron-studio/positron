@@ -174,6 +174,7 @@
   }
 
   let voicing = [], lastHit = 0;
+  const lit = new Uint8Array(N), litAt = new Float64Array(N);   // the lines whose notes the bar played, for the monitor
   function step() {
     if (!st.running) return;
     st.timer = setTimeout(step, STEP - (Date.now() % STEP) + 5);
@@ -193,7 +194,9 @@
     for (const [id, p] of people) if (id !== me && performance.now() - p.at > 4000) people.delete(id);
     // what plays: everybody's column, only the chord's tones (transposed by t), folded into C4 to C6, at most four
     const all = new Set();
-    for (const p of people.values()) for (let i = 0; i < N; i++) if (p.mem[c][i]) { const r = i + t; if (r >= 0 && r < N && tone[i]) all.add(fold(LOW + r)); }
+    lit.fill(0);
+    for (const p of people.values()) for (let i = 0; i < N; i++) if (p.mem[c][i]) {
+      lit[i] = 1; litAt[i] = performance.now(); const r = i + t; if (r >= 0 && r < N && tone[i]) all.add(fold(LOW + r)); }
     let now = [...all].sort((a, b) => a - b);
     if (now.length > 4) now = [0, 1, 2, 3].map((k) => now[Math.round(k * (now.length - 1) / 3)]);
     const tm = performance.now();
@@ -307,6 +310,14 @@
       // the chord lines, thin and calm; the stored notes are not drawn (they flicker as the memory changes)
       tctx.fillStyle = 'rgb(10 14 30 / 0.22)'; tctx.fillRect(x - 1.5, rowY(0) * TH, 3, (rowY(COLS - 1) - rowY(0)) * TH);
       tctx.fillStyle = 'rgb(236 244 255 / 0.5)'; tctx.fillRect(x - 0.6, rowY(0) * TH, 1.2, (rowY(COLS - 1) - rowY(0)) * TH);
+      // a line whose note the bar just played lights up and fades over a step and a half, with a bright point on the bar
+      const k = Math.max(0, 1 - (performance.now() - litAt[i]) / (STEP * 1.5));
+      if (k > 0) {
+        tctx.save(); tctx.shadowColor = 'rgb(200 225 255)'; tctx.shadowBlur = 18 * k;
+        tctx.fillStyle = `rgb(240 248 255 / ${0.9 * k})`; tctx.fillRect(x - 2, rowY(0) * TH, 4, (rowY(COLS - 1) - rowY(0)) * TH);
+        tctx.beginPath(); tctx.arc(x, rowY((clock().col + COLS) % COLS) * TH, 9 * k + 3, 0, 2 * Math.PI); tctx.fill();
+        tctx.restore();
+      }
     }
     // the bar: the DIMI-O's dark pointer band across the marks, as the 1971 monitor drew it
     const yb = rowY(col) * TH, x0 = (cellX(0) - 1) * px, x1 = (cellX(N - 1) + 2) * px, band = 0.024 * TH;
