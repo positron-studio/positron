@@ -11,7 +11,8 @@
  * @param o.scan     'rows' (a line is a row, the frame runs top to bottom) or 'columns' (a monitor on its side:
  *                   a line is a column, the frame runs left to right)
  * @param o.random   a 0..1 source, Math.random by default (pass a seeded one for repeatable checks)
- * @returns { set({ noise, tear, hold, roll, echo, pump, drop }), get(), apply(src, dst, nowMs), idle(), state() }
+ * @returns { set({ noise, tear, hold, roll, echo, reps, pump, drop }),
+ *   echo: how far the copy lands, up to 48 lines; reps: 1 to 6 copies, each one echo further and fainter get(), apply(src, dst, nowMs), idle(), state() }
  *   state(): { tear: the current tear's shift as a share of a line, -0.5 to 0.5; hz: the frame rate the slipping hold
  *   runs at, 50 when held }, for whatever wants the fault to leak into sound
  */
@@ -21,12 +22,12 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
   const at = across ? (line, k) => k * w + line : (line, k) => line * w + k;
   const BLANK = Math.round(LINES * 0.08);                      // the vertical blanking interval, in lines
   const HBLANK = Math.round(LEN * 0.19);                       // the line's own blanking, 12 of 64 us
-  const p = { noise: 0, tear: 0, hold: 0, roll: 0, echo: 0, pump: 0, drop: 0 };
+  const p = { noise: 0, tear: 0, hold: 0, roll: 0, echo: 0, reps: 0, pump: 0, drop: 0 };
   const shift = new Float32Array(LINES);
   let rollPos = 0, holdPos = 0, lastT = 0, tearAt = -1, tearOff = 0, pumpPh = 0, blackUntil = -Infinity, copy = null;
 
   const set = (o) => { for (const k of Object.keys(p)) if (Number.isFinite(o?.[k])) p[k] = Math.min(1, Math.max(0, o[k])); };
-  const idle = () => Object.values(p).every((v) => !v);
+  const idle = () => Object.entries(p).every(([k, v]) => !v || k === 'reps');
 
   function apply(src, dst, now = performance.now()) {
     if (idle() && !rollPos) { dst.set(src); lastT = now; return dst; }
@@ -64,15 +65,17 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
         dst[at(l, k)] = v < 0 ? 0 : v > 255 ? 255 : v;
       }
     }
-    // Echo: the picture again, up to 18 lines later, darkening what it falls on; on a monitor on its side that is
-    // further along a line read across the lines.
-    const lag = Math.round(p.echo * 18);
+    // Echo: the picture again, up to 48 lines later, 1 to 6 times, each copy 0.9 of the one before, darkening what it
+    // falls on; on a monitor on its side that is further along a line read across the lines.
+    const lag = Math.round(p.echo * 48), reps = 1 + Math.round(p.reps * 5);
     if (lag) {
       if (!copy || copy.length !== dst.length) copy = new Float32Array(dst.length);
       copy.set(dst);
-      for (let l = lag; l < LINES; l++) for (let k = 0; k < LEN; k++) {
-        const i = at(l, k), g = 255 - 0.85 * (255 - copy[at(l - lag, k)]);
-        if (g < dst[i]) dst[i] = g;
+      for (let r = 1, amt = 0.85; r <= reps && r * lag < LINES; r++, amt *= 0.9) {
+        for (let l = r * lag; l < LINES; l++) for (let k = 0; k < LEN; k++) {
+          const i = at(l, k), g = 255 - amt * (255 - copy[at(l - r * lag, k)]);
+          if (g < dst[i]) dst[i] = g;
+        }
       }
     }
     // Pump: the gain control hunting, about 0.65 Hz with a wander, taking up to 75 % of the light away at the bottom.
