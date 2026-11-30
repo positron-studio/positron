@@ -184,13 +184,14 @@
   // is one fixed band edge (BAND) rather than a filter following each pitch; a note sounds about TILT dB an octave softer
   // than the one below it; it switches on in a few ms, stays on while lit, and dies away in RELEASE; the film's 50 Hz
   // hum and hiss come in at FLOOR, about 38 dB under a full chord. why: research/dimi-o-ballet-sound-2026-11-29.md
-  const PEAK = 0.12, TILT = 5, RELEASE = 0.3, BAND = 5000, FLOOR = 0.003;
+  const BUS = 1.6, PEAK = 0.12, TILT = 5, RELEASE = 0.3, BAND = 5000, FLOOR = 0.003;
   let ctx = null, gains = null, bus = null, floor = null, leak = null, organAn = null, rackAn = null;
   function organ() {
     if (gains) return;
     ctx = new AudioContext();
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = BAND; lp.connect(ctx.destination);
-    bus = ctx.createGain(); bus.gain.value = 0.8; bus.connect(lp);
+    // 1.6, not the film's 0.8: at most four notes sound now, about 6 dB under the film's stack
+    bus = ctx.createGain(); bus.gain.value = BUS; bus.connect(lp);
     gains = []; const oscs = [];
     for (let i = 0; i < N; i++) {
       const o = ctx.createOscillator(), g = ctx.createGain();
@@ -207,6 +208,8 @@
     const nd = noise.getChannelData(0); for (let k = 0; k < nd.length; k++) nd[k] = (Math.random() * 2 - 1) * 0.7;
     hiss.buffer = noise; hiss.loop = true;
     floor = ctx.createGain(); floor.gain.value = 0; hum.connect(floor); hiss.connect(floor); floor.connect(lp); hum.start(); hiss.start();
+    scanOsc = ctx.createOscillator(); scanG = ctx.createGain(); scanG.gain.value = 0;
+    scanOsc.frequency.value = mtof(SCAN_ROOT); scanOsc.connect(scanG); scanG.connect(lp); scanOsc.start();
   }
   // The video line leaking into the sound, as a failing one does: the 50 Hz sync buzz (narrow pulses, so every harmonic)
   // running at the slipping frame rate and beating against the hum, hiss with the noise, the organ pulled off pitch on a tear.
@@ -228,6 +231,23 @@
   }
   // Each step: the buzz with the roll, the hold and the tear, a tear's shift as cents, flutter as wow. Hum is picture only.
   // Silent while Rack plays.
+  // The line heard: the faulted picture along the reading line is one cycle of a waveform (its first 40 harmonics, about
+  // 3.5 kHz on F2), redrawn every step on the chord's root, so the body, the pointer and every fault are heard in the
+  // timbre. Its level follows how much the line varies, so a flat grey line is quiet.
+  const SCAN_ROOT = 41, SCAN_H = 40, scan = { level: 0.5 };
+  let scanOsc = null, scanG = null;
+  function scanStep() {
+    if (!scanOsc) return;
+    const y0 = Math.round(lineY() * (H - 1)), row = new Float32Array(W);
+    let mean = 0; for (let x = 0; x < W; x++) { row[x] = lum[y0 * W + x]; mean += row[x] / W; }
+    let v = 0; for (let x = 0; x < W; x++) { row[x] -= mean; v += row[x] * row[x] / W; }
+    const re = new Float32Array(SCAN_H + 1), im = new Float32Array(SCAN_H + 1);
+    for (let k = 1; k <= SCAN_H; k++) for (let x = 0; x < W; x++) { const a = 2 * Math.PI * k * x / W; re[k] += row[x] * Math.cos(a); im[k] += row[x] * Math.sin(a); }
+    scanOsc.setPeriodicWave(ctx.createPeriodicWave(re, im));
+    const t = ctx.currentTime, on = running && !rack.sound;
+    scanOsc.frequency.setTargetAtTime(mtof(SCAN_ROOT + op.t), t, 0.03);
+    scanG.gain.setTargetAtTime(on ? 0.18 * scan.level * Math.min(1, Math.sqrt(v) / 30) : 0, t, 0.04);
+  }
   function leakStep() {
     if (!leak) return;
     const f = fault.get(), st = fault.state(), t = ctx.currentTime, on = running && !rack.sound;
@@ -317,6 +337,7 @@
     if (bgFrames >= 10) for (let k = 0; k < W * H; k++) bg[k] += (raw[k] - bg[k]) * BG_RATE;
     opStep();
     ptrStep();
+    scanStep();
     for (let i = 0; i < N; i++) live[i] = dark[i] && toneAt(i) ? 1 : 0;
     thin(live);
     back.fill(0);
@@ -427,7 +448,7 @@
     // While Rack plays here the organ and its hum and hiss are silent; they come back when Rack stops.
     if (ctx) {
       const t = ctx.currentTime, quiet = !!rack.sound;
-      bus.gain.setTargetAtTime(quiet ? 0 : 0.8, t, 0.05);
+      bus.gain.setTargetAtTime(quiet ? 0 : BUS, t, 0.05);
       floor.gain.setTargetAtTime(quiet || !running ? 0 : FLOOR, t, 0.05);
     }
     pb?.refresh();
@@ -591,6 +612,7 @@
     running = false; clearInterval(timer);
     if (floor) floor.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     leakStep();
+    scanStep();
     for (let i = 0; i < N; i++) if (sounding[i]) { bay.send(P.LINE_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: 0 }); sounding[i] = 0; }
     if (rack.on) rackQuiet();
     patch(false); camera.stop();
@@ -625,7 +647,8 @@
   const opChoice = createChoice({ label: 'operator', options: [['off', 'off'], ['film', 'film'], ['follow', 'follow']], at: 0,
     title: (v) => ({ off: 'the floor chord, no operator', film: 'the film\'s progression, a chord every 12 s', follow: 'your place along the line picks F, B flat or C' })[v],
     onPick: (v) => { op.mode = v; op.at = 0; op.idx = 0; d.log(v === 'off' ? 'operator off: the floor chord' : v === 'film' ? 'operator: the film\'s progression, a chord every 12 s' : 'operator follows you: left F, middle B flat, right C'); } });
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, opChoice.el);
+  const kScan = createKnob({ label: 'scan', min: 0, max: 1, step: 0.01, value: scan.level, title: 'the line heard: the picture along the reading line as a waveform under the organ', onInput: (v) => { scan.level = v; } });
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, kScan.el, memT.el, kKeep.el, rackT.el, opChoice.el);
   // the video faults, their own row under the monitor they act on
   const faults = el('div', 'bl-knobs bl-faults'); faults.append(kHold.el, kTear.el, kRate.el, kRoll.el, kEcho.el, kReps.el, kHum.el, kBeat.el, kFlutter.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
