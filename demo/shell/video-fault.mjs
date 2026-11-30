@@ -3,7 +3,9 @@
 // themselves and hooks back, a lost horizontal hold shears the picture into bands with the line's blanking as a
 // drifting diagonal black stripe, a lost vertical hold rolls the frame through its black blanking bar, and tape
 // dropouts are short white streaks. Then three faults of the whole picture: an echo some lines later (a video delay
-// line), the gain control hunting (the picture darkens and brightens), and lost frames that go black. Whoever reads the
+// line), hum bars (a ground loop's dark band rolling slowly through the frame), tape flutter (the frame jitters and
+// the lines waver with an unsteady transport), the gain control hunting (the picture darkens and brightens), and lost
+// frames that go black. Whoever reads the
 // output sees what the tube shows.
 
 /**
@@ -11,8 +13,8 @@
  * @param o.scan     'rows' (a line is a row, the frame runs top to bottom) or 'columns' (a monitor on its side:
  *                   a line is a column, the frame runs left to right)
  * @param o.random   a 0..1 source, Math.random by default (pass a seeded one for repeatable checks)
- * @returns { set({ noise, tear, hold, roll, echo, reps, pump, drop }),
- *   echo: how far the copy lands, up to 48 lines; reps: 1 to 6 copies, each one echo further and fainter get(), apply(src, dst, nowMs), idle(), state() }
+ * @returns { set({ noise, tear, hold, roll, echo, reps, hum, flutter, pump, drop }), get(), apply(src, dst, nowMs), idle(), state() }
+ *   echo: how far the copy lands, up to 48 lines; reps: 1 to 6 copies, each one echo further and fainter
  *   state(): { tear: the current tear's shift as a share of a line, -0.5 to 0.5; hz: the frame rate the slipping hold
  *   runs at, 50 when held }, for whatever wants the fault to leak into sound
  */
@@ -22,9 +24,9 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
   const at = across ? (line, k) => k * w + line : (line, k) => line * w + k;
   const BLANK = Math.round(LINES * 0.08);                      // the vertical blanking interval, in lines
   const HBLANK = Math.round(LEN * 0.19);                       // the line's own blanking, 12 of 64 us
-  const p = { noise: 0, tear: 0, hold: 0, roll: 0, echo: 0, reps: 0, pump: 0, drop: 0 };
+  const p = { noise: 0, tear: 0, hold: 0, roll: 0, echo: 0, reps: 0, hum: 0, flutter: 0, pump: 0, drop: 0 };
   const shift = new Float32Array(LINES);
-  let rollPos = 0, holdPos = 0, lastT = 0, tearAt = -1, tearOff = 0, pumpPh = 0, blackUntil = -Infinity, copy = null;
+  let rollPos = 0, holdPos = 0, lastT = 0, tearAt = -1, tearOff = 0, pumpPh = 0, humPh = 0, walk = 0, blackUntil = -Infinity, copy = null;
 
   const set = (o) => { for (const k of Object.keys(p)) if (Number.isFinite(o?.[k])) p[k] = Math.min(1, Math.max(0, o[k])); };
   const idle = () => Object.entries(p).every(([k, v]) => !v || k === 'reps');
@@ -43,15 +45,21 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
     // Tearing: a line now and then loses horizontal sync; the lines after it hook back over about 24 lines.
     if (p.tear && random() < p.tear * 0.25) { tearAt = Math.floor(random() * LINES); tearOff = (random() * 2 - 1) * LEN * 0.5 * p.tear; }
     tearOff *= 0.93;
+    // Flutter: the transport's speed wavers (about 5.5 and 13 Hz plus a slow walk), so the frame jitters by up to 8 lines
+    // and the lines waver along themselves in a wave down the frame.
+    const ts = now / 1000;
+    walk = walk * 0.98 + (random() - 0.5) * 0.4;
+    const jitter = p.flutter ? p.flutter * 5 * (Math.sin(2 * Math.PI * 5.5 * ts) + 0.5 * Math.sin(2 * Math.PI * 13 * ts + 1) + walk) : 0;
     for (let l = 0; l < LINES; l++) {
-      shift[l] = (random() - 0.5) * 10 * p.tear + (tearAt >= 0 && l >= tearAt ? tearOff * Math.exp(-(l - tearAt) / 24) : 0);
+      shift[l] = (random() - 0.5) * 10 * p.tear + (tearAt >= 0 && l >= tearAt ? tearOff * Math.exp(-(l - tearAt) / 24) : 0)
+        + (p.flutter ? p.flutter * LEN * 0.04 * Math.sin(2 * Math.PI * (2 * l / LINES + 3 * ts)) : 0);
     }
     // A dropout: one line, a short white streak.
     const streak = p.noise && random() < p.noise * 0.3 ? { l: Math.floor(random() * LINES), k: Math.floor(random() * LEN), n: 6 + Math.floor(random() * 30) } : null;
     // long streaks and a bias per line, so a reader that averages a few samples still sees them
     const amp = 260 * p.noise;
     for (let l = 0; l < LINES; l++) {
-      const s = Math.floor(l + rollPos) % period;            // which source line this screen line shows
+      const s = ((Math.floor(l + rollPos + jitter) % period) + period) % period;   // which source line this screen line shows
       const blank = s >= LINES, off = shift[l], bias = (random() - 0.5) * 90 * p.noise;
       let n = 0;
       for (let k = 0; k < LEN; k++) {
@@ -76,6 +84,14 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
           const i = at(l, k), g = 255 - amt * (255 - copy[at(l - r * lag, k)]);
           if (g < dst[i]) dst[i] = g;
         }
+      }
+    }
+    // Hum bars: one broad dark band, a quarter of the frame, rolling through it about every 4 s.
+    if (p.hum) {
+      humPh += dt * 0.25 * 2 * Math.PI;
+      for (let l = 0; l < LINES; l++) {
+        const b = 0.5 + 0.5 * Math.sin(2 * Math.PI * l / LINES + humPh), g = 1 - p.hum * 0.8 * b * b * b;
+        for (let k = 0; k < LEN; k++) dst[at(l, k)] *= g;
       }
     }
     // Pump: the gain control hunting, about 0.65 Hz with a wander, taking up to 75 % of the light away at the bottom.

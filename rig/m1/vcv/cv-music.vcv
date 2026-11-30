@@ -608,6 +608,42 @@
    ]
   },
   {
+   "id": 36,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "VCO",
+   "pos": [
+    0,
+    3
+   ],
+   "params": [
+    {
+     "id": 2,
+     "value": -12.08
+    },
+    {
+     "id": 5,
+     "value": 0.5
+    }
+   ]
+  },
+  {
+   "id": 37,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "Mixer",
+   "pos": [
+    10,
+    3
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 0.6
+    }
+   ]
+  },
+  {
    "id": 31,
    "plugin": "Fundamental",
    "version": "2.6.4",
@@ -619,19 +655,19 @@
    "params": [
     {
      "id": 0,
-     "value": 0.1747425010840047
+     "value": 0.3494850021680094
     },
     {
      "id": 1,
-     "value": 0.6505149978319905
+     "value": 0.6945378125959109
     },
     {
      "id": 2,
-     "value": 0.6
+     "value": 0.7
     },
     {
      "id": 3,
-     "value": 0.6192803136799155
+     "value": 0.6633031284438359
     }
    ]
   },
@@ -647,19 +683,19 @@
    "params": [
     {
      "id": 0,
-     "value": 0.55
+     "value": 0.42
     },
     {
      "id": 2,
-     "value": 0.2
+     "value": 0
     },
     {
      "id": 3,
-     "value": 0.6
+     "value": 0.45
     },
     {
      "id": 4,
-     "value": 0
+     "value": 0.35
     }
    ]
   },
@@ -695,7 +731,7 @@
    "params": [
     {
      "id": 0,
-     "value": 0.3
+     "value": 0.35
     }
    ]
   },
@@ -903,14 +939,38 @@
   },
   {
    "id": 223,
+   "outputModuleId": 1,
+   "outputId": 9,
+   "inputModuleId": 36,
+   "inputId": 0,
+   "color": "#3695ef"
+  },
+  {
+   "id": 224,
    "outputModuleId": 30,
    "outputId": 3,
+   "inputModuleId": 37,
+   "inputId": 0,
+   "color": "#f3374b"
+  },
+  {
+   "id": 225,
+   "outputModuleId": 36,
+   "outputId": 2,
+   "inputModuleId": 37,
+   "inputId": 1,
+   "color": "#f3374b"
+  },
+  {
+   "id": 226,
+   "outputModuleId": 37,
+   "outputId": 0,
    "inputModuleId": 32,
    "inputId": 3,
    "color": "#f3374b"
   },
   {
-   "id": 224,
+   "id": 227,
    "outputModuleId": 1,
    "outputId": 13,
    "inputModuleId": 32,
@@ -918,7 +978,7 @@
    "color": "#3695ef"
   },
   {
-   "id": 225,
+   "id": 228,
    "outputModuleId": 1,
    "outputId": 11,
    "inputModuleId": 31,
@@ -926,7 +986,7 @@
    "color": "#00b56e"
   },
   {
-   "id": 226,
+   "id": 229,
    "outputModuleId": 32,
    "outputId": 0,
    "inputModuleId": 33,
@@ -934,7 +994,7 @@
    "color": "#f3374b"
   },
   {
-   "id": 227,
+   "id": 230,
    "outputModuleId": 31,
    "outputId": 0,
    "inputModuleId": 33,
@@ -942,7 +1002,7 @@
    "color": "#00b56e"
   },
   {
-   "id": 228,
+   "id": 231,
    "outputModuleId": 33,
    "outputId": 0,
    "inputModuleId": 34,
@@ -950,7 +1010,7 @@
    "color": "#f3374b"
   },
   {
-   "id": 229,
+   "id": 232,
    "outputModuleId": 34,
    "outputId": 0,
    "inputModuleId": 35,

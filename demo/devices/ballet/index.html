@@ -142,10 +142,14 @@
     for (let k = 0; k < bd.length; k++) bd[k] = Math.random() * 2 - 1;
     hiss.buffer = b; hiss.loop = true; hz.gain.value = 0; hiss.connect(hz); hz.connect(out); hiss.start();
     pull.offset.value = 0; pull.start();
-    for (const o of voices) pull.connect(o.detune);
-    return { buzz, bz, hz, pull };
+    // the audio track's flutter: a 5.5 Hz wow in cents
+    const wow = ctx.createOscillator(), wowG = ctx.createGain();
+    wow.frequency.value = 5.5; wowG.gain.value = 0; wow.connect(wowG); wow.start();
+    for (const o of voices) { pull.connect(o.detune); wowG.connect(o.detune); }
+    return { buzz, bz, hz, pull, wowG };
   }
-  // Each step: the buzz with the roll, the hold and the tear, a tear's shift as cents. Silent while Rack plays.
+  // Each step: the buzz with the roll, the hold and the tear, a tear's shift as cents, flutter as wow, hum bars as hum.
+  // Silent while Rack plays.
   function leakStep() {
     if (!leak) return;
     const f = fault.get(), st = fault.state(), t = ctx.currentTime, on = running && !rack.sound;
@@ -153,6 +157,9 @@
     leak.bz.gain.setTargetAtTime(on ? 0.035 * Math.max(f.roll, f.tear, f.hold) + 0.01 * f.noise : 0, t, 0.05);
     leak.hz.gain.setTargetAtTime(on ? 0.05 * f.noise * f.noise : 0, t, 0.05);
     leak.pull.offset.setTargetAtTime(on ? st.tear * 600 : 0, t, 0.02);
+    leak.wowG.gain.setTargetAtTime(on ? 45 * f.flutter : 0, t, 0.05);
+    // the ground loop that rolls the hum bars hums in the sound too
+    if (on) floor.gain.setTargetAtTime(FLOOR * (1 + 25 * f.hum), t, 0.1);
   }
   const level = (i) => PEAK * 10 ** (-TILT * (LOW + i - 58) / 240);
   // Switched, no envelope generator: on in O_ATTACK, held while the cell is lit, off over RELEASE (a time constant).
@@ -261,7 +268,8 @@
       const first = (x) => ts.map((_, i) => (i ? null : x));
       // a tear pulls every voice as it pulls the organ (cents / 1200 volts), noise makes each one waver
       const f = fault.get(), pull = fault.state().tear * 0.5;
-      const pitches = TONES_AT.map((i) => (LOW + i - 60) / 12 + pull + (Math.random() * 2 - 1) * 0.05 * f.noise);
+      const wow = f.flutter * 45 / 1200 * Math.sin(2 * Math.PI * 5.5 * ts[0] / 1000);
+      const pitches = TONES_AT.map((i) => (LOW + i - 60) / 12 + pull + wow + (Math.random() * 2 - 1) * 0.05 * f.noise);
       bay.send(P.LINE_CV, { of: 'cv', ch: 5, t: ts, v: first(pitches) });
       bay.send(P.LINE_CV, { of: 'cv', ch: 6, t: ts, v: first(s?.gates ?? TONES_AT.map(() => 0)) });
       bay.send(P.LINE_CV, { of: 'cv', ch: 7, t: ts, v: first(s?.dens ?? 0) });
@@ -493,11 +501,11 @@
   const kHold = faultKnob('hold', 'the horizontal hold slips: the picture shears into bands and a black stripe sweeps the line');
   const kEcho = faultKnob('echo', 'the picture again some lines later: the chord gets a copy a fixed interval up');
   const kReps = faultKnob('reps', 'how many copies the echo makes, 1 to 6, each further along and fainter');
-  const kPump = faultKnob('pump', 'the gain control hunts: the picture darkens and brightens, the chord swells and thins');
-  const kDrop = faultKnob('drop', 'lost frames go black for a moment: every chord tone at once');
+  const kHum = faultKnob('hum', 'hum bars: a ground loop rolls a dark band slowly through the picture, and hums in the sound');
+  const kFlutter = faultKnob('flutter', 'tape flutter: the frame jitters along the line and the pitch wavers');
   const kTear = faultKnob('tear', 'lines lose sync and shift along themselves');
   const kRoll = faultKnob('roll', 'the vertical hold slips and the frame rolls through its black bar');
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kHold.el, kTear.el, kRoll.el, kEcho.el, kReps.el, kPump.el, kDrop.el);
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kHold.el, kTear.el, kRoll.el, kEcho.el, kReps.el, kHum.el, kFlutter.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
     values: [{ key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;

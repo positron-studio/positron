@@ -1,5 +1,9 @@
 ## Open
 
+- ~~**Rack: the ballet's voice is too thin and glassy**~~ DONE (2026-11-30). Said: *"vcv sound is too thin and glassy"*. The poly voice is one square VCO into a resonant VCF: add a saw an octave down and a little flat under every voice, lower the cutoff, take the resonance out, some drive, a softer attack. rig/m1/vcv/make-music.mjs, then rig/m1/update-rack.sh.
+
+- ~~**/devices/ballet/: pump and drop become real analogue instabilities**~~ DONE (2026-11-30). Asked: *"bump and drop to something analogue like thing like instabilty/flutter - find proper phenomena from analogue video"*. hum: hum bars from a ground loop, a broad dark band rolling slowly through the frame (along the line here), with the organ's 50 Hz hum louder; flutter: tape timebase flutter, the frame jittering along the line and the lines wavering, with the audio track's 5.5 Hz wow on the organ. pump and drop stay in video-fault.mjs, off the ballet.
+
 - ~~**/devices/ballet/: more range and repeats for echo**~~ DONE 2026-11-30. Asked: *"more range / reps control for echo"*. echo reaches 48 lines (about two and a half octaves along the line, was 18), and reps sets 1 to 6 copies, each a step further and fainter.
 
 - ~~**/devices/ballet/: touching the line should make sound, not block it**~~ DONE (2026-11-30). Said: *"i thought when i touch bar i get sound but its more like blocking the sound atm"*. The line played where the picture is DARK (the 1971 film: a dark body on a lit floor); in a room darker than the body every cell plays until a body silences it. Read against the empty room instead: learned at play, adapting slowly, a cell plays where the picture differs from it; the dark knob becomes how much it must differ.

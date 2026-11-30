@@ -45,12 +45,16 @@ const mods = [
   { id: 20, ...FUND, model: 'Scope', pos: [29, 1], params: P({ 0: 2, 2: 1, 3: -5 }) },
   { ...audio, id: 21, pos: [55, 1] },
   // The ballet's voice: /ch/5 a pitch per chord tone, /ch/6 a gate per chord tone, /ch/7 how much of the line is dark.
-  // Squares as the DIMI-O's, an organ envelope held while the cell is lit, the cutoff opened by the density.
+  // A square as the DIMI-O's with a saw an octave down and a little flat under it (one square alone through a resonant
+  // filter read as thin and glassy, 2026-11-30), a low cutoff with no resonance and some drive, opened by the density,
+  // and an organ envelope with a soft attack held while the cell is lit.
   { id: 30, ...FUND, model: 'VCO', pos: [0, 2], params: P({ 2: 0, 5: 0.5 }) },
-  { id: 31, ...FUND, model: 'ADSR', pos: [10, 2], params: P({ 0: adsr(5), 1: adsr(400), 2: 0.6, 3: adsr(300) }) },
-  { id: 32, ...FUND, model: 'VCF', pos: [19, 2], params: P({ 0: 0.55, 2: 0.2, 3: 0.6, 4: 0 }) },
+  { id: 36, ...FUND, model: 'VCO', pos: [0, 3], params: P({ 2: -12.08, 5: 0.5 }) },
+  { id: 37, ...FUND, model: 'Mixer', pos: [10, 3], params: P({ 0: 0.6 }) },
+  { id: 31, ...FUND, model: 'ADSR', pos: [10, 2], params: P({ 0: adsr(25), 1: adsr(600), 2: 0.7, 3: adsr(450) }) },
+  { id: 32, ...FUND, model: 'VCF', pos: [19, 2], params: P({ 0: 0.42, 2: 0, 3: 0.45, 4: 0.35 }) },
   { id: 33, ...FUND, model: 'VCA', pos: [27, 2], params: P({ 0: 1, 1: 1 }) },
-  { id: 34, ...FUND, model: 'Sum', pos: [35, 2], params: P({ 0: 0.3 }) },
+  { id: 34, ...FUND, model: 'Sum', pos: [35, 2], params: P({ 0: 0.35 }) },
   // Mixer C: the sequence and the ballet's voice into the delay, so both pages play through one patch.
   { id: 35, ...FUND, model: 'Mixer', pos: [39, 2], params: P({ 0: 1 }) },
 ];
@@ -78,7 +82,10 @@ const cables = [
   C(1, 7, 1, 1, '#a76ef0'), C(1, 1, 1, 3, '#a76ef0'),       // echo: gate and pitch back to the page
   // the ballet's poly voice
   C(1, 9, 30, 0, '#3695ef'),     // ch5 pitches -> VCO 1V/oct
-  C(30, 3, 32, 3, '#f3374b'),    // square -> VCF in
+  C(1, 9, 36, 0, '#3695ef'),     // and to the sub VCO
+  C(30, 3, 37, 0, '#f3374b'),    // square -> mixer D
+  C(36, 2, 37, 1, '#f3374b'),    // sub saw -> mixer D
+  C(37, 0, 32, 3, '#f3374b'),    // -> VCF in
   C(1, 13, 32, 0, '#3695ef'),    // ch7 density -> cutoff
   C(1, 11, 31, 4, '#00b56e'),    // ch6 gates -> ADSR gate
   C(32, 0, 33, 2, '#f3374b'),    // low-pass -> VCA in 1
