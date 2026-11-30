@@ -2,14 +2,16 @@
 // buffer (0 to 255, w by h). Not snow: noise is band-limited along each scan line, tearing shifts whole lines along
 // themselves and hooks back, a lost horizontal hold shears the picture into bands with the line's blanking as a
 // drifting diagonal black stripe, a lost vertical hold rolls the frame through its black blanking bar, and tape
-// dropouts are short white streaks. Whoever reads the output sees what the tube shows.
+// dropouts are short white streaks. Then three faults of the whole picture: an echo some lines later (a video delay
+// line), the gain control hunting (the picture darkens and brightens), and lost frames that go black. Whoever reads the
+// output sees what the tube shows.
 
 /**
  * @param o.w, o.h   the buffer's size
  * @param o.scan     'rows' (a line is a row, the frame runs top to bottom) or 'columns' (a monitor on its side:
  *                   a line is a column, the frame runs left to right)
  * @param o.random   a 0..1 source, Math.random by default (pass a seeded one for repeatable checks)
- * @returns { set({ noise, tear, hold, roll }), get(), apply(src, dst, nowMs), idle(), state() }
+ * @returns { set({ noise, tear, hold, roll, echo, pump, drop }), get(), apply(src, dst, nowMs), idle(), state() }
  *   state(): { tear: the current tear's shift as a share of a line, -0.5 to 0.5; hz: the frame rate the slipping hold
  *   runs at, 50 when held }, for whatever wants the fault to leak into sound
  */
@@ -19,12 +21,12 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
   const at = across ? (line, k) => k * w + line : (line, k) => line * w + k;
   const BLANK = Math.round(LINES * 0.08);                      // the vertical blanking interval, in lines
   const HBLANK = Math.round(LEN * 0.19);                       // the line's own blanking, 12 of 64 us
-  const p = { noise: 0, tear: 0, hold: 0, roll: 0 };
+  const p = { noise: 0, tear: 0, hold: 0, roll: 0, echo: 0, pump: 0, drop: 0 };
   const shift = new Float32Array(LINES);
-  let rollPos = 0, holdPos = 0, lastT = 0, tearAt = -1, tearOff = 0;
+  let rollPos = 0, holdPos = 0, lastT = 0, tearAt = -1, tearOff = 0, pumpPh = 0, blackUntil = -Infinity, copy = null;
 
   const set = (o) => { for (const k of Object.keys(p)) if (Number.isFinite(o?.[k])) p[k] = Math.min(1, Math.max(0, o[k])); };
-  const idle = () => !p.noise && !p.tear && !p.hold && !p.roll;
+  const idle = () => Object.values(p).every((v) => !v);
 
   function apply(src, dst, now = performance.now()) {
     if (idle() && !rollPos) { dst.set(src); lastT = now; return dst; }
@@ -44,7 +46,7 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
       shift[l] = (random() - 0.5) * 10 * p.tear + (tearAt >= 0 && l >= tearAt ? tearOff * Math.exp(-(l - tearAt) / 24) : 0);
     }
     // A dropout: one line, a short white streak.
-    const drop = p.noise && random() < p.noise * 0.3 ? { l: Math.floor(random() * LINES), k: Math.floor(random() * LEN), n: 6 + Math.floor(random() * 30) } : null;
+    const streak = p.noise && random() < p.noise * 0.3 ? { l: Math.floor(random() * LINES), k: Math.floor(random() * LEN), n: 6 + Math.floor(random() * 30) } : null;
     // long streaks and a bias per line, so a reader that averages a few samples still sees them
     const amp = 260 * p.noise;
     for (let l = 0; l < LINES; l++) {
@@ -58,12 +60,32 @@ export function createVideoFault({ w, h, scan = 'rows', random = Math.random } =
         if (p.hold) { kk = (((kk - holdPos - l * slope) % lineP) + lineP) % lineP; v = blank || kk >= LEN ? 0 : src[at(s, Math.floor(kk))]; }
         else v = blank || kk < 0 || kk >= LEN ? 0 : src[at(s, kk)];
         v += n * amp * 2.4 + bias;
-        if (drop && drop.l === l && k >= drop.k && k < drop.k + drop.n) v = 245;
+        if (streak && streak.l === l && k >= streak.k && k < streak.k + streak.n) v = 245;
         dst[at(l, k)] = v < 0 ? 0 : v > 255 ? 255 : v;
       }
     }
+    // Echo: the picture again, up to 18 lines later, darkening what it falls on; on a monitor on its side that is
+    // further along a line read across the lines.
+    const lag = Math.round(p.echo * 18);
+    if (lag) {
+      if (!copy || copy.length !== dst.length) copy = new Float32Array(dst.length);
+      copy.set(dst);
+      for (let l = lag; l < LINES; l++) for (let k = 0; k < LEN; k++) {
+        const i = at(l, k), g = 255 - 0.85 * (255 - copy[at(l - lag, k)]);
+        if (g < dst[i]) dst[i] = g;
+      }
+    }
+    // Pump: the gain control hunting, about 0.65 Hz with a wander, taking up to 75 % of the light away at the bottom.
+    if (p.pump) {
+      pumpPh += dt * (0.65 + 0.2 * (random() - 0.5)) * 2 * Math.PI;
+      const g = 1 - p.pump * 0.75 * (0.5 + 0.5 * Math.sin(pumpPh));
+      for (let i = 0; i < dst.length; i++) dst[i] *= g;
+    }
+    // Drop: a lost frame is black for 200 to 350 ms, up to about twice a second at full.
+    if (p.drop && now >= blackUntil && random() < p.drop * 2 * dt) blackUntil = now + 200 + random() * 150;
+    if (now < blackUntil) dst.fill(0);
     return dst;
   }
-  const state = () => ({ tear: tearOff / LEN, hz: 50 + p.roll * 2 });
+  const state = (now = performance.now()) => ({ tear: tearOff / LEN, hz: 50 + p.roll * 2, black: now < blackUntil });
   return { set, get: () => ({ ...p }), apply, idle, state };
 }
