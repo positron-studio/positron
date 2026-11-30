@@ -72,7 +72,7 @@
     LINE_CV: `${S}:line:value-out`, RACK_IN: `${MAC_SITE}:rack:value-in`, RACK_OUT: `${MAC_SITE}:rack:audio-out` };
   const bay = createBay();
   bay.addNode({ id: `${S}:camera`, kind: 'device', label: 'camera', place: 'browser' });
-  // The camera's picture through a failing video line before the reading, so noise, tearing and rolling play.
+  // The camera's picture through a failing video line before the reading, so a slipping hold, tearing and rolling play.
   bay.addNode({ id: `${S}:fault`, kind: 'engine', label: 'video fault', place: 'browser' });
   bay.addNode({ id: `${S}:line`, kind: 'engine', label: 'reading line', place: 'browser' });
   bay.addNode({ id: `${S}:organ`, kind: 'engine', label: 'organ', place: 'browser' });
@@ -159,12 +159,12 @@
     for (const o of voices) pull.connect(o.detune);
     return { buzz, bz, hz, pull };
   }
-  // Each step: the buzz with the roll and the tear, hiss with the noise, a tear's shift as cents. Silent while Rack plays.
+  // Each step: the buzz with the roll, the hold and the tear, a tear's shift as cents. Silent while Rack plays.
   function leakStep() {
     if (!leak) return;
     const f = fault.get(), st = fault.state(), t = ctx.currentTime, on = running && !rack.sound;
     leak.buzz.frequency.setTargetAtTime(st.hz, t, 0.05);
-    leak.bz.gain.setTargetAtTime(on ? 0.035 * Math.max(f.roll, f.tear) + 0.01 * f.noise : 0, t, 0.05);
+    leak.bz.gain.setTargetAtTime(on ? 0.035 * Math.max(f.roll, f.tear, f.hold) + 0.01 * f.noise : 0, t, 0.05);
     leak.hz.gain.setTargetAtTime(on ? 0.05 * f.noise * f.noise : 0, t, 0.05);
     leak.pull.offset.setTargetAtTime(on ? st.tear * 600 : 0, t, 0.02);
   }
@@ -495,10 +495,10 @@
     onChange: (on) => (on ? rackOn() : rackOff()) });
   const faultKnob = (k, title) => createKnob({ label: k, min: 0, max: 100, step: 1, value: 0, unit: '%', title,
     onInput: (v) => fault.set({ [k]: v / 100 }) });
-  const kNoise = faultKnob('noise', 'noise along each scan line, with dropouts');
+  const kHold = faultKnob('hold', 'the horizontal hold slips: the picture shears into bands and a black stripe sweeps the line');
   const kTear = faultKnob('tear', 'lines lose sync and shift along themselves');
   const kRoll = faultKnob('roll', 'the vertical hold slips and the frame rolls through its black bar');
-  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kNoise.el, kTear.el, kRoll.el);
+  const knobs = el('div', 'bl-knobs'); knobs.append(kLine.el, kLevel.el, memT.el, kKeep.el, rackT.el, kHold.el, kTear.el, kRoll.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
     values: [{ key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;
