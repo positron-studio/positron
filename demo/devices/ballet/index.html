@@ -96,7 +96,7 @@
   bay.addPort({ id: P.MEM_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: () => {} });
   bay.addPort({ id: P.MEM_OUT, dir: 'out', medium: 'midi', emits: ['note'] });
   bay.addPort({ id: P.MEM_CV, dir: 'out', medium: 'value', shape: CV });
-  bay.addPort({ id: P.ORG_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (e) => strike(e.d1 - LOW, e.d2) });
+  bay.addPort({ id: P.ORG_IN, dir: 'in', medium: 'midi', accepts: ['note'], deliver: (e) => note(e.d1, e.d2 > 0) });
   bay.addPort({ id: P.ORG_OUT, dir: 'out', medium: 'audio' });
   bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
   // VCV Rack on the studio Mac, its own site: the ballet's voice in rig/m1/vcv/cv-music.vcv (cvOSCcv ch5 pitches, ch6
@@ -133,7 +133,8 @@
   // ── the organ: squares through one 5 kHz band edge, 5 dB an octave softer upwards, as the film measures, each note
   // struck for most of a step and let go, so a held note re-sounds every step (2:43 to 2:57). why: research/dimi-o-ballet-sound-2026-11-29.md
   const PEAK = 0.45, TILT = 5, BAND = 5000, FLOOR = 0.003, GATE = 0.6;
-  let ctx = null, gains = null, bus = null, floor = null, organAn = null;
+  let ctx = null, gains = null, bus = null, floor = null, organAn = null, pedal = null, pedalG = null;
+  const PEDAL = 41;                             // F2, moved by the operator's chord
   const level = (i) => PEAK * 10 ** (-TILT * (LOW + i - 58) / 240);
   function organ() {
     if (gains) return;
@@ -157,13 +158,17 @@
     const nd = noise.getChannelData(0); for (let k = 0; k < nd.length; k++) nd[k] = (Math.random() * 2 - 1) * 0.7;
     hiss.buffer = noise; hiss.loop = true;
     floor = ctx.createGain(); floor.gain.value = 0; hum.connect(floor); hiss.connect(floor); floor.connect(lp); hum.start(); hiss.start();
+    // the ground: the chord's root two octaves under the voicing, soft, all the time the page plays
+    pedal = ctx.createOscillator(); pedalG = ctx.createGain(); pedal.type = 'square'; pedal.frequency.value = mtof(PEDAL);
+    pedalG.gain.value = 0; pedal.connect(pedalG); pedalG.connect(bus); pedal.start();
   }
-  function strike(i, vel) {
-    if (!gains || i < 0 || i >= N || !vel) return;
-    const g = gains[i].gain, t = ctx.currentTime, len = GATE * st.speed / 1000;
+  // A note rings until the bar puts another there: on in 4 ms, off over the film's half second fall.
+  function note(m, on) {
+    const i = m - LOW;
+    if (!gains || i < 0 || i >= N) return;
+    const g = gains[i].gain, t = ctx.currentTime;
     g.cancelScheduledValues(t);
-    g.setValueAtTime(0, t); g.linearRampToValueAtTime(level(i), t + 0.004);
-    g.setTargetAtTime(0, t + len, 0.05);
+    if (on) { g.setValueAtTime(0, t); g.linearRampToValueAtTime(level(i), t + 0.004); } else g.setTargetAtTime(0, t, 0.17);
   }
 
   // ── the reading: the body against the empty room, held like the film, then the faults ──
@@ -220,7 +225,9 @@
   }
 
   // ── one step: read the bar's row, write it into the column (what was there survives at keep), play the column ──
-  const row = new Uint8Array(N);
+  const row = new Uint8Array(N), heldCells = new Uint8Array(N), HOLD_ON = 2000;
+  let voicing = [], lastHit = 0;
+  const fold = (m) => { while (m > 84) m -= 12; while (m < 60) m += 12; return m; };   // C4 to C6
   function step() {
     if (!st.running) return;
     st.timer = setTimeout(step, st.speed);
@@ -236,12 +243,29 @@
       mem[c][i] = now || (mem[c][i] && rnd() < st.keep) ? 1 : 0;
     }
     if (wrote) for (let i = 0; i < N; i++) if (row[i] && toneAt(i)) bay.send(P.BAR_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: 100 });
-    played.set(mem[c]); thin(played);
+    // only tones of the chord now: what the loop kept from the last chord would clash (A5 under A flat 5)
+    for (let i = 0; i < N; i++) played[i] = mem[c][i] && toneAt(i) ? 1 : 0;
+    thin(played);
     const t = performance.now();
-    let n = 0;
-    for (let i = 0; i < N; i++) if (played[i]) { n++; struckAt[i] = t; bay.send(P.MEM_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: 100 }); }
-    toRack(t, n);
-    vals.set('step', `${c + 1}`); vals.set('chord', op.name); vals.set('notes', String(n));
+    // Folded into C4 to C6 and held: new notes are struck, gone ones let go, and when the bar finds nothing the last
+    // voicing rings on for HOLD_ON ms before it is let go.
+    const now = [...new Set([...played].flatMap((v, i) => (v ? [fold(LOW + i)] : [])))].sort((a, b) => a - b);
+    if (now.length) {
+      for (const m of voicing) if (!now.includes(m)) bay.send(P.MEM_OUT, { cls: 'note', ch: 1, d1: m, d2: 0 });
+      for (const m of now) if (!voicing.includes(m)) bay.send(P.MEM_OUT, { cls: 'note', ch: 1, d1: m, d2: 100 });
+      voicing = now; heldCells.set(played); lastHit = t;
+      for (let i = 0; i < N; i++) if (played[i]) struckAt[i] = t;
+    } else if (voicing.length && t - lastHit > HOLD_ON) {
+      for (const m of voicing) bay.send(P.MEM_OUT, { cls: 'note', ch: 1, d1: m, d2: 0 });
+      voicing = []; heldCells.fill(0);
+    }
+    if (pedal) {
+      const ct = ctx.currentTime;
+      pedal.frequency.setTargetAtTime(mtof(PEDAL + op.t), ct, 0.05);
+      pedalG.gain.setTargetAtTime(st.running ? level(PEDAL - LOW) * 0.45 : 0, ct, 0.2);
+    }
+    toRack(t, voicing.length);
+    vals.set('step', `${c + 1}`); vals.set('chord', op.name); vals.set('notes', String(voicing.length));
     st.col = (c + 1) % COLS;
   }
 
@@ -253,7 +277,7 @@
   const MAY_SEND = !SELFCHECK || q.get('board') === '1';
   const cvFrame = createCvFrame(8);
   function toRack(at, n) {
-    rack.step = { at, cells: Uint8Array.from(played), dens: DENS_V * n / VOICES };
+    rack.step = { at, cells: Uint8Array.from(heldCells), dens: DENS_V * n / VOICES };
   }
   // The faults play Rack, not only the reading: a tear throws every voice off pitch and it glides back as the tear heals
   // (ch5, up to about an octave); a roll sweeps the cutoff open and shut once a roll (ch7, on top of the density); echo
@@ -261,9 +285,9 @@
   function rackAt(t) {
     const s = rack.step, f = fault.get(), fs = fault.state();
     const pull = fs.tear * 4, hits = 1 + Math.round(f.echo * 3), sub = st.speed / hits, dt = t - s.at;
-    const on = dt < st.speed && dt % sub < GATE * sub;
+    const on = hits === 1 || dt % sub < GATE * sub;
     const sweep = f.roll ? f.roll * 6 * (0.5 - 0.5 * Math.cos(2 * Math.PI * fs.roll)) : 0;
-    return { pitches: TONES_AT.map((i) => (LOW + i + op.t - 60) / 12 + pull), gates: TONES_AT.map((i) => (on && s.cells[i + op.t] ? GATE_V : 0)),
+    return { pitches: TONES_AT.map((i) => (fold(LOW + i + op.t) - 60) / 12 + pull), gates: TONES_AT.map((i) => (on && s.cells[i + op.t] ? GATE_V : 0)),
       cutoff: Math.min(10, s.dens + sweep) };
   }
   createCvClock({
@@ -411,6 +435,9 @@
   function stop() {
     st.running = false; clearTimeout(st.timer);
     if (floor) floor.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    if (pedalG) pedalG.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+    for (const m of voicing) note(m, false);
+    voicing = []; heldCells.fill(0);
     if (rack.on) rackQuiet();
     patch(false); camera.stop();
     play.set('play', 'start the camera and the organ'); d.log('stopped');
@@ -446,7 +473,7 @@
   d.stack.add(top, monRow, knobs, wave.el, pb.el);
   draw();
   window.__demo.ballet = {
-    running: () => st.running, col: () => st.col, played: () => Array.from(played), stored: () => mem.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0),
+    running: () => st.running, col: () => st.col, played: () => Array.from(played), heard: () => Array.from({ length: N }, (_, i) => (voicing.includes(LOW + i) ? 1 : 0)), stored: () => mem.reduce((a, c) => a + c.reduce((x, y) => x + y, 0), 0),
     keep: (v) => { st.keep = v; kKeep.set(v); }, speed: (ms) => { st.speed = ms; }, look: (o) => Object.assign(look, o),
     fault: (o) => (o ? setFault(o) : fault.get()), operator: (m) => { op.mode = m; op.idx = 0; }, chord: () => op.name,
     rack: (on) => rackT.set(on), cvAt: (dt) => { if (!rack.step) rack.step = { at: 0, cells: Uint8Array.from(played), dens: 2 }; return rackAt(rack.step.at + dt); }, rackOn: () => rack.on, sent: () => rack.sent, links: () => bay.links().map((l) => `${l.from} -> ${l.to}`),

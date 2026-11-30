@@ -232,3 +232,9 @@ MEASURED, floor shot, 20 to 30 s: RMS -13.8 dB, peak 0.91, no clipping; about 2 
 of the steps (rows with no body), rows 14 to 42 of 48; tear, roll and echo each move the range (roll down to 13.8,
 echo up to 42.5). With the film's moving dancer about 20 % of steps repeat one loop later; a still body repeats.
 NOT heard by the owner yet.
+- **Made an instrument, the same day** (*"just listen the sounds you are generating and figure out how to make a musical
+  instrument out of it"*, then *"yes"*). Listening to 12 s on the film: 60 % silence, lone A6s, chords spanning 16
+  semitones. Built: a soft root pedal (F2, moving with the chord), notes folded into C4 to C6 in close voicing, a note
+  rings until the bar replaces it (2 s of nothing lets the voicing go), only the chord's own tones play. MEASURED, film,
+  30 s: silent 9 % of moments, top note moves a median 3 semitones, 4 octave leaps, span 10.4 semitones, RMS -9.2 dB,
+  peak 0.92, no semitone clash in 265 voicings. Rack gets the same folded pitches and held gates.
