@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/remote/dance/: adjust contrast**~~ DONE 2026-11-30. Asked: *"can i adjust contrast?"*. A touch knob (5 to 120, how much a pixel must differ from the empty room).
+
 - ~~**/remote/dance/: one DIMI memory, many rooms**~~ BUILT 2026-11-30 (two headless tabs in a private room: 2 people each, both bodies drawn in their tints, the memory filled from both, a voicing playing in each; not tried by the owner yet; the two tabs' voicings differ a little, since each merges with its own keep). After *"its 4th time or more i am asking for rethink and you are not deilviering ... poor soulless copy"*, the concept proposed in chat and answered *"do new minimal version"*: every visitor's body written into one shared 32-step memory over the relay, all bodies superimposed in tints on the monitor, a shared clock for the step and the chord, the organ (pedal, folded voicing, held) in every browser, Rack for whoever switches it on; controls play, keep, rack, the room link. /devices/ballet/ left as it is.
 
 - ~~**/devices/ballet/: the stored-note squares are ugly**~~ DONE 2026-11-30. Said: *"thoise squares are ubngly on video"*. Thin rungs on the chord lines, as the 1971 marks.

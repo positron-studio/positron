@@ -129,7 +129,7 @@
   const sctx = small.getContext('2d', { willReadFrequently: true });
   const raw = new Float32Array(W * H), bg = new Float32Array(W * H), body = new Uint8Array(W * H);
   let bgFrames = 0;
-  const TOUCH = 40;
+  let touch = 40;                               // how much a pixel must differ from the empty room
   function grab() {
     if (camera.video.readyState < 2) return false;
     const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, want = W / H;
@@ -141,7 +141,7 @@
     for (let k = 0; k < W * H; k++) raw[k] = 0.299 * px[4 * k] + 0.587 * px[4 * k + 1] + 0.114 * px[4 * k + 2];
     if (bgFrames < 10) { for (let k = 0; k < W * H; k++) bg[k] = (bg[k] * bgFrames + raw[k]) / (bgFrames + 1); bgFrames++; }
     else for (let k = 0; k < W * H; k++) bg[k] += (raw[k] - bg[k]) * 0.002;
-    for (let k = 0; k < W * H; k++) body[k] = Math.abs(raw[k] - bg[k]) > TOUCH ? 1 : 0;
+    for (let k = 0; k < W * H; k++) body[k] = Math.abs(raw[k] - bg[k]) > touch ? 1 : 0;
     return true;
   }
   const cellsAt = (mask, y) => {
@@ -310,12 +310,13 @@
   const top = el('div', 'dn-top');
   top.append(play.el, el('span', 'cc-say', 'Everyone who opens this link dances into the same memory.'), el('span', 'dn-link', link));
   const kKeep = createKnob({ label: 'keep', min: 0, max: 1, step: 0.01, value: st.keep, title: 'how long what was danced stays in the memory', onInput: (v) => { st.keep = v; } });
+  const kTouch = createKnob({ label: 'touch', min: 5, max: 120, step: 1, value: touch, title: 'how much you must differ from the empty room: lower is more sensitive', onInput: (v) => { touch = v; } });
   const rackT = createToggle({ label: 'rack', checked: false, title: 'play the shared memory on VCV Rack on the studio Mac', onChange: (on) => (on ? rackOn() : rackOff()) });
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'one memory'),
     values: [{ key: 'people', label: 'people', reserve: 2 }, { key: 'chord', label: 'chord', reserve: 2 }, { key: 'step', label: 'step', reserve: 2 }] });
   const vals = panel.values;
   panel.el.classList.add('dn-mon');
-  const row = el('div', 'dn-row'); row.append(kKeep.el, rackT.el);
+  const row = el('div', 'dn-row'); row.append(kKeep.el, kTouch.el, rackT.el);
   const pb = createPatchbay(bay, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
   d.stack.add(top, panel.el, row, pb.el);
   draw();
