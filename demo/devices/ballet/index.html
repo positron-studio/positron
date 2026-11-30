@@ -409,13 +409,13 @@
   // ── controls ──
   const play = createIconButton({ icon: 'play', label: 'start the camera and the organ', onPress: () => (st.running ? stop() : start()) });
   const top = el('div', 'bl-top'); top.append(play.el, el('span', 'cc-say', 'Step off, press play, then walk through the room.'));
-  const speed = createChoice({ label: 'speed', options: SPEEDS.map(([name, ms]) => [ms, name]), at: 2,
+  const speed = createChoice({ label: 'speed', options: SPEEDS, at: 2,
     title: (ms) => `a step every ${ms} ms, a loop in ${(ms * COLS / 1000).toFixed(1)} s`, onPick: (ms) => { st.speed = ms; } });
   const kKeep = createKnob({ label: 'keep', min: 0, max: 1, step: 0.01, value: st.keep,
     title: 'how much of the loop survives where nobody is now: 0 forgets at once, 1 never', onInput: (v) => { st.keep = v; } });
   const kTouch = createKnob({ label: 'touch', min: 5, max: 120, step: 1, value: look.level,
     title: 'how much the picture must differ from the empty room to count as a body', onInput: (v) => { look.level = v; } });
-  const opChoice = createChoice({ label: 'chord', options: [['off', 'F'], ['film', 'film']], at: 1,
+  const opChoice = createChoice({ label: 'chord', options: [['F', 'off'], ['film', 'film']], at: 1,
     title: (v) => (v === 'off' ? 'always F' : 'the film\'s progression, a chord a loop'), onPick: (v) => { op.mode = v; op.idx = 0; } });
   const rackT = createToggle({ label: 'rack', checked: false, title: 'play the loop on VCV Rack on the studio Mac too (room m1-1)',
     onChange: (on) => (on ? rackOn() : rackOff()) });
