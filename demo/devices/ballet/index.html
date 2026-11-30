@@ -19,10 +19,10 @@
   /* At the desk the faults stand in a column right of the monitor they act on; on a phone, a row under it. */
   .bl-monrow { display: flex; gap: 24px; align-items: flex-start; }
   .bl-monrow .bl-mon { flex: 0 1 auto; min-width: 0; }
-  .bl-monrow .bl-faults { flex-direction: column; overflow: visible; }
+  .bl-monrow .bl-faults { display: grid; grid-template-columns: repeat(3, auto); gap: 16px 12px; overflow: visible; }
   @media (max-width: 640px) {
     .bl-monrow { flex-direction: column; gap: 16px; }
-    .bl-monrow .bl-faults { flex-direction: row; overflow-x: auto; max-width: 100%; }
+    .bl-monrow .bl-faults { justify-content: start; }
   }
 </style>
 <script type="module">
@@ -206,6 +206,10 @@
   const BG_RATE = 0.005, bg = new Float32Array(W * H);
   let bgFrames = 0;
   const hit = (k) => Math.abs(lum[k] - bg[k]) > look.level;
+  // Held like the film (0.4 to 2.5 changes a second, research/dimi-o-ballet-sound-2026-11-29.md): a cell lights over the
+  // touch level and goes out only under 0.6 of it, after at least HOLD_MS lit, so camera noise at a body's edge cannot
+  // chatter a note.
+  const HOLD_MS = 500, OFF_SHARE = 0.6, litAt = new Float64Array(N);
   // The 1971 monitor stood on its side, so a scan line is a column here and a roll moves the frame along the reading line.
   const fault = createVideoFault({ w: W, h: H, scan: 'columns' });
   const raw = new Float32Array(W * H);
@@ -229,7 +233,9 @@
     for (let i = 0; i < N; i++) {
       let s = 0, n = 0;
       for (let y = Math.max(0, y0 - 1); y <= Math.min(H - 1, y0 + 1); y++) for (let x = cellX(i) - 1; x <= cellX(i) + 1; x++) { s += Math.abs(lum[y * W + x] - bg[y * W + x]); n++; }
-      dark[i] = s / n > look.level ? 1 : 0;
+      const dv = s / n, t = performance.now();
+      if (!dark[i] && dv > look.level) { dark[i] = 1; litAt[i] = t; }
+      else if (dark[i] && dv < look.level * OFF_SHARE && t - litAt[i] > HOLD_MS) dark[i] = 0;
     }
     return true;
   }
@@ -253,13 +259,18 @@
       mem.head = (mem.head + 1) % COLS; mem.at = performance.now();
     }
     toCv();
+    const t = performance.now();
     for (let i = 0; i < N; i++) {
       const on = live[i] || back[i] ? 1 : 0;
+      if (on !== sounding[i]) changes.push(t);
       if (on !== sounding[i]) bay.send(live[i] || !on ? P.LINE_OUT : P.MEM_OUT, { cls: 'note', ch: 1, d1: LOW + i, d2: on ? 100 : 0 });
       if (on && !sounding[i]) picked[i] = performance.now();
       sounding[i] = on;
     }
+    while (changes.length && changes[0] < t - 5000) changes.shift();
+    vals.set('chg', (changes.length / 5).toFixed(1));
   }
+  const changes = [];
 
   // ── VCV Rack: every chord tone the line reads is a voice of Rack's poly voice (rig/m1/vcv/cv-music.vcv, /ch/5 to /ch/7) ──
   // ch5 a pitch per chord tone (1 V/oct, 0 V at C4), ch6 a gate per chord tone, lit while the organ would sound it (the
@@ -269,15 +280,17 @@
   // An agent that says it has 8 channels gets the voices; an older one (4) still gets the sequence: ch1 where along the
   // line the body is (0 to 2 V), ch2 how much of it is dark (SEQ-3's step count), ch4 a gate per step.
   const PITCH_V = 2, DENS_V = 7, GATE_V = 10, GATE_MS = STEP_MS / 2, TAIL_MS = 300;
-  const rack = { on: false, poly: false, board: null, open: false, link: null, sound: null, scope: null, sent: 0, last: null, steps: [], seenAt: -Infinity };
+  const rack = { on: false, poly: false, arp: 0, board: null, open: false, link: null, sound: null, scope: null, sent: 0, last: null, steps: [], seenAt: -Infinity };
   const MAY_SEND = !SELFCHECK || q.get('board') === '1';
   const cvFrame = createCvFrame(8);
   function toCv() {
     let n = 0, sum = 0;
     for (let i = 0; i < N; i++) if (dark[i] || back[i]) { n++; sum += (i + 0.5) / N; }
-    const gates = TONES_AT.map((i) => (live[i] || back[i] ? GATE_V : 0)), voices = gates.filter(Boolean).length;
+    // Rack arpeggiates the chord: the lit voices, low to high, one a step, round again.
+    const lit = TONES_AT.flatMap((i, j) => (live[i] || back[i] ? [j] : [])), voices = lit.length;
+    const arp = voices ? lit[rack.arp++ % voices] : -1;
     const at = performance.now();
-    const s = { at, on: rack.poly ? voices > 0 : n > 0, gates, dens: DENS_V * n / N, pitch: n ? PITCH_V * sum / n : null };
+    const s = { at, on: rack.poly ? voices > 0 : n > 0, arp, dens: DENS_V * n / N, pitch: n ? PITCH_V * sum / n : null };
     if (s.on) rack.seenAt = at;
     rack.steps.push(s); while (rack.steps.length > 3) rack.steps.shift();
     if (rack.on) { vals.set('pitch', !s.on ? '' : rack.poly ? String(voices) : `${s.pitch.toFixed(2)} V`); vals.set('dens', voices ? `${s.dens.toFixed(2)} V` : ''); }
@@ -294,7 +307,9 @@
       const wow = f.flutter * 45 / 1200 * Math.sin(2 * Math.PI * 5.5 * ts[0] / 1000);
       const pitches = TONES_AT.map((i) => (LOW + i - 60) / 12 + pull + wow + (Math.random() * 2 - 1) * 0.05 * f.noise);
       bay.send(P.LINE_CV, { of: 'cv', ch: 5, t: ts, v: first(pitches) });
-      bay.send(P.LINE_CV, { of: 'cv', ch: 6, t: ts, v: first(s?.gates ?? TONES_AT.map(() => 0)) });
+      // the step's voice gated for the first half of the step, so each note is struck
+      const gates = TONES_AT.map((_, j) => (s?.on && j === s.arp && ts[0] - s.at < GATE_MS ? GATE_V : 0));
+      bay.send(P.LINE_CV, { of: 'cv', ch: 6, t: ts, v: first(gates) });
       bay.send(P.LINE_CV, { of: 'cv', ch: 7, t: ts, v: first(s?.dens ?? 0) });
       rackSend(cvFrame.rows());
     },
@@ -539,7 +554,7 @@
   // the video faults, their own row under the monitor they act on
   const faults = el('div', 'bl-knobs bl-faults'); faults.append(kHold.el, kTear.el, kRate.el, kRoll.el, kEcho.el, kReps.el, kHum.el, kBeat.el, kFlutter.el);
   const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'DIMI-O monitor, on its side'),
-    values: [{ key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
+    values: [{ key: 'chg', label: 'changes/s', reserve: 4 }, { key: 'pitch', label: 'voices', reserve: 3 }, { key: 'dens', label: 'density', reserve: 6 }] });
   const vals = panel.values;
   const pb = createPatchbay(bay, {
     flowing: (l, medium) => (l.from.startsWith(`${VCV}:`) && l.to.startsWith(`${VCV}:`) ? !!rack.sound

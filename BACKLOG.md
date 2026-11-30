@@ -1,5 +1,7 @@
 ## Open
 
+- ~~**/devices/ballet/: still not the film; Rack only interesting with fault pulses**~~ DONE 2026-11-30, not yet heard (hysteresis and hold untestable without a real camera; the fake camera's empty scene plays nothing). Said: *"still not happy with the sounds. organ does not act like on video, vcv is only gettind interestin vith some vfx pulses the noise"*. Picked: hold like the film (hysteresis, a cell off only well under the touch level and after at least 0.5 s on, a changes/s readout against the film's 0.4 to 2.5) and Rack arpeggiates the body's chord (one lit voice a step, plucked, up through the chord). Also asked: *"faults can be knob grid?"*: the nine faults as a 3 by 3 grid beside the monitor.
+
 - ~~**/devices/ballet/: monitor left, video controls right**~~ DONE (2026-11-30). Asked: *"move screen to left video controls t oright"*. At the desk the nine faults stand in a column beside the monitor; on a phone they go back under it as a row.
 
 - ~~**/devices/ballet/: see the CV that goes out to Rack**~~ DONE (2026-11-30). Asked: *"do cv viz what goes out to rack"* (and earlier *"a cv visualiztiation?"*). createCvView in synth-view.mjs (the scopes' figure, reusable): the rows as they are sent, poly voices as bars at their pitch while their gate is open, plain channels as lines, last 4 s.

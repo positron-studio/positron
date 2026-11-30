@@ -47,11 +47,11 @@ const mods = [
   // The ballet's voice: /ch/5 a pitch per chord tone, /ch/6 a gate per chord tone, /ch/7 how much of the line is dark.
   // A square as the DIMI-O's with a saw an octave down and a little flat under it (one square alone through a resonant
   // filter read as thin and glassy, 2026-11-30), a low cutoff with no resonance and some drive, opened by the density,
-  // and an organ envelope with a soft attack held while the cell is lit.
+  // and a plucked envelope: the ballet arpeggiates the body's chord, one voice struck a step.
   { id: 30, ...FUND, model: 'VCO', pos: [0, 2], params: P({ 2: 0, 5: 0.5 }) },
   { id: 36, ...FUND, model: 'VCO', pos: [0, 3], params: P({ 2: -12.08, 5: 0.5 }) },
   { id: 37, ...FUND, model: 'Mixer', pos: [10, 3], params: P({ 0: 0.6 }) },
-  { id: 31, ...FUND, model: 'ADSR', pos: [10, 2], params: P({ 0: adsr(25), 1: adsr(600), 2: 0.7, 3: adsr(450) }) },
+  { id: 31, ...FUND, model: 'ADSR', pos: [10, 2], params: P({ 0: adsr(3), 1: adsr(320), 2: 0.12, 3: adsr(280) }) },
   { id: 32, ...FUND, model: 'VCF', pos: [19, 2], params: P({ 0: 0.42, 2: 0, 3: 0.45, 4: 0.35 }) },
   { id: 33, ...FUND, model: 'VCA', pos: [27, 2], params: P({ 0: 1, 1: 1 }) },
   { id: 34, ...FUND, model: 'Sum', pos: [35, 2], params: P({ 0: 0.35 }) },
