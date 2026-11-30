@@ -67,7 +67,8 @@
   const q = new URLSearchParams(location.search);
   const ROOM = (q.get('room') || 'dance').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'dance';
   const me = randomId(8);
-  const TINTS = [[255, 214, 102], [120, 220, 200], [240, 120, 150], [150, 170, 255], [190, 240, 120], [255, 160, 90]];
+  // blues only, the 1971 monitor's family: pale, cyan, deep, ice, steel, sky
+  const TINTS = [[200, 220, 255], [120, 210, 240], [110, 150, 240], [225, 240, 255], [140, 175, 220], [150, 200, 255]];
   const tintOf = (id) => TINTS[[...id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % TINTS.length];
 
   // memory per dancer: what each one's body wrote into each column; what plays is all of them together
@@ -270,30 +271,54 @@
   // ── the monitor: the film's blue, every body in its tint, the chord lines with the stored notes as rungs, the bar ──
   const tube = Object.assign(document.createElement('canvas'), { width: W * 8, height: H * 8, className: 'dn-tube' });
   const tctx = tube.getContext('2d'), TW = tube.width, TH = tube.height;
+  // The 1971 tube: bowed edges, big round corners, darker towards the rim (as on /devices/ballet/).
+  function facePath() {
+    const L = TW * 0.05, R = TW * 0.95, T = TH * 0.035, B = TH * 0.965, r = TW * 0.11, bx = TW * 0.018, by = TH * 0.01;
+    const p = new Path2D();
+    p.moveTo(L + r, T); p.quadraticCurveTo(TW / 2, T - by, R - r, T); p.quadraticCurveTo(R, T, R, T + r);
+    p.quadraticCurveTo(R + bx, TH / 2, R, B - r); p.quadraticCurveTo(R, B, R - r, B); p.quadraticCurveTo(TW / 2, B + by, L + r, B);
+    p.quadraticCurveTo(L, B, L, B - r); p.quadraticCurveTo(L - bx, TH / 2, L, T + r); p.quadraticCurveTo(L, T, L + r, T);
+    return p;
+  }
+  const FACE = facePath();
+  // each body drawn small, then scaled up smoothed and blurred, so it reads as a picture on a tube, not a grid
+  const bodyImg = new ImageData(W, H), bodyOff = new OffscreenCanvas(W, H), bctx = bodyOff.getContext('2d');
   function draw() {
     requestAnimationFrame(draw);
     const g = tctx.createLinearGradient(0, 0, 0, TH);
-    g.addColorStop(0, 'rgb(28 32 58)'); g.addColorStop(0.6, 'rgb(70 86 150)'); g.addColorStop(1, 'rgb(150 170 220)');
+    g.addColorStop(0, 'rgb(26 30 56)'); g.addColorStop(0.6, 'rgb(66 82 146)'); g.addColorStop(1, 'rgb(140 162 214)');
     tctx.fillStyle = g; tctx.fillRect(0, 0, TW, TH);
-    const px = TW / W, py = TH / H;
+    tctx.save();
+    tctx.imageSmoothingEnabled = true; tctx.imageSmoothingQuality = 'high'; tctx.filter = 'blur(10px)';
     for (const [id, p] of people) {
       if (!p.mask) continue;
-      const [r, gg, b] = p.tint;
-      tctx.fillStyle = `rgb(${r} ${gg} ${b} / ${id === me ? 0.55 : 0.45})`;
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (p.mask[y * W + x]) tctx.fillRect(x * px, y * py, px + 0.5, py + 0.5);
+      const [r, gg, b] = p.tint, a = id === me ? 170 : 140, dta = bodyImg.data;
+      for (let k = 0; k < W * H; k++) { dta[4 * k] = r; dta[4 * k + 1] = gg; dta[4 * k + 2] = b; dta[4 * k + 3] = p.mask[k] ? a : 0; }
+      bctx.putImageData(bodyImg, 0, 0);
+      tctx.drawImage(bodyOff, 0, 0, TW, TH);
     }
-    const { col, loop } = clock(), t = chordOf(loop)[1];
+    tctx.restore();
+    const px = TW / W;
+    const { col } = clock();
     for (let i = 0; i < N; i++) {
       if (!tone[i]) continue;
       const x = (cellX(i) + 0.5) * px;
-      tctx.fillStyle = 'rgb(232 242 255 / 0.25)'; tctx.fillRect(x - 1, rowY(0) * TH, 2, (rowY(COLS - 1) - rowY(0)) * TH);
+      tctx.fillStyle = 'rgb(232 242 255 / 0.14)'; tctx.fillRect(x - 0.75, rowY(0) * TH, 1.5, (rowY(COLS - 1) - rowY(0)) * TH);
       for (let c = 0; c < COLS; c++) for (const p of people.values()) if (p.mem[c][i]) {
-        const [r, gg, b] = p.tint; tctx.fillStyle = `rgb(${r} ${gg} ${b})`; tctx.fillRect(x - 5, rowY(c) * TH - 1, 10, 2);
+        const [r, gg, b] = p.tint; tctx.fillStyle = `rgb(${r} ${gg} ${b} / 0.7)`; tctx.fillRect(x - 4, rowY(c) * TH - 0.75, 8, 1.5);
       }
     }
-    const yb = rowY(col) * TH;
-    tctx.fillStyle = 'rgb(232 242 255 / 0.85)'; tctx.fillRect((cellX(0) - 1) * px, yb - 2, (cellX(N - 1) - cellX(0) + 3) * px, 4);
-    void t;
+    // the bar: a soft band of light, not a hard line
+    const yb = rowY(col) * TH, x0 = (cellX(0) - 1) * px, x1 = (cellX(N - 1) + 2) * px;
+    const bar = tctx.createLinearGradient(0, yb - 10, 0, yb + 10);
+    bar.addColorStop(0, 'rgb(232 242 255 / 0)'); bar.addColorStop(0.5, 'rgb(232 242 255 / 0.55)'); bar.addColorStop(1, 'rgb(232 242 255 / 0)');
+    tctx.fillStyle = bar; tctx.fillRect(x0, yb - 10, x1 - x0, 20);
+    // the glass: darker to the rim, then the bezel outside the face
+    const v = tctx.createRadialGradient(TW / 2, TH * 0.55, TW * 0.3, TW / 2, TH * 0.55, TH * 0.6);
+    v.addColorStop(0, 'rgba(0 0 0 / 0)'); v.addColorStop(1, 'rgba(0 0 10 / 0.55)');
+    tctx.fillStyle = v; tctx.fillRect(0, 0, TW, TH);
+    const bezel = new Path2D(); bezel.rect(0, 0, TW, TH); bezel.addPath(FACE);
+    tctx.fillStyle = 'rgb(14 15 19)'; tctx.fill(bezel, 'evenodd');
   }
 
   // ── controls ──
