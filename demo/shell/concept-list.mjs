@@ -4,7 +4,7 @@
 // why: lessons/kit-concept-list.md#header
 export const CONCEPTS = [
   // the newest pages first, under Latest demos (2026-12-01)
-  { id: 'radio/seaside', group: 'latest', title: 'Seaside', say: 'Six hydrophones in the Salish Sea and the WWV time signal from radios by the water. Granulate them.' },
+  { id: 'radio/seaside', group: 'latest', title: 'Seaside', say: 'Six underwater microphones and two shortwave radios between Seattle and Vancouver. Granulate them.' },
   { id: 'video/videoballet', group: 'latest', title: 'Videoballet', say: 'Your fingertips pluck strings across your camera picture, after Kurenniemi\'s 1971 video ballet.' },
   // Patch from words is off the index; the page stays at /room/words/.
   // why: lessons/kit-concept-list.md#words
