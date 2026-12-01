@@ -83,6 +83,7 @@ export function knobPlaces({ min, max, step = 0, sweep = SWEEP } = {}) {
  * @param {string} [o.title]   hover text
  * @param {number} [o.step]    a knob that lands only on whole steps, rounded here so needle and number agree
  * @param {number} [o.stroke]  ring and needle thickness in the dial's 100 unit space, default 4
+ * @param {number} [o.travel]  pixels of drag across the whole range, default 180; a slide's big knobs want more
  * @param {(v:number, from:string)=>void} [o.onInput]
  * @param {(v:number, from:string)=>void} [o.onChange]
  * @returns {{el:HTMLElement, set:Function, value:()=>number, source:()=>string, hardwareMoves:()=>number, handMoves:()=>number}}
@@ -91,7 +92,7 @@ export function knobPlaces({ min, max, step = 0, sweep = SWEEP } = {}) {
 export function createKnob({
   label, sub = '', min = 0, max = 127, value, home, unit = '', title = '',
   onInput = () => {}, onChange = () => {}, disabled = false,
-  stroke, ends, step, hand: wantHand = false, format = null,
+  stroke, ends, step, hand: wantHand = false, format = null, travel = SWEEP,
 } = {}) {
   if (!label) throw new Error('a knob needs a label: it is the only thing naming what it moves');
   const span = max - min;
@@ -367,7 +368,7 @@ export function createKnob({
     // why: lessons/kit-knob.md#up-is-more
     const dy = -(e.movementY ?? 0);
     acc += dy * (e.shiftKey ? FINE : 1);
-    const per = span / SWEEP;
+    const per = span / travel;
     if (Math.abs(acc) < 0.001) return;
     /**
      * The accumulator is spent by what the value actually moved and keeps what the snap ate,
