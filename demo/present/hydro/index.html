@@ -71,9 +71,13 @@
     { short: 'westseattle', name: 'West Seattle SDR', id: '21088', lat: 47.56, lon: -122.39 },
     { short: 'lynnwood', name: 'Lynnwood SDR', id: '21762', lat: 47.85, lon: -122.31 },
   ];
-  // signals, not programmes: the WWV time station, surveyed on Lynnwood 2026-12-01 morning there (10 and 15 MHz
-  // 26 dB over the floor, 5 MHz 11 dB); West Seattle's 5 MHz was not surveyed
-  const RADIO = [{ kiwi: 1, khz: 10000, call: 'WWV 10 MHz' }, { kiwi: 1, khz: 15000, call: 'WWV 15 MHz' }, { kiwi: 0, khz: 5000, call: 'WWV 5 MHz' }];
+  // signals, not programmes, found on Lynnwood 2026-12-01 morning there by a waterfall scan and 5 s of each (rig: the
+  // survey scripts): an aviation beacon keying its Morse name, keyed bursts, three steady data carriers, the WWV time
+  // station; anything that moved like speech or music was dropped. West Seattle's two were not checked on that receiver.
+  const RADIO = [
+    { kiwi: 1, khz: 381.9, call: 'beacon' }, { kiwi: 1, khz: 9334.7, call: 'Morse' }, { kiwi: 1, khz: 11129.2, call: 'data' }, { kiwi: 1, khz: 10000, call: 'WWV' },
+    { kiwi: 0, khz: 4161, call: 'data' }, { kiwi: 0, khz: 10609.1, call: 'carrier' },
+  ];
   const ORCAS = [
     { short: 'Townsend', name: 'Port Townsend', node: 'rpi_port_townsend', lat: 48.1357, lon: -122.7606 },
     { short: 'Sunset', name: 'Beach Camp at Sunset Bay', node: 'rpi_sunset_bay', lat: 47.865, lon: -122.3339 },
