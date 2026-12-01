@@ -30,7 +30,7 @@
   .hy-row .pos-knob-hand { background: transparent; box-shadow: none; }
   .hy-row:has(.pos-knob) { flex-wrap: nowrap; align-items: center; }
   /* start and three knobs are 424 px: on a phone the row scrolls inside the page rather than widening it */
-  .hy-row:has(.pos-knob) { max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; }
+  @media (max-width: 760px) { .hy-row:has(.pos-knob) { max-width: 100%; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; } }
   .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
   .hy-row button.hy-start { width: 72px; height: 72px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
   .prl .prl-head p.hy-hint { margin: 1em 0 1.4em; color: var(--dim); font-size: .85em; }
@@ -54,6 +54,9 @@
   body.hy-playing .hy-map { opacity: .35; }
   body.hy-playing .hy-map:hover, body.hy-playing .hy-map:hover + .hy-lights { opacity: 1; transition: filter 1.2s, opacity .6s; }
   .hy-lights { pointer-events: none; z-index: 12; }
+  /* the filled land would end in a hard edge where the canvas starts: fade it in instead */
+  @media (min-width: 761px) { .hy-map { -webkit-mask-image: linear-gradient(to right, transparent, #000 14%); mask-image: linear-gradient(to right, transparent, #000 14%); } }
+  body.hy-playing .hy-lights { opacity: .8; }
   /* on a phone the map starts under the knob row (it ends about 420 px down), never over it; after the plain rule, which a media query cannot outweigh */
   @media (max-width: 760px) { .hy-map { top: max(42vh, 440px); width: 100vw; height: calc(100dvh - max(42vh, 440px)); } }
   body.prl-open .hy-map { filter: brightness(.12); }
@@ -367,25 +370,29 @@
   // ── controls ──
   const mapCv = document.createElement('canvas'); mapCv.className = 'hy-map';
   document.body.append(mapCv);
-  // the lighthouses (lights.json, OpenStreetMap), each blinking in its charted rhythm on a canvas of its own over the map
+  // the lighthouses (lights.json, OpenStreetMap), each blinking in its charted rhythm on a canvas of its own over the map;
+  // the land (land.json) is cut out of that canvas, so a light only shows as the sea it lights
   const lightCv = document.createElement('canvas'); lightCv.className = 'hy-map hy-lights';
   mapCv.after(lightCv);
   const LIGHT_RGB = { white: '255 248 225', red: '255 95 85', green: '95 230 140', yellow: '255 214 90' };
-  let lights = [];
+  let lights = [], land = null;
+  fetch('land.json').then((r) => r.json()).then((j) => { land = j.polys; drawMap(); }).catch(() => {});
   fetch('lights.json').then((r) => r.json()).then((j) => { lights = j.lights.map((l, i) => ({ ...l, T: l.s.reduce((a, b) => a + b, 0), off: (i * 0.618) % 1 })); }).catch(() => {});
   // s is seconds lit, dark, lit, dark...; each light starts at its own point so the coast does not blink in step
-  const litAt = (l, t) => { let p = (t + l.off * l.T) % l.T; for (let k = 0; k < l.s.length; k += 2) { if (p < l.s[k]) return true; p -= l.s[k] + (l.s[k + 1] || 0); if (p < 0) return false; } return false; };
+  // 0..1: a flash rises in 0.15 s and dies in 0.4 s, like a lamp behind a lens rather than a switch
+  const litAt = (l, t) => { let p = (t + l.off * l.T) % l.T; for (let k = 0; k < l.s.length; k += 2) { const on = l.s[k]; if (p < on + 0.4) return on >= l.T ? 1 : Math.min(1, p / 0.15, p < on ? 1 : 1 - (p - on) / 0.4); p -= on + (l.s[k + 1] || 0); if (p < 0) return 0; } return 0; };
+  const landPath = (c, at) => { for (const poly of land) for (const ring of poly) { for (let i = 0; i < ring.length; i += 2) { const [x, y] = at(ring[i], ring[i + 1]); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath(); } };
   function drawLights(now) {
     requestAnimationFrame(drawLights);
     if (!lights.length || document.hidden) return;
     if (lightCv.width !== mapCv.width || lightCv.height !== mapCv.height) { lightCv.width = mapCv.width; lightCv.height = mapCv.height; }
-    const dpr = devicePixelRatio || 1, c = lightCv.getContext('2d'), at = frame(), t = now / 1000, R = 7 * dpr;
+    const dpr = devicePixelRatio || 1, c = lightCv.getContext('2d'), at = frame(), t = now / 1000, R = 26 * dpr;
     c.clearRect(0, 0, lightCv.width, lightCv.height);
     for (const l of lights) {
-      const [x, y] = at(l.lo, l.la), rgb = LIGHT_RGB[l.c] || LIGHT_RGB.white, lit = litAt(l, t);
-      if (lit) { const g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `rgb(${rgb} / .9)`); g.addColorStop(1, `rgb(${rgb} / 0)`); c.fillStyle = g; c.fillRect(x - R, y - R, 2 * R, 2 * R); }
-      c.fillStyle = `rgb(${rgb} / ${lit ? 1 : 0.2})`; c.beginPath(); c.arc(x, y, 1.6 * dpr, 0, 2 * Math.PI); c.fill();
+      const [x, y] = at(l.lo, l.la), rgb = LIGHT_RGB[l.c] || LIGHT_RGB.white, v = litAt(l, t);
+      if (v > 0.01) { const g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `rgb(${rgb} / ${0.42 * v})`); g.addColorStop(0.35, `rgb(${rgb} / ${0.12 * v})`); g.addColorStop(1, `rgb(${rgb} / 0)`); c.fillStyle = g; c.fillRect(x - R, y - R, 2 * R, 2 * R); }
     }
+    if (land) { c.globalCompositeOperation = 'destination-out'; c.beginPath(); landPath(c, at); c.fill('evenodd'); c.globalCompositeOperation = 'source-over'; }
   }
   requestAnimationFrame(drawLights);
   // the Salish Sea at Natural Earth 1:10m (salish.json, cut from world-atlas), the six hydrophones as points
@@ -403,6 +410,7 @@
     mapCv.width = Math.round(r.width * dpr); mapCv.height = Math.round(r.height * dpr);
     const c = mapCv.getContext('2d'), at = frame();
     c.clearRect(0, 0, mapCv.width, mapCv.height);
+    if (land) { c.fillStyle = 'rgb(255 255 255 / .045)'; c.beginPath(); landPath(c, at); c.fill('evenodd'); }
     if (coast) {
       c.strokeStyle = 'rgb(220 230 255 / .6)'; c.lineWidth = 1.3 * dpr; c.lineJoin = 'round';
       for (const l of coast.lines) { c.beginPath(); for (let i = 0; i < l.length; i += 2) { const [x, y] = at(l[i], l[i + 1]); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
@@ -655,7 +663,7 @@
   const lay = createPresentLayout({
     title: 'Seaside',
     sub: 'Underwater microphones and shortwave radios on the coast between Seattle and Vancouver, granulated live.',
-    desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a swarm, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live. The lighthouses blink in their charted rhythms, from OpenStreetMap.',
+    desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a swarm, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live. The lighthouses blink in their charted rhythms, from OpenStreetMap, over Natural Earth land.',
     main: null, actions: [row], patch: pb.el, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
   });
   // the one thing to know about the map, under the line
