@@ -11,6 +11,9 @@
   .prl .prl-head h1 { color: var(--dim2); }   /* as Experiment #2 */
   /* legible over the spectrogram: light words with a dark glow, the picked hydrophone solid */
   .prl .prl-head h1, .prl .prl-head p, .prl-eye { text-shadow: 0 0 18px rgb(0 0 12 / .95), 0 0 6px rgb(0 0 12 / .9), 0 1px 2px #000; }
+  /* over the spectrogram: the knobs' circles light, the invisible hand's button without its dark disc */
+  .hy-row .pos-knob-track { stroke: rgb(255 255 255 / .45); }
+  .hy-row .pos-knob-hand { background: transparent; box-shadow: none; }
   .hy-row:has(.pos-knob) { flex-wrap: nowrap; align-items: center; }
   .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
   .hy-row button.hy-start { width: 72px; height: 72px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
@@ -28,7 +31,9 @@
   body.prl-open .hy-marks { filter: brightness(.12); }
   /* the map (the arunadal talk's drift map, Natural Earth) over the spectrogram and under the words: the picked
      hydrophone glows, a click near one picks it */
-  .hy-map { position: fixed; right: 0; top: 0; width: 62vw; height: 100vh; height: 100dvh; z-index: 11; display: block; cursor: pointer; transition: filter 1.2s; }
+  .hy-map { position: fixed; right: 0; top: 0; width: 62vw; height: 100vh; height: 100dvh; z-index: 11; display: block; cursor: pointer; transition: filter 1.2s, opacity .5s; }
+  /* while a knob turns, the map steps back */
+  .hy-map.hy-dim { opacity: .3; }
   body.prl-open .hy-map { filter: brightness(.12); }
   .hy-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
   .hy-row .pos-choice-seg { height: auto; }
@@ -464,7 +469,7 @@
   // of two to four grains, octave and fifth leaps, flung across the stereo field
   const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, m, c: Math.max(0, (m - 0.25) / 0.75) });
   const granK = createKnob({ label: 'granulator', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'off at 0, sparse and slow up to a fast swarm',
-    onInput: (v) => { gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); } });
+    onInput: (v) => { dimMap(); gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); } });
   // with the granulator on, the live hydrophone drops to a trace under the grains
   const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); radioSet(); };
   // FILTER, a knob: 0 is open; turning up lowers a lowpass on everything, sweeps it slowly wider and makes it ring
@@ -476,9 +481,10 @@
     fxDepth.gain.setTargetAtTime(fxOn ? (2400 * (1 - k) + 750 * k) * Math.min(1, 3 * k) : 0, t, 0.3);
   }
   const fxK = createKnob({ label: 'filter', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'open at 0, a slow ringing sweep turned up',
-    onInput: (v) => { fxOn = v > 0; fxAmt = v / 100; fxSet(); } });
+    onInput: (v) => { dimMap(); fxOn = v > 0; fxAmt = v / 100; fxSet(); } });
   // RADIO, a knob: 0 is off (no receiver is opened); up, three AM stations from the two receivers, louder; past half,
   // each voice drifts off its station by up to 40 kHz and back, through the whistles between stations
+  function dimMap() { mapCv.classList.add('hy-dim'); clearTimeout(dimMap.t); dimMap.t = setTimeout(() => mapCv.classList.remove('hy-dim'), 1200); }
   const radio = { level: 0, voices: [], links: [], t0: 0 };
   function radioSet() {
     if (radioOut && ctx) radioOut.gain.setTargetAtTime(radio.level * (gran.on ? 0.25 : 0.9), ctx.currentTime, 0.2);
@@ -504,7 +510,7 @@
   }, 250);
   addEventListener('pagehide', radioClose);
   const radioK = createKnob({ label: 'radio', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'AM radio from receivers by the Sound: off at 0, past half it drifts between stations',
-    onInput: (v) => { radio.level = v / 100; if (v > 0 && playing) radioOpen(); if (v === 0) radioClose(); radioSet(); } });
+    onInput: (v) => { dimMap(); radio.level = v / 100; if (v > 0 && playing) radioOpen(); if (v === 0) radioClose(); radioSet(); } });
   row.append(granK.el, fxK.el, radioK.el);
 
   const g2 = cv.getContext('2d', { alpha: false });
