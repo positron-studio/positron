@@ -11,6 +11,9 @@
   .prl .prl-head h1 { font-size: clamp(40px, 6.2vw, 104px); line-height: 1.05; letter-spacing: -0.03em; white-space: pre; }
   .prl .prl-head p { max-width: 44ch; }
   .prl .prl-head p.pp-with { margin-top: 1.2em; color: var(--dim2); }
+  /* the USB camera is the slide's ground, dimmed so the words stay legible */
+  .pp-cam { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 10; object-fit: cover; background: #000; filter: brightness(.45) saturate(.8); transition: filter 1.2s; pointer-events: none; }
+  body.prl-open .pp-cam { filter: brightness(.12); }
 </style>
 
 <script type="module">
@@ -23,8 +26,27 @@
   // the front page's own title (demo/shell/hero.mjs), its full stop in the accent as there
   const lay = createPresentLayout({ title: HERO.head.replace(/\.$/, '').replace(' everything', '\neverything'), sub: HERO.line, main: null, pages: ROUNDTABLE });
   const sub = document.querySelector('.prl-head p');
-  if (sub) { const w = document.createElement('p'); w.className = 'pp-with'; w.textContent = 'In collaboration with Estonian Centre of Contemporary Music, V2in Radio and Kyiv Contemporary Music Days'; sub.after(w); }
+  if (sub) { const w = document.createElement('p'); w.className = 'pp-with'; w.textContent = 'In collaboration with Estonian Centre of Contemporary Music, Tallinn 1965 Studio, V2IN Radio and Kyiv Contemporary Music Days'; sub.after(w); }
   const h1 = document.querySelector('.prl-head h1'); if (h1) { const dot = document.createElement('b'); dot.textContent = '.'; dot.style.color = 'var(--hi)'; h1.append(dot); }
+  // the camera behind the title: the first one that is not the laptop's own (a USB camera), or ?cam=<part of its name>
+  const cam = document.createElement('video'); cam.className = 'pp-cam'; cam.muted = true; cam.playsInline = true; cam.autoplay = true;
+  document.body.prepend(cam);
+  const BUILTIN = /facetime|built-in|desk view|iphone|continuity|virtual/i;
+  (async () => {
+    try {
+      let s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      const want = new URLSearchParams(location.search).get('cam');
+      const vids = (await navigator.mediaDevices.enumerateDevices()).filter((v) => v.kind === 'videoinput');
+      const pick = want ? vids.find((v) => v.label.toLowerCase().includes(want.toLowerCase())) : vids.find((v) => !BUILTIN.test(v.label));
+      if (pick && pick.deviceId !== s.getVideoTracks()[0].getSettings().deviceId) {
+        s.getTracks().forEach((t) => t.stop());
+        s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: pick.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      }
+      cam.srcObject = s;
+      d.log('camera ' + (s.getVideoTracks()[0].label || '?'));
+      addEventListener('pagehide', () => s.getTracks().forEach((t) => t.stop()));
+    } catch (e) { d.log('no camera: ' + e.message); }
+  })();
   window.__demo.how = lay.setHow;
   window.__demo.raid = () => lay.keys.raid();
   d.ready();

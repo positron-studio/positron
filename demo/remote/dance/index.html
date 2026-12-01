@@ -17,6 +17,8 @@
   .dn-link { font: 13px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
   /* on the slide the tube is centred in its space, both ways */
   .prl-main:has(> .dn-tube) { justify-items: center; align-items: center; }
+  /* portrait sits at the top of the slide, level with the title */
+  .prl-main.dn-port:has(> .dn-tube) { align-items: start; }
   /* Rack's window, under the slide's controls */
   .dn-rackshot { display: block; width: 100%; margin-top: 20px; object-fit: contain; background: #000; border-radius: 4px; }
   /* the slide's title is the experiment's number, dim */
@@ -683,10 +685,10 @@
   const BULGE = 0.075;
   const tube = el('div', 'dn-tube'); tube.style.position = 'relative';
   if (PRESENT) Object.assign(tube.style, { aspectRatio: '4 / 3', background: '#000' });
-  let turning = false;
+  let turning = false, linesOut = false, lineA = 1;   // the strings fade out on the way out of a turn and back in on the way back
   async function turn(land) {
     if (turning || land === TW > TH) return;
-    turning = true;
+    turning = true; linesOut = true;
     const dir = land ? -1 : 1;
     // out: a quarter turn and a little smaller; the tube takes its new shape; in: the last few degrees settle back
     const out = tube.animate([{ transform: "rotate(0deg) scale(1)" }, { transform: `rotate(${90 * dir}deg) scale(0.8)` }],
@@ -694,6 +696,7 @@
     await out.finished.catch(() => {});
     orient(land);
     if (PRESENT) sizeTube(land);
+    linesOut = false;
     const back = tube.animate([{ transform: `rotate(${-12 * dir}deg) scale(0.9)` }, { transform: "rotate(0deg) scale(1)" }],
       { duration: 550, easing: "ease-out" });
     out.cancel();
@@ -778,7 +781,7 @@
     framesIn = 0;
     panel?.el.querySelector('.pos-vp-stage')?.style.setProperty('--vp-aspect', land ? '4 / 3' : '3 / 4');
     panel?.el.classList.toggle('dn-portrait', !land);
-    document.querySelector('.prl-main')?.style.setProperty('--prl-aspect', land ? '4 / 3' : '3 / 4');
+    document.querySelector('.prl-main')?.style.setProperty('--prl-aspect', land ? '4 / 3' : '3 / 4'); document.querySelector('.prl-main')?.classList.toggle('dn-port', !land);
   }
   const U = Object.fromEntries(['t', 'last', 'gain', 'sag', 'decay', 'mag', 'rip', 'hb', 'burn', 'rk', 'ab'].map((n) => [n, gl.getUniformLocation(beam, n)]));
   const uGlassT = gl.getUniformLocation(glass, 't'), uGlassAsp = gl.getUniformLocation(glass, 'asp'), uAsp = gl.getUniformLocation(beam, 'asp');
@@ -866,7 +869,9 @@
     // the strings: thin and still; a pointer near one whitens the part of it nearby, falling off along the string, and the
     // white fades behind it (about 0.6 s); plucked, a string shivers and settles
     const y0 = TH * 0.14, y1 = TH * 0.86, fade = Math.exp(-Math.min(100, now - (glowAt || now)) / 600);
+    lineA += ((linesOut ? 0 : 1) - lineA) * (1 - Math.exp(-Math.min(100, now - (glowAt || now)) / 140));
     glowAt = now;
+    tctx.globalAlpha = lineA;
     for (let s = 0; s < NS; s++) {
       const gs = glow[s], sx = strX(s);
       for (let i = 0; i < SEG; i++) gs[i] *= fade;
@@ -902,6 +907,7 @@
       }
       tctx.fillStyle = line; tctx.fill(path);
     }
+    tctx.globalAlpha = 1;
     showFrame(now);
     vals.set('chord', chordNow()[0]); vals.set('people', String(new Set([...pointers.keys()].map((k) => k.slice(0, -1))).size));
   }
