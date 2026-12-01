@@ -81,6 +81,8 @@
     { short: 'Lab', name: 'Orcasound Lab', node: 'rpi_orcasound_lab', lat: 48.5583, lon: -123.1736 },
     { short: 'Bush', name: 'Bush Point', node: 'rpi_bush_point', lat: 48.0337, lon: -122.604 },
     { short: 'North', name: 'North San Juan Channel', node: 'rpi_north_sjc', lat: 48.5913, lon: -123.0588 },
+    // hidden on Orcasound's own site (visible: false in its feed list, 2026-12-01) and recording that day
+    { short: 'Robinson', name: 'Point Robinson', node: 'rpi_point_robinson', lat: 47.388383, lon: -122.37267 },
   ];
   const RATES = [0.5, 0.667, 0.75, 1, 1.25, 1.5, 2, 3];
   const KEYS = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k'];
@@ -365,7 +367,9 @@
       c.fillStyle = lit ? '#fff' : 'rgb(200 215 255 / .7)';
       // Andrews Bay sits beside Orcasound Lab: its name goes to the left
       const left = o.short === 'Andrews'; c.textAlign = left ? 'right' : 'left';
-      const tx = x + (left ? -12 : 12) * dpr, ty = y + (left ? 8 * dpr : 0), tw = c.measureText(o.name).width;
+      // North San Juan Channel sits just above Orcasound Lab: one name lifted, the other lowered
+      const dy = { North: -9, Lab: 7 }[o.short] || 0;
+      const tx = x + (left ? -12 : 12) * dpr, ty = y + (left ? 8 : dy) * dpr, tw = c.measureText(o.name).width;
       c.fillText(o.name, tx, ty);
       labelBox[i] = [left ? tx - tw : tx, ty - 10 * dpr, tw, 20 * dpr];
       c.textAlign = 'left';
