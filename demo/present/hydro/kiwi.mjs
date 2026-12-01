@@ -8,9 +8,10 @@
  * @param {object} o
  * @param {string} o.id             the receiver's number on the kiwisdr.com proxy, `21088`
  * @param {number} o.khz            the frequency to tune, in kHz
+ * @param {string} [o.mode]         `am`, or `usb` for a carrier heard as a tone
  * @param {(s:string, cls?:string)=>void} [o.log]
  */
-export function kiwiVoice(ctx, out, { id, khz, log = () => {} }) {
+export function kiwiVoice(ctx, out, { id, khz, mode = 'am', log = () => {} }) {
   const host = `${id}.proxy2.kiwisdr.com:8073`;
   // the receivers speak plain ws on :8073 only: an http page goes direct, an https one through the site's relay
   const ws = new WebSocket(location.protocol === 'https:' ? `wss://${location.host}/kiwi/${id}/${Date.now()}/SND` : `ws://${host}/kiwi/${Date.now()}/SND`);
@@ -18,7 +19,8 @@ export function kiwiVoice(ctx, out, { id, khz, log = () => {} }) {
   const gain = ctx.createGain(); gain.gain.value = 1; gain.connect(out);
   let rate = 12000, acked = false, at = 0, alive = 0, closed = false, frames = 0, tuned = khz;
   const send = (s) => { if (ws.readyState === 1) ws.send(s); };
-  const tune = (k) => { tuned = k; send(`SET mod=am low_cut=-4500 high_cut=4500 freq=${k.toFixed(3)}`); };
+  // am for a station with its own audio (WWV); usb tuned 1 kHz low for a bare carrier or keying, heard as a 1 kHz tone
+  const tune = (k) => { tuned = k; send(mode === 'usb' ? `SET mod=usb low_cut=300 high_cut=2700 freq=${(k - 1).toFixed(3)}` : `SET mod=am low_cut=-4500 high_cut=4500 freq=${k.toFixed(3)}`); };
   ws.onopen = () => {
     send('SET auth t=kiwi p=#');
     send('SET ident_user=positron');

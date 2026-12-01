@@ -17,7 +17,7 @@
   .hy-row:has(.pos-knob) { flex-wrap: nowrap; align-items: center; }
   .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
   .hy-row button.hy-start { width: 72px; height: 72px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-  .prl .prl-head p.hy-hint { margin-top: .5em; color: var(--dim); font-size: .85em; }
+  .prl .prl-head p.hy-hint { margin: 1em 0 1.4em; color: var(--dim); font-size: .85em; }
   .hy-stage { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
   /* the keys and their bar one panel, as wide as the keys */
   .hy-stage .pos-glue { width: fit-content; max-width: 100%; overflow-x: auto; }
@@ -75,8 +75,8 @@
   // survey scripts): an aviation beacon keying its Morse name, keyed bursts, three steady data carriers, the WWV time
   // station; anything that moved like speech or music was dropped. West Seattle's two were not checked on that receiver.
   const RADIO = [
-    { kiwi: 1, khz: 381.9, call: 'beacon' }, { kiwi: 1, khz: 9334.7, call: 'Morse' }, { kiwi: 1, khz: 11129.2, call: 'data' }, { kiwi: 1, khz: 10000, call: 'WWV' },
-    { kiwi: 0, khz: 4161, call: 'data' }, { kiwi: 0, khz: 10609.1, call: 'carrier' },
+    { kiwi: 1, khz: 381.9, call: 'beacon', mode: 'usb' }, { kiwi: 1, khz: 9334.7, call: 'Morse', mode: 'usb' }, { kiwi: 1, khz: 11129.2, call: 'data', mode: 'usb' }, { kiwi: 1, khz: 10000, call: 'WWV' },
+    { kiwi: 0, khz: 4161, call: 'data', mode: 'usb' }, { kiwi: 0, khz: 10609.1, call: 'carrier', mode: 'usb' },
   ];
   const ORCAS = [
     { short: 'Townsend', name: 'Port Townsend', node: 'rpi_port_townsend', lat: 48.1357, lon: -122.7606 },
@@ -226,7 +226,7 @@
     if (streams.has(id) || !playing) return;
     const i = +id.slice(1);
     if (id[0] === 'k') {
-      const k = KIWIS[i], voices = RADIO.filter((r) => r.kiwi === i).map((r) => Object.assign(kiwiVoice(ctx, radioBus, { id: k.id, khz: r.khz, log: d.log }), r));
+      const k = KIWIS[i], voices = RADIO.filter((r) => r.kiwi === i).map((r) => Object.assign(kiwiVoice(ctx, radioBus, { id: k.id, khz: r.khz, mode: r.mode, log: d.log }), r));
       const l = bay.link(`kiwi:${k.short}:audio-out`, 'web:ring:audio-in', [], { site: 'web', consent: true, via: 'websocket' });
       for (const v of voices) watchLevel(id + v.khz, v.gain);
       streams.set(id, { calls: voices.map((v) => v.call), close() { for (const v of voices) { unwatch(id + v.khz); v.close(); } if (l.ok) bay.unlink(l.id); } });
@@ -287,6 +287,14 @@
     streams.delete(id); st.close(); pb.refresh(); drawMap();
   }
   // a click on the map switches a station on or off, playing or not
+  // a click plays that station alone (or stops it when it already plays alone); shift+click adds or removes it
+  function pick(id, add) {
+    if (add) return toggle(id);
+    const alone = on.has(id) && on.size === 1;
+    for (const o of [...on]) { on.delete(o); closeStation(o); }
+    if (!alone) { on.add(id); openStation(id); }
+    drawMap();
+  }
   function toggle(id) {
     if (on.has(id)) { on.delete(id); closeStation(id); } else { on.add(id); openStation(id); }
     drawMap();
@@ -384,11 +392,11 @@
   mapCv.addEventListener('click', (e) => {
     const r = mapCv.getBoundingClientRect(), k = mapCv.width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k, at = frame();
     const inBox = (b) => b && x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
-    const kh = kiwiBox.findIndex(inBox); if (kh >= 0) return toggle('k' + kh);
-    const hh = labelBox.findIndex(inBox); if (hh >= 0) return toggle('h' + hh);
+    const kh = kiwiBox.findIndex(inBox); if (kh >= 0) return pick('k' + kh, e.shiftKey);
+    const hh = labelBox.findIndex(inBox); if (hh >= 0) return pick('h' + hh, e.shiftKey);
     let best = null, bd = Infinity;
     for (const [list, p] of [[ORCAS, 'h'], [KIWIS, 'k']]) list.forEach((o, i) => { const [px, py] = at(o.lon, o.lat); const dd = Math.hypot(px - x, py - y); if (dd < bd) { bd = dd; best = p + i; } });
-    if (best && bd < 40 * k) toggle(best);
+    if (best && bd < 40 * k) pick(best, e.shiftKey);
   });
   // a word, start or stop, at the kit's size
   // start and stop: one large icon, no word
@@ -519,7 +527,7 @@
   const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); radioSet(); };
   // FILTER, a band-pass in two knobs: WIDTH 0 is no filter at all, turning it up narrows the band to a ringing
   // sliver; FREQ moves the band from 60 Hz to 8 kHz. The spectrogram listens through the same band.
-  let fxW = 0, fxF = 0.5;
+  let fxW = 0, fxF = 1;   // the band starts at the top, so turning WIDTH up first is heard at once
   const fxHz = () => 60 * (8000 / 60) ** fxF, fxQ = () => 0.5 + 24 * fxW ** 2;
   function fxSet() {
     if (!fx) return;
@@ -528,7 +536,7 @@
   }
   const fxWK = createKnob({ label: 'width', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, travel: 520, title: 'no filter at 0, a narrower band turned up',
     onInput: (v) => { dimMap(); fxW = v / 100; fxOn = v > 0; fxSet(); } });
-  const fxFK = createKnob({ label: 'freq', min: 0, max: 100, step: 1, value: 50, hand: true, travel: 520, format: (n) => { const h = 60 * (8000 / 60) ** (n / 100); return h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz'; },
+  const fxFK = createKnob({ label: 'freq', min: 0, max: 100, step: 1, value: 100, hand: true, travel: 520, format: (n) => { const h = 60 * (8000 / 60) ** (n / 100); return h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz'; },
     title: 'where the band sits, 60 Hz to 8 kHz', onInput: (v) => { dimMap(); fxF = v / 100; fxSet(); } });
   function dimMap() {}   // the map is faint unless hovered (CSS), so a knob needs nothing more
   // the radio under the hydrophones, and under the grains while the granulator plays
@@ -597,7 +605,7 @@
     main: null, actions: [row], patch: pb.el, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
   });
   // the one thing to know about the map, under the line
-  { const sub = document.querySelector('.prl-head p'); if (sub) { const h = document.createElement('p'); h.className = 'hy-hint'; h.textContent = 'Toggle stations on the map to play them separately or together.'; sub.after(h); } }
+  { const sub = document.querySelector('.prl-head p'); if (sub) { const h = document.createElement('p'); h.className = 'hy-hint'; h.textContent = 'Click a station on the map to hear it, shift+click to hear several together.'; sub.after(h); } }
 
   Object.assign(window.__demo, {
     how: lay.setHow,
