@@ -1,23 +1,50 @@
 // /kiwi/<receiver>/<ts>/<SND|W/F>: a public KiwiSDR receiver for an https page. The receivers answer plain
-// ws:// on port 8073 only, which an https page may not open, and a Worker's fetch() cannot reach port 8073,
-// so this opens a raw TCP socket (connect(), any port) and speaks the WebSocket client side by hand.
-// Only the kiwisdr.com proxy's numbered receivers are reachable, so this is never an open proxy.
+// ws:// on their own port, which an https page may not open, and a Worker's fetch() cannot reach those ports
+// (positron-kiwi tried and passed 0 frames), so this opens a raw TCP socket and speaks WebSocket by hand.
+// <receiver> is a kiwisdr.com proxy number (/radio/seaside/) or a host:port listed for /radio/world/, so this
+// is never an open proxy. /kiwi/mic?u= hands a listed plain-http microphone to an https page the same way.
 import { connect } from 'cloudflare:sockets';
+import sources from '../../../demo/radio/world/sources.json';
 
-const ROUTE = /^\/kiwi\/(\d{3,6})\/(\d{1,16})\/(SND|W\/F)$/;
+const ROUTE = /^\/kiwi\/([\w.-]+(?::\d{2,5})?)\/(\d{1,16})\/(SND|W\/F)$/;
+const LISTED = new Set(sources.kiwis.map((k) => new URL(k.url).host));
+const MICS = new Set(sources.mics.map((m) => m.url).filter((u) => u.startsWith('http:')));
 const enc = new TextEncoder();
 
-export function isKiwi(url) { return ROUTE.test(url.pathname); }
+export function isKiwi(url) { return url.pathname === '/kiwi/mic' || ROUTE.test(url.pathname); }
+
+// the kiwisdr.com proxy answers ws on proxy2 only; proxy. redirects there, which a raw socket would not follow
+function receiver(rx) {
+  if (/^\d{3,6}$/.test(rx)) return { hostname: `${rx}.proxy2.kiwisdr.com`, port: 8073 };
+  if (!LISTED.has(rx)) return null;
+  const [h, p] = rx.split(':');
+  return { hostname: h.replace(/\.proxy\.kiwisdr\.com$/, '.proxy2.kiwisdr.com'), port: +p || 80 };
+}
+
+async function mic(url) {
+  const u = url.searchParams.get('u') || '';
+  if (!MICS.has(u)) return new Response('not a listed microphone\n', { status: 403 });
+  let up;
+  try { up = await fetch(u, { headers: { 'User-Agent': 'positron.studio mic pass-through' } }); } catch (e) { return new Response(`microphone did not answer: ${e.message}\n`, { status: 502 }); }
+  if (up.status >= 300 || !up.body) return new Response(`microphone answered ${up.status}\n`, { status: 502 });
+  const h = new Headers({ 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
+  const type = up.headers.get('content-type');
+  if (type) h.set('content-type', type);
+  return new Response(up.body, { headers: h });
+}
 
 export async function kiwi(request, url, ctx) {
-  const [, id, ts, kind] = ROUTE.exec(url.pathname);
+  if (url.pathname === '/kiwi/mic') return mic(url);
+  const [, rx, ts, kind] = ROUTE.exec(url.pathname);
   if (request.headers.get('upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
-  const host = `${id}.proxy2.kiwisdr.com`;
+  const to = receiver(rx);
+  if (!to) return new Response('not a listed receiver', { status: 403 });
+  const host = to.hostname;
   let sock;
-  try { sock = connect({ hostname: host, port: 8073 }); await sock.opened; } catch (e) { return new Response(`receiver unreachable: ${e.message}`, { status: 502 }); }
+  try { sock = connect(to); await sock.opened; } catch (e) { return new Response(`receiver unreachable: ${e.message}`, { status: 502 }); }
   const writer = sock.writable.getWriter(), reader = sock.readable.getReader();
   const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
-  await writer.write(enc.encode(`GET /kiwi/${ts}/${kind} HTTP/1.1\r\nHost: ${host}:8073\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n`
+  await writer.write(enc.encode(`GET /kiwi/${ts}/${kind} HTTP/1.1\r\nHost: ${host}:${to.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n`
     + `Sec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: positron.studio relay\r\n\r\n`));
   // the handshake: read to the blank line, keep whatever came after it as the start of the frames
   let buf = new Uint8Array(0);
