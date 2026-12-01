@@ -12,7 +12,7 @@ export const PAGES = ['/present/studio/', '/present/typist/', '/present/typists/
 /** The synth studies roundtable, 2026-12-01: a page's `pages` option; a stop may carry a query (the dance page's own present mode). */
 // One volume for every slide: keys 1, 2 and 3 (3 is full), remembered across slides. Whatever a page connects to its
 // speakers goes through one gain per AudioContext, so every engine on every slide obeys it without being told.
-const VOLUMES = { 1: 0.2, 2: 0.5, 3: 1 };
+const VOLUMES = { 1: 0.06, 2: 0.25, 3: 1 };
 let volume = 3;
 try { volume = +localStorage.getItem('prl-volume') || 3; } catch { /* no storage */ }
 const masters = new Set(), masterOf = new WeakMap();
