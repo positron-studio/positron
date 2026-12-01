@@ -34,8 +34,9 @@
   .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
   .hy-row button.hy-start { width: 72px; height: 72px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
   .prl .prl-head p.hy-hint { margin: 1em 0 1.4em; color: var(--dim); font-size: .85em; }
-  .prl .prl-head p.hy-morse { margin: -.8em 0 1.4em; color: rgb(255 214 90 / .8); font-size: .85em; font-family: 'JetBrains Mono', monospace; white-space: pre-wrap; }
-  .prl .prl-head p.hy-morse:empty { display: none; }
+  p.hy-morse { margin: -.8em 0 1.4em; color: rgb(255 214 90 / .8); font-size: .85em; font-family: 'JetBrains Mono', monospace; white-space: pre-wrap; }
+  p.hy-morse:empty { display: none; }
+  .pv p.hy-morse { margin: 0 0 20px; }
   .hy-stage { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
   /* the keys and their bar one panel, as wide as the keys */
   .hy-stage .pos-glue { width: fit-content; max-width: 100%; overflow-x: auto; }
@@ -66,6 +67,15 @@
   .hy-row .pos-choice-seg { display: grid; grid-template-columns: repeat(6, 11ch); }
   .hy-row .pos-choice-seg > button { height: var(--ctl-lg); padding: 0 8px; font-size: 13px; width: auto; min-width: 0; }
   .hy-row button.pos-lg[data-glyph="1"] { width: var(--ctl-lg); padding: 0; justify-content: center; }
+  /* off the slide the map is the picture in its box rather than a fixed layer (page-views.mjs puts it in .pv-main) */
+  body:not([data-view="slide"]) .hy-map { position: absolute; inset: 0; top: 0; width: 100%; height: 100%; opacity: 1; -webkit-mask-image: none; mask-image: none; z-index: 1; }
+  body:not([data-view="slide"]) .hy-map.hy-lights { z-index: 2; }
+  body:not([data-view="slide"]) .pv-main { background: transparent; }
+  body[data-view="mobile"] .pv-main { height: 55svh; }
+  .pv-row .pos-knob-track { stroke: rgb(255 255 255 / .45); }
+  .pv-row .pos-knob-hand { background: transparent; box-shadow: none; }
+  /* the slide as presented: start and the three knobs in one row */
+  body .prl .pv-row { flex-wrap: nowrap; }
 </style>
 
 <script type="module">
@@ -74,7 +84,10 @@
   import { icon } from '/shell/icons.mjs';
   import { kiwiVoice } from './kiwi.mjs';
   import { mount } from '/shell/shell.mjs';
-  import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
+  import { ROUNDTABLE } from '/shell/present-layout.mjs';
+  import { checkPage } from '/shell/page-data.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
+  import { renderView } from '/shell/page-views.mjs';
   import { createPatchbay, useMediumColours } from '/shell/patchbay.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { createToggle } from '/shell/toggle.mjs';
@@ -84,7 +97,7 @@
   import { createGlue } from '/shell/glue.mjs';
   import { createIconButton, setIcon } from '/shell/icon-button.mjs';
 
-  const d = mount({ name: 'Seaside', what: '', readout: null, showLog: false, chrome: false });
+  const d = mount({ name: 'seaside', what: '', readout: null, showLog: false, chrome: false });
 
   const ORCA = 'https://audio-orcasound-net.s3.amazonaws.com';
   const HLS_JS = '/proto/flipper/hls.min.js';
@@ -321,16 +334,16 @@
     const alone = on.has(id) && on.size === 1;
     for (const o of [...on]) { on.delete(o); closeStation(o); }
     if (!alone) { on.add(id); openStation(id); }
-    drawMap();
+    drawMap(); viewSync();
   }
   function toggle(id) {
     if (on.has(id)) { on.delete(id); closeStation(id); } else { on.add(id); openStation(id); }
-    drawMap();
+    drawMap(); viewSync();
   }
   async function start() {
     stop();
     playing = true; heardSignal = false; document.body.classList.add('hy-playing');
-    playBtn.set('stop', 'stop'); playBtn.pressed(true);
+    viewSync();
     try { await ensureAudio(); } catch (e) { d.log(e.message, 'bad'); stop(); return; }
     linkUp();
     for (const id of on) openStation(id);
@@ -339,7 +352,7 @@
   function stop() {
     for (const id of [...streams.keys()]) closeStation(id);
     playing = false; sounding = false; document.body.classList.remove('hy-playing');
-    playBtn.set('play', 'start'); playBtn.pressed(false);
+    viewSync();
     linkDown();
   }
   addEventListener('pagehide', stop);
@@ -367,7 +380,9 @@
 
   // ── controls ──
   const mapCv = document.createElement('canvas'); mapCv.className = 'hy-map';
-  document.body.append(mapCv);
+  // the map and its lights in one box: the slide's fixed layer, or the picture box of the desk and phone views
+  const mapBox = document.createElement('div'); mapBox.className = 'hy-mapbox';
+  mapBox.append(mapCv);
   // the lighthouses (lights.json, OpenStreetMap), each blinking in its charted rhythm on a canvas of its own over the map;
   // the land (land.json) is cut out of that canvas, so a light only shows as the sea it lights
   const lightCv = document.createElement('canvas'); lightCv.className = 'hy-map hy-lights';
@@ -460,10 +475,6 @@
   });
   // a word, start or stop, at the kit's size
   // start and stop: one large icon, no word
-  const playBtn = { el: (() => { const b = document.createElement('button'); b.type = 'button'; b.className = 'hy-start'; b.setAttribute('aria-label', 'start'); b.title = 'start'; b.append(icon('play', { size: 30 })); return b; })(),
-    set(_i, l) { const on = l === 'stop'; this.el.replaceChildren(icon(on ? 'stop' : 'play', { size: 30 })); this.el.setAttribute('aria-label', on ? 'stop' : 'start'); this.el.title = on ? 'stop' : 'start'; }, pressed() {} };
-  playBtn.el.onclick = () => (playing ? stop() : start());
-  const row = document.createElement('div'); row.className = 'hy-row';
   // the granulator, played by four knobs: density (grains a second), size (each grain's length), reach (how far back in
   // the last 8 s grains are taken from) and pitch (how many octaves either side a grain may land); Hann shaped, spread
   // across the stereo field, through the keys' delay
@@ -565,7 +576,6 @@
   }, 5);
   const rhyT = createToggle({ label: 'rhythm', checked: true, title: 'grains on a 16th grid at 120 BPM, or free', onChange: (on) => { gran.rhythm = on; } });
   const knobRow = document.createElement('div'); knobRow.className = 'hy-row';
-  row.append(playBtn.el);
 
   // ── the picture: a spectrogram scrolling left, newest on the right, low at the bottom, in the dance page's blues;
   // a key marks where its slice starts. The kit keyboard under it plays the slice at each key's pitch. ──
@@ -581,8 +591,7 @@
   // half pace) to a swarm (four players, short grains, double pace); past half, c grows to 1: off-grid hits, ratchets
   // of two to four grains, octave and fifth leaps, flung across the stereo field
   const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, m, c: Math.max(0, (m - 0.25) / 0.75) });
-  const granK = createKnob({ label: 'granulator', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, travel: 520, title: 'off at 0, sparse and slow up to a fast swarm',
-    onInput: (v) => { dimMap(); gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); } });
+  const setGran = (v) => { gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); };
   // with the granulator on, the live hydrophone drops to a trace under the grains
   const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); radioSet(); };
   // FILTER, a band-pass in two knobs: WIDTH 0 is no filter at all, turning it up narrows the band to a ringing
@@ -594,14 +603,11 @@
     const t = ctx.currentTime;
     for (const f of [fx, anF]) { f.type = fxOn ? 'bandpass' : 'allpass'; f.frequency.setTargetAtTime(fxHz(), t, 0.08); f.Q.setTargetAtTime(fxOn ? fxQ() : 0.7, t, 0.08); }
   }
-  const fxWK = createKnob({ label: 'width', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, travel: 520, title: 'no filter at 0, a narrower band turned up',
-    onInput: (v) => { dimMap(); fxW = v / 100; fxOn = v > 0; fxSet(); } });
-  const fxFK = createKnob({ label: 'freq', min: 0, max: 100, step: 1, value: 100, hand: true, travel: 520, format: (n) => { const h = 60 * (8000 / 60) ** (n / 100); return h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz'; },
-    title: 'where the band sits, 60 Hz to 8 kHz', onInput: (v) => { dimMap(); fxF = v / 100; fxSet(); } });
-  function dimMap() {}   // the map is faint unless hovered (CSS), so a knob needs nothing more
+  const setWidth = (v) => { fxW = v / 100; fxOn = v > 0; fxSet(); };
+  const setFreq = (v) => { fxF = v / 100; fxSet(); };
+  const freqText = (n) => { const h = 60 * (8000 / 60) ** (n / 100); return h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz'; };
   // the radio under the hydrophones, and under the grains while the granulator plays
   function radioSet() { if (radioOut && ctx) radioOut.gain.setTargetAtTime(gran.on ? 0.15 : 0.6, ctx.currentTime, 0.2); }
-  row.append(fxFK.el, fxWK.el, granK.el);
 
   const g2 = cv.getContext('2d', { alpha: false });
   const TONE = [[20, 23, 44], [52, 64, 120], [120, 140, 200], [190, 205, 245]];
@@ -658,17 +664,54 @@
     e.stopImmediatePropagation(); e.preventDefault();
     fadeThen(() => lay.go(b.getAttribute('aria-label') === 'next' ? 1 : -1));
   }, true);
-  const lay = createPresentLayout({
-    title: 'Seaside',
-    sub: 'Underwater microphones and a shortwave radio on the coast between Seattle and Vancouver, granulated live.',
-    desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a swarm, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live. The lighthouses blink in their charted rhythms, from OpenStreetMap, over Natural Earth land.',
-    main: null, actions: [row], patch: pb.el, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
+  // ── the page as data, drawn by the view the device and the full screen button choose (page-views.mjs) ──
+  const PAGE = checkPage({
+    id: 'seaside',
+    words: {
+      title: 'Seaside',
+      sub: 'Underwater microphones and a shortwave radio on the coast between Seattle and Vancouver, granulated live.',
+      hint: 'Click stations on the map to add them together, shift+click to hear one alone.',
+      desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a swarm, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live. The lighthouses blink in their charted rhythms, from OpenStreetMap, over Natural Earth land.',
+    },
+    sources: [...ORCAS.map((o, i) => ({ id: 'h' + i, label: o.name })), ...KIWIS.map((k, i) => ({ id: 'k' + i, label: k.name.replace(/ SDR$/, ' radio') }))],
+    actions: [{ id: 'start', label: 'start', kind: 'latch', icon: ['play', 'stop'], primary: true }],
+    params: [
+      { id: 'freq', label: 'freq', type: 'abs', min: 0, max: 100, step: 1, def: 100, format: freqText, title: 'where the band sits, 60 Hz to 8 kHz' },
+      { id: 'width', label: 'width', type: 'abs', min: 0, max: 100, step: 1, def: 0, unit: '%', title: 'no filter at 0, a narrower band turned up' },
+      { id: 'granulator', label: 'granulator', type: 'abs', min: 0, max: 100, step: 1, def: 0, unit: '%', title: 'off at 0, sparse and slow up to a fast swarm' },
+    ],
+    picks: { solo: true },
   });
-  // the one thing to know about the map, under the line
-  { const sub = document.querySelector('.prl-head p'); if (sub) { const h = document.createElement('p'); h.className = 'hy-hint'; h.textContent = 'Click stations on the map to add them together, shift+click to hear one alone.'; sub.after(h); morseLine = document.createElement('p'); morseLine.className = 'hy-morse'; h.after(morseLine); } }
+  const SETTERS = { freq: setFreq, width: setWidth, granulator: setGran };
+  const state = { params: { freq: 100, width: 0, granulator: 0 }, sources: {}, actions: { start: false } };
+  // the views read state; the engine's own sets (on, playing) are the truth, copied in before every redraw
+  const readState = () => { for (const s of PAGE.sources) state.sources[s.id] = on.has(s.id); state.actions.start = playing; };
+  let view = null, lay = { how: () => false, setHow: () => {}, go: () => {} };
+  function viewSync() { if (!view) return; readState(); view.sync(); }
+  const viewCtx = () => ({
+    state, patch: pb.el, chooser, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
+    main: chooser.view() === 'slide' ? null : mapBox,
+    set(id, v) { state.params[id] = v; SETTERS[id](v); },
+    act(id) { if (id === 'start') (playing ? stop() : start()); },
+    pick(id, want, solo) { if (solo) pick(id, true); else if (want !== on.has(id)) toggle(id); },
+  });
+  function show(v) {
+    view?.destroy();
+    readState();
+    view = renderView(v, PAGE, { ...viewCtx(), main: v === 'slide' ? null : mapBox });
+    lay = view;
+    if (v === 'slide') document.body.append(mapBox);
+    // the decoded Morse under the hint, or under the line below the title on a phone
+    if (!morseLine) { morseLine = document.createElement('p'); morseLine.className = 'hy-morse'; }
+    document.querySelector('.pv-hint, .pv-sub, .prl-head > p')?.after(morseLine);
+    morseShow();
+    requestAnimationFrame(drawMap);
+  }
+  const chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
 
   Object.assign(window.__demo, {
-    how: lay.setHow,
+    how: (on) => lay.setHow(on), view: () => document.body.dataset.view,
     hydro: { playing: () => [...streams.keys()],
       morse: () => Object.fromEntries([...streams.values()].flatMap((st) => (st.voices || []).filter((v) => v.morse).map((v) => [v.khz, v.text()]))), filled: () => (ctx ? ringFilled / ctx.sampleRate : 0), heard: () => heardSignal,
       fired: () => fired, gran: () => gran.on, filter: () => (fxOn ? { hz: Math.round(fxHz()), q: +fxQ().toFixed(2) } : null), toggle, links: () => linkIds.length, fire, start, stop },
