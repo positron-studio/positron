@@ -28,13 +28,14 @@ export function createPresentKeys({ prev = () => {}, next = () => {}, escape = (
   /** A raid from a source (`{ on, since }` or null): Esc keeps it hidden until it ends. */
   const setRaid = (r) => { if (!r?.on) raidOff = false; if (!raidOff) kyiv.set(r); };
   const simulate = () => { raidOff = false; kyiv.set(kyiv.raid().on ? null : simulated()); };
-  addEventListener('keydown', (e) => {
+  const onKey = (e) => {
     if (e.target.closest?.('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === 'ArrowLeft') prev();
     else if (e.key === 'ArrowRight') next();
     else if (e.key === 'Escape') { if (kyiv.raid().on) { raidOff = true; kyiv.set(null); } else escape(); }
     else if (e.key === 'r' || e.key === 'R') simulate();
-  });
+  };
+  addEventListener('keydown', onKey);
   if (new URLSearchParams(location.search).get('raid') === '1') kyiv.set(simulated());
-  return { raid: () => kyiv.raid(), setRaid, simulate };
+  return { raid: () => kyiv.raid(), setRaid, simulate, destroy: () => { removeEventListener('keydown', onKey); kyiv.el.remove(); } };
 }

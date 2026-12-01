@@ -155,11 +155,12 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   const volTag = el('div', 'prl-vol');
   document.body.append(volTag);
-  addEventListener('keydown', (e) => {
+  const onVol = (e) => {
     if (!(e.key in VOLUMES) || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, [contenteditable]')) return;
     setVolume(+e.key);
     volTag.textContent = `volume ${e.key}`; volTag.classList.add('on'); clearTimeout(volTag.t); volTag.t = setTimeout(() => volTag.classList.remove('on'), 1200);
-  });
+  };
+  addEventListener('keydown', onVol);
   pageGain = gain; setVolume(volume);
   document.title = String(title).replace(/\s*\n\s*/g, ' ');   // the tab reads as the slide does
   // the eyebrow is the way home: a link to the front page
@@ -202,7 +203,8 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
     const room = foot.getBoundingClientRect().bottom - top.getBoundingClientRect().bottom - 24;
     howBox.style.maxHeight = `${Math.max(160, Math.floor(room))}px`;
   }
-  addEventListener('resize', () => { fitHow(); if (how) requestAnimationFrame(alignHow); });
+  const onResize = () => { fitHow(); if (how) requestAnimationFrame(alignHow); };
+  addEventListener('resize', onResize);
   // a stop is matched with its query first (/remote/dance/?layout=present), then by its path alone
   const at = location.pathname + location.search;
   const here = pages.includes(at) ? pages.indexOf(at) : pages.indexOf(location.pathname);
@@ -234,7 +236,9 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   document.body.append(...parts);
   const keys = createPresentKeys({ prev: () => go(-1), next: () => go(1), escape: () => { if (how) setHow(false); }, onRaid });
   if (new URLSearchParams(location.search).get('how') === '1') setHow(true);
-  return { root, setHow, how: () => how, keys, go };
+  // destroy: a page that switches views live (view.mjs) takes the slide away and keeps its sound; the volume stays
+  const destroy = () => { removeEventListener('keydown', onVol); removeEventListener('resize', onResize); keys.destroy(); for (const p of parts) p.remove(); volTag.remove(); document.body.classList.remove('prl-open'); };
+  return { root, setHow, how: () => how, keys, go, destroy };
 }
 
 /** The banner: `src` redrawn at a tenth of the screen's size, ten times a second, only while `moving()`. */

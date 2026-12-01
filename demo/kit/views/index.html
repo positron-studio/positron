@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>Views</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<style>
+  .kv-pic { display: block; }
+  .kv-dbg-btn { position: fixed; right: 12px; bottom: 12px; z-index: 60; font: 600 12px/1 var(--mono); }
+  .kv-dbg { position: fixed; right: 12px; bottom: 60px; z-index: 60; width: min(420px, calc(100vw - 24px)); --jt-h: 60vh; display: none; }
+  body.kv-dbg-on .kv-dbg { display: block; }
+</style>
+<script type="module">
+  import { mount } from '/shell/shell.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { createPatchbay, useMediumColours } from '/shell/patchbay.mjs';
+  import { checkPage, initialState } from '/shell/page-data.mjs';
+  import { createViewChooser, PHONE } from '/shell/view.mjs';
+  import { renderView } from '/shell/page-views.mjs';
+  import { createJsonTree } from '/shell/json-tree.mjs';
+
+  // kit/views: the kitchen sink for page data (page-data.mjs) drawn by its three views (page-views.mjs): every param
+  // type, a latch, a momentary, sources with solo. Regular or full is the full screen button at the right of the
+  // header (remembered); a phone always gets the mobile view. Nothing leaves this machine: the sounds are made here.
+  const d = mount({ name: 'kit/views', what: '', readout: null, showLog: false, chrome: false });
+
+  const PAGE = checkPage({
+    id: 'kit/views',
+    words: {
+      title: 'Views',
+      sub: 'One page data drawn three ways: a regular page, a full screen slide and a phone.',
+      hint: 'Press start, switch tones on and off, and press the full screen button at the top right.',
+      desc: 'web:controls turns the five tones in web:tones and sends them to the speaker. The page states its params, sources and actions once and each view builds its own controls from them.',
+    },
+    sources: [
+      { id: 'a', label: 'Tone A, 220 Hz', on: true }, { id: 'b', label: 'Tone B, 277 Hz' }, { id: 'c', label: 'Tone C, 330 Hz' },
+      { id: 'd', label: 'Tone D, 415 Hz' }, { id: 'e', label: 'Tone E, 494 Hz' },
+    ],
+    actions: [
+      { id: 'start', label: 'start', kind: 'latch', icon: ['play', 'stop'], primary: true },
+      { id: 'ping', label: 'ping', kind: 'momentary', icon: 'music' },
+    ],
+    params: [
+      { id: 'level', label: 'level', type: 'abs', min: 0, max: 100, step: 1, def: 40, unit: '%' },
+      { id: 'detune', label: 'detune', type: 'abs', min: 0, max: 50, step: 1, def: 6, unit: 'ct' },
+      { id: 'pan', label: 'pan', type: 'bi', min: -1, max: 1, step: 0.01, def: 0 },
+      { id: 'wave', label: 'wave', type: 'enum', options: ['sine', 'triangle', 'square'], def: 'sine' },
+    ],
+    picks: { solo: true },
+  });
+  const HZ = { a: 220, b: 277.18, c: 329.63, d: 415.3, e: 493.88 };
+  const state = initialState(PAGE);
+
+  // ── the engine: one oscillator per tone that is on, through one gain and a panner ──
+  let ctx = null, out = null, pan = null;
+  const voices = new Map();
+  function ensureAudio() {
+    if (ctx) return;
+    ctx = new AudioContext();
+    pan = new StereoPannerNode(ctx); out = ctx.createGain();
+    out.connect(pan).connect(ctx.destination);
+    apply();
+  }
+  function apply() {
+    if (!ctx) return;
+    const t = ctx.currentTime, p = state.params;
+    out.gain.setTargetAtTime(state.actions.start ? (p.level / 100) * 0.25 : 0, t, 0.05);
+    pan.pan.setTargetAtTime(p.pan, t, 0.05);
+    for (const s of PAGE.sources) {
+      const want = state.actions.start && state.sources[s.id];
+      let v = voices.get(s.id);
+      if (want && !v) { v = new OscillatorNode(ctx, { frequency: HZ[s.id] }); v.connect(out); v.start(); voices.set(s.id, v); }
+      if (!want && v) { v.stop(t + 0.06); voices.delete(s.id); }
+      if (v) { v.type = p.wave; v.detune.setTargetAtTime((PAGE.sources.indexOf(s) % 2 ? 1 : -1) * p.detune, t, 0.05); }
+    }
+    pb.refresh();
+  }
+  function ping() {
+    ensureAudio(); ctx.resume();
+    const o = new OscillatorNode(ctx, { frequency: 880 }), g = ctx.createGain(), t = ctx.currentTime;
+    g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    o.connect(g).connect(pan); o.start(t); o.stop(t + 0.45);
+    pings++;
+  }
+  let pings = 0;
+
+  // ── the patch: controls into the tones, the tones to the speaker ──
+  useMediumColours();
+  const bay = createBay();
+  bay.addNode({ id: 'web:controls', kind: 'device', label: 'level, detune, pan, wave, start, ping', place: 'browser' });
+  bay.addNode({ id: 'web:tones', kind: 'engine', label: 'five tones', place: 'browser' });
+  bay.addNode({ id: 'web:speaker', kind: 'endpoint', label: 'speaker', place: 'browser' });
+  bay.addPort({ id: 'web:controls:value-out', label: 'value-out', dir: 'out', medium: 'value' });
+  bay.addPort({ id: 'web:tones:value-in', label: 'value-in', dir: 'in', medium: 'value' });
+  bay.addPort({ id: 'web:tones:audio-out', label: 'audio-out', dir: 'out', medium: 'audio' });
+  bay.addPort({ id: 'web:speaker:audio-in', label: 'audio-in', dir: 'in', medium: 'audio' });
+  bay.link('web:controls:value-out', 'web:tones:value-in', [], { site: 'web' });
+  bay.link('web:tones:audio-out', 'web:speaker:audio-in', [], { site: 'web' });
+  const pb = createPatchbay(bay, { flowing: (l, medium) => !!state.actions.start && medium === 'audio' });
+
+  // ── the picture: the tones as rings, lit while sounding; the params as bars ──
+  const pic = document.createElement('canvas'); pic.className = 'kv-pic';
+  (function draw() {
+    requestAnimationFrame(draw);
+    const r = pic.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    if (!r.width) return;
+    if (pic.width !== Math.round(r.width * dpr)) { pic.width = Math.round(r.width * dpr); pic.height = Math.round(r.height * dpr); }
+    const g = pic.getContext('2d'), W = pic.width, H = pic.height, t = performance.now() / 1000;
+    g.clearRect(0, 0, W, H);
+    PAGE.sources.forEach((s, i) => {
+      const x = W * (i + 1) / (PAGE.sources.length + 1), y = H * 0.45, on = state.sources[s.id], live = on && state.actions.start;
+      const rad = Math.min(W, H) * 0.06 * (live ? 1 + 0.08 * Math.sin(t * HZ[s.id] / 40) : 1);
+      g.beginPath(); g.arc(x, y, rad, 0, 2 * Math.PI);
+      g.strokeStyle = on ? '#ffd23f' : 'rgb(200 215 255 / .35)'; g.lineWidth = 2 * dpr; g.stroke();
+      if (live) { g.fillStyle = 'rgb(255 210 63 / .25)'; g.fill(); }
+    });
+    PAGE.params.filter((p) => p.type !== 'enum').forEach((p, i) => {
+      const v = (state.params[p.id] - p.min) / (p.max - p.min), y = H * 0.78 + i * 10 * dpr;
+      g.fillStyle = 'rgb(200 215 255 / .15)'; g.fillRect(W * 0.1, y, W * 0.8, 4 * dpr);
+      g.fillStyle = '#9ad16b'; g.fillRect(W * 0.1, y, W * 0.8 * v, 4 * dpr);
+    });
+  })();
+
+  // ── the debug tree: the page data and its live state ──
+  const dbgBtn = document.createElement('button'); dbgBtn.type = 'button'; dbgBtn.className = 'kv-dbg-btn'; dbgBtn.textContent = '{ } data';
+  const tree = createJsonTree({ label: 'page', open: 1 });
+  tree.el.classList.add('kv-dbg');
+  dbgBtn.onclick = () => { document.body.classList.toggle('kv-dbg-on'); dbgBtn.setAttribute('aria-pressed', String(document.body.classList.contains('kv-dbg-on'))); };
+  const showTree = () => tree.set({ view: chooser.view(), full: chooser.full(), phone: matchMedia(PHONE).matches, state, data: PAGE });
+
+  // ── the view: chosen, drawn, and drawn again when the full button or the screen changes it ──
+  let current = null, shown = '';
+  const ctxFor = () => ({
+    state, main: pic, patch: pb.el, chooser, onHow: (open) => { if (open) pb.refresh(); },
+    set(id, v) { state.params[id] = v; apply(); showTree(); },
+    act(id) {
+      if (id === 'ping') { ping(); showTree(); return; }
+      state.actions[id] = !state.actions[id];
+      if (state.actions[id]) { ensureAudio(); ctx.resume(); }
+      apply(); current?.sync(); showTree();
+    },
+    pick(id, on, solo) {
+      if (solo) for (const s of PAGE.sources) state.sources[s.id] = s.id === id;
+      else state.sources[id] = on;
+      apply(); current?.sync(); showTree();
+    },
+  });
+  function show(view) {
+    current?.destroy();
+    shown = view;
+    current = renderView(view, PAGE, ctxFor());
+    document.body.append(dbgBtn, tree.el);
+    showTree();
+  }
+  const chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
+
+  Object.assign(window.__demo, {
+    views: { view: () => shown, full: () => chooser.full(), state: () => structuredClone(state), pings: () => pings, show, chooser },
+  });
+
+  if (SELFCHECK) {
+    const wasFull = chooser.full();
+    for (const v of ['desktop', 'slide', 'mobile']) {
+      show(v);
+      const missing = PAGE.params.filter((p) => document.querySelectorAll(`[data-param="${p.id}"]`).length !== 1).map((p) => p.id);
+      d.assert(`${v}: every param has exactly one control`, !missing.length, missing.join(', ') || `${PAGE.params.length} params`);
+      const acts = PAGE.actions.filter((a) => document.querySelectorAll(`[data-action="${a.id}"]`).length !== 1).map((a) => a.id);
+      d.assert(`${v}: every action has exactly one button`, !acts.length, acts.join(', ') || `${PAGE.actions.length} actions`);
+      d.assert(`${v}: the picture is placed`, pic.isConnected && pic.getBoundingClientRect().height > 50, `${Math.round(pic.getBoundingClientRect().height)} px tall`);
+      if (v === 'mobile') {
+        const small = [...document.querySelectorAll('.pv-mobile button, .pv-mobile .pv-src-row')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44);
+        d.assert('mobile: every button and row is 44 px tall or more', !small.length, small.map((b) => b.className || b.tagName).join(', ') || 'all');
+      }
+      if (v !== 'mobile') d.assert(`${v}: the full screen button is at the right of the header`, !!document.querySelector('.pv-fullbtn'), '');
+    }
+    // the button toggles full and regular and the choice is remembered
+    show('desktop');
+    chooser.setFull(true);
+    const toSlide = shown === 'slide' || matchMedia(PHONE).matches;
+    let stored = null; try { stored = localStorage.getItem('positron-full'); } catch { /* none */ }
+    chooser.setFull(false);
+    d.assert('the full button switches to the slide and remembers it', toSlide && stored === '1', `view ${shown}, stored ${stored}`);
+    // a param set in one view is what the next view shows
+    PAGE.params.forEach((p) => { if (p.type !== 'enum') state.params[p.id] = p.max; });
+    show('slide');
+    const lvl = document.querySelector('[data-param="level"]');
+    d.assert('a value set in one view is the value the next view draws', /100/.test(lvl?.textContent || ''), (lvl?.textContent || '').trim().slice(0, 40));
+    // NEGATIVE CONTROL: a param missing from the data is caught
+    let caught = false; try { checkPage({ ...PAGE, params: [...PAGE.params, { id: 'x', label: 'x', type: 'abs', min: 1, max: 0, def: 0 }] }); } catch { caught = true; }
+    d.assert('NEGATIVE CONTROL: page data with max under min is refused', caught, '');
+    Object.assign(state, initialState(PAGE));
+    chooser.setFull(wasFull);
+    show(chooser.view());
+  }
+  d.ready();
+</script>
+</html>
