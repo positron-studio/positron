@@ -927,7 +927,7 @@
   const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el, screenChoice.el, rackT.el);
   const pb = createPatchbay(bay, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
   if (PRESENT) {
-    const lay = createPresentLayout({ title: 'Experiment #1', sub: 'A gesture harp after the 1971 Yle film. Every fingertip plays the strings. 1971 is the organ, 1981 is VCV Rack on the studio Mac.',
+    const lay = createPresentLayout({ title: 'Experiment #2', sub: 'A gesture harp after the 1971 Yle film. Every fingertip plays the strings. 1971 is the organ, 1981 is VCV Rack on the studio Mac.',
       desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string in VCV Rack, sent as MIDI over the Mac\'s IAC bus, its sound coming back over the relay.',
       main: tube, aspect: '4 / 3', extra: '0px', patch: pb.el, actions: [play.el, rackT.el, screenChoice.el], pages: ROUNDTABLE,
       onHow: (open) => { if (open) pb.refresh(); } });

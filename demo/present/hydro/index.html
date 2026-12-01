@@ -360,7 +360,7 @@
 
   setInterval(() => { if (lay.how()) pb.refresh?.(); }, 200);
   const lay = createPresentLayout({
-    title: 'Experiment #2',
+    title: 'Experiment #1',
     sub: 'Underwater granulation from the coasts of Puget Sound to the San Juan Islands of the Salish Sea.',
     desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:keys play web:sampler and set the granulator\'s key; web:knobs play web:granulator, on a minor pentatonic scale and on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live.',
     main: null, line: stage, actions: [row, knobRow], patch: pb.el, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },

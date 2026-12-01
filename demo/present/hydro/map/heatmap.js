@@ -6,7 +6,7 @@
 // ./outline.json, the Europe-only file, still works). Points: places.json entries or arrays of
 // { lat, lon, w, r?, name? } (r = spread in km; name is shown when the place is off the map).
 //
-//   import { createDriftMap } from './map/heatmap.js?v=contrast';
+//   (import createDriftMap from this file)
 //   const map = createDriftMap(canvas, { theme: 'dark' });   // outline: fetched from beside this file unless given
 //   map.show(places[file]);                                  // drifts from what is shown to this over ~3 s, and flies to frame it
 //   map.show(points, { asked: { lat, lon, label }, duration: 3000 });
