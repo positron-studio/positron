@@ -398,9 +398,13 @@
         if (!euclid(p.k, 16, (i + p.rot) % 16) && Math.random() >= c * 0.35) return;
         if (mood.pace < 1 && (step % Math.round(1 / mood.pace)) !== 0) return;
         const note = tones[(i + v * 3) % tones.length] + p.oct;
-        grain(p.at, note, p.pan, band, mood.size, { rev: Math.random() < 0.25, glide: Math.random() < 0.2 ? (Math.random() < 0.5 ? -2 : 1) : 0, level: i === 0 ? 1.35 : (i % 4 === 0 ? 1.1 : 0.85) });
-        if (c && Math.random() < c * 0.6) {
-          const n = 2 + Math.floor(Math.random() * 3), leap = [12, -12, 24, 7, 19][Math.floor(Math.random() * 5)];
+        grain(p.at, note, p.pan, band, mood.size, { rev: Math.random() < 0.25 + 0.35 * c, glide: Math.random() < 0.2 + 0.4 * c ? (Math.random() < 0.5 ? -1 : 1) * (2 + Math.round(10 * c * Math.random())) : 0, level: i === 0 ? 1.35 : (i % 4 === 0 ? 1.1 : 0.85) });
+        // a stutter: the same slice again and again, shorter and a semitone higher each time, a riser
+        if (c && Math.random() < c * 0.25) {
+          const k = 4 + Math.floor(Math.random() * 5), at = p.at, pl = Math.random() * 2 - 1;
+          for (let r = 1; r <= k; r++) setTimeout(() => grain(at, note + r, pl, band, Math.max(30, mood.size * (1 - r / (k + 2))), { level: 0.7 + 0.08 * r }), r * STEP_MS() / 2);
+        } else if (c && Math.random() < c * 0.9) {
+          const n = 2 + Math.floor(Math.random() * 5), leap = [12, -12, 24, 7, 19][Math.floor(Math.random() * 5)];
           for (let r = 1; r < n; r++) setTimeout(() => grain(Math.random(), tones[(i + v * 3 + r) % tones.length] + p.oct + (Math.random() < c ? leap : 0),
             Math.random() * 2 - 1, band * 2 ** (Math.random() * 2 * c - c), mood.size * 0.6, { rev: Math.random() < 0.4 }), r * STEP_MS() / n);
         }
@@ -423,7 +427,7 @@
   // the granulator is one macro knob: 0 is off, turning up goes from a slow sparse drone (two players, long grains,
   // half pace) to a swarm (four players, short grains, double pace); past half, c grows to 1: off-grid hits, ratchets
   // of two to four grains, octave and fifth leaps, flung across the stereo field
-  const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, m, c: Math.max(0, (m - 0.5) / 0.5) });
+  const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, m, c: Math.max(0, (m - 0.25) / 0.75) });
   const granK = createKnob({ label: 'granulator', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'off at 0, sparse and slow up to a fast swarm',
     onInput: (v) => { gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); } });
   // with the granulator on, the live hydrophone drops to a trace under the grains
