@@ -56,6 +56,8 @@ const CSS = `
   /* the overline shares the top row with the buttons, centred on them; the title and the main picture start one
      margin under that row, on one line, and the line is one margin under the picture */
   .prl-top .pos-bgroup button.pos-lg.prl-howbtn { width: auto; padding: 0 16px; display: inline-flex; align-items: center; gap: 10px; }
+  .prl-howword { display: grid; } .prl-howword > span { grid-area: 1 / 1; }
+  .prl-howword[data-open="0"] .prl-hw-close, .prl-howword[data-open="1"] .prl-hw-how { visibility: hidden; }
   @media (max-width: 760px) { .prl-top .pos-bgroup button.pos-lg.prl-howbtn { width: var(--ctl-lg); padding: 0; justify-content: center; } .prl-howword { display: none; } }
   .prl-eye { grid-area: eye; align-self: center; color: inherit; text-decoration: none; }
   .prl-head, .prl-main { margin-top: var(--pr-m); }
@@ -172,8 +174,9 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   howGroup.button('how').classList.add('pos-lg');
   howGroup.button('how').setAttribute('aria-expanded', 'false');
   howGroup.button('how').classList.add('prl-howbtn');
-  // the word beside the icon on a desk screen, the icon alone on a phone
-  const howWord = () => { const b = howGroup.button('how'); let w = b.querySelector('.prl-howword'); if (!w) { w = el('span', 'prl-howword'); b.append(w); } w.textContent = how ? 'Close' : 'How it works'; };
+  // the word beside the icon on a desk screen, the icon alone on a phone; both words are laid out on one cell and
+  // only one shows, so the button keeps the longer one's width either way
+  const howWord = () => { const b = howGroup.button('how'); let w = b.querySelector('.prl-howword'); if (!w) { w = el('span', 'prl-howword'); w.append(el('span', 'prl-hw-how', 'How it works'), el('span', 'prl-hw-close', 'Close')); } b.append(w); w.dataset.open = how ? '1' : '0'; };
   howWord();
   function setHow(on) {
     how = !!on;
