@@ -1,6 +1,7 @@
 // One AM voice from a public KiwiSDR receiver: a websocket of 16-bit PCM, played through a short jitter buffer.
 // Each voice is one listener slot on somebody's receiver, so it opens only when asked and closes on every way out.
 // Protocol as kiwiclient (github.com/jks-prv/kiwiclient): SET lines out, "MSG" and "SND" frames in.
+import { createMorse } from './morse.mjs';
 
 /**
  * @param {AudioContext} ctx
@@ -10,14 +11,15 @@
  * @param {number} o.khz            the frequency to tune, in kHz
  * @param {string} [o.mode]         `am`, or `usb` for a carrier heard as a tone
  * @param {(s:string, cls?:string)=>void} [o.log]
+ * @param {(text:string)=>void} [o.onText]   given, the raw samples are also decoded as Morse and the text so far handed here
  */
-export function kiwiVoice(ctx, out, { id, khz, mode = 'am', log = () => {} }) {
+export function kiwiVoice(ctx, out, { id, khz, mode = 'am', log = () => {}, onText = null }) {
   const host = `${id}.proxy2.kiwisdr.com:8073`;
   // the receivers speak plain ws on :8073 only: an http page goes direct, an https one through the site's relay
   const ws = new WebSocket(location.protocol === 'https:' ? `wss://${location.host}/kiwi/${id}/${Date.now()}/SND` : `ws://${host}/kiwi/${Date.now()}/SND`);
   ws.binaryType = 'arraybuffer';
   const gain = ctx.createGain(); gain.gain.value = 1; gain.connect(out);
-  let rate = 12000, acked = false, at = 0, alive = 0, closed = false, frames = 0, tuned = khz;
+  let rate = 12000, morse = null, acked = false, at = 0, alive = 0, closed = false, frames = 0, tuned = khz;
   const send = (s) => { if (ws.readyState === 1) ws.send(s); };
   // am for a station with its own audio (WWV); usb tuned 1 kHz low for a bare carrier or keying, heard as a 1 kHz tone
   const tune = (k) => { tuned = k; send(mode === 'usb' ? `SET mod=usb low_cut=300 high_cut=2700 freq=${(k - 1).toFixed(3)}` : `SET mod=am low_cut=-4500 high_cut=4500 freq=${k.toFixed(3)}`); };
@@ -47,6 +49,7 @@ export function kiwiVoice(ctx, out, { id, khz, mode = 'am', log = () => {} }) {
     if (n <= 0) return;
     const dv = new DataView(e.data, 10), buf = ctx.createBuffer(1, n, rate), ch = buf.getChannelData(0);
     for (let i = 0; i < n; i++) ch[i] = dv.getInt16(2 * i, false) / 32768;
+    if (onText) { morse ||= createMorse({ rate, onChar: (_, t) => onText(t) }); morse.push(ch); }
     const src = ctx.createBufferSource(); src.buffer = buf; src.connect(gain);
     const now = ctx.currentTime;
     if (at < now + 0.05) at = now + 0.3;   // a 300 ms cushion, rebuilt after any gap
@@ -56,7 +59,7 @@ export function kiwiVoice(ctx, out, { id, khz, mode = 'am', log = () => {} }) {
   ws.onerror = () => log(`radio ${host}: no connection`, 'bad');
   ws.onclose = () => { clearInterval(alive); if (!closed) log(`radio ${host} closed`); closed = true; };
   return {
-    gain, tune, tuned: () => tuned, frames: () => frames, host, khz,
+    gain, tune, tuned: () => tuned, frames: () => frames, host, khz, text: () => morse?.text() ?? '', wpm: () => morse?.wpm() ?? 0,
     close() { if (closed) return; closed = true; clearInterval(alive); try { ws.close(); } catch { /* gone */ } gain.disconnect(); },
   };
 }

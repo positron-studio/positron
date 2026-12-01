@@ -31,6 +31,8 @@
   .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
   .hy-row button.hy-start { width: 72px; height: 72px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
   .prl .prl-head p.hy-hint { margin: 1em 0 1.4em; color: var(--dim); font-size: .85em; }
+  .prl .prl-head p.hy-morse { margin: -.8em 0 1.4em; color: rgb(255 214 90 / .8); font-size: .85em; font-family: 'JetBrains Mono', monospace; white-space: pre-wrap; }
+  .prl .prl-head p.hy-morse:empty { display: none; }
   .hy-stage { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
   /* the keys and their bar one panel, as wide as the keys */
   .hy-stage .pos-glue { width: fit-content; max-width: 100%; overflow-x: auto; }
@@ -88,7 +90,7 @@
   // survey scripts): an aviation beacon keying its Morse name, keyed bursts, three steady data carriers, the WWV time
   // station; anything that moved like speech or music was dropped. West Seattle's two were not checked on that receiver.
   const RADIO = [
-    { kiwi: 1, khz: 381.9, call: 'beacon', mode: 'usb' }, { kiwi: 1, khz: 9334.7, call: 'Morse', mode: 'usb' }, { kiwi: 1, khz: 11129.2, call: 'data', mode: 'usb' }, { kiwi: 1, khz: 10000, call: 'WWV' },
+    { kiwi: 1, khz: 381.9, call: 'beacon', mode: 'usb', morse: true }, { kiwi: 1, khz: 9334.7, call: 'Morse', mode: 'usb', morse: true }, { kiwi: 1, khz: 11129.2, call: 'data', mode: 'usb' }, { kiwi: 1, khz: 10000, call: 'WWV' },
     { kiwi: 0, khz: 4161, call: 'data', mode: 'usb' }, { kiwi: 0, khz: 10609.1, call: 'carrier', mode: 'usb' },
   ];
   const ORCAS = [
@@ -239,10 +241,10 @@
     if (streams.has(id) || !playing) return;
     const i = +id.slice(1);
     if (id[0] === 'k') {
-      const k = KIWIS[i], voices = RADIO.filter((r) => r.kiwi === i).map((r) => Object.assign(kiwiVoice(ctx, radioBus, { id: k.id, khz: r.khz, mode: r.mode, log: d.log }), r));
+      const k = KIWIS[i], voices = RADIO.filter((r) => r.kiwi === i).map((r) => Object.assign(kiwiVoice(ctx, radioBus, { id: k.id, khz: r.khz, mode: r.mode, log: d.log, onText: r.morse ? morseShow : null }), r));
       const l = bay.link(`kiwi:${k.short}:audio-out`, 'web:ring:audio-in', [], { site: 'web', consent: true, via: 'websocket' });
       for (const v of voices) watchLevel(id + v.khz, v.gain);
-      streams.set(id, { calls: voices.map((v) => v.call), close() { for (const v of voices) { unwatch(id + v.khz); v.close(); } if (l.ok) bay.unlink(l.id); } });
+      streams.set(id, { calls: voices.map((v) => v.call), voices, close() { for (const v of voices) { unwatch(id + v.khz); v.close(); } if (l.ok) bay.unlink(l.id); } });
       pb.refresh(); drawMap(); return;
     }
     const o = ORCAS[i], el = new Audio(); el.crossOrigin = 'anonymous';
@@ -295,9 +297,17 @@
       g.gain.setTargetAtTime(Math.min(6, Math.max(0.05, 0.08 / pre)), ctx.currentTime, 1.5);
     }
   }, 250);
+  // the decoded Morse, on the map and on a line under the hint that stays while the map hides
+  let morseLine = null;
+  function morseShow() {
+    drawMap();
+    if (!morseLine) return;
+    const said = [...streams.values()].flatMap((st) => (st.voices || []).filter((v) => v.morse && v.text().trim()));
+    morseLine.textContent = said.map((v) => `${v.call} ${v.khz} kHz: ${v.text().trim().slice(-24)}`).join('\n');
+  }
   function closeStation(id) {
     const st = streams.get(id); if (!st) return;
-    streams.delete(id); st.close(); pb.refresh(); drawMap();
+    streams.delete(id); st.close(); pb.refresh(); morseShow();
   }
   // a click on the map switches a station on or off, playing or not
   // a click plays that station alone (or stops it when it already plays alone); shift+click adds or removes it
@@ -383,6 +393,12 @@
       const tx = x - 12 * dpr, tw = c.measureText(label).width;
       c.fillText(label, tx, y); c.textAlign = 'left';
       kiwiBox[i] = [tx - tw, y - 10 * dpr, tw + 20 * dpr, 20 * dpr];
+      // what the Morse voices spell, decoded from their raw samples, quietly on one line under the name
+      const said = (st?.voices || []).filter((v) => v.morse && v.text().trim());
+      c.save(); c.font = `${11 * dpr}px JetBrains Mono, monospace`; c.fillStyle = 'rgb(255 214 90 / .55)'; c.textAlign = 'right';
+      let rx = tx;
+      for (const v of said.reverse()) { const t = `${v.call} ${v.text().slice(-12)}`; c.fillText(t, rx, y + 14 * dpr); rx -= c.measureText(t).width + 16 * dpr; }
+      c.restore();
     });
     ORCAS.forEach((o, i) => {
       const [x, y] = at(o.lon, o.lat), lit = on.has('h' + i);
@@ -618,11 +634,12 @@
     main: null, actions: [row], patch: pb.el, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
   });
   // the one thing to know about the map, under the line
-  { const sub = document.querySelector('.prl-head p'); if (sub) { const h = document.createElement('p'); h.className = 'hy-hint'; h.textContent = 'Click a station on the map to hear it, shift+click to hear several together.'; sub.after(h); } }
+  { const sub = document.querySelector('.prl-head p'); if (sub) { const h = document.createElement('p'); h.className = 'hy-hint'; h.textContent = 'Click a station on the map to hear it, shift+click to hear several together.'; sub.after(h); morseLine = document.createElement('p'); morseLine.className = 'hy-morse'; h.after(morseLine); } }
 
   Object.assign(window.__demo, {
     how: lay.setHow,
-    hydro: { playing: () => [...streams.keys()], filled: () => (ctx ? ringFilled / ctx.sampleRate : 0), heard: () => heardSignal,
+    hydro: { playing: () => [...streams.keys()],
+      morse: () => Object.fromEntries([...streams.values()].flatMap((st) => (st.voices || []).filter((v) => v.morse).map((v) => [v.khz, v.text()]))), filled: () => (ctx ? ringFilled / ctx.sampleRate : 0), heard: () => heardSignal,
       fired: () => fired, gran: () => gran.on, filter: () => (fxOn ? { hz: Math.round(fxHz()), q: +fxQ().toFixed(2) } : null), toggle, links: () => linkIds.length, fire, start, stop },
   });
   d.ready();
