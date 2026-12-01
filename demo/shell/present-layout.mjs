@@ -119,6 +119,7 @@ const CSS = `
 export function createPresentLayout({ title, sub = '', desc = '', main, line = null, patch = null, aspect = '4 / 3', extra = '0px',
   banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {}, pages = PAGES }) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
+  document.title = String(title).replace(/\s*\n\s*/g, ' ');   // the tab reads as the slide does
   const eye = el('div', 'pos-hero-eye prl-eye');
   eye.append('POSITRON', el('b', '', '.'), 'STUDIO');
   const head = el('div', 'prl-head');
