@@ -11,10 +11,6 @@
   .prl .prl-head h1 { color: var(--dim2); }   /* as Experiment #2 */
   /* legible over the spectrogram: light words with a dark glow, the picked hydrophone solid */
   .prl .prl-head h1, .prl .prl-head p, .prl-eye { text-shadow: 0 0 18px rgb(0 0 12 / .95), 0 0 6px rgb(0 0 12 / .9), 0 1px 2px #000; }
-  /* the granulator's knobs compact, one line with its switch (the slide enlarges knobs by default) */
-  .prl-acts .hy-row .pos-knob { --knob-w: 56px; --knob-num-h: 16px; }
-  .prl-acts .hy-row .pos-knob-v { font-size: 12px; }
-  .prl-acts .hy-row .pos-knob-lab { font-size: 11px; }
   .hy-row:has(.pos-knob) { flex-wrap: nowrap; align-items: center; }
   .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
   .hy-row button.hy-start { width: 72px; height: 72px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
@@ -417,20 +413,21 @@
   // half pace) to a swarm (four players, short grains, double pace); past half, c grows to 1: off-grid hits, ratchets
   // of two to four grains, octave and fifth leaps, flung across the stereo field
   const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, c: Math.max(0, (m - 0.5) / 0.5) });
-  const granK = createKnob({ label: 'granulator', min: 0, max: 100, step: 1, value: 0, unit: '%', title: 'off at 0, sparse and slow up to a fast swarm',
+  const granK = createKnob({ label: 'granulator', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'off at 0, sparse and slow up to a fast swarm',
     onInput: (v) => { gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); } });
   // with the granulator on, the live hydrophone drops to a trace under the grains
   const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); };
-  // FILTER: a lowpass on everything, swept slowly between about 250 Hz and 2.6 kHz with a ringing resonance
+  // FILTER, a knob: 0 is open; turning up lowers a lowpass on everything, sweeps it slowly wider and makes it ring
+  let fxAmt = 0;
   function fxSet() {
     if (!fx) return;
-    const t = ctx.currentTime;
-    fx.frequency.setTargetAtTime(fxOn ? 1400 : 20000, t, 0.3); fx.Q.setTargetAtTime(fxOn ? 9 : 0.7, t, 0.3);
-    fxDepth.gain.setTargetAtTime(fxOn ? 1150 : 0, t, 0.3);
+    const t = ctx.currentTime, k = fxAmt;
+    fx.frequency.setTargetAtTime(fxOn ? 3200 * (1 - k) + 900 * k : 20000, t, 0.3); fx.Q.setTargetAtTime(fxOn ? 1 + 13 * k : 0.7, t, 0.3);
+    fxDepth.gain.setTargetAtTime(fxOn ? (2400 * (1 - k) + 750 * k) * Math.min(1, 3 * k) : 0, t, 0.3);
   }
-  const fxBtn = document.createElement('button'); fxBtn.type = 'button'; fxBtn.textContent = 'filter'; fxBtn.setAttribute('aria-pressed', 'false');
-  fxBtn.onclick = () => { fxOn = !fxOn; fxBtn.classList.toggle('on', fxOn); fxBtn.setAttribute('aria-pressed', String(fxOn)); fxSet(); d.log(fxOn ? 'filter on' : 'filter off'); };
-  row.append(granK.el, fxBtn);
+  const fxK = createKnob({ label: 'filter', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'open at 0, a slow ringing sweep turned up',
+    onInput: (v) => { fxOn = v > 0; fxAmt = v / 100; fxSet(); } });
+  row.append(granK.el, fxK.el);
 
   const g2 = cv.getContext('2d', { alpha: false });
   const TONE = [[20, 23, 44], [52, 64, 120], [120, 140, 200], [190, 205, 245]];
