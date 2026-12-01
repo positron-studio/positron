@@ -8,8 +8,9 @@
 <link rel="stylesheet" href="/shell/shell.css">
 <style>
   /* the title slide: the title is the slide, as /present/studio/'s */
-  .prl .prl-head h1 { font-size: clamp(44px, 7vw, 112px); line-height: 1.05; letter-spacing: -0.03em; max-width: 12ch; }
-  .prl .prl-head p { max-width: 40ch; }
+  .prl .prl-head h1 { font-size: clamp(40px, 6.2vw, 104px); line-height: 1.05; letter-spacing: -0.03em; white-space: pre; }
+  .prl .prl-head p { max-width: 44ch; }
+  .prl .prl-head p.pp-with { margin-top: 1.2em; color: var(--dim2); }
 </style>
 
 <script type="module">
@@ -20,7 +21,9 @@
 
   const d = mount({ name: 'Positron', what: '', readout: null, showLog: false, chrome: false });
   // the front page's own title (demo/shell/hero.mjs), its full stop in the accent as there
-  const lay = createPresentLayout({ title: HERO.head.replace(/\.$/, ''), sub: `${HERO.line} ${HERO.small}`, main: null, pages: ROUNDTABLE });
+  const lay = createPresentLayout({ title: HERO.head.replace(/\.$/, '').replace('anything ', 'anything\n'), sub: HERO.line, main: null, pages: ROUNDTABLE });
+  const sub = document.querySelector('.prl-head p');
+  if (sub) { const w = document.createElement('p'); w.className = 'pp-with'; w.textContent = 'In collaboration with Estonian Centre of Contemporary Music, V2in Radio and Kyiv Contemporary Music Days'; sub.after(w); }
   const h1 = document.querySelector('.prl-head h1'); if (h1) { const dot = document.createElement('b'); dot.textContent = '.'; dot.style.color = 'var(--hi)'; h1.append(dot); }
   window.__demo.how = lay.setHow;
   window.__demo.raid = () => lay.keys.raid();
