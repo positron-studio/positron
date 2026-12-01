@@ -4,6 +4,7 @@
 // why: lessons/kit-kit-parts.md#header
 
 export const KIT_PARTS = [
+  { part: 'views', label: 'VIEWS', ids: [] },
   { part: 'input', label: 'INPUT', ids: [
     'crossfader', 'link-button', 'code-box', 'knobs-under-the-code', 'compile-on-a-pause', 'toggle',
     'range-slider', 'checkbox', 'choice-standing-up', 'drop-target', 'button-group',

@@ -1,0 +1,176 @@
+// Three views of one page's data (page-data.mjs): desktop (a regular page), slide (createPresentLayout) and mobile
+// (one column for a thumb, the same for every page). A view builds the controls from the data and places the page's
+// own pictures; it never draws them and never touches the sound. why: plans/plan-page-views.md section 2
+//
+// renderView(view, page, ctx) -> { destroy(), sync() }
+//   ctx: { state, set(id, v), act(id), pick(id, on, solo), main: Element, patch: Element|null, chooser, onHow }
+
+import { el } from './shell.mjs';
+import { createKnob } from './knob.mjs';
+import { createSlider } from './slider.mjs';
+import { createChoice } from './choice.mjs';
+import { createIconButton } from './icon-button.mjs';
+import { createPresentLayout } from './present-layout.mjs';
+import { icon } from './icons.mjs';
+import { showParam } from './page-data.mjs';
+
+const CSS = `
+.pv { --pv-m: clamp(16px, 4vw, 48px); min-height: 100vh; min-height: 100dvh; padding: var(--pv-m); box-sizing: border-box; }
+.pv-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
+.pv-eye { text-decoration: none; }
+.pv-h1 { font: 600 clamp(28px, 5vw, 48px)/1.1 var(--mono); margin: 0 0 10px; text-wrap: balance; }
+.pv-sub { font: 400 17px/1.5 var(--sans); color: var(--dim); margin: 0 0 8px; max-width: 60ch; text-wrap: balance; }
+.pv-hint { font: 400 13px/1.5 var(--sans); color: var(--dim2); margin: 0 0 24px; }
+.pv-main { width: 100%; aspect-ratio: 16 / 9; max-height: 60vh; position: relative; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--card); }
+.pv-main > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pv-row { display: flex; align-items: center; gap: 16px; margin: 28px 0; overflow-x: auto; min-width: 0; }
+.pv-sec { font: 600 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 28px 0 10px; }
+.pv-src { display: flex; flex-direction: column; gap: 1px; max-width: 520px; background: var(--line); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.pv-src-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px 0 12px; background: var(--card); }
+.pv-src-row label { flex: 1; display: flex; align-items: center; gap: 10px; font: 400 14px/1.3 var(--mono); cursor: pointer; min-height: 44px; }
+.pv-src-row input { width: 18px; height: 18px; accent-color: var(--hi); margin: 0; }
+.pv-how { margin-top: 28px; }
+.pv-how > summary { font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); cursor: pointer; padding: 14px 0; list-style: none; }
+.pv-how > summary::-webkit-details-marker { display: none; }
+.pv-how p { font: 400 15px/1.55 var(--sans); color: var(--dim); max-width: 62ch; }
+.pv-mobile .pv-main { aspect-ratio: auto; height: 45svh; max-height: none; }
+.pv-mobile .pv-params { display: flex; flex-direction: column; gap: 18px; margin: 20px 0; }
+.pv-mobile .pv-params .sld { display: flex; width: 100%; height: 44px; }
+.pv-mobile .pv-params .sld-l { min-width: 9ch; }
+.pv-mobile .pv-params .sld-lane { flex: 1; width: auto; height: 44px; }
+.pv-mobile .pv-primary { width: 100%; height: 56px; margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 600 15px/1 var(--mono); }
+.pv-mobile .pv-src { max-width: none; }
+.pv-mobile .pv-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.pv-mobile button { min-height: 44px; }
+.pv-mobile .pos-icobtn { width: 44px; height: 44px; }
+.pv-desktop .pv-row, .prl .pv-row { flex-wrap: wrap; overflow: visible; row-gap: 20px; }
+.pv-fullbtn.pos-lg { flex: none; width: var(--ctl-lg); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+`;
+let styled = false;
+const style = () => { if (!styled) { document.head.append(Object.assign(document.createElement('style'), { textContent: CSS })); styled = true; } };
+
+/** The full screen button at the right of a header: regular to full (the slide) and back. */
+function fullButton(chooser) {
+  const full = chooser.full();
+  const b = createIconButton({ icon: full ? 'fullscreen-exit' : 'fullscreen', label: full ? 'regular view' : 'full view', onPress: () => chooser.toggle() });
+  b.el.classList.add('pos-lg', 'pv-fullbtn');
+  return b.el;
+}
+
+/** One control per param, the kind the view asks for; returns the elements and a sync that redraws them from state. */
+function paramControls(page, ctx, kind) {
+  const ctls = [];
+  for (const p of page.params ?? []) {
+    const v = ctx.state.params[p.id];
+    let c, set;
+    if (p.type === 'enum') {
+      c = createChoice({ label: p.label, options: p.options.map((o) => [String(o), o]), at: p.options.indexOf(v), onPick: (val) => ctx.set(p.id, val) });
+      set = (x) => c.set(p.options.indexOf(x));
+    } else if (kind === 'slider') {
+      c = createSlider({ label: p.label, min: p.min, max: p.max, step: p.step, value: v, unit: p.unit ?? '', onInput: (x) => ctx.set(p.id, x) });
+      set = (x) => c.set(x);
+    } else {
+      c = createKnob({ label: p.label, min: p.min, max: p.max, step: p.step, value: v, unit: p.unit ?? '', format: (x) => showParam(p, x), hand: true, onInput: (x) => ctx.set(p.id, x) });
+      set = (x) => c.set(x);
+    }
+    c.el.dataset.param = p.id;
+    ctls.push({ p, el: c.el, set, ctl: c });
+  }
+  return { els: ctls.map((c) => c.el), sync: () => { for (const c of ctls) c.set(ctx.state.params[c.p.id]); }, ctls };
+}
+
+/** Action buttons: a latch shows its state, a momentary acts on press. */
+function actionButtons(page, ctx, { large = false } = {}) {
+  const btns = (page.actions ?? []).map((a) => {
+    const on = !!ctx.state.actions[a.id];
+    const names = Array.isArray(a.icon) ? a.icon : [a.icon || 'play', a.icon || 'play'];
+    const b = el('button', large ? 'pos-lg' : '', '', { type: 'button' });
+    b.dataset.action = a.id;
+    const draw = () => { const live = !!ctx.state.actions[a.id]; b.replaceChildren(icon(names[live ? 1 : 0] || names[0], { size: large ? 22 : 16 }), document.createTextNode(` ${a.label}`)); if (a.kind === 'latch') b.setAttribute('aria-pressed', String(live)); };
+    draw(); void on;
+    b.addEventListener('click', () => ctx.act(a.id));
+    return { a, b, draw };
+  });
+  return { els: btns.map((x) => x.b), sync: () => btns.forEach((x) => x.draw()), btns };
+}
+
+/** The sources as a list of switches; solo, where the page allows it, is a button on each row. */
+function sourceList(page, ctx) {
+  if (!page.sources?.length) return null;
+  const wrap = el('div', 'pv-src');
+  const rows = page.sources.map((s) => {
+    const row = el('div', 'pv-src-row');
+    const lab = el('label');
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !!ctx.state.sources[s.id] });
+    box.addEventListener('change', () => ctx.pick(s.id, box.checked, false));
+    lab.append(box, s.label);
+    row.append(lab);
+    if (page.picks?.solo) { const solo = createIconButton({ icon: 'headphones', label: `${s.label} alone`, onPress: () => ctx.pick(s.id, true, true) }); row.append(solo.el); }
+    row.dataset.source = s.id;
+    wrap.append(row);
+    return { s, box };
+  });
+  return { el: wrap, sync: () => rows.forEach((r) => { r.box.checked = !!ctx.state.sources[r.s.id]; }) };
+}
+
+function howFold(page, ctx) {
+  const d = el('details', 'pv-how');
+  d.append(el('summary', '', 'How it works'), ...(page.words.desc ? [el('p', '', page.words.desc)] : []), ...(ctx.patch ? [ctx.patch] : []));
+  d.addEventListener('toggle', () => ctx.onHow?.(d.open));
+  return d;
+}
+
+function header(ctx, withFull) {
+  const top = el('div', 'pv-top');
+  const eye = el('a', 'pos-hero-eye pv-eye'); eye.href = '/';
+  eye.append('POSITRON', el('b', '', '.'), 'STUDIO');
+  top.append(eye, ...(withFull ? [fullButton(ctx.chooser)] : []));
+  return top;
+}
+
+function renderDesktop(page, ctx) {
+  const root = el('div', 'pv pv-desktop');
+  const main = el('div', 'pv-main'); main.append(ctx.main);
+  const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx);
+  const row = el('div', 'pv-row'); row.append(...acts.els, ...params.els);
+  const src = sourceList(page, ctx);
+  root.append(header(ctx, true), el('h1', 'pv-h1', page.words.title), ...(page.words.sub ? [el('p', 'pv-sub', page.words.sub)] : []),
+    ...(page.words.hint ? [el('p', 'pv-hint', page.words.hint)] : []), main, row,
+    ...(src ? [el('div', 'pv-sec', 'sources'), src.el] : []), howFold(page, ctx));
+  document.body.append(root);
+  return { params, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+}
+
+function renderSlide(page, ctx) {
+  const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx, { large: true });
+  const row = el('div', 'pv-row'); row.style.margin = '0'; row.append(...acts.els, ...params.els);
+  const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: ctx.main,
+    actions: [row], patch: ctx.patch, pages: [], onHow: ctx.onHow });
+  // the full screen button at the right end of the top bar, after How it works
+  lay.root.querySelector('.prl-top').append(fullButton(ctx.chooser));
+  return { params, destroy: () => lay.destroy(), sync: () => { params.sync(); acts.sync(); } };
+}
+
+function renderMobile(page, ctx) {
+  const root = el('div', 'pv pv-mobile');
+  const main = el('div', 'pv-main'); main.append(ctx.main);
+  const acts = actionButtons(page, ctx);
+  const primary = acts.btns.find((x) => x.a.primary);
+  if (primary) primary.b.classList.add('pv-primary');
+  const others = acts.btns.filter((x) => x !== primary).map((x) => x.b);
+  const params = paramControls(page, ctx, 'slider');
+  const box = el('div', 'pv-params'); box.append(...params.els);
+  const src = sourceList(page, ctx);
+  root.append(header(ctx, false), el('h1', 'pv-h1', page.words.title), ...(page.words.sub ? [el('p', 'pv-sub', page.words.sub)] : []),
+    main, ...(primary ? [primary.b] : []), ...(others.length ? [Object.assign(el('div', 'pv-acts'), {}), ] : []), box,
+    ...(src ? [el('div', 'pv-sec', 'sources'), src.el] : []), howFold(page, ctx));
+  if (others.length) root.querySelector('.pv-acts').append(...others);
+  document.body.append(root);
+  return { params, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+}
+
+export function renderView(view, page, ctx) {
+  style();
+  document.body.dataset.view = view;
+  return ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, ctx);
+}
