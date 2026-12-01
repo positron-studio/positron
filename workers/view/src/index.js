@@ -193,6 +193,10 @@ const routes = {
       return Response.redirect(`${url.origin}/${url.search}`, 302);
     }
 
+    // Seaside and Videoharp left their groups on 2026-12-01, a day after shipping: 301 to the new address.
+    if (p === '/radio/seaside' || p.startsWith('/radio/seaside/')) return Response.redirect(`${url.origin}/seaside${p.slice(14) || '/'}${url.search}`, 301);
+    if (p === '/video/videoballet' || p.startsWith('/video/videoballet/')) return Response.redirect(`${url.origin}/videoharp${p.slice(18) || '/'}${url.search}`, 301);
+
     // /eccm/* moved to https://eccm.positron.studio/, same path and query, 301.
     // why: lessons/workers-view.md#eccm
     if (p === '/eccm' || p.startsWith('/eccm/')) {

@@ -1,7 +1,7 @@
 // /kiwi/<receiver>/<ts>/<SND|W/F>: a public KiwiSDR receiver for an https page. The receivers answer plain
 // ws:// on their own port, which an https page may not open, and a Worker's fetch() cannot reach those ports
 // (positron-kiwi tried and passed 0 frames), so this opens a raw TCP socket and speaks WebSocket by hand.
-// <receiver> is a kiwisdr.com proxy number (/radio/seaside/) or a host:port listed for /radio/world/, so this
+// <receiver> is a kiwisdr.com proxy number (/seaside/) or a host:port listed for /radio/world/, so this
 // is never an open proxy. /kiwi/mic?u= hands a listed plain-http microphone to an https page the same way.
 import { connect } from 'cloudflare:sockets';
 import sources from '../../../demo/radio/world/sources.json';

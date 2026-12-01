@@ -340,10 +340,10 @@
   // ── controls ──
   const mapCv = document.createElement('canvas'); mapCv.className = 'hy-map';
   document.body.append(mapCv);
-  // the Salish Sea at Natural Earth 1:10m (map/salish.json, cut from world-atlas), the six hydrophones as points
+  // the Salish Sea at Natural Earth 1:10m (salish.json, cut from world-atlas), the six hydrophones as points
   let coast = null;
   const labelBox = [], kiwiBox = [];
-  fetch('/radio/seaside/map/salish.json').then((r) => r.json()).then((j) => { coast = j; drawMap(); }).catch(() => {});
+  fetch('/seaside/salish.json').then((r) => r.json()).then((j) => { coast = j; drawMap(); }).catch(() => {});
   const K = Math.cos(48.3 * Math.PI / 180);
   function frame() {
     const W = mapCv.width, H = mapCv.height, [lo0, lo1] = [-126.4, -120.6], [la0, la1] = [46.3, 50.1];
