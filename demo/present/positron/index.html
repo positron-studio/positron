@@ -21,7 +21,7 @@
 
   const d = mount({ name: 'Positron', what: '', readout: null, showLog: false, chrome: false });
   // the front page's own title (demo/shell/hero.mjs), its full stop in the accent as there
-  const lay = createPresentLayout({ title: HERO.head.replace(/\.$/, '').replace('anything ', 'anything\n'), sub: HERO.line, main: null, pages: ROUNDTABLE });
+  const lay = createPresentLayout({ title: HERO.head.replace(/\.$/, '').replace(' everything', '\neverything'), sub: HERO.line, main: null, pages: ROUNDTABLE });
   const sub = document.querySelector('.prl-head p');
   if (sub) { const w = document.createElement('p'); w.className = 'pp-with'; w.textContent = 'In collaboration with Estonian Centre of Contemporary Music, V2in Radio and Kyiv Contemporary Music Days'; sub.after(w); }
   const h1 = document.querySelector('.prl-head h1'); if (h1) { const dot = document.createElement('b'); dot.textContent = '.'; dot.style.color = 'var(--hi)'; h1.append(dot); }
