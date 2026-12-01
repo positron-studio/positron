@@ -55,7 +55,7 @@ const CSS = `
     grid-template-areas: "eye top" "head main" "foot foot"; }
   /* the overline shares the top row with the buttons, centred on them; the title and the main picture start one
      margin under that row, on one line, and the line is one margin under the picture */
-  .prl-eye { grid-area: eye; align-self: center; }
+  .prl-eye { grid-area: eye; align-self: center; color: inherit; text-decoration: none; }
   .prl-head, .prl-main { margin-top: var(--pr-m); }
   /* buttons under the words (a Play), one step under them */
   .prl-acts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
@@ -158,7 +158,8 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   });
   pageGain = gain; setVolume(volume);
   document.title = String(title).replace(/\s*\n\s*/g, ' ');   // the tab reads as the slide does
-  const eye = el('div', 'pos-hero-eye prl-eye');
+  // the eyebrow is the way home: a link to the front page
+  const eye = el('a', 'pos-hero-eye prl-eye'); eye.href = '/';
   eye.append('POSITRON', el('b', '', '.'), 'STUDIO');
   const head = el('div', 'prl-head');
   head.append(el('h1', '', title), ...(sub ? [el('p', '', sub)] : []));
@@ -195,7 +196,8 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   // a stop is matched with its query first (/remote/dance/?layout=present), then by its path alone
   const at = location.pathname + location.search;
   const here = pages.includes(at) ? pages.indexOf(at) : pages.indexOf(location.pathname);
-  const go = (by) => { const to = pages[((here < 0 ? 0 : here) + by + pages.length) % pages.length]; if (to !== at) location.href = to; };
+  // a page outside the deck (a stand-alone slide such as /radio/seaside/) has no arrows and no arrow keys
+  const go = (by) => { if (here < 0) return; const to = pages[((here < 0 ? 0 : here) + by + pages.length) % pages.length]; if (to !== at) location.href = to; };
   const arrows = createButtonGroup({ buttons: [
     { id: 'prev', icon: 'arrow-left', label: 'previous', onPress: () => go(-1) },
     { id: 'next', icon: 'arrow-right', label: 'next', onPress: () => go(1) },
@@ -203,7 +205,7 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   for (const b of arrows.el.querySelectorAll('button')) b.classList.add('pos-lg');
   const top = el('div', 'prl-top');
   // `tools`: a page's own buttons in the top bar, left of How it works (e.g. a camera mode)
-  top.append(...tools, howGroup.el, arrows.el);
+  top.append(...tools, howGroup.el, ...(here < 0 ? [] : [arrows.el]));
 
   const mainBox = el('div', 'prl-main');
   mainBox.style.setProperty('--prl-aspect', aspect);

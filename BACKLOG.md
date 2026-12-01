@@ -11924,3 +11924,7 @@ Struck because the work exists, with the evidence that showed it.
 - 2026-12-01 *"can you use my usb video camera for title screen bg"* /present/positron/ (in progress)
 - 2026-12-01 *"rm loop from exp 1. add single control for granulator. can be macro button"* /present/hydro/ demo/present/hydro/index.html
 - 2026-12-01 *"add filter/fx button to hyrophone"*, *"make granulator more craiers on the 2nd half"*, *"make start button large and no label"* /present/hydro/; *"rack bit more down and bit bigger"* /remote/dance/
+- 2026-12-01 *"thse are talk radios"*: radio stations become signals; surveyed on Lynnwood through the relay: WWV 10 and 15 MHz strong (-79, -78 dBm against a -105 floor), WWV 5 MHz weak (-94), CHU 7850 and NMC fax 8682 at the floor. demo/radio/seaside, demo/present/hydro
+- 2026-12-01 *"restore beack camp to direct streeam not recoring"* both hydrophone pages
+- 2026-12-01 *"positron studio shjould be link to frontpage. no <-> buttons on seaside"* demo/shell/present-layout.mjs, demo/radio/seaside
+- 2026-12-01 *"add Latest demos secton with seaside and videoballet cards to frontpage. after that essay wth loinely sofrare"* demo/shell/concept-list.mjs, demo/index.html, demo/lonely-software
