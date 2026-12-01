@@ -64,12 +64,10 @@ const CSS = `
   /* edge to edge: the panel and the patch's own scroller reach past the page margin, padded back by the same margin,
      so a wide patch scrolls from screen edge to screen edge while everything sits where it did */
   .prl-how { position: absolute; left: calc(-1 * var(--pr-m)); right: calc(-1 * var(--pr-m)); bottom: 0; padding-inline: var(--pr-m);; background: #000; }
-  /* the patch keeps the content width: it lays itself out from its own clientWidth, so padding it to the edges made
-     it lay out 2 margins wider than it had and scroll (the owner: avoid the sideways scroll); its boxes' border still
-     overshoots by 2 px, and bay-view sets overflow-x inline, so only !important clips that */
-  .prl-how .lv { overflow-x: clip !important; }
-  /* the patch's cards about a third larger for a room to read; laid out in the zoomed width, its gaps come out tighter */
-  .prl-how .lv { zoom: 1.3; }
+  /* bay-view sets overflow-x inline, so only !important lets a wide patch scroll */
+  .prl-how .lv { overflow-x: auto !important; }
+  /* the patch's cards half again larger for a room to read; a patch wider than the room scrolls sideways */
+  .prl-how .lv { zoom: 1.5; }
   @media (max-width: 760px) { .prl-how .lv { zoom: 1; } }
   /* How it works lays a black veil over whatever a page draws under the layout (a camera, the floor), under the words */
   .prl::before { content: ''; position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, .6); opacity: 0;
@@ -142,13 +140,6 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   }
   // the patch picture insets its boxes from its own edge: the words take the same inset, so they line up with the boxes
   function alignHow() {
-    // a patch wider than the room is shrunk to fit (CSS zoom) rather than scrolled or cut
-    const lv = howBox.querySelector('.lv');
-    if (lv) {
-      lv.style.zoom = '';
-      const base = parseFloat(getComputedStyle(lv).zoom) || 1, k = lv.clientWidth / lv.scrollWidth;
-      if (k < 0.99) lv.style.zoom = String(Math.max(0.5, base * k));
-    }
     const svg = howBox.querySelector('svg'), box = svg?.querySelector('rect');
     if (!box) return;
     // from the panel's content edge: its padding is the page margin it bleeds by
