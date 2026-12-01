@@ -20,7 +20,7 @@
   /* portrait sits at the top of the slide, level with the title */
   .prl-main.dn-port:has(> .dn-tube) { align-items: start; }
   /* on a desk screen portrait runs from just above the title to near the bottom edge */
-  @media (min-width: 761px) { .prl-main.dn-port.dn-port > .dn-tube { margin-top: -40px; width: calc((100dvh - 150px) * 3 / 4); height: calc(100dvh - 150px); max-height: none; } }
+  @media (min-width: 761px) { .prl-main.dn-port.dn-port > .dn-tube { margin-top: -76px; width: calc((100dvh - 96px) * 3 / 4); height: calc(100dvh - 96px); max-height: none; } }
   /* Rack's window, under the slide's controls */
   .dn-rackshot { display: block; width: 125%; max-width: calc(100vw - 32px); margin-top: 56px; object-fit: contain; background: #000; border-radius: 4px; }
   .dn-rackshot { cursor: zoom-in; }
@@ -710,7 +710,7 @@
   // portrait takes the slide's height (as tall as the window allows), landscape the layout's 4:3 box
   function sizeTube(land) {
     tube.style.aspectRatio = land ? "4 / 3" : "3 / 4";
-    tube.style.width = land ? "" : "min(100%, calc((100dvh - 150px) * 3 / 4))";
+    tube.style.width = land ? "" : "min(100%, calc((100dvh - 96px) * 3 / 4))";
   }
 
   const glc = Object.assign(document.createElement('canvas'), { width: TW * 2, height: TH * 2 });
