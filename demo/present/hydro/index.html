@@ -8,17 +8,15 @@
 <link rel="stylesheet" href="/shell/shell.css">
 <style>
   /* the slide's title is the experiment's number, dim */
-  .prl .prl-head h1 { color: rgb(214 222 255 / .78); }
+  .prl .prl-head h1 { color: var(--dim2); }   /* as Experiment #2 */
   /* legible over the spectrogram: light words with a dark glow, the picked hydrophone solid */
   .prl .prl-head h1, .prl .prl-head p, .prl-eye { text-shadow: 0 0 18px rgb(0 0 12 / .95), 0 0 6px rgb(0 0 12 / .9), 0 1px 2px #000; }
-  .prl .prl-head p { color: #fff; }
   /* the granulator's knobs compact, one line with its switch (the slide enlarges knobs by default) */
   .prl-acts .hy-row .pos-knob { --knob-w: 56px; --knob-num-h: 16px; }
   .prl-acts .hy-row .pos-knob-v { font-size: 12px; }
   .prl-acts .hy-row .pos-knob-lab { font-size: 11px; }
   .hy-row:has(.pos-knob) { flex-wrap: nowrap; align-items: center; }
   .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
-  .prl .prl-head h1 { font-size: clamp(30px, 3.4vw, 46px); }
   .hy-stage { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
   /* the keys and their bar one panel, as wide as the keys */
   .hy-stage .pos-glue { width: fit-content; max-width: 100%; overflow-x: auto; }
