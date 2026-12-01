@@ -13,9 +13,10 @@ const enc = new TextEncoder();
 
 export function isKiwi(url) { return url.pathname === '/kiwi/mic' || ROUTE.test(url.pathname); }
 
-// the kiwisdr.com proxy answers ws on proxy2 only; proxy. redirects there, which a raw socket would not follow
+// a kiwisdr.com proxy receiver by number or name (`21762`, `northernfrontier`) on proxy2, which mostly answers ws
+// itself; some answer 307 back to proxy., which dial() follows once
 function receiver(rx) {
-  if (/^\d{3,6}$/.test(rx)) return { hostname: `${rx}.proxy2.kiwisdr.com`, port: 8073 };
+  if (/^\d{3,6}$/.test(rx) || /^[a-z][a-z0-9-]{2,31}$/.test(rx)) return { hostname: `${rx}.proxy2.kiwisdr.com`, port: 8073 };
   if (!LISTED.has(rx)) return null;
   const [h, p] = rx.split(':');
   return { hostname: h.replace(/\.proxy\.kiwisdr\.com$/, '.proxy2.kiwisdr.com'), port: +p || 80 };
@@ -39,21 +40,14 @@ export async function kiwi(request, url, ctx) {
   if (request.headers.get('upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
   const to = receiver(rx);
   if (!to) return new Response('not a listed receiver', { status: 403 });
-  const host = to.hostname;
-  let sock;
-  try { sock = connect(to); await sock.opened; } catch (e) { return new Response(`receiver unreachable: ${e.message}`, { status: 502 }); }
-  const writer = sock.writable.getWriter(), reader = sock.readable.getReader();
-  const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
-  await writer.write(enc.encode(`GET /kiwi/${ts}/${kind} HTTP/1.1\r\nHost: ${host}:${to.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n`
-    + `Sec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: positron.studio relay\r\n\r\n`));
-  // the handshake: read to the blank line, keep whatever came after it as the start of the frames
-  let buf = new Uint8Array(0);
+  let d = await dial(to, ts, kind);
+  // a 307 to another kiwisdr.com address is followed once; anywhere else is refused, so this stays a kiwisdr.com relay
+  const loc = d.location && /^(?:https?|wss?):\/\/([\w.-]+\.kiwisdr\.com)(?::(\d+))?\//.exec(d.location);
+  if (loc) d = await dial({ hostname: loc[1], port: +loc[2] || 8073 }, ts, kind);
+  if (d.error) return new Response(d.error, { status: 502 });
+  const { sock, writer, reader } = d;
+  let { buf } = d;
   const more = async () => { const { value, done } = await reader.read(); if (done) return false; buf = join(buf, value); return true; };
-  let head = -1;
-  while ((head = find(buf)) < 0) if (buf.length > 8192 || !(await more())) { sock.close(); return new Response('receiver closed during the handshake', { status: 502 }); }
-  const status = new TextDecoder().decode(buf.subarray(0, head)).split('\r\n')[0];
-  if (!/ 101 /.test(status)) { sock.close(); return new Response(`receiver said: ${status}`, { status: 502 }); }
-  buf = buf.subarray(head + 4);
 
   const [client, server] = Object.values(new WebSocketPair());
   server.accept();
@@ -90,6 +84,28 @@ export async function kiwi(request, url, ctx) {
     shut();
   })());
   return new Response(null, { status: 101, webSocket: client });
+}
+
+// one WebSocket client handshake over a raw socket: the frames that came after it in buf, or what went wrong
+async function dial(to, ts, kind) {
+  let sock;
+  try { sock = connect(to); await sock.opened; } catch (e) { return { error: `receiver unreachable: ${e.message}` }; }
+  const writer = sock.writable.getWriter(), reader = sock.readable.getReader();
+  const key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+  await writer.write(enc.encode(`GET /kiwi/${ts}/${kind} HTTP/1.1\r\nHost: ${to.hostname}:${to.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n`
+    + `Sec-WebSocket-Key: ${key}\r\nSec-WebSocket-Version: 13\r\nUser-Agent: positron.studio relay\r\n\r\n`));
+  let buf = new Uint8Array(0), head = -1;
+  while ((head = find(buf)) < 0) {
+    const { value, done } = buf.length > 8192 ? { done: true } : await reader.read();
+    if (done) { sock.close(); return { error: 'receiver closed during the handshake' }; }
+    buf = join(buf, value);
+  }
+  const lines = new TextDecoder().decode(buf.subarray(0, head)).split('\r\n');
+  if (!/ 101 /.test(lines[0])) {
+    sock.close();
+    return { error: `receiver said: ${lines[0]}`, location: /^3/.test(lines[0].split(' ')[1]) ? lines.find((l) => /^location:/i.test(l))?.slice(9).trim() : null };
+  }
+  return { sock, writer, reader, buf: buf.subarray(head + 4) };
 }
 
 function join(a, b) { const out = new Uint8Array(a.length + b.length); out.set(a); out.set(b, a.length); return out; }
