@@ -900,8 +900,6 @@
   const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el, screenChoice.el, rackT.el);
   const pb = createPatchbay(bay, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
   if (PRESENT) {
-    // the slide's controls large (button.pos-lg), since they are the point of the slide
-    for (const b of [rackT.el, screenChoice.el].flatMap((e) => (e.matches('button') ? [e] : [...e.querySelectorAll('button')]))) b.classList.add('pos-lg');
     const lay = createPresentLayout({ title: 'DIMI dance', sub: 'A gesture harp after the 1971 Yle film. Every fingertip plays the strings; switch rack to play VCV Rack on the studio Mac.',
       desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here, or with rack on, a resting finger holds the string in VCV Rack, sent as MIDI over the Mac\'s IAC bus, its sound coming back over the relay.',
       main: panel.el, aspect: '4 / 3', extra: '57px', patch: pb.el, actions: [play.el, rackT.el, screenChoice.el], pages: ROUNDTABLE,
