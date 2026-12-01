@@ -694,16 +694,13 @@
   async function turn(land) {
     if (turning || land === TW > TH) return;
     turning = true; linesOut = true;
-    const dir = land ? -1 : 1;
-    // out: a quarter turn and a little smaller; the tube takes its new shape; in: the last few degrees settle back
-    const out = tube.animate([{ transform: "rotate(0deg) scale(1)" }, { transform: `rotate(${90 * dir}deg) scale(0.8)` }],
-      { duration: 650, easing: "ease-in", fill: "forwards" });
+    // no turn: the tube fades out, takes its new shape, and fades back in
+    const out = tube.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: 'ease-in', fill: 'forwards' });
     await out.finished.catch(() => {});
     orient(land);
     if (PRESENT) sizeTube(land);
     linesOut = false;
-    const back = tube.animate([{ transform: `rotate(${-12 * dir}deg) scale(0.9)` }, { transform: "rotate(0deg) scale(1)" }],
-      { duration: 550, easing: "ease-out" });
+    const back = tube.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-out' });
     out.cancel();
     await back.finished.catch(() => {});
     turning = false;
