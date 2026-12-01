@@ -222,6 +222,7 @@
     }
   }
   function stop() {
+    if (lp.on) loopOff();
     if (hls) { hls.destroy(); hls = null; }
     audio.pause(); audio.removeAttribute('src'); audio.load();
     if (playing) d.log(`closed ${playing.name}`);
@@ -329,23 +330,47 @@
     const steps = Math.round(up * gran.pitch * PENTA.length), o = Math.floor(steps / PENTA.length), i = ((steps % PENTA.length) + PENTA.length) % PENTA.length;
     return 12 * o + PENTA[i];
   }
-  function grain(at = Math.random(), semi = 0) {
-    const sr = ctx.sampleRate, n = Math.max(64, Math.round(sr * gran.size / 1000));
+  function grain(at = Math.random(), semi = 0, place = Math.random() * 1.6 - 0.8, band = 0, size = gran.size) {
+    const sr = ctx.sampleRate, n = Math.max(64, Math.round(sr * size / 1000));
     const back = Math.round(at * Math.min(ringFilled - n, gran.reach * sr)) + n;
     const from = (ringAt - back + ring.length * 2) % ring.length;
     const buf = ctx.createBuffer(1, n, sr), out = buf.getChannelData(0);
     for (let k = 0; k < n; k++) out[k] = ring[(from + k) % ring.length] * 0.5 * (1 - Math.cos((2 * Math.PI * k) / (n - 1)));
     const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 2 ** (semi / 12);
-    const pan = ctx.createStereoPanner(); pan.pan.value = Math.random() * 1.6 - 0.8;
-    const g = ctx.createGain(); g.gain.value = Math.min(0.8, 4 / Math.sqrt(gran.density));
-    src.connect(g).connect(pan).connect(wet); src.start();
+    const pan = ctx.createStereoPanner(); pan.pan.value = place;
+    const g = ctx.createGain(); g.gain.value = 0.55;
+    let head = src;
+    if (band) { const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = band; bp.Q.value = 1.4; src.connect(bp); head = bp; g.gain.value = 1.1; }
+    head.connect(g).connect(pan).connect(wet); src.start();
     marks++;
   }
   // rhythm: 16ths at 120 BPM on the wall clock, a Euclidean pattern of density/80 of the 16 steps; each step keeps its
   // slice and its pitch for four bars, so the hydrophone is chopped into a loop, then re-picked
-  const STEP_MS = () => 60000 / gran.bpm / 4, euclid = (k, n, i) => Math.floor(((i + 1) * k) / n) - Math.floor((i * k) / n) === 1;
+  const STEP_MS = () => 60000 / gran.bpm / 4 / (mood?.pace > 1 ? mood.pace : 1), euclid = (k, n, i) => Math.floor(((i + 1) * k) / n) - Math.floor((i * k) / n) === 1;
   const slots = Array.from({ length: 16 }, () => [Math.random(), Math.random() * 2 - 1]);
   let lastStep = -1;
+  // four players across the stereo field, each with a rhythm (k of 16), a register, a home band drifting on a slow sine
+  // of its own period, and a speed of travel through the last seconds; moods every 15 to 25 s set how many play, how
+  // long their grains are and how fast (MEM's players and moods, demo/shell/mem.mjs)
+  const PLAYERS = [
+    { pan: -0.75, k: 3, rot: 0, oct: -12, band: 220, period: 41, speed: 0.07, at: Math.random() },
+    { pan: -0.25, k: 5, rot: 3, oct: 0, band: 520, period: 29, speed: 0.13, at: Math.random() },
+    { pan: 0.3, k: 7, rot: 6, oct: 0, band: 1100, period: 53, speed: 0.19, at: Math.random() },
+    { pan: 0.8, k: 4, rot: 9, oct: 12, band: 2400, period: 37, speed: 0.11, at: Math.random() },
+  ];
+  const MOODS = [
+    { name: 'sparse', players: 2, size: 420, pace: 0.5 },
+    { name: 'pulse', players: 3, size: 180, pace: 1 },
+    { name: 'swarm', players: 4, size: 90, pace: 2 },
+    { name: 'drone', players: 2, size: 700, pace: 0.25 },
+  ];
+  let mood = MOODS[1], moodEnd = 0, moodI = 1;
+  function moodTick(now) {
+    if (now < moodEnd) return;
+    moodI = (moodI + 1 + Math.floor(Math.random() * 2)) % MOODS.length; mood = MOODS[moodI];
+    moodEnd = now + 15000 + Math.random() * 10000;
+    d.log(`granulator: ${mood.name}, ${mood.players} players`);
+  }
   setInterval(() => {
     if (!gran.on || !ctx || !playing || ringFilled < ctx.sampleRate) return;
     const now = performance.now();
@@ -353,10 +378,16 @@
       const step = Math.floor(Date.now() / STEP_MS());
       if (step === lastStep) return;
       lastStep = step;
-      if (step % 64 === 0) for (const sl of slots) { sl[0] = Math.random(); sl[1] = Math.random() * 2 - 1; }
-      const k = Math.max(1, Math.min(16, Math.round(gran.density / 80 * 16))), i = step % 16;
-      const ARP = [0, 3, 7, 10, 12, 10, 7, 3];   // up and down a minor seventh chord
-      if (euclid(k, 16, i)) grain(slots[i][0], ARP[i % ARP.length]);
+      moodTick(now);
+      const i = step % 16, t = now / 1000, ARP = [0, 3, 7, 10, 12, 10, 7, 3];
+      PLAYERS.slice(0, mood.players).forEach((p, v) => {
+        // each player travels through the last seconds at its own speed and plays its own rhythm and register
+        p.at = (p.at + p.speed * mood.pace * STEP_MS() / 1000 / gran.reach) % 1;
+        if (!euclid(p.k, 16, (i + p.rot) % 16)) return;
+        if (mood.pace < 1 && (step % Math.round(1 / mood.pace)) !== 0) return;
+        const band = p.band * 2 ** (1.2 * Math.sin(2 * Math.PI * t / p.period + v));   // its home band, drifting slowly
+        grain(p.at, ARP[(i + v * 2) % ARP.length] + p.oct, p.pan, band, mood.size);
+      });
       return;
     }
     while (gran.due <= now) { grain(); gran.due = Math.max(gran.due, now - 100) + 1000 / gran.density * (0.5 + Math.random()); }
@@ -372,35 +403,35 @@
   addEventListener('resize', () => { cv.width = innerWidth; cv.height = innerHeight; g2.fillStyle = 'rgb(26 30 56)'; g2.fillRect(0, 0, cv.width, cv.height); });
   document.body.append(cv);
   const stage = document.createElement('div'); stage.className = 'hy-stage';
-  // the loop: the first press records the hydrophone, the second loops what it caught (through the delay), the third
-  // stops the loop, the next starts it again; clear erases it. A looping take draws a yellow line each time it comes round.
-  const lp = { state: 'idle', from: 0, t0: 0, buf: null, src: null };
-  const wordBtn = (ic, label) => { const b = document.createElement('button'); b.type = 'button'; b.style.cssText = 'display:inline-flex;align-items:center;gap:8px'; b.append(icon(ic), label); return b; };
-  const loopBtn = wordBtn('loop', 'loop'), clearBtn = wordBtn('trash', 'clear');
-  const sayLoop = () => { const t = { idle: 'loop', rec: 'recording', looping: 'stop loop', stopped: 'loop' }[lp.state]; loopBtn.replaceChildren(icon(lp.state === 'rec' ? 'record' : 'loop'), t); loopBtn.classList.toggle('on', lp.state === 'rec' || lp.state === 'looping'); };
-  function playLoop() {
-    lp.src = ctx.createBufferSource(); lp.src.buffer = lp.buf; lp.src.loop = true;
-    const g = ctx.createGain(); g.gain.value = 0.9; lp.src.connect(g).connect(wet); lp.src.start();
-    lp.mark = setInterval(() => { loopMarks++; }, lp.buf.duration * 1000);
+  // LOOP, as a sequencer's: pressed, the last bar of the hydrophone (four beats at the granulator's tempo) repeats and
+  // the live sound is muted; pressed again, back to live. The label never changes; the button is lit while it loops.
+  const lp = { on: false, src: null, mark: 0 };
+  const loopBtn = document.createElement('button'); loopBtn.type = 'button';
+  loopBtn.style.cssText = 'display:inline-flex;align-items:center;gap:8px'; loopBtn.append(icon('loop'), 'loop');
+  // the granulator: a word button, lit while on
+  const granBtn = document.createElement('button'); granBtn.type = 'button'; granBtn.textContent = 'granulator';
+  granBtn.onclick = () => { gran.on = !gran.on; granBtn.classList.toggle('on', gran.on); granBtn.setAttribute('aria-pressed', String(gran.on)); if (gran.on) moodEnd = 0; };
+  function loopOff() {
+    try { lp.src?.stop(); } catch { /* stopped */ }
+    lp.src = null; clearInterval(lp.mark); lp.on = false;
+    if (monitor && ctx) monitor.gain.setTargetAtTime(0.6, ctx.currentTime, 0.05);
+    loopBtn.classList.remove('on'); loopBtn.setAttribute('aria-pressed', 'false');
   }
-  function stopLoop() { try { lp.src?.stop(); } catch { /* stopped */ } lp.src = null; clearInterval(lp.mark); }
   loopBtn.onclick = () => {
-    if (!ctx || !playing) { d.log('press start first: the loop records the hydrophone'); return; }
-    if (lp.state === 'idle') { lp.state = 'rec'; lp.from = ringAt; lp.t0 = performance.now(); }
-    else if (lp.state === 'rec') {
-      const sr = ctx.sampleRate, n = Math.min(ring.length, Math.max(Math.round(0.25 * sr), Math.round((performance.now() - lp.t0) / 1000 * sr)));
-      lp.buf = ctx.createBuffer(1, n, sr); const out = lp.buf.getChannelData(0);
-      for (let k = 0; k < n; k++) out[k] = ring[(lp.from + k) % ring.length];
-      const fade = Math.min(n >> 1, Math.round(0.01 * sr));
-      for (let k = 0; k < fade; k++) { out[k] *= k / fade; out[n - 1 - k] *= k / fade; }
-      lp.state = 'looping'; playLoop();
-    } else if (lp.state === 'looping') { stopLoop(); lp.state = 'stopped'; }
-    else if (lp.state === 'stopped') { lp.state = 'looping'; playLoop(); }
-    sayLoop();
+    if (lp.on) return loopOff();
+    if (!ctx || !playing || ringFilled < ctx.sampleRate) { d.log('press start first: LOOP repeats the last bar of the hydrophone'); return; }
+    const sr = ctx.sampleRate, n = Math.min(ringFilled, Math.round(4 * 60 / gran.bpm * sr));
+    const buf = ctx.createBuffer(1, n, sr), out = buf.getChannelData(0), from = (ringAt - n + ring.length) % ring.length;
+    for (let k = 0; k < n; k++) out[k] = ring[(from + k) % ring.length];
+    const fade = Math.min(n >> 1, Math.round(0.008 * sr));
+    for (let k = 0; k < fade; k++) { out[k] *= k / fade; out[n - 1 - k] *= k / fade; }
+    lp.src = ctx.createBufferSource(); lp.src.buffer = buf; lp.src.loop = true;
+    const g = ctx.createGain(); g.gain.value = 0.9; lp.src.connect(g).connect(wet); lp.src.start();
+    lp.mark = setInterval(() => { loopMarks++; }, buf.duration * 1000);
+    monitor.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    lp.on = true; loopBtn.classList.add('on'); loopBtn.setAttribute('aria-pressed', 'true');
   };
-  clearBtn.onclick = () => { stopLoop(); lp.buf = null; lp.state = 'idle'; sayLoop(); };
-  sayLoop();
-  row.append(loopBtn, clearBtn, granT.el);
+  row.append(loopBtn, granBtn);
 
   const g2 = cv.getContext('2d', { alpha: false });
   const TONE = [[20, 23, 44], [52, 64, 120], [120, 140, 200], [190, 205, 245]];
@@ -455,14 +486,14 @@
   const lay = createPresentLayout({
     title: 'Experiment #1',
     sub: 'Underwater granulation from the coasts of Puget Sound to the San Juan Islands of the Salish Sea.',
-    desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, loop what it played on web:looper, and switch web:granulator, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live.',
+    desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, LOOP repeats its last bar on web:looper, and switch web:granulator, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live.',
     main: null, actions: [row], patch: pb.el, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
   });
 
   Object.assign(window.__demo, {
     how: lay.setHow,
     hydro: { playing: () => playing?.name ?? null, filled: () => (ctx ? ringFilled / ctx.sampleRate : 0), heard: () => heardSignal,
-      fired: () => fired, loop: () => lp.state, links: () => linkIds.length, fire, start, stop },
+      fired: () => fired, loop: () => lp.on, links: () => linkIds.length, fire, start, stop },
   });
   d.ready();
 </script>

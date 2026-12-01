@@ -8,16 +8,20 @@
 <link rel="stylesheet" href="/shell/shell.css">
 <style>
   /* the title slide: the title is the slide, as /present/studio/'s */
-  .prl .prl-head h1 { font-size: clamp(56px, 9vw, 140px); line-height: 1.05; letter-spacing: -0.03em; }
+  .prl .prl-head h1 { font-size: clamp(44px, 7vw, 112px); line-height: 1.05; letter-spacing: -0.03em; max-width: 12ch; }
+  .prl .prl-head p { max-width: 40ch; }
 </style>
 
 <script type="module">
   // The roundtable's title slide (2026-12-01): the name and nothing else.
   import { mount } from '/shell/shell.mjs';
   import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
+  import { HERO } from '/shell/hero.mjs';
 
   const d = mount({ name: 'Positron', what: '', readout: null, showLog: false, chrome: false });
-  const lay = createPresentLayout({ title: 'Positron', main: null, pages: ROUNDTABLE });
+  // the front page's own title (demo/shell/hero.mjs), its full stop in the accent as there
+  const lay = createPresentLayout({ title: HERO.head.replace(/\.$/, ''), sub: `${HERO.line} ${HERO.small}`, main: null, pages: ROUNDTABLE });
+  const h1 = document.querySelector('.prl-head h1'); if (h1) { const dot = document.createElement('b'); dot.textContent = '.'; dot.style.color = 'var(--hi)'; h1.append(dot); }
   window.__demo.how = lay.setHow;
   window.__demo.raid = () => lay.keys.raid();
   d.ready();
