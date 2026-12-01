@@ -7,41 +7,59 @@
 <meta name="theme-color" content="#000000">
 <link rel="stylesheet" href="/shell/shell.css">
 <style>
+  /* the slide's title is the experiment's number, dim */
+  .prl .prl-head h1 { color: rgb(214 222 255 / .78); }
+  /* legible over the spectrogram: light words with a dark glow, the picked hydrophone solid */
+  .prl .prl-head h1, .prl .prl-head p, .prl-eye { text-shadow: 0 0 18px rgb(0 0 12 / .95), 0 0 6px rgb(0 0 12 / .9), 0 1px 2px #000; }
+  .prl .prl-head p { color: #fff; }
+  /* the granulator's knobs compact, one line with its switch (the slide enlarges knobs by default) */
+  .prl-acts .hy-row .pos-knob { --knob-w: 56px; --knob-num-h: 16px; }
+  .prl-acts .hy-row .pos-knob-v { font-size: 12px; }
+  .prl-acts .hy-row .pos-knob-lab { font-size: 11px; }
+  .hy-row:has(.pos-knob) { flex-wrap: nowrap; align-items: center; }
+  .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
   .prl .prl-head h1 { font-size: clamp(30px, 3.4vw, 46px); }
   .hy-stage { display: flex; flex-direction: column; gap: 16px; }
-  .hy-wave { display: block; width: 100%; min-height: 0; flex: 1 1 auto; background: rgb(26 30 56); border-radius: 4px; }
-  .hy-row { display: flex; align-items: flex-end; gap: 16px; }
+  /* the spectrogram is the slide's ground, the whole viewport, as /present/huddersfield/'s; dimmed under How it works */
+  .hy-wave { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 10; margin: 0; display: block; background: rgb(26 30 56); transition: filter 1.2s; }
+  body.prl-open .hy-wave { filter: brightness(.12); }
+  /* the map (the arunadal talk's drift map, Natural Earth) over the spectrogram and under the words: the picked
+     hydrophone glows, a click near one picks it */
+  .hy-map { position: fixed; right: 0; top: 0; width: 62vw; height: 100vh; height: 100dvh; z-index: 11; display: block; cursor: pointer; transition: filter 1.2s; }
+  body.prl-open .hy-map { filter: brightness(.12); }
+  .hy-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
   .hy-row .pos-choice-seg { height: auto; }
-  .hy-row .pos-choice-seg > button { height: var(--ctl-lg); min-width: 9em; font-size: 15px; }
+  /* six equal cells, as wide as the longest name */
+  .hy-row .pos-choice-seg { display: grid; grid-template-columns: repeat(6, 11ch); }
+  .hy-row .pos-choice-seg > button { height: var(--ctl-lg); padding: 0 8px; font-size: 13px; width: auto; min-width: 0; }
   .hy-row button.pos-lg[data-glyph="1"] { width: var(--ctl-lg); padding: 0; justify-content: center; }
-  .hy-stage .pos-padgrid { grid-template-columns: repeat(8, minmax(0, 1fr)); overflow: visible; }
-  .hy-stage .pos-pad-wrap { width: auto; }
-  .hy-stage .pos-pad { width: 100%; height: 72px; }
-  .hy-stage .pos-pad-face { font-size: 18px; }
 </style>
 
 <script type="module">
-  // A slide: one Orcasound hydrophone into an 8 s ring buffer, and 8 pads that replay its last 1.5 s at other rates.
+  // A slide: one Orcasound hydrophone into an 8 s ring buffer; the keys replay its last 1.5 s at their pitch, a granulator grains it.
   // Nothing is fetched until play is pressed: the press is the consent to open somebody else's server.
   import { mount } from '/shell/shell.mjs';
   import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
   import { createPatchbay, useMediumColours } from '/shell/patchbay.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { createChoice } from '/shell/choice.mjs';
+  import { createToggle } from '/shell/toggle.mjs';
+  import { createKnob } from '/shell/knob.mjs';
+  import { createDriftMap } from './map/heatmap.js';
   import { createIconButton } from '/shell/icon-button.mjs';
-  import { createPadGrid } from '/shell/pad.mjs';
+  import { createKeyboard } from '/shell/keyboard.mjs';
 
   const d = mount({ name: 'Hydrophones, played live', what: '', readout: null, showLog: false, chrome: false });
 
   const ORCA = 'https://audio-orcasound-net.s3.amazonaws.com';
   const HLS_JS = '/proto/flipper/hls.min.js';
   const ORCAS = [
-    { short: 'Townsend', name: 'Port Townsend', node: 'rpi_port_townsend' },
-    { short: 'Sunset', name: 'Beach Camp at Sunset Bay', node: 'rpi_sunset_bay' },
-    { short: 'Andrews', name: 'Andrews Bay', node: 'rpi_andrews_bay' },
-    { short: 'Lab', name: 'Orcasound Lab', node: 'rpi_orcasound_lab' },
-    { short: 'Bush', name: 'Bush Point', node: 'rpi_bush_point' },
-    { short: 'North', name: 'North San Juan Channel', node: 'rpi_north_sjc' },
+    { short: 'Townsend', name: 'Port Townsend', node: 'rpi_port_townsend', lat: 48.1357, lon: -122.7606 },
+    { short: 'Sunset', name: 'Beach Camp at Sunset Bay', node: 'rpi_sunset_bay', lat: 47.865, lon: -122.3339 },
+    { short: 'Andrews', name: 'Andrews Bay', node: 'rpi_andrews_bay', lat: 48.5467, lon: -123.1664 },
+    { short: 'Lab', name: 'Orcasound Lab', node: 'rpi_orcasound_lab', lat: 48.5583, lon: -123.1736 },
+    { short: 'Bush', name: 'Bush Point', node: 'rpi_bush_point', lat: 48.0337, lon: -122.604 },
+    { short: 'North', name: 'North San Juan Channel', node: 'rpi_north_sjc', lat: 48.5913, lon: -123.0588 },
   ];
   const RATES = [0.5, 0.667, 0.75, 1, 1.25, 1.5, 2, 3];
   const KEYS = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k'];
@@ -50,24 +68,47 @@
   // ── the patch ──
   useMediumColours();
   const bay = createBay();
-  bay.addNode({ id: 'orca:hydrophone', kind: 'external', label: 'Orcasound hydrophone', place: 'orca' });
-  bay.addNode({ id: 'web:pads', kind: 'device', label: 'pads', place: 'browser' });
-  bay.addNode({ id: 'web:sampler', kind: 'engine', label: 'sampler', place: 'browser' });
-  bay.addNode({ id: 'web:speaker', kind: 'endpoint', label: 'speaker', place: 'browser' });
-  bay.addPort({ id: 'orca:hydrophone:audio-out', label: 'audio-out', dir: 'out', medium: 'audio' });
-  bay.addPort({ id: 'web:pads:value-out', label: 'value-out', dir: 'out', medium: 'value' });
-  bay.addPort({ id: 'web:sampler:audio-in', label: 'audio-in', dir: 'in', medium: 'audio' });
-  bay.addPort({ id: 'web:sampler:value-in', label: 'value-in', dir: 'in', medium: 'value' });
-  bay.addPort({ id: 'web:sampler:audio-out', label: 'audio-out', dir: 'out', medium: 'audio' });
-  bay.addPort({ id: 'web:speaker:audio-in', label: 'audio-in', dir: 'in', medium: 'audio' });
+  // the patch as the page runs it: the hydrophone into a ring buffer, played by the keys (the sampler) and the
+  // granulator (its knobs on its value-in), both through the delay to the speakers; the spectrogram hears the mix,
+  // the map shows the hydrophone the selector picked
+  const N = (id, kind, label, place = 'browser') => bay.addNode({ id, kind, label, place });
+  const PT = (id, dir, medium) => bay.addPort({ id, label: id.split(':')[2], dir, medium });
+  N('orca:hydrophone', 'external', 'Orcasound hydrophone', 'orca');
+  N('web:selector', 'device', 'hydrophone selector and map');
+  N('web:ring', 'engine', 'ring buffer, the last 8 s');
+  N('web:keys', 'device', 'keyboard');
+  N('web:sampler', 'engine', 'sampler, a key replays 1.5 s at its pitch');
+  N('web:knobs', 'device', 'density, size, reach, pitch, tempo, rhythm');
+  N('web:granulator', 'engine', 'granulator, on the scale, on the beat');
+  N('web:delay', 'engine', 'feedback delay');
+  N('web:spectrogram', 'screen', 'spectrogram');
+  N('web:speaker', 'endpoint', 'speaker');
+  PT('orca:hydrophone:audio-out', 'out', 'audio'); PT('web:selector:value-out', 'out', 'value');
+  PT('web:ring:audio-in', 'in', 'audio'); PT('web:ring:value-in', 'in', 'value'); PT('web:ring:audio-out', 'out', 'audio');
+  PT('web:keys:midi-out', 'out', 'midi');
+  PT('web:sampler:audio-in', 'in', 'audio'); PT('web:sampler:midi-in', 'in', 'midi'); PT('web:sampler:audio-out', 'out', 'audio');
+  PT('web:knobs:value-out', 'out', 'value');
+  PT('web:granulator:audio-in', 'in', 'audio'); PT('web:granulator:value-in', 'in', 'value'); PT('web:granulator:midi-in', 'in', 'midi'); PT('web:granulator:audio-out', 'out', 'audio');
+  PT('web:delay:audio-in', 'in', 'audio'); PT('web:delay:audio-out', 'out', 'audio');
+  PT('web:spectrogram:audio-in', 'in', 'audio');
+  PT('web:speaker:audio-in', 'in', 'audio');
   let linkIds = [], sounding = false;
-  const pb = createPatchbay(bay, { flowing: (l, medium) => sounding && (medium === 'audio' || medium === 'value') });
+  const pb = createPatchbay(bay, { flowing: (l, medium) => sounding && medium !== 'midi' });
   function linkUp() {
     if (linkIds.length) return;
     for (const [a, b, o] of [
-      ['orca:hydrophone:audio-out', 'web:sampler:audio-in', { site: 'web', consent: true, via: 'https' }],
-      ['web:pads:value-out', 'web:sampler:value-in', { site: 'web' }],
-      ['web:sampler:audio-out', 'web:speaker:audio-in', { site: 'web' }],
+      ['orca:hydrophone:audio-out', 'web:ring:audio-in', { site: 'web', consent: true, via: 'https' }],
+      ['web:selector:value-out', 'web:ring:value-in', { site: 'web' }],
+      ['web:ring:audio-out', 'web:sampler:audio-in', { site: 'web' }],
+      ['web:ring:audio-out', 'web:granulator:audio-in', { site: 'web' }],
+      ['web:keys:midi-out', 'web:sampler:midi-in', { site: 'web' }],
+      ['web:keys:midi-out', 'web:granulator:midi-in', { site: 'web' }],
+      ['web:knobs:value-out', 'web:granulator:value-in', { site: 'web' }],
+      ['web:sampler:audio-out', 'web:delay:audio-in', { site: 'web' }],
+      ['web:granulator:audio-out', 'web:delay:audio-in', { site: 'web' }],
+      ['web:delay:audio-out', 'web:speaker:audio-in', { site: 'web' }],
+      ['web:delay:audio-out', 'web:spectrogram:audio-in', { site: 'web' }],
+      ['web:ring:audio-out', 'web:spectrogram:audio-in', { site: 'web' }],
     ]) {
       const r = bay.link(a, b, [], o);
       if (r.ok) linkIds.push(r.id); else d.log(`link ${a} -> ${b}: ${r.why}`, 'bad');
@@ -77,7 +118,7 @@
   function linkDown() { for (const id of linkIds) bay.unlink(id); linkIds = []; pb.refresh(); }
 
   // ── audio: element -> monitor gain -> destination, and -> a tap that fills the ring buffer ──
-  let ctx = null, srcNode = null, monitor = null, wet = null, tap = null, ring = null, ringAt = 0, ringFilled = 0;
+  let an = null, ctx = null, srcNode = null, monitor = null, wet = null, tap = null, ring = null, ringAt = 0, ringFilled = 0;
   let hls = null, hlsLoad = null, playing = null, heardSignal = false, silentSince = 0;
   const audio = new Audio();
   audio.crossOrigin = 'anonymous';
@@ -105,16 +146,19 @@
     srcNode = ctx.createMediaElementSource(audio);
     monitor = ctx.createGain(); monitor.gain.value = 0.6;
     srcNode.connect(monitor).connect(ctx.destination);
+    an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.3; srcNode.connect(an);
     // the pads' space: a short feedback delay, no convolution
     wet = ctx.createGain(); wet.gain.value = 1;
     const dly = ctx.createDelay(1), fb = ctx.createGain(), tone = ctx.createBiquadFilter(), send = ctx.createGain();
     dly.delayTime.value = 0.23; fb.gain.value = 0.38; tone.type = 'lowpass'; tone.frequency.value = 3200; send.gain.value = 0.45;
-    wet.connect(ctx.destination);
+    wet.connect(ctx.destination); wet.connect(an);
     wet.connect(send).connect(dly).connect(tone).connect(fb).connect(dly);
     tone.connect(ctx.destination);
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
     await ctx.audioWorklet.addModule(url);
-    tap = new AudioWorkletNode(ctx, 'hy-tap', { numberOfInputs: 1, numberOfOutputs: 0 });
+    // one output into a silent gain to the speakers: a node with no outputs is not reliably run, and the ring stayed empty
+    tap = new AudioWorkletNode(ctx, 'hy-tap', { numberOfInputs: 1, numberOfOutputs: 1 });
+    const hush = ctx.createGain(); hush.gain.value = 0; tap.connect(hush).connect(ctx.destination);
     tap.port.onmessage = (e) => take(e.data);
     srcNode.connect(tap);
   }
@@ -183,21 +227,22 @@
   // a MediaElementSource from a server without CORS headers gives zeros: say so instead of looking broken
   setInterval(() => {
     if (playing && !audio.paused && !heardSignal && silentSince && performance.now() - silentSince > 4000 && audio.currentTime > 2) {
-      d.log('the hydrophone plays but Web Audio hears only zeros: the stream is CORS tainted, so the pads have nothing to replay', 'bad');
+      d.log('the hydrophone plays but Web Audio hears only zeros: the stream is CORS tainted, so the keys have nothing to replay', 'bad');
       silentSince = performance.now() + 1e9;
     }
   }, 1000);
 
   // ── the pads: the last 1.5 s at a rate, 10 ms fades, into the delay ──
   let fired = 0;
-  function fire(i) {
+  function fire(note) {
+    const rate = 2 ** ((note - 60) / 12);
     if (!ctx || ringFilled < ctx.sampleRate * 0.2) { d.log('nothing in the buffer yet: press play first'); return; }
     const sr = ctx.sampleRate, n = Math.min(ringFilled, Math.round(SLICE * sr));
     const buf = ctx.createBuffer(1, n, sr), out = buf.getChannelData(0);
     const from = (ringAt - n + ring.length) % ring.length;
     for (let k = 0; k < n; k++) out[k] = ring[(from + k) % ring.length];
-    const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = RATES[i];
-    const g = ctx.createGain(), t = ctx.currentTime, dur = n / sr / RATES[i];
+    const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
+    const g = ctx.createGain(), t = ctx.currentTime, dur = n / sr / rate;
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(0.9, t + FADE);
     g.gain.setValueAtTime(0.9, Math.max(t + FADE, t + dur - FADE));
@@ -205,57 +250,120 @@
     src.connect(g).connect(wet);
     src.start(t); src.stop(t + dur + 0.02);
     fired++;
-    flashes.push({ col: (peakAt - Math.round(n / ring.length * PEAKS) + PEAKS) % PEAKS, t: performance.now() });
+    flashes.push({ back: n / sr, t: performance.now() });
   }
 
   // ── controls ──
-  const choice = createChoice({ label: 'hydrophone', options: ORCAS.map((o, i) => [o.short, i]), at: 3, orient: 'column',
-    title: (i) => ORCAS[i].name, onPick: () => { if (playing) start(); } });
+  const choice = createChoice({ options: ORCAS.map((o, i) => [o.short, i]), at: 3,
+    title: (i) => ORCAS[i].name, onPick: (i) => { place(i); if (playing) start(); } });
+  const mapCv = document.createElement('canvas'); mapCv.className = 'hy-map';
+  document.body.append(mapCv);
+  const map = createDriftMap(mapCv, { theme: 'dark', backdrop: 0, labels: true, minKm: 5 });
+  const place = (i) => { const o = ORCAS[i]; map.show([{ lat: o.lat, lon: o.lon, w: 1, r: 6, name: o.name }], { asked: { lat: o.lat, lon: o.lon, label: o.name } }); };
+  setTimeout(() => place(3), 300);
+  mapCv.addEventListener('click', (e) => {
+    const r = mapCv.getBoundingClientRect(), k = mapCv.width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+    let best = -1, bd = Infinity;
+    ORCAS.forEach((o, i) => { const [px, py] = map.project(o.lat, o.lon); const dd = Math.hypot(px - x, py - y); if (dd < bd) { bd = dd; best = i; } });
+    if (best >= 0 && bd < 80 * k) choice.set(best);
+  });
   const playBtn = createIconButton({ icon: 'play', label: 'play', pressed: false, onPress: () => (playing ? stop() : start()) });
   playBtn.el.classList.add('pos-lg');
-  const grid = createPadGrid({ cols: 8, pad: (x) => ({ label: KEYS[x].toUpperCase(), top: `x${RATES[x]}`, latch: false, title: `last 1.5 s at ${RATES[x]}x` }),
-    onPress: (on, x) => { if (on) fire(x); } });
-  addEventListener('keydown', (e) => {
-    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-    const i = KEYS.indexOf(e.key.toLowerCase());
-    if (i < 0) return;
-    grid.at(i, 0).flash(); fire(i);
-  });
   const row = document.createElement('div'); row.className = 'hy-row';
+  // the granulator, played by four knobs: density (grains a second), size (each grain's length), reach (how far back in
+  // the last 8 s grains are taken from) and pitch (how many octaves either side a grain may land); Hann shaped, spread
+  // across the stereo field, through the keys' delay
+  let marks = 0;   // grains since the last frame, each drawn once as a white line at the newest edge
+  const gran = { on: false, rhythm: true, density: 40, size: 140, reach: 6, pitch: 1, bpm: 120, root: 0, due: 0 };
+  const granT = createToggle({ label: 'granulator', checked: false, title: 'grains from the last seconds of the hydrophone', onChange: (on) => { gran.on = on; } });
+  const knob = (label, key, min, max, step, unit, title) => createKnob({ label, min, max, step, value: gran[key], unit, title, onInput: (v) => { gran[key] = v; } });
+  const knobs = [knob('density', 'density', 2, 80, 1, '/s', 'grains a second'), knob('size', 'size', 20, 500, 5, 'ms', 'each grain'),
+    knob('reach', 'reach', 0.5, 8, 0.5, 's', 'how far back grains come from'), knob('pitch', 'pitch', 0, 2, 0.25, 'oct', 'how far a grain may land on the scale, either side'), knob('tempo', 'bpm', 60, 160, 1, 'bpm', 'the rhythm')];
+  const PENTA = [0, 3, 5, 7, 10];
+  // up, -1 to 1, to a semitone on the scale within +- pitch octaves
+  function degree(up) {
+    const steps = Math.round(up * gran.pitch * PENTA.length), o = Math.floor(steps / PENTA.length), i = ((steps % PENTA.length) + PENTA.length) % PENTA.length;
+    return 12 * o + PENTA[i];
+  }
+  function grain(at = Math.random(), up = Math.random() * 2 - 1) {
+    const sr = ctx.sampleRate, n = Math.max(64, Math.round(sr * gran.size / 1000));
+    const back = Math.round(at * Math.min(ringFilled - n, gran.reach * sr)) + n;
+    const from = (ringAt - back + ring.length * 2) % ring.length;
+    const buf = ctx.createBuffer(1, n, sr), out = buf.getChannelData(0);
+    for (let k = 0; k < n; k++) out[k] = ring[(from + k) % ring.length] * 0.5 * (1 - Math.cos((2 * Math.PI * k) / (n - 1)));
+    const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 2 ** ((gran.root + degree(up)) / 12);
+    const pan = ctx.createStereoPanner(); pan.pan.value = Math.random() * 1.6 - 0.8;
+    const g = ctx.createGain(); g.gain.value = Math.min(0.8, 4 / Math.sqrt(gran.density));
+    src.connect(g).connect(pan).connect(wet); src.start();
+    marks++;
+  }
+  // rhythm: 16ths at 120 BPM on the wall clock, a Euclidean pattern of density/80 of the 16 steps; each step keeps its
+  // slice and its pitch for four bars, so the hydrophone is chopped into a loop, then re-picked
+  const STEP_MS = () => 60000 / gran.bpm / 4, euclid = (k, n, i) => Math.floor(((i + 1) * k) / n) - Math.floor((i * k) / n) === 1;
+  const slots = Array.from({ length: 16 }, () => [Math.random(), Math.random() * 2 - 1]);
+  let lastStep = -1;
+  setInterval(() => {
+    if (!gran.on || !ctx || !playing || ringFilled < ctx.sampleRate) return;
+    const now = performance.now();
+    if (gran.rhythm) {
+      const step = Math.floor(Date.now() / STEP_MS());
+      if (step === lastStep) return;
+      lastStep = step;
+      if (step % 64 === 0) for (const sl of slots) { sl[0] = Math.random(); sl[1] = Math.random() * 2 - 1; }
+      const k = Math.max(1, Math.min(16, Math.round(gran.density / 80 * 16))), i = step % 16;
+      if (euclid(k, 16, i)) grain(slots[i][0], slots[i][1]);
+      return;
+    }
+    while (gran.due <= now) { grain(); gran.due = Math.max(gran.due, now - 100) + 1000 / gran.density * (0.5 + Math.random()); }
+  }, 5);
+  const rhyT = createToggle({ label: 'rhythm', checked: true, title: 'grains on a 16th grid at 120 BPM, or free', onChange: (on) => { gran.rhythm = on; } });
+  const knobRow = document.createElement('div'); knobRow.className = 'hy-row';
+  knobRow.append(granT.el, rhyT.el, ...knobs.map((k) => k.el));
   row.append(choice.el, playBtn.el);
 
-  // ── the picture: the ring buffer, newest on the right, scrolling ──
-  const cv = document.createElement('canvas'); cv.className = 'hy-wave'; cv.width = 1200; cv.height = 700;
+  // ── the picture: a spectrogram scrolling left, newest on the right, low at the bottom, in the dance page's blues;
+  // a key marks where its slice starts. The kit keyboard under it plays the slice at each key's pitch. ──
+  const cv = document.createElement('canvas'); cv.className = 'hy-wave'; cv.width = innerWidth; cv.height = innerHeight;
+  addEventListener('resize', () => { cv.width = innerWidth; cv.height = innerHeight; g2.fillStyle = 'rgb(26 30 56)'; g2.fillRect(0, 0, cv.width, cv.height); });
+  document.body.append(cv);
   const stage = document.createElement('div'); stage.className = 'hy-stage';
-  stage.append(cv, grid.el);
-  const g2 = cv.getContext('2d');
-  function draw() {
-    const W = cv.width, H = cv.height, mid = H / 2, cw = W / PEAKS;
-    g2.fillStyle = 'rgb(26 30 56)'; g2.fillRect(0, 0, W, H);
-    g2.fillStyle = 'rgb(168 190 236)';
-    for (let k = 0; k < PEAKS; k++) {
-      const v = peaks[(peakAt + k) % PEAKS];
-      const h = Math.max(1, Math.min(1, v * 3) * mid * 0.9);
-      g2.fillRect(k * cw, mid - h, Math.max(1, cw - 1), h * 2);
-    }
-    const now = performance.now();
-    for (let j = flashes.length - 1; j >= 0; j--) {
-      const f = flashes[j], age = (now - f.t) / 600;
-      if (age > 1) { flashes.splice(j, 1); continue; }
-      const x = ((f.col - peakAt + PEAKS) % PEAKS) * cw;
-      g2.fillStyle = `rgba(255 255 255 / ${0.85 * (1 - age)})`;
-      g2.fillRect(x - 2, 0, 4, H);
-    }
+  const kb = createKeyboard(stage, { base: 48, onDown: (note) => { gran.root = note - 60; fire(note); }, chord: false, pad: false });
+  const g2 = cv.getContext('2d', { alpha: false });
+  const TONE = [[20, 23, 44], [52, 64, 120], [120, 140, 200], [190, 205, 245]];
+  const ink = (v) => { const t = Math.min(1, v) * (TONE.length - 1), i = Math.min(TONE.length - 2, Math.floor(t)), k = t - i; return TONE[i].map((c, j) => Math.round(c + (TONE[i + 1][j] - c) * k)); };
+  const PX = 2, PX_PER_S = 120;          // two columns a frame at about 60 a second
+  let bins = null, lastT = 0;
+  g2.fillStyle = 'rgb(26 30 56)'; g2.fillRect(0, 0, cv.width, cv.height);
+  function draw(now) {
     requestAnimationFrame(draw);
+    const W = cv.width, H = cv.height;
+    if (an && playing) {
+      bins ??= new Uint8Array(an.frequencyBinCount);
+      an.getByteFrequencyData(bins);
+      g2.drawImage(cv, PX, 0, W - PX, H, 0, 0, W - PX, H);
+      const N = bins.length;
+      for (let y = 0; y < H; y += 2) {
+        const f = (1 - y / H), b = Math.min(N - 1, Math.floor(2 * N ** f));   // log frequency, low at the bottom
+        const [r, gg, bb] = ink(bins[b] / 240);
+        g2.fillStyle = `rgb(${r} ${gg} ${bb})`; g2.fillRect(W - PX, y, PX, 2);
+      }
+    }
+    flashes.length = 0;
+    if (marks) {
+      g2.fillStyle = 'rgb(255 255 255 / .55)';
+      for (let m = 0; m < Math.min(marks, 4); m++) g2.fillRect(W - PX + m % PX, 0, 1, H);
+      marks = 0;
+    }
+    lastT = now;
   }
   requestAnimationFrame(draw);
 
   setInterval(() => { if (lay.how()) pb.refresh?.(); }, 200);
   const lay = createPresentLayout({
-    title: 'Hydrophones, played live',
-    sub: "Orcasound's hydrophones in the Salish Sea play here, and the pads replay their last seconds at other pitches.",
-    desc: 'orca:hydrophone audio-out reaches web:sampler audio-in as HLS over HTTPS (hls.js, or Safari natively), through a MediaElementSource into a monitor gain and an AudioWorklet that keeps the last 8 s. web:pads value-out tells web:sampler which rate to replay the last 1.5 s at, and web:sampler audio-out goes through a short feedback delay to web:speaker audio-in. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live.',
-    main: stage, aspect: '12 / 7', extra: '100px', actions: [row], patch: pb.el, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
+    title: 'Experiment #2',
+    sub: 'Underwater granulation from the coasts of Puget Sound to the San Juan Islands of the Salish Sea.',
+    desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:keys play web:sampler and set the granulator\'s key; web:knobs play web:granulator, on a minor pentatonic scale and on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live.',
+    main: null, line: stage, actions: [row, knobRow], patch: pb.el, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
   });
 
   Object.assign(window.__demo, {

@@ -10,7 +10,7 @@ import { createPresentKeys } from './present-keys.mjs';
 /** The presentation, in order: the arrows and the arrow keys walk it, round again at the ends. */
 export const PAGES = ['/present/studio/', '/present/typist/', '/present/typists/', '/present/pi/', '/present/newsreels/', '/present/floor/', '/present/radio/', '/present/huddersfield/'];
 /** The synth studies roundtable, 2026-12-01: a page's `pages` option; a stop may carry a query (the dance page's own present mode). */
-export const ROUNDTABLE = ['/present/positron/', '/remote/dance/?layout=present', '/present/hydro/', '/present/huddersfield/'];
+export const ROUNDTABLE = ['/present/positron/', '/present/hydro/', '/remote/dance/?layout=present', '/present/huddersfield/'];
 
 const CSS = `
   :root { --pr-m: clamp(16px, 4vw, 48px); }
@@ -63,7 +63,7 @@ const CSS = `
   .prl-foot { grid-area: foot; position: relative; min-width: 0; }
   /* edge to edge: the panel and the patch's own scroller reach past the page margin, padded back by the same margin,
      so a wide patch scrolls from screen edge to screen edge while everything sits where it did */
-  .prl-how { position: absolute; left: calc(-1 * var(--pr-m)); right: calc(-1 * var(--pr-m)); bottom: 0; padding-inline: var(--pr-m); }
+  .prl-how { position: absolute; left: calc(-1 * var(--pr-m)); right: calc(-1 * var(--pr-m)); bottom: 0; padding-inline: var(--pr-m);; background: #000; }
   /* the patch keeps the content width: it lays itself out from its own clientWidth, so padding it to the edges made
      it lay out 2 margins wider than it had and scroll (the owner: avoid the sideways scroll); its boxes' border still
      overshoots by 2 px, and bay-view sets overflow-x inline, so only !important clips that */
