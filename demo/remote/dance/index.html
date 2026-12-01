@@ -17,8 +17,8 @@
   .dn-link { font: 13px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
   /* on the slide the tube is centred in its space, both ways */
   .prl-main:has(> .dn-tube) { justify-items: center; align-items: center; }
-  /* Rack's window, in the tube's place */
-  .dn-rackshot { display: block; width: 100%; max-height: calc(100dvh - 160px); object-fit: contain; background: #000; }
+  /* Rack's window, under the slide's controls */
+  .dn-rackshot { display: block; width: 100%; margin-top: 20px; object-fit: contain; background: #000; border-radius: 4px; }
   /* the slide's title is the experiment's number, dim */
   .prl .prl-head h1 { color: var(--dim2); }
 </style>
@@ -636,9 +636,9 @@
   setInterval(() => { if (scr.on && rack.board && rack.open) rack.board.send({ type: 'screen.start', node: 'rack' }); }, 5000);
   function screenOn(on) {
     scr.on = on; scr.last = -1;
-    // in the tube's place: the tube steps aside while Rack's window shows
-    if (on) { tube.style.display = 'none'; tube.after(shot); rack.board?.send({ type: 'screen.start', node: 'rack' }); if (!rack.board) d.log('Rack screen: pick 1981 first, the frames come over Rack\'s board'); }
-    else { shot.remove(); tube.style.display = ''; rack.board?.send({ type: 'screen.stop', node: 'rack' }); }
+    // under the controls (the slide's left column), the tube staying where it is
+    if (on) { (document.querySelector('.prl-acts') || tube).after(shot); rack.board?.send({ type: 'screen.start', node: 'rack' }); if (!rack.board) d.log('Rack screen: pick 1981 first, the frames come over Rack\'s board'); }
+    else { shot.remove(); rack.board?.send({ type: 'screen.stop', node: 'rack' }); }
   }
   async function rackOn() {
     rack.on = true;
