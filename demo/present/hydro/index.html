@@ -32,8 +32,6 @@
   /* the map (the arunadal talk's drift map, Natural Earth) over the spectrogram and under the words: the picked
      hydrophone glows, a click near one picks it */
   .hy-map { position: fixed; right: 0; top: 0; width: 62vw; height: 100vh; height: 100dvh; z-index: 11; display: block; cursor: pointer; transition: filter 1.2s, opacity .5s; }
-  /* while a knob turns, the map steps back */
-  .hy-map.hy-dim { opacity: .3; }
   body.prl-open .hy-map { filter: brightness(.12); }
   .hy-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
   .hy-row .pos-choice-seg { height: auto; }
@@ -494,8 +492,7 @@
     onInput: (v) => { dimMap(); fxW = v / 100; fxOn = v > 0; fxSet(); } });
   const fxFK = createKnob({ label: 'freq', min: 0, max: 100, step: 1, value: 50, hand: true, travel: 520, format: (n) => { const h = 60 * (8000 / 60) ** (n / 100); return h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz'; },
     title: 'where the band sits, 60 Hz to 8 kHz', onInput: (v) => { dimMap(); fxF = v / 100; fxSet(); } });
-  // while a knob turns, the map steps back
-  function dimMap() { mapCv.classList.add('hy-dim'); clearTimeout(dimMap.t); dimMap.t = setTimeout(() => mapCv.classList.remove('hy-dim'), 1200); }
+  function dimMap() {}   // the map stays as it is while a knob turns
   // the radio under the hydrophones, and under the grains while the granulator plays
   function radioSet() { if (radioOut && ctx) radioOut.gain.setTargetAtTime(gran.on ? 0.25 : 0.8, ctx.currentTime, 0.2); }
   row.append(fxFK.el, fxWK.el, granK.el);
