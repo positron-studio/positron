@@ -76,9 +76,11 @@
   for (const [n, kind, label] of [['camera', 'device', 'your camera'], ['pointer', 'engine', 'moving centre'], ['harp', 'engine', 'harp, nine strings'],
     ['speaker', 'screen', 'speakers']]) bay.addNode({ id: `${S}:${n}`, kind, label, place: 'browser' });
   bay.addNode({ id: `${VCV}:voice`, kind: 'engine', label: 'VCV Rack on the Mac', place: MAC_ROOM });
-  // inside Rack, described: cv-erica.vcv as rig/m1/vcv/make-erica.mjs writes it, not read from Rack
-  for (const [n, label] of [['vcos', '9 Erica WaveTable VCOs'], ['filter', 'VCF and ADSR'], ['delay', 'Fusion Delay'], ['out', 'audio out']])
-    bay.addNode({ id: `${VCV}:${n}`, kind: 'engine', label, place: MAC_ROOM, described: true });
+  // inside Rack, described: cv-erica-massive.vcv as rig/m1/vcv/make-erica-euro.mjs writes it, not read from Rack
+  const RACK_CHAIN = [['midicv', 'MIDI-CV, nine voices'], ['midicc', 'MIDI-CC, height and gathering'], ['erica', '9 Erica Black WaveTable VCOs'],
+    ['octa', 'Erica Black Octasource'], ['saws', 'two detuned saws and a sub'], ['mixer', 'Mixer'],
+    ['filter', 'VCF, height on cutoff, gathering on drive'], ['env', 'ADSR and VCA'], ['delay', 'Erica Fusion Delay'], ['out', 'audio out']];
+  for (const [n, label] of RACK_CHAIN) bay.addNode({ id: `${VCV}:${n}`, kind: 'engine', label, place: MAC_ROOM, described: true });
   const CV = { of: 'cv' };
   bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
   bay.addPort({ id: P.PTR_IN, dir: 'in', medium: 'video' });
@@ -89,10 +91,16 @@
   bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
   bay.addPort({ id: P.RACK_IN, dir: 'in', medium: 'value', shape: CV, deliver: () => {} });
   bay.addPort({ id: `${VCV}:voice:value-out`, dir: 'out', medium: 'value', shape: CV });
-  for (const n of ['vcos', 'filter', 'delay', 'out']) bay.addPort({ id: `${VCV}:${n}:${n === 'vcos' ? 'value' : 'audio'}-in`, dir: 'in', medium: n === 'vcos' ? 'value' : 'audio', ...(n === 'vcos' ? { shape: CV } : {}) });
-  for (const n of ['vcos', 'filter', 'delay']) bay.addPort({ id: `${VCV}:${n}:audio-out`, dir: 'out', medium: 'audio' });
+  const rp = (n, dir, medium) => bay.addPort({ id: `${VCV}:${n}:${medium}-${dir}`, dir, medium });
+  for (const n of ['midicv', 'midicc', 'erica', 'saws', 'filter', 'delay']) rp(n, 'in', 'value');
+  for (const n of ['midicv', 'midicc', 'octa']) rp(n, 'out', 'value');
+  for (const n of ['erica', 'saws', 'mixer', 'filter', 'env', 'delay']) rp(n, 'out', 'audio');
+  for (const n of ['mixer', 'filter', 'env', 'delay', 'out']) rp(n, 'in', 'audio');
   bay.addPort({ id: P.RACK_OUT, dir: 'out', medium: 'audio' });
-  for (const [a, b] of [['voice:value-out', 'vcos:value-in'], ['vcos:audio-out', 'filter:audio-in'], ['filter:audio-out', 'delay:audio-in'], ['delay:audio-out', 'out:audio-in']])
+  for (const [a, b] of [['voice:value-out', 'midicv:value-in'], ['voice:value-out', 'midicc:value-in'], ['midicv:value-out', 'erica:value-in'],
+    ['midicv:value-out', 'saws:value-in'], ['erica:audio-out', 'mixer:audio-in'], ['saws:audio-out', 'mixer:audio-in'], ['mixer:audio-out', 'filter:audio-in'],
+    ['midicc:value-out', 'filter:value-in'], ['filter:audio-out', 'env:audio-in'], ['env:audio-out', 'delay:audio-in'], ['octa:value-out', 'delay:value-in'],
+    ['delay:audio-out', 'out:audio-in']])
     bay.link(`${VCV}:${a}`, `${VCV}:${b}`, [], { site: VCV });
 
   // ?layout=present: the page as a slide of the roundtable deck (present-layout.mjs), the tube as its picture
@@ -715,6 +723,7 @@
     framesIn = 0;
     panel?.el.querySelector('.pos-vp-stage')?.style.setProperty('--vp-aspect', land ? '4 / 3' : '3 / 4');
     panel?.el.classList.toggle('dn-portrait', !land);
+    document.querySelector('.prl-main')?.style.setProperty('--prl-aspect', land ? '4 / 3' : '3 / 4');
   }
   const U = Object.fromEntries(['t', 'last', 'gain', 'sag', 'decay', 'mag', 'rip', 'hb', 'burn', 'rk', 'ab'].map((n) => [n, gl.getUniformLocation(beam, n)]));
   const uGlassT = gl.getUniformLocation(glass, 't'), uGlassAsp = gl.getUniformLocation(glass, 'asp'), uAsp = gl.getUniformLocation(beam, 'asp');
