@@ -11923,3 +11923,4 @@ Struck because the work exists, with the evidence that showed it.
 
 - 2026-12-01 *"can you use my usb video camera for title screen bg"* /present/positron/ (in progress)
 - 2026-12-01 *"rm loop from exp 1. add single control for granulator. can be macro button"* /present/hydro/ demo/present/hydro/index.html
+- 2026-12-01 *"add filter/fx button to hyrophone"*, *"make granulator more craiers on the 2nd half"*, *"make start button large and no label"* /present/hydro/; *"rack bit more down and bit bigger"* /remote/dance/

@@ -17,6 +17,7 @@
   .prl-acts .hy-row .pos-knob-lab { font-size: 11px; }
   .hy-row:has(.pos-knob) { flex-wrap: nowrap; align-items: center; }
   .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
+  .hy-row button.hy-start { width: 72px; height: 72px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
   .hy-stage { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
   /* the keys and their bar one panel, as wide as the keys */
   .hy-stage .pos-glue { width: fit-content; max-width: 100%; overflow-x: auto; }
@@ -79,7 +80,7 @@
   const N = (id, kind, label, place = 'browser') => bay.addNode({ id, kind, label, place });
   const PT = (id, dir, medium) => bay.addPort({ id, label: id.split(':')[2], dir, medium });
   for (const o of ORCAS) N(`orca:${o.short.toLowerCase()}`, 'external', o.name, 'orca');
-  N('web:controls', 'device', 'start, granulator');
+  N('web:controls', 'device', 'start, granulator, filter');
   N('web:selector', 'device', 'hydrophone selector and map');
   N('web:map', 'screen', 'Salish Sea map');
   PT('web:map:value-in', 'in', 'value');
@@ -87,6 +88,7 @@
   N('web:granulator', 'engine', 'granulator, an arpeggio on the beat');
   N('web:delay', 'engine', 'feedback delay');
   N('web:spectrogram', 'screen', 'spectrogram');
+  N('web:filter', 'engine', 'filter, a slow resonant sweep');
   N('web:speaker', 'endpoint', 'speaker');
   for (const o of ORCAS) PT(`orca:${o.short.toLowerCase()}:audio-out`, 'out', 'audio');
   PT('web:controls:value-out', 'out', 'value'); PT('web:selector:value-out', 'out', 'value');
@@ -94,6 +96,7 @@
   PT('web:granulator:audio-in', 'in', 'audio'); PT('web:granulator:value-in', 'in', 'value'); PT('web:granulator:audio-out', 'out', 'audio');
   PT('web:delay:audio-in', 'in', 'audio'); PT('web:delay:audio-out', 'out', 'audio');
   PT('web:spectrogram:audio-in', 'in', 'audio');
+  PT('web:filter:audio-in', 'in', 'audio'); PT('web:filter:value-in', 'in', 'value'); PT('web:filter:audio-out', 'out', 'audio');
   PT('web:speaker:audio-in', 'in', 'audio');
   let linkIds = [], sounding = false;
   const pb = createPatchbay(bay, { flowing: (l, medium) => sounding && medium !== 'midi' });
@@ -106,7 +109,9 @@
       ['web:selector:value-out', 'web:map:value-in', { site: 'web' }],
       ['web:ring:audio-out', 'web:granulator:audio-in', { site: 'web' }],
       ['web:granulator:audio-out', 'web:delay:audio-in', { site: 'web' }],
-      ['web:delay:audio-out', 'web:speaker:audio-in', { site: 'web' }],
+      ['web:controls:value-out', 'web:filter:value-in', { site: 'web' }],
+      ['web:delay:audio-out', 'web:filter:audio-in', { site: 'web' }],
+      ['web:filter:audio-out', 'web:speaker:audio-in', { site: 'web' }],
       ['web:delay:audio-out', 'web:spectrogram:audio-in', { site: 'web' }],
       ['web:ring:audio-out', 'web:spectrogram:audio-in', { site: 'web' }],
     ]) {
@@ -118,6 +123,7 @@
   function linkDown() { for (const id of linkIds) bay.unlink(id); linkIds = []; pb.refresh(); }
 
   // ── audio: element -> monitor gain -> destination, and -> a tap that fills the ring buffer ──
+  let fx = null, fxLfo = null, fxDepth = null, fxOn = false;
   let an = null, ctx = null, srcNode = null, monitor = null, wet = null, tap = null, ring = null, ringAt = 0, ringFilled = 0;
   let hls = null, hlsLoad = null, playing = null, heardSignal = false, silentSince = 0;
   const audio = new Audio();
@@ -145,15 +151,20 @@
     ring = new Float32Array(Math.round(ctx.sampleRate * RING_S));
     srcNode = ctx.createMediaElementSource(audio);
     monitor = ctx.createGain(); monitor.gain.value = gran.on ? 0.08 : 0.6;
-    srcNode.connect(monitor).connect(ctx.destination);
+    // everything ends in the filter: open (20 kHz) while off, a slow resonant sweep while on
+    fx = ctx.createBiquadFilter(); fx.type = 'lowpass'; fx.frequency.value = 20000; fx.Q.value = 0.7;
+    fxLfo = ctx.createOscillator(); fxLfo.frequency.value = 0.09; fxDepth = ctx.createGain(); fxDepth.gain.value = 0;
+    fxLfo.connect(fxDepth).connect(fx.frequency); fxLfo.start(); fx.connect(ctx.destination);
+    srcNode.connect(monitor).connect(fx);
     an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.3; srcNode.connect(an);
     // the pads' space: a short feedback delay, no convolution
     wet = ctx.createGain(); wet.gain.value = 1;
     const dly = ctx.createDelay(1), fb = ctx.createGain(), tone = ctx.createBiquadFilter(), send = ctx.createGain();
     dly.delayTime.value = 0.23; fb.gain.value = 0.38; tone.type = 'lowpass'; tone.frequency.value = 3200; send.gain.value = 0.45;
-    wet.connect(ctx.destination); wet.connect(an);
+    wet.connect(fx); wet.connect(an);
     wet.connect(send).connect(dly).connect(tone).connect(fb).connect(dly);
-    tone.connect(ctx.destination);
+    tone.connect(fx);
+    fxSet();
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
     await ctx.audioWorklet.addModule(url);
     // one output into a silent gain to the speakers: a node with no outputs is not reliably run, and the ring stayed empty
@@ -304,8 +315,9 @@
     if (best >= 0 && bd < 70 * k) choice.set(best);
   });
   // a word, start or stop, at the kit's size
-  const playBtn = { el: (() => { const b = document.createElement('button'); b.type = 'button'; b.className = 'dn-word'; b.style.cssText = 'display:inline-flex;align-items:center;gap:8px'; b.append(icon('play'), 'start'); return b; })(),
-    set(_i, l) { const on = l === 'stop'; this.el.replaceChildren(icon(on ? 'stop' : 'play'), on ? 'stop' : 'start'); }, pressed() {} };
+  // start and stop: one large icon, no word
+  const playBtn = { el: (() => { const b = document.createElement('button'); b.type = 'button'; b.className = 'hy-start'; b.setAttribute('aria-label', 'start'); b.title = 'start'; b.append(icon('play', { size: 30 })); return b; })(),
+    set(_i, l) { const on = l === 'stop'; this.el.replaceChildren(icon(on ? 'stop' : 'play', { size: 30 })); this.el.setAttribute('aria-label', on ? 'stop' : 'start'); this.el.title = on ? 'stop' : 'start'; }, pressed() {} };
   playBtn.el.onclick = () => (playing ? stop() : start());
   const row = document.createElement('div'); row.className = 'hy-row';
   // the granulator, played by four knobs: density (grains a second), size (each grain's length), reach (how far back in
@@ -375,10 +387,16 @@
       PLAYERS.slice(0, mood.players).forEach((p, v) => {
         // each player travels through the last seconds at its own speed and plays its own rhythm and register
         p.at = (p.at + p.speed * mood.pace * STEP_MS() / 1000 / gran.reach) % 1;
-        if (!euclid(p.k, 16, (i + p.rot) % 16)) return;
+        const c = mood.c || 0;
+        if (!euclid(p.k, 16, (i + p.rot) % 16) && Math.random() >= c * 0.35) return;
         if (mood.pace < 1 && (step % Math.round(1 / mood.pace)) !== 0) return;
         const band = p.band * 2 ** (1.2 * Math.sin(2 * Math.PI * t / p.period + v));   // its home band, drifting slowly
         grain(p.at, ARP[(i + v * 2) % ARP.length] + p.oct, p.pan, band, mood.size);
+        if (c && Math.random() < c * 0.6) {
+          const n = 2 + Math.floor(Math.random() * 3), leap = [12, -12, 24, 7, 19][Math.floor(Math.random() * 5)];
+          for (let r = 1; r < n; r++) setTimeout(() => grain(Math.random(), ARP[(i + v * 2 + r) % ARP.length] + p.oct + (Math.random() < c ? leap : 0),
+            Math.random() * 2 - 1, band * 2 ** (Math.random() * 2 * c - c), mood.size * 0.6), r * STEP_MS() / n);
+        }
       });
       return;
     }
@@ -396,13 +414,23 @@
   document.body.append(cv);
   const stage = document.createElement('div'); stage.className = 'hy-stage';
   // the granulator is one macro knob: 0 is off, turning up goes from a slow sparse drone (two players, long grains,
-  // half pace) to a swarm (four players, short grains, double pace)
-  const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m });
+  // half pace) to a swarm (four players, short grains, double pace); past half, c grows to 1: off-grid hits, ratchets
+  // of two to four grains, octave and fifth leaps, flung across the stereo field
+  const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, c: Math.max(0, (m - 0.5) / 0.5) });
   const granK = createKnob({ label: 'granulator', min: 0, max: 100, step: 1, value: 0, unit: '%', title: 'off at 0, sparse and slow up to a fast swarm',
     onInput: (v) => { gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); } });
   // with the granulator on, the live hydrophone drops to a trace under the grains
   const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); };
-  row.append(granK.el);
+  // FILTER: a lowpass on everything, swept slowly between about 250 Hz and 2.6 kHz with a ringing resonance
+  function fxSet() {
+    if (!fx) return;
+    const t = ctx.currentTime;
+    fx.frequency.setTargetAtTime(fxOn ? 1400 : 20000, t, 0.3); fx.Q.setTargetAtTime(fxOn ? 9 : 0.7, t, 0.3);
+    fxDepth.gain.setTargetAtTime(fxOn ? 1150 : 0, t, 0.3);
+  }
+  const fxBtn = document.createElement('button'); fxBtn.type = 'button'; fxBtn.textContent = 'filter'; fxBtn.setAttribute('aria-pressed', 'false');
+  fxBtn.onclick = () => { fxOn = !fxOn; fxBtn.classList.toggle('on', fxOn); fxBtn.setAttribute('aria-pressed', String(fxOn)); fxSet(); d.log(fxOn ? 'filter on' : 'filter off'); };
+  row.append(granK.el, fxBtn);
 
   const g2 = cv.getContext('2d', { alpha: false });
   const TONE = [[20, 23, 44], [52, 64, 120], [120, 140, 200], [190, 205, 245]];
@@ -463,7 +491,7 @@
   Object.assign(window.__demo, {
     how: lay.setHow,
     hydro: { playing: () => playing?.name ?? null, filled: () => (ctx ? ringFilled / ctx.sampleRate : 0), heard: () => heardSignal,
-      fired: () => fired, gran: () => gran.on, links: () => linkIds.length, fire, start, stop },
+      fired: () => fired, gran: () => gran.on, filter: () => fxOn, links: () => linkIds.length, fire, start, stop },
   });
   d.ready();
 </script>
