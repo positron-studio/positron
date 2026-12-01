@@ -1,5 +1,7 @@
 ## Open
 
+- **Seaside: an Alaska receiver instead of West Seattle** (2026-12-01). Chose *"Alaska receiver"*: a public KiwiSDR in Alaska tuned to 2 or 3 aviation beacons keying Morse all day, a small inset on the map. Agent finds and measures; the session wires it.
+
 
 - **Seaside: where is the Morse; go to Alaska?** (2026-12-01). Asked *"where is the morse? go to alaksa?"*. The decoded text was drawn on the map, which hides while playing: now a line under the hint. West Seattle's data 4161 and carrier 10609.1 measured as noise at 19:00Z (signals found that morning on Lynnwood, gone); West Seattle hears WWV 10 MHz only. Alaska: its NDBs still key Morse; asked the owner whether to add an Alaska receiver.
 - **/radio/world/: more underwater mics?** (2026-12-01). Asked *"no more underwaer mics in world?"*. demo/radio/world/sources.json `orcas` and the Locus hydrophones; look for other open hydrophone streams.
