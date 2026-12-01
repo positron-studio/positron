@@ -31,10 +31,10 @@
   body.prl-open .hy-marks { filter: brightness(.12); }
   /* the map (the arunadal talk's drift map, Natural Earth) over the spectrogram and under the words: the picked
      hydrophone glows, a click near one picks it */
-  .hy-map { position: fixed; right: 0; top: 0; width: 62vw; height: 100vh; height: 100dvh; z-index: 11; display: block; cursor: pointer; transition: filter 1.2s, opacity .5s; }
+  .hy-map { position: fixed; right: 0; top: 0; width: 62vw; height: 100vh; height: 100dvh; z-index: 11; display: block; cursor: pointer; transition: filter 1.2s, opacity 3s; }
   /* the map is hidden until the pointer is on it */
   .hy-map { opacity: 0; }
-  .hy-map:hover { opacity: 1; }
+  .hy-map:hover { opacity: 1; transition: filter 1.2s, opacity .6s; }
   body.prl-open .hy-map { filter: brightness(.12); }
   .hy-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
   .hy-row .pos-choice-seg { height: auto; }
