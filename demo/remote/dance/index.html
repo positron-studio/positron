@@ -19,6 +19,7 @@
   .prl-main:has(> .dn-tube) { justify-items: center; align-items: center; }
   /* portrait sits at the top of the slide, level with the title */
   .prl-main.dn-port:has(> .dn-tube) { align-items: start; }
+  @media (min-width: 761px) { .prl-main.dn-port > .dn-tube { margin-top: -96px; } }
   /* Rack's window, under the slide's controls */
   .dn-rackshot { display: block; width: 125%; max-width: calc(100vw - 32px); margin-top: 56px; object-fit: contain; background: #000; border-radius: 4px; }
   .dn-rackshot { cursor: zoom-in; }
