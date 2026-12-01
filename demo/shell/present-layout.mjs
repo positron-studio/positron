@@ -55,6 +55,8 @@ const CSS = `
     grid-template-areas: "eye top" "head main" "foot foot"; }
   /* the overline shares the top row with the buttons, centred on them; the title and the main picture start one
      margin under that row, on one line, and the line is one margin under the picture */
+  .prl-top .pos-bgroup button.pos-lg.prl-howbtn { width: auto; padding: 0 16px; display: inline-flex; align-items: center; gap: 10px; }
+  @media (max-width: 760px) { .prl-top .pos-bgroup button.pos-lg.prl-howbtn { width: var(--ctl-lg); padding: 0; justify-content: center; } .prl-howword { display: none; } }
   .prl-eye { grid-area: eye; align-self: center; color: inherit; text-decoration: none; }
   .prl-head, .prl-main { margin-top: var(--pr-m); }
   /* buttons under the words (a Play), one step under them */
@@ -169,11 +171,16 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   const howGroup = createButtonGroup({ buttons: [{ id: 'how', icon: 'info', label: 'How it works', onPress: () => setHow(!how) }] });
   howGroup.button('how').classList.add('pos-lg');
   howGroup.button('how').setAttribute('aria-expanded', 'false');
+  howGroup.button('how').classList.add('prl-howbtn');
+  // the word beside the icon on a desk screen, the icon alone on a phone
+  const howWord = () => { const b = howGroup.button('how'); let w = b.querySelector('.prl-howword'); if (!w) { w = el('span', 'prl-howword'); b.append(w); } w.textContent = how ? 'Close' : 'How it works'; };
+  howWord();
   function setHow(on) {
     how = !!on;
     document.body.classList.toggle('prl-open', how);
     howGroup.button('how').setAttribute('aria-expanded', String(how));
     howGroup.setIcon('how', how ? 'close' : 'info', how ? 'close How it works' : 'How it works');
+    howWord();
     fitHow();
     onHow(how);
     requestAnimationFrame(alignHow);
