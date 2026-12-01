@@ -1,5 +1,9 @@
 ## Open
 
+- **One page data, three views: desktop, slide, mobile** (2026-12-01). Asked *"maybe we just have desktop view, a slide view and a mobile view, and all of them can have different control types and layouts, but they have some kind of page data which they can render differently. And also, how could we not expose it in the URL? ... There maybe should be just one mobile layout optimized to this page data structure, which is common on all."* A concept, answered in chat; a plan in plans/ if the owner wants it. The phone knob sizing waits on it.
+
+- **Seaside on a phone, and lighthouses that light the sea** (2026-12-01). Asked *"Mobile is not uswfulz smallwr controls. Are the lighouses really so colorful and blink so fast? Can we fill landmass so lighthouses bkink under it, being mire \"lighting the sea\""*, with an iPhone screenshot: the map squeezed into ~70 px under the knobs, labels piled up. Smaller knobs on a phone, a map with room; land filled so the lights glow on the water only.
+
 - **Seaside: an Alaska receiver instead of West Seattle** (2026-12-01). Chose *"Alaska receiver"*: a public KiwiSDR in Alaska tuned to 2 or 3 aviation beacons keying Morse all day, a small inset on the map. Agent finds and measures; the session wires it.
 
 
