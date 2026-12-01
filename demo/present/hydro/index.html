@@ -42,6 +42,7 @@
   // A slide: one Orcasound hydrophone into an 8 s ring buffer; the keys replay its last 1.5 s at their pitch, a granulator grains it.
   // Nothing is fetched until play is pressed: the press is the consent to open somebody else's server.
   import { icon } from '/shell/icons.mjs';
+  import { kiwiVoice } from './kiwi.mjs';
   import { mount } from '/shell/shell.mjs';
   import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
   import { createPatchbay, useMediumColours } from '/shell/patchbay.mjs';
@@ -58,6 +59,13 @@
 
   const ORCA = 'https://audio-orcasound-net.s3.amazonaws.com';
   const HLS_JS = '/proto/flipper/hls.min.js';
+  // AM radio from two public KiwiSDR receivers by the water (rx.linkfanel.net, 2026-12-01): each voice is one of a
+  // receiver's listener slots, so three in all, opened only while the radio knob is up and the page is playing
+  const KIWIS = [
+    { short: 'westseattle', name: 'West Seattle SDR', host: '21088.proxy.kiwisdr.com', lat: 47.56, lon: -122.39 },
+    { short: 'lynnwood', name: 'Lynnwood SDR', host: '21762.proxy.kiwisdr.com', lat: 47.85, lon: -122.31 },
+  ];
+  const RADIO = [{ kiwi: 0, khz: 1000, call: 'KOMO' }, { kiwi: 0, khz: 710, call: 'KIRO' }, { kiwi: 1, khz: 570, call: 'KVI' }];
   const ORCAS = [
     { short: 'Townsend', name: 'Port Townsend', node: 'rpi_port_townsend', lat: 48.1357, lon: -122.7606 },
     { short: 'Sunset', name: 'Beach Camp at Sunset Bay', node: 'rpi_sunset_bay', lat: 47.865, lon: -122.3339 },
@@ -79,7 +87,8 @@
   const N = (id, kind, label, place = 'browser') => bay.addNode({ id, kind, label, place });
   const PT = (id, dir, medium) => bay.addPort({ id, label: id.split(':')[2], dir, medium });
   for (const o of ORCAS) N(`orca:${o.short.toLowerCase()}`, 'external', o.name, 'orca');
-  N('web:controls', 'device', 'start, granulator, filter');
+  for (const k of KIWIS) N(`kiwi:${k.short}`, 'external', k.name, 'kiwi');
+  N('web:controls', 'device', 'start, granulator, filter, radio');
   N('web:selector', 'device', 'hydrophone selector and map');
   N('web:map', 'screen', 'Salish Sea map');
   PT('web:map:value-in', 'in', 'value');
@@ -89,6 +98,7 @@
   N('web:spectrogram', 'screen', 'spectrogram');
   N('web:filter', 'engine', 'filter, a slow resonant sweep');
   N('web:speaker', 'endpoint', 'speaker');
+  for (const k of KIWIS) PT(`kiwi:${k.short}:audio-out`, 'out', 'audio');
   for (const o of ORCAS) PT(`orca:${o.short.toLowerCase()}:audio-out`, 'out', 'audio');
   PT('web:controls:value-out', 'out', 'value'); PT('web:selector:value-out', 'out', 'value');
   PT('web:ring:audio-in', 'in', 'audio'); PT('web:ring:value-in', 'in', 'value'); PT('web:ring:audio-out', 'out', 'audio');
@@ -122,7 +132,7 @@
   function linkDown() { for (const id of linkIds) bay.unlink(id); linkIds = []; pb.refresh(); }
 
   // ── audio: element -> monitor gain -> destination, and -> a tap that fills the ring buffer ──
-  let anF = null, fx = null, fxLfo = null, fxDepth = null, fxOn = false;
+  let radioBus = null, radioOut = null, anF = null, fx = null, fxLfo = null, fxDepth = null, fxOn = false;
   let an = null, ctx = null, srcNode = null, monitor = null, wet = null, tap = null, ring = null, ringAt = 0, ringFilled = 0;
   let hls = null, hlsLoad = null, playing = null, heardSignal = false, silentSince = 0;
   const audio = new Audio();
@@ -174,6 +184,10 @@
     const hush = ctx.createGain(); hush.gain.value = 0; tap.connect(hush).connect(ctx.destination);
     tap.port.onmessage = (e) => take(e.data);
     srcNode.connect(tap);
+    // the radio: heard through the filter, seen on the spectrogram, and in the ring the granulator plays from
+    radioBus = ctx.createGain(); radioBus.gain.value = 1; radioOut = ctx.createGain(); radioOut.gain.value = 0;
+    radioBus.connect(radioOut).connect(fx); radioBus.connect(anF); radioBus.connect(tap);
+    radioSet();
   }
 
   function take(block) {
@@ -221,6 +235,7 @@
         hls.attachMedia(audio);
       }
       await audio.play();
+      if (radio.level > 0) radioOpen();
       sounding = true; pb.refresh();
       d.log(`playing ${o.name}`);
     } catch (e) {
@@ -229,6 +244,7 @@
     }
   }
   function stop() {
+    radioClose();
     if (hls) { hls.destroy(); hls = null; }
     audio.pause(); audio.removeAttribute('src'); audio.load();
     if (playing) d.log(`closed ${playing.name}`);
@@ -291,6 +307,13 @@
       for (const l of coast.lines) { c.beginPath(); for (let i = 0; i < l.length; i += 2) { const [x, y] = at(l[i], l[i + 1]); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
     }
     c.font = `${13 * dpr}px JetBrains Mono, monospace`; c.textBaseline = 'middle';
+    // the radio receivers: rings, lit while they play
+    KIWIS.forEach((k, i) => {
+      const [x, y] = at(k.lon, k.lat), on = radio.voices.some((v) => v.kiwi === i);
+      c.strokeStyle = on ? 'rgb(255 214 90)' : 'rgb(200 215 255 / .55)'; c.lineWidth = 1.5 * dpr;
+      c.beginPath(); c.arc(x, y, 7 * dpr, 0, 2 * Math.PI); c.stroke();
+      if (on) { c.fillStyle = 'rgb(255 214 90 / .9)'; c.textAlign = 'right'; c.fillText(radio.voices.filter((v) => v.kiwi === i).map((v) => v.call).join(' '), x - 14 * dpr, y); c.textAlign = 'left'; }
+    });
     ORCAS.forEach((o, i) => {
       const [x, y] = at(o.lon, o.lat), on = i === picked;
       if (on) { const g = c.createRadialGradient(x, y, 0, x, y, 40 * dpr); g.addColorStop(0, 'rgb(150 190 255 / .55)'); g.addColorStop(1, 'rgb(150 190 255 / 0)'); c.fillStyle = g; c.fillRect(x - 40 * dpr, y - 40 * dpr, 80 * dpr, 80 * dpr); }
@@ -443,7 +466,7 @@
   const granK = createKnob({ label: 'granulator', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'off at 0, sparse and slow up to a fast swarm',
     onInput: (v) => { gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); } });
   // with the granulator on, the live hydrophone drops to a trace under the grains
-  const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); };
+  const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); radioSet(); };
   // FILTER, a knob: 0 is open; turning up lowers a lowpass on everything, sweeps it slowly wider and makes it ring
   let fxAmt = 0;
   function fxSet() {
@@ -454,7 +477,35 @@
   }
   const fxK = createKnob({ label: 'filter', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'open at 0, a slow ringing sweep turned up',
     onInput: (v) => { fxOn = v > 0; fxAmt = v / 100; fxSet(); } });
-  row.append(granK.el, fxK.el);
+  // RADIO, a knob: 0 is off (no receiver is opened); up, three AM stations from the two receivers, louder; past half,
+  // each voice drifts off its station by up to 40 kHz and back, through the whistles between stations
+  const radio = { level: 0, voices: [], links: [], t0: 0 };
+  function radioSet() {
+    if (radioOut && ctx) radioOut.gain.setTargetAtTime(radio.level * (gran.on ? 0.25 : 0.9), ctx.currentTime, 0.2);
+  }
+  function radioOpen() {
+    if (radio.voices.length || !ctx || !playing) return;
+    radio.t0 = performance.now();
+    radio.voices = RADIO.map((r) => Object.assign(kiwiVoice(ctx, radioBus, { host: KIWIS[r.kiwi].host, khz: r.khz, log: d.log }), r));
+    for (const k of KIWIS) { const l = bay.link(`kiwi:${k.short}:audio-out`, 'web:ring:audio-in', [], { site: 'web', consent: true, via: 'websocket' }); if (l.ok) radio.links.push(l.id); }
+    pb.refresh(); drawMap();
+  }
+  function radioClose() {
+    for (const v of radio.voices) v.close();
+    for (const id of radio.links) bay.unlink(id);
+    const had = radio.voices.length; radio.voices = []; radio.links = [];
+    if (had) { pb.refresh(); drawMap(); d.log('radio closed'); }
+  }
+  setInterval(() => {
+    const scan = Math.max(0, (radio.level - 0.5) / 0.5);
+    if (!scan) { for (const v of radio.voices) if (v.tuned() !== v.khz) v.tune(v.khz); return; }
+    const t = (performance.now() - radio.t0) / 1000;
+    radio.voices.forEach((v, i) => v.tune(v.khz + Math.round(40 * scan * Math.sin(t / (9 + 4 * i) + i * 2)) ));
+  }, 250);
+  addEventListener('pagehide', radioClose);
+  const radioK = createKnob({ label: 'radio', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'AM radio from receivers by the Sound: off at 0, past half it drifts between stations',
+    onInput: (v) => { radio.level = v / 100; if (v > 0 && playing) radioOpen(); if (v === 0) radioClose(); radioSet(); } });
+  row.append(granK.el, fxK.el, radioK.el);
 
   const g2 = cv.getContext('2d', { alpha: false });
   const TONE = [[20, 23, 44], [52, 64, 120], [120, 140, 200], [190, 205, 245]];
@@ -496,8 +547,8 @@
   function fadeThen(go) {
     if (!ctx) return go();
     const t = ctx.currentTime;
-    for (const g of [monitor, wet]) { if (!g) continue; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.6); }
-    setTimeout(go, 650);
+    for (const g of [monitor, wet, radioOut]) { if (!g) continue; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.6); }
+    setTimeout(() => { radioClose(); go(); }, 650);
   }
   addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
