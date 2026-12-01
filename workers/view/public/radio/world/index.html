@@ -46,22 +46,22 @@
 
   // Somebody else's live sources: Locus Sonus open microphones and Finnish KiwiSDR receivers.
   // Nothing opens on a visit. One source plays at a time, only while chosen, and stop closes it.
-  // A Kiwi is plain ws on its own port, so it comes through workers/kiwi (wss, listed receivers only).
+  // A Kiwi is plain ws on its own port: an http page opens it directly, an https one through the site's
+  // /kiwi/ relay (workers/view/src/kiwi.mjs, listed receivers only).
   // why: research/live-sources-finland-2026-11-29.md
   const { read, mics: savedMics, kiwis, orcas } = await (await fetch('./sources.json')).json();
-  const KIWI = new URLSearchParams(location.search).get('kiwi') || 'wss://kiwi.positron.studio';
+  const RELAY = location.protocol === 'https:';
   const LOCUS_LIST = 'https://locusonus.org/soundmap/list/active/json/name';
   const S = 'web', SPK_IN = `${S}:speaker:audio-in`;
   const MIC = 'locus:mic', RX = 'kiwi:rx', HYD = 'orca:hydrophone';
   // Orcasound: a growing HLS playlist per hydrophone session, 10 s segments, so about 30 s behind.
   const ORCA = 'https://audio-orcasound-net.s3.amazonaws.com';
   const HLS_JS = '/proto/flipper/hls.min.js';
-  // An http mount cannot play inside an https page: a listed one comes through workers/kiwi /mic,
+  // An http mount cannot play inside an https page: a listed one comes through the site's /kiwi/mic,
   // an unlisted one (from a refreshed list) opens in a tab.
   const HTTP_MICS = new Set(savedMics.map((m) => m.url).filter((u) => u.startsWith('http:')));
-  const KIWI_HTTPS = KIWI.replace(/^ws/, 'http');
   const srcOf = (url) => (url.startsWith('https:') || location.protocol === 'http:' ? url
-    : HTTP_MICS.has(url) ? `${KIWI_HTTPS}/mic?u=${encodeURIComponent(url)}` : null);
+    : HTTP_MICS.has(url) ? `/kiwi/mic?u=${encodeURIComponent(url)}` : null);
   const here = (url) => !!srcOf(url);
 
   // Great circle distance from Helsinki, for an audience there.
@@ -255,9 +255,9 @@
     ctx.resume();
     next = 0;
     const host = new URL(k.url).host;
-    const w = ws = new WebSocket(`${KIWI}/snd?rx=${encodeURIComponent(host)}`);
+    const w = ws = new WebSocket(RELAY ? `wss://${location.host}/kiwi/${host}/${Date.now()}/SND` : `ws://${host}/kiwi/${Date.now()}/SND`);
     w.binaryType = 'arraybuffer';
-    w.onopen = () => { w.send('SET auth t=kiwi p='); d.log(`opened ${k.name} through the pass-through`); };
+    w.onopen = () => { w.send('SET auth t=kiwi p='); d.log(`opened ${k.name}${RELAY ? ' through the relay' : ''}`); };
     w.onmessage = (e) => { if (w === ws && e.data instanceof ArrayBuffer) frame(e.data); };
     w.onclose = (e) => {
       if (w !== ws) return;

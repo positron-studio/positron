@@ -43,7 +43,7 @@
   import { createBay } from '/shell/bay.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
   import { createButtonGroup } from '/shell/button-group.mjs';
-  import { createPresentLayout } from '/shell/present-layout.mjs';
+  import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
   import { kyivClock } from '/shell/kyiv-raid.mjs';
 
   const V2IN = new URLSearchParams(location.search).get('v2in') || 'https://v2in.stream';
@@ -392,7 +392,7 @@
   }
   canvas.classList.add('pos-out'); headLine.classList.add('pos-out');
   document.body.append(canvas, headLine);
-  const lay = createPresentLayout({
+  const lay = createPresentLayout({ pages: ROUNDTABLE,
     // a raid (from v2in or by r) cuts the sound at once: the context is suspended, and resumed when it ends if playing
     onRaid: (on) => { if (!ctx) return; if (on) ctx.suspend().catch(() => {}); else if (playing) ctx.resume().catch(() => {}); },
     title: `Soundscape\n${AT.join('\n')}`, sub: ABOUT,

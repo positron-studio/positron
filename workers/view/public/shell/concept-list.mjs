@@ -3,6 +3,9 @@
 // unique in its group, never the group's name. `group` sets the card heading when it is not the folder.
 // why: lessons/kit-concept-list.md#header
 export const CONCEPTS = [
+  // the newest pages first, under Latest demos (2026-12-01)
+  { id: 'radio/seaside', group: 'latest', title: 'Seaside', say: 'Seven underwater microphones and two shortwave radios between Seattle and Vancouver. Granulate them.' },
+  { id: 'video/videoballet', group: 'latest', title: 'Videoballet', say: 'Your fingertips pluck strings across your camera picture, after Kurenniemi\'s 1971 video ballet.' },
   // Patch from words is off the index; the page stays at /room/words/.
   // why: lessons/kit-concept-list.md#words
   { id: 'synth/keyboard', title: 'Keyboard', say: 'Play a sine synthesizer from the on-screen keys or a MIDI keyboard plugged into this computer.' },
@@ -118,10 +121,10 @@ export const CONCEPT_DIRS = ['synth', 'code', 'granulator', 'remote', 'devices',
 // draws it as a demo card, CASE_GROUPS as a use case card. Kept out of CONCEPTS so the pager skips it.
 // `supersededBy: '<group>/<slug>'` labels its card `not needed`, naming that page.
 // why: lessons/kit-concept-list.md#concept-groups
-export const CONCEPT_GROUPS = ['latest', 'wish', 'synth', 'code', 'granulator', 'remote', 'devices', 'drums', 'radio', 'video', 'shader', 'typist', 'sampler', 'archives', 'room'];
+export const CONCEPT_GROUPS = ['latest', 'about', 'wish', 'synth', 'code', 'granulator', 'remote', 'devices', 'drums', 'radio', 'video', 'shader', 'typist', 'sampler', 'archives', 'room'];
 // A group's heading on the front page is its key unless it is named here.
 // why: lessons/kit-concept-list.md#group-titles
-export const GROUP_TITLES = { latest: 'Latest projects', archives: 'history', synth: 'building instruments', code: 'instruments in code', remote: 'remote instruments', performances: 'timelines' };
+export const GROUP_TITLES = { latest: 'Latest demos', archives: 'history', synth: 'building instruments', code: 'instruments in code', remote: 'remote instruments', performances: 'timelines' };
 export const CASE_GROUPS = ['archives', 'performances', 'stations', 'instruments'];
 export const DEMO_CARDS = {
   // kit: its own heading, last.

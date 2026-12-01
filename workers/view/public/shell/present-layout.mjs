@@ -9,6 +9,36 @@ import { createPresentKeys } from './present-keys.mjs';
 
 /** The presentation, in order: the arrows and the arrow keys walk it, round again at the ends. */
 export const PAGES = ['/present/studio/', '/present/typist/', '/present/typists/', '/present/pi/', '/present/newsreels/', '/present/floor/', '/present/radio/', '/present/huddersfield/'];
+/** The synth studies roundtable, 2026-12-01: a page's `pages` option; a stop may carry a query (the dance page's own present mode). */
+// One volume for every slide: keys 1, 2 and 3 (3 is full), remembered across slides. Whatever a page connects to its
+// speakers goes through one gain per AudioContext, so every engine on every slide obeys it without being told.
+const VOLUMES = { 1: 0.06, 2: 0.25, 3: 1 };
+let volume = 3, pageGain = 1;   // pageGain: a slide that is louder than the others turns itself down
+try { volume = +localStorage.getItem('prl-volume') || 3; } catch { /* no storage */ }
+const masters = new Set(), masterOf = new WeakMap();
+if (typeof AudioNode !== 'undefined' && !AudioNode.prototype.connect.prlVolume) {
+  const connect = AudioNode.prototype.connect, disconnect = AudioNode.prototype.disconnect;
+  const master = (dest) => {
+    let m = masterOf.get(dest.context);
+    if (!m) { m = dest.context.createGain(); m.gain.value = VOLUMES[volume] * pageGain; connect.call(m, dest); masterOf.set(dest.context, m); masters.add(m); }
+    return m;
+  };
+  AudioNode.prototype.connect = function (dest, ...rest) {
+    if (dest instanceof AudioDestinationNode) { connect.call(this, master(dest), ...rest); return dest; }
+    return connect.call(this, dest, ...rest);
+  };
+  AudioNode.prototype.connect.prlVolume = true;
+  AudioNode.prototype.disconnect = function (dest, ...rest) {
+    return disconnect.call(this, dest instanceof AudioDestinationNode ? master(dest) : dest, ...rest);
+  };
+}
+function setVolume(v) {
+  volume = v;
+  try { localStorage.setItem('prl-volume', String(v)); } catch { /* no storage */ }
+  for (const m of masters) m.gain.setTargetAtTime(VOLUMES[v] * pageGain, m.context.currentTime, 0.08);
+}
+
+export const ROUNDTABLE = ['/present/positron/', '/present/hydro/', '/remote/dance/?layout=present'];
 
 const CSS = `
   :root { --pr-m: clamp(16px, 4vw, 48px); }
@@ -25,7 +55,11 @@ const CSS = `
     grid-template-areas: "eye top" "head main" "foot foot"; }
   /* the overline shares the top row with the buttons, centred on them; the title and the main picture start one
      margin under that row, on one line, and the line is one margin under the picture */
-  .prl-eye { grid-area: eye; align-self: center; }
+  .prl-top .pos-bgroup button.pos-lg.prl-howbtn { width: auto; padding: 0 16px; display: inline-flex; align-items: center; gap: 10px; }
+  .prl-howword { display: grid; } .prl-howword > span { grid-area: 1 / 1; }
+  .prl-howword[data-open="0"] .prl-hw-close, .prl-howword[data-open="1"] .prl-hw-how { visibility: hidden; }
+  @media (max-width: 760px) { .prl-top .pos-bgroup button.pos-lg.prl-howbtn { width: var(--ctl-lg); padding: 0; justify-content: center; } .prl-howword { display: none; } }
+  .prl-eye { grid-area: eye; align-self: center; color: inherit; text-decoration: none; }
   .prl-head, .prl-main { margin-top: var(--pr-m); }
   /* buttons under the words (a Play), one step under them */
   .prl-acts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
@@ -61,13 +95,13 @@ const CSS = `
   .prl-foot { grid-area: foot; position: relative; min-width: 0; }
   /* edge to edge: the panel and the patch's own scroller reach past the page margin, padded back by the same margin,
      so a wide patch scrolls from screen edge to screen edge while everything sits where it did */
-  .prl-how { position: absolute; left: calc(-1 * var(--pr-m)); right: calc(-1 * var(--pr-m)); bottom: 0; padding-inline: var(--pr-m); }
-  /* the patch keeps the content width: it lays itself out from its own clientWidth, so padding it to the edges made
-     it lay out 2 margins wider than it had and scroll (the owner: avoid the sideways scroll); its boxes' border still
-     overshoots by 2 px, and bay-view sets overflow-x inline, so only !important clips that */
-  .prl-how .lv { overflow-x: clip !important; }
-  /* the patch's cards about a third larger for a room to read; laid out in the zoomed width, its gaps come out tighter */
-  .prl-how .lv { zoom: 1.3; }
+  .prl-vol { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); z-index: 200; padding: 8px 16px; border-radius: 4px; background: rgb(0 0 0 / .75); color: var(--fg); font: 600 14px var(--mono); letter-spacing: .12em; text-transform: uppercase; opacity: 0; transition: opacity .4s; pointer-events: none; }
+  .prl-vol.on { opacity: 1; transition: opacity .1s; }
+  .prl-how { position: absolute; left: calc(-1 * var(--pr-m)); right: calc(-1 * var(--pr-m)); bottom: 0; padding-inline: var(--pr-m);; background: #000; }
+  /* bay-view sets overflow-x inline, so only !important lets a wide patch scroll */
+  .prl-how .lv { overflow-x: auto !important; }
+  /* the patch's cards half again larger for a room to read; a patch wider than the room scrolls sideways */
+  .prl-how .lv { zoom: 1.5; }
   @media (max-width: 760px) { .prl-how .lv { zoom: 1; } }
   /* How it works lays a black veil over whatever a page draws under the layout (a camera, the floor), under the words */
   .prl::before { content: ''; position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, .6); opacity: 0;
@@ -113,13 +147,23 @@ const CSS = `
  * works: its nodes, which port links to which, the medium on each link and the transport where it leaves the machine.
  * `main` is the picture (a kit video panel, usually; null when the page draws under the whole layout itself), `aspect` its shape as a CSS ratio ('4 / 3') and `extra` the
  * height under the picture inside it (its footer, a CSS length). `line` goes across the bottom, `patch` is the
- * patchbay block How it works shows under `desc`. `banner`, a video or canvas, is redrawn blurred under everything
+ * patchbay block How it works shows under `desc`. `pages` is the walk the arrows take (PAGES unless a page names its own). `banner`, a video or canvas, is redrawn blurred under everything
  * while `moving()` says it moves; it keeps its last frame until `blank()` says to clear it. Answers `{ root, setHow, how, keys, go }`.
  */
 export function createPresentLayout({ title, sub = '', desc = '', main, line = null, patch = null, aspect = '4 / 3', extra = '0px',
-  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {} }) {
+  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {}, pages = PAGES, gain = 1 }) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
-  const eye = el('div', 'pos-hero-eye prl-eye');
+  const volTag = el('div', 'prl-vol');
+  document.body.append(volTag);
+  addEventListener('keydown', (e) => {
+    if (!(e.key in VOLUMES) || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, [contenteditable]')) return;
+    setVolume(+e.key);
+    volTag.textContent = `volume ${e.key}`; volTag.classList.add('on'); clearTimeout(volTag.t); volTag.t = setTimeout(() => volTag.classList.remove('on'), 1200);
+  });
+  pageGain = gain; setVolume(volume);
+  document.title = String(title).replace(/\s*\n\s*/g, ' ');   // the tab reads as the slide does
+  // the eyebrow is the way home: a link to the front page
+  const eye = el('a', 'pos-hero-eye prl-eye'); eye.href = '/';
   eye.append('POSITRON', el('b', '', '.'), 'STUDIO');
   const head = el('div', 'prl-head');
   head.append(el('h1', '', title), ...(sub ? [el('p', '', sub)] : []));
@@ -129,24 +173,23 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   const howGroup = createButtonGroup({ buttons: [{ id: 'how', icon: 'info', label: 'How it works', onPress: () => setHow(!how) }] });
   howGroup.button('how').classList.add('pos-lg');
   howGroup.button('how').setAttribute('aria-expanded', 'false');
+  howGroup.button('how').classList.add('prl-howbtn');
+  // the word beside the icon on a desk screen, the icon alone on a phone; both words are laid out on one cell and
+  // only one shows, so the button keeps the longer one's width either way
+  const howWord = () => { const b = howGroup.button('how'); let w = b.querySelector('.prl-howword'); if (!w) { w = el('span', 'prl-howword'); w.append(el('span', 'prl-hw-how', 'How it works'), el('span', 'prl-hw-close', 'Close')); } b.append(w); w.dataset.open = how ? '1' : '0'; };
+  howWord();
   function setHow(on) {
     how = !!on;
     document.body.classList.toggle('prl-open', how);
     howGroup.button('how').setAttribute('aria-expanded', String(how));
     howGroup.setIcon('how', how ? 'close' : 'info', how ? 'close How it works' : 'How it works');
+    howWord();
     fitHow();
     onHow(how);
     requestAnimationFrame(alignHow);
   }
   // the patch picture insets its boxes from its own edge: the words take the same inset, so they line up with the boxes
   function alignHow() {
-    // a patch wider than the room is shrunk to fit (CSS zoom) rather than scrolled or cut
-    const lv = howBox.querySelector('.lv');
-    if (lv) {
-      lv.style.zoom = '';
-      const base = parseFloat(getComputedStyle(lv).zoom) || 1, k = lv.clientWidth / lv.scrollWidth;
-      if (k < 0.99) lv.style.zoom = String(Math.max(0.5, base * k));
-    }
     const svg = howBox.querySelector('svg'), box = svg?.querySelector('rect');
     if (!box) return;
     // from the panel's content edge: its padding is the page margin it bleeds by
@@ -160,8 +203,11 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
     howBox.style.maxHeight = `${Math.max(160, Math.floor(room))}px`;
   }
   addEventListener('resize', () => { fitHow(); if (how) requestAnimationFrame(alignHow); });
-  const here = PAGES.indexOf(location.pathname);
-  const go = (by) => { const to = PAGES[((here < 0 ? 0 : here) + by + PAGES.length) % PAGES.length]; if (to !== location.pathname) location.href = to; };
+  // a stop is matched with its query first (/remote/dance/?layout=present), then by its path alone
+  const at = location.pathname + location.search;
+  const here = pages.includes(at) ? pages.indexOf(at) : pages.indexOf(location.pathname);
+  // a page outside the deck (a stand-alone slide such as /radio/seaside/) has no arrows and no arrow keys
+  const go = (by) => { if (here < 0) return; const to = pages[((here < 0 ? 0 : here) + by + pages.length) % pages.length]; if (to !== at) location.href = to; };
   const arrows = createButtonGroup({ buttons: [
     { id: 'prev', icon: 'arrow-left', label: 'previous', onPress: () => go(-1) },
     { id: 'next', icon: 'arrow-right', label: 'next', onPress: () => go(1) },
@@ -169,7 +215,7 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   for (const b of arrows.el.querySelectorAll('button')) b.classList.add('pos-lg');
   const top = el('div', 'prl-top');
   // `tools`: a page's own buttons in the top bar, left of How it works (e.g. a camera mode)
-  top.append(...tools, howGroup.el, arrows.el);
+  top.append(...tools, howGroup.el, ...(here < 0 ? [] : [arrows.el]));
 
   const mainBox = el('div', 'prl-main');
   mainBox.style.setProperty('--prl-aspect', aspect);
