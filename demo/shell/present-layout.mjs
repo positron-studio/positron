@@ -9,6 +9,8 @@ import { createPresentKeys } from './present-keys.mjs';
 
 /** The presentation, in order: the arrows and the arrow keys walk it, round again at the ends. */
 export const PAGES = ['/present/studio/', '/present/typist/', '/present/typists/', '/present/pi/', '/present/newsreels/', '/present/floor/', '/present/radio/', '/present/huddersfield/'];
+/** The synth studies roundtable, 2026-12-01: a page's `pages` option; a stop may carry a query (the dance page's own present mode). */
+export const ROUNDTABLE = ['/present/dimi/', '/remote/dance/?layout=present', '/present/tube/', '/present/rack/'];
 
 const CSS = `
   :root { --pr-m: clamp(16px, 4vw, 48px); }
@@ -113,11 +115,11 @@ const CSS = `
  * works: its nodes, which port links to which, the medium on each link and the transport where it leaves the machine.
  * `main` is the picture (a kit video panel, usually; null when the page draws under the whole layout itself), `aspect` its shape as a CSS ratio ('4 / 3') and `extra` the
  * height under the picture inside it (its footer, a CSS length). `line` goes across the bottom, `patch` is the
- * patchbay block How it works shows under `desc`. `banner`, a video or canvas, is redrawn blurred under everything
+ * patchbay block How it works shows under `desc`. `pages` is the walk the arrows take (PAGES unless a page names its own). `banner`, a video or canvas, is redrawn blurred under everything
  * while `moving()` says it moves; it keeps its last frame until `blank()` says to clear it. Answers `{ root, setHow, how, keys, go }`.
  */
 export function createPresentLayout({ title, sub = '', desc = '', main, line = null, patch = null, aspect = '4 / 3', extra = '0px',
-  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {} }) {
+  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {}, pages = PAGES }) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   const eye = el('div', 'pos-hero-eye prl-eye');
   eye.append('POSITRON', el('b', '', '.'), 'STUDIO');
@@ -160,8 +162,10 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
     howBox.style.maxHeight = `${Math.max(160, Math.floor(room))}px`;
   }
   addEventListener('resize', () => { fitHow(); if (how) requestAnimationFrame(alignHow); });
-  const here = PAGES.indexOf(location.pathname);
-  const go = (by) => { const to = PAGES[((here < 0 ? 0 : here) + by + PAGES.length) % PAGES.length]; if (to !== location.pathname) location.href = to; };
+  // a stop is matched with its query first (/remote/dance/?layout=present), then by its path alone
+  const at = location.pathname + location.search;
+  const here = pages.includes(at) ? pages.indexOf(at) : pages.indexOf(location.pathname);
+  const go = (by) => { const to = pages[((here < 0 ? 0 : here) + by + pages.length) % pages.length]; if (to !== at) location.href = to; };
   const arrows = createButtonGroup({ buttons: [
     { id: 'prev', icon: 'arrow-left', label: 'previous', onPress: () => go(-1) },
     { id: 'next', icon: 'arrow-right', label: 'next', onPress: () => go(1) },

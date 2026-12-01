@@ -1,0 +1,809 @@
+{
+ "version": "2.6.4",
+ "zoom": 0.74,
+ "gridOffset": [
+  0,
+  0
+ ],
+ "modules": [
+  {
+   "id": 1,
+   "plugin": "trowaSoft",
+   "model": "cvOSCcv",
+   "version": "2.0.8",
+   "params": [],
+   "pos": [
+    0,
+    0
+   ],
+   "data": {
+    "osc": {
+     "IpAddress": "127.0.0.1",
+     "TxPort": 7400,
+     "RxPort": 7401,
+     "Namespace": "",
+     "AutoReconnectAtLoad": true,
+     "Initialized": true,
+     "SendFrequency": 1000,
+     "SendChangeSensitivity": 0.001
+    },
+    "numCh": 8,
+    "inputChannels": [
+     {
+      "chNum": 1,
+      "path": "/echo/1",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 2,
+      "path": "/echo/2",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 3,
+      "path": "/spare/3",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 4,
+      "path": "/spare/4",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 5,
+      "path": "/spare/5",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 6,
+      "path": "/spare/6",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 7,
+      "path": "/spare/7",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     },
+     {
+      "chNum": 8,
+      "path": "/spare/8",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10,
+      "channelSensitivity": 0.001
+     }
+    ],
+    "outputChannels": [
+     {
+      "chNum": 1,
+      "path": "/ch/1",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 2,
+      "path": "/ch/2",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 3,
+      "path": "/ch/3",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 4,
+      "path": "/ch/4",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 5,
+      "path": "/ch/5",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 6,
+      "path": "/ch/6",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 7,
+      "path": "/ch/7",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     },
+     {
+      "chNum": 8,
+      "path": "/ch/8",
+      "dataType": 1,
+      "convertVals": 0,
+      "clipVals": 0,
+      "minV": -10,
+      "maxV": 10,
+      "minOSC": -10,
+      "maxOSC": 10
+     }
+    ]
+   }
+  },
+  {
+   "id": 60,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "Split",
+   "pos": [
+    26,
+    0
+   ]
+  },
+  {
+   "id": 62,
+   "plugin": "EricaCopies",
+   "version": "2.1.0",
+   "model": "BlackOctasource",
+   "pos": [
+    31,
+    0
+   ]
+  },
+  {
+   "id": 61,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "Merge",
+   "pos": [
+    43,
+    0
+   ]
+  },
+  {
+   "id": 31,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "ADSR",
+   "pos": [
+    48,
+    0
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 0.11928031367991558
+    },
+    {
+     "id": 1,
+     "value": 0.5994850021680093
+    },
+    {
+     "id": 2,
+     "value": 0.3
+    },
+    {
+     "id": 3,
+     "value": 0.5994850021680093
+    },
+    {
+     "id": 5,
+     "value": 1
+    },
+    {
+     "id": 7,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": 32,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "VCF",
+   "pos": [
+    57,
+    0
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 0.3
+    },
+    {
+     "id": 2,
+     "value": 0.62
+    },
+    {
+     "id": 3,
+     "value": 0.9
+    },
+    {
+     "id": 4,
+     "value": 0.7
+    }
+   ]
+  },
+  {
+   "id": 33,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "VCA",
+   "pos": [
+    64,
+    0
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 1
+    },
+    {
+     "id": 1,
+     "value": 1
+    }
+   ]
+  },
+  {
+   "id": 34,
+   "plugin": "Fundamental",
+   "version": "2.6.4",
+   "model": "Sum",
+   "pos": [
+    69,
+    0
+   ],
+   "params": [
+    {
+     "id": 0,
+     "value": 0.25
+    }
+   ]
+  },
+  {
+   "id": 63,
+   "plugin": "EricaCopies",
+   "version": "2.1.0",
+   "model": "FusionDelay",
+   "pos": [
+    72,
+    0
+   ]
+  },
+  {
+   "id": 21,
+   "plugin": "Core",
+   "model": "AudioInterface2",
+   "version": "2.6.4",
+   "params": [
+    {
+     "id": 0,
+     "value": 1
+    }
+   ],
+   "pos": [
+    92,
+    0
+   ],
+   "data": {
+    "audio": {
+     "driver": 5,
+     "deviceName": "MacBook Pro Speakers",
+     "sampleRate": 48000,
+     "blockSize": 256,
+     "inputOffset": 0,
+     "outputOffset": 0
+    },
+    "dcFilter": true
+   }
+  },
+  {
+   "id": 70,
+   "plugin": "EricaCopies",
+   "version": "2.1.0",
+   "model": "BlackWaveTableVCO",
+   "pos": [
+    0,
+    1
+   ]
+  },
+  {
+   "id": 71,
+   "plugin": "EricaCopies",
+   "version": "2.1.0",
+   "model": "BlackWaveTableVCO",
+   "pos": [
+    12,
+    1
+   ]
+  },
+  {
+   "id": 72,
+   "plugin": "EricaCopies",
+   "version": "2.1.0",
+   "model": "BlackWaveTableVCO",
+   "pos": [
+    24,
+    1
+   ]
+  },
+  {
+   "id": 73,
+   "plugin": "EricaCopies",
+   "version": "2.1.0",
+   "model": "BlackWaveTableVCO",
+   "pos": [
+    36,
+    1
+   ]
+  },
+  {
+   "id": 74,
+   "plugin": "EricaCopies",
+   "version": "2.1.0",
+   "model": "BlackWaveTableVCO",
+   "pos": [
+    48,
+    1
+   ]
+  },
+  {
+   "id": 75,
+   "plugin": "EricaCopies",
+   "version": "2.1.0",
+   "model": "BlackWaveTableVCO",
+   "pos": [
+    60,
+    1
+   ]
+  },
+  {
+   "id": 76,
+   "plugin": "EricaCopies",
+   "version": "2.1.0",
+   "model": "BlackWaveTableVCO",
+   "pos": [
+    72,
+    1
+   ]
+  },
+  {
+   "id": 77,
+   "plugin": "EricaCopies",
+   "version": "2.1.0",
+   "model": "BlackWaveTableVCO",
+   "pos": [
+    84,
+    1
+   ]
+  },
+  {
+   "id": 78,
+   "plugin": "EricaCopies",
+   "version": "2.1.0",
+   "model": "BlackWaveTableVCO",
+   "pos": [
+    96,
+    1
+   ]
+  }
+ ],
+ "cables": [
+  {
+   "id": 400,
+   "outputModuleId": 1,
+   "outputId": 9,
+   "inputModuleId": 60,
+   "inputId": 0,
+   "color": "#3695ef"
+  },
+  {
+   "id": 401,
+   "outputModuleId": 60,
+   "outputId": 0,
+   "inputModuleId": 70,
+   "inputId": 2,
+   "color": "#3695ef"
+  },
+  {
+   "id": 402,
+   "outputModuleId": 62,
+   "outputId": 0,
+   "inputModuleId": 70,
+   "inputId": 1,
+   "color": "#a76ef0"
+  },
+  {
+   "id": 403,
+   "outputModuleId": 70,
+   "outputId": 0,
+   "inputModuleId": 61,
+   "inputId": 0,
+   "color": "#f3374b"
+  },
+  {
+   "id": 404,
+   "outputModuleId": 60,
+   "outputId": 1,
+   "inputModuleId": 71,
+   "inputId": 2,
+   "color": "#3695ef"
+  },
+  {
+   "id": 405,
+   "outputModuleId": 62,
+   "outputId": 1,
+   "inputModuleId": 71,
+   "inputId": 1,
+   "color": "#a76ef0"
+  },
+  {
+   "id": 406,
+   "outputModuleId": 71,
+   "outputId": 0,
+   "inputModuleId": 61,
+   "inputId": 1,
+   "color": "#f3374b"
+  },
+  {
+   "id": 407,
+   "outputModuleId": 60,
+   "outputId": 2,
+   "inputModuleId": 72,
+   "inputId": 2,
+   "color": "#3695ef"
+  },
+  {
+   "id": 408,
+   "outputModuleId": 62,
+   "outputId": 2,
+   "inputModuleId": 72,
+   "inputId": 1,
+   "color": "#a76ef0"
+  },
+  {
+   "id": 409,
+   "outputModuleId": 72,
+   "outputId": 0,
+   "inputModuleId": 61,
+   "inputId": 2,
+   "color": "#f3374b"
+  },
+  {
+   "id": 410,
+   "outputModuleId": 60,
+   "outputId": 3,
+   "inputModuleId": 73,
+   "inputId": 2,
+   "color": "#3695ef"
+  },
+  {
+   "id": 411,
+   "outputModuleId": 62,
+   "outputId": 3,
+   "inputModuleId": 73,
+   "inputId": 1,
+   "color": "#a76ef0"
+  },
+  {
+   "id": 412,
+   "outputModuleId": 73,
+   "outputId": 0,
+   "inputModuleId": 61,
+   "inputId": 3,
+   "color": "#f3374b"
+  },
+  {
+   "id": 413,
+   "outputModuleId": 60,
+   "outputId": 4,
+   "inputModuleId": 74,
+   "inputId": 2,
+   "color": "#3695ef"
+  },
+  {
+   "id": 414,
+   "outputModuleId": 62,
+   "outputId": 4,
+   "inputModuleId": 74,
+   "inputId": 1,
+   "color": "#a76ef0"
+  },
+  {
+   "id": 415,
+   "outputModuleId": 74,
+   "outputId": 0,
+   "inputModuleId": 61,
+   "inputId": 4,
+   "color": "#f3374b"
+  },
+  {
+   "id": 416,
+   "outputModuleId": 60,
+   "outputId": 5,
+   "inputModuleId": 75,
+   "inputId": 2,
+   "color": "#3695ef"
+  },
+  {
+   "id": 417,
+   "outputModuleId": 62,
+   "outputId": 5,
+   "inputModuleId": 75,
+   "inputId": 1,
+   "color": "#a76ef0"
+  },
+  {
+   "id": 418,
+   "outputModuleId": 75,
+   "outputId": 0,
+   "inputModuleId": 61,
+   "inputId": 5,
+   "color": "#f3374b"
+  },
+  {
+   "id": 419,
+   "outputModuleId": 60,
+   "outputId": 6,
+   "inputModuleId": 76,
+   "inputId": 2,
+   "color": "#3695ef"
+  },
+  {
+   "id": 420,
+   "outputModuleId": 62,
+   "outputId": 6,
+   "inputModuleId": 76,
+   "inputId": 1,
+   "color": "#a76ef0"
+  },
+  {
+   "id": 421,
+   "outputModuleId": 76,
+   "outputId": 0,
+   "inputModuleId": 61,
+   "inputId": 6,
+   "color": "#f3374b"
+  },
+  {
+   "id": 422,
+   "outputModuleId": 60,
+   "outputId": 7,
+   "inputModuleId": 77,
+   "inputId": 2,
+   "color": "#3695ef"
+  },
+  {
+   "id": 423,
+   "outputModuleId": 62,
+   "outputId": 7,
+   "inputModuleId": 77,
+   "inputId": 1,
+   "color": "#a76ef0"
+  },
+  {
+   "id": 424,
+   "outputModuleId": 77,
+   "outputId": 0,
+   "inputModuleId": 61,
+   "inputId": 7,
+   "color": "#f3374b"
+  },
+  {
+   "id": 425,
+   "outputModuleId": 60,
+   "outputId": 8,
+   "inputModuleId": 78,
+   "inputId": 2,
+   "color": "#3695ef"
+  },
+  {
+   "id": 426,
+   "outputModuleId": 62,
+   "outputId": 0,
+   "inputModuleId": 78,
+   "inputId": 1,
+   "color": "#a76ef0"
+  },
+  {
+   "id": 427,
+   "outputModuleId": 78,
+   "outputId": 0,
+   "inputModuleId": 61,
+   "inputId": 8,
+   "color": "#f3374b"
+  },
+  {
+   "id": 428,
+   "outputModuleId": 61,
+   "outputId": 0,
+   "inputModuleId": 32,
+   "inputId": 3,
+   "color": "#f3374b"
+  },
+  {
+   "id": 429,
+   "outputModuleId": 1,
+   "outputId": 13,
+   "inputModuleId": 32,
+   "inputId": 0,
+   "color": "#3695ef"
+  },
+  {
+   "id": 430,
+   "outputModuleId": 1,
+   "outputId": 15,
+   "inputModuleId": 31,
+   "inputId": 1,
+   "color": "#3695ef"
+  },
+  {
+   "id": 431,
+   "outputModuleId": 1,
+   "outputId": 15,
+   "inputModuleId": 31,
+   "inputId": 3,
+   "color": "#3695ef"
+  },
+  {
+   "id": 432,
+   "outputModuleId": 1,
+   "outputId": 11,
+   "inputModuleId": 31,
+   "inputId": 4,
+   "color": "#00b56e"
+  },
+  {
+   "id": 433,
+   "outputModuleId": 32,
+   "outputId": 0,
+   "inputModuleId": 33,
+   "inputId": 2,
+   "color": "#f3374b"
+  },
+  {
+   "id": 434,
+   "outputModuleId": 31,
+   "outputId": 0,
+   "inputModuleId": 33,
+   "inputId": 1,
+   "color": "#00b56e"
+  },
+  {
+   "id": 435,
+   "outputModuleId": 33,
+   "outputId": 0,
+   "inputModuleId": 34,
+   "inputId": 0,
+   "color": "#f3374b"
+  },
+  {
+   "id": 436,
+   "outputModuleId": 34,
+   "outputId": 0,
+   "inputModuleId": 63,
+   "inputId": 1,
+   "color": "#f3374b"
+  },
+  {
+   "id": 437,
+   "outputModuleId": 63,
+   "outputId": 0,
+   "inputModuleId": 21,
+   "inputId": 0,
+   "color": "#f3374b"
+  },
+  {
+   "id": 438,
+   "outputModuleId": 63,
+   "outputId": 0,
+   "inputModuleId": 21,
+   "inputId": 1,
+   "color": "#f3374b"
+  },
+  {
+   "id": 439,
+   "outputModuleId": 1,
+   "outputId": 7,
+   "inputModuleId": 1,
+   "inputId": 1,
+   "color": "#a76ef0"
+  },
+  {
+   "id": 440,
+   "outputModuleId": 1,
+   "outputId": 1,
+   "inputModuleId": 1,
+   "inputId": 3,
+   "color": "#a76ef0"
+  }
+ ]
+}

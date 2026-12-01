@@ -11,8 +11,9 @@
 <style>
   .dn-top { display: flex; align-items: center; gap: 12px; min-width: 0; flex-wrap: wrap; }
   .dn-row { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
-  .dn-tube { display: block; width: 100%; height: 100%; }
-  .dn-mon { width: min(100%, calc((100svh - 140px) * 3 / 4)); }
+  .dn-tube { display: block; width: 100%; height: 100%; background: rgb(14 15 19); }
+  .dn-mon { width: min(100%, calc((100svh - 140px) * 4 / 3)); }
+  .dn-mon.dn-portrait { width: min(100%, calc((100svh - 140px) * 3 / 4)); }
   .dn-link { font: 13px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
 </style>
 <script type="module">
@@ -35,7 +36,7 @@
   import { SELFCHECK } from '/shell/selfcheck.mjs';
   import { createBoard } from '/shell/board.mjs';
   import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
-  import { createCvFrame, createCvClock, cvMessage } from '/remote/cv-send.mjs';
+
   import { openWire, randomId } from '/shell/wire.mjs';
   import { createBar, barButton } from '/shell/bar.mjs';
   import { createTransportControl, transportApi, publishTransport, transportOnBay } from '/shell/transport-control.mjs';
@@ -47,17 +48,19 @@
   // ── the harp: the film's 2:30 chord (F A C E flat) as nine strings, F3 to F5, low at the left ──
   const BASE = [53, 57, 60, 63, 65, 69, 72, 75, 77];
   const STRINGS = BASE.length;
-  const strX = (s) => 0.14 + 0.72 * (s + 0.5) / STRINGS;          // across the picture, 0 to 1
+  let NS = STRINGS;                                               // strings in play: 9 landscape, 8 portrait
+  const strX = (s) => 0.08 + 0.84 * (s + 0.5) / NS;               // across the picture, 0 to 1
   const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
   const nameOf = (m) => `${NAMES[m % 12]}${Math.floor(m / 12) - 1}`;
   // the chord: F, or the film's progression, one chord every 16 s on the wall clock so everybody changes together
   const near = (x) => ((x % 12) + 18) % 12 - 6;
   const CHORDS = FILM_CHORDS.map(([name, t]) => [name, near(t - 5)]);
-  const chord = { mode: 'F' };
+  const chord = { mode: 'film' };
   const chordNow = () => (chord.mode === 'film' ? CHORDS[Math.floor(Date.now() / 16000) % CHORDS.length] : ['F', 0]);
   const pitchOf = (s) => BASE[s] + chordNow()[1];
 
   const q = new URLSearchParams(location.search);
+  const DEBUG = q.get('debug') === '1';          // ?debug=1: a ring and slot number on every pointer
   const ROOM = (q.get('room') || 'dance').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'dance';
   const me = randomId(8);
   const TINTS = [[120, 200, 255], [160, 215, 255], [100, 180, 255], [185, 225, 255], [135, 205, 250], [150, 195, 255]];
@@ -67,11 +70,14 @@
   const S = 'web', VCV = `${MAC_SITE}-vcv`;
   const P = { CAM: `${S}:camera:video-out`, PTR_IN: `${S}:pointer:video-in`, PTR_OUT: `${S}:pointer:value-out`,
     HARP_IN: `${S}:harp:value-in`, HARP_OUT: `${S}:harp:audio-out`, HARP_CV: `${S}:harp:value-out`, SPK: `${S}:speaker:audio-in`,
-    RACK_IN: `${VCV}:voice:value-in`, RACK_OUT: `${VCV}:voice:audio-out` };
+    RACK_IN: `${VCV}:voice:value-in`, RACK_OUT: `${VCV}:out:audio-out` };
   const bay = createBay();
   for (const [n, kind, label] of [['camera', 'device', 'your camera'], ['pointer', 'engine', 'moving centre'], ['harp', 'engine', 'harp, nine strings'],
     ['speaker', 'screen', 'speakers']]) bay.addNode({ id: `${S}:${n}`, kind, label, place: 'browser' });
   bay.addNode({ id: `${VCV}:voice`, kind: 'engine', label: 'VCV Rack on the Mac', place: MAC_ROOM });
+  // inside Rack, described: cv-erica.vcv as rig/m1/vcv/make-erica.mjs writes it, not read from Rack
+  for (const [n, label] of [['vcos', '9 Erica WaveTable VCOs'], ['filter', 'VCF and ADSR'], ['delay', 'Fusion Delay'], ['out', 'audio out']])
+    bay.addNode({ id: `${VCV}:${n}`, kind: 'engine', label, place: MAC_ROOM, described: true });
   const CV = { of: 'cv' };
   bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
   bay.addPort({ id: P.PTR_IN, dir: 'in', medium: 'video' });
@@ -80,8 +86,13 @@
   bay.addPort({ id: P.HARP_OUT, dir: 'out', medium: 'audio' });
   bay.addPort({ id: P.HARP_CV, dir: 'out', medium: 'value', shape: CV });
   bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
-  bay.addPort({ id: P.RACK_IN, dir: 'in', medium: 'value', shape: CV, deliver: (ev) => cvFrame.take(ev) });
+  bay.addPort({ id: P.RACK_IN, dir: 'in', medium: 'value', shape: CV, deliver: () => {} });
+  bay.addPort({ id: `${VCV}:voice:value-out`, dir: 'out', medium: 'value', shape: CV });
+  for (const n of ['vcos', 'filter', 'delay', 'out']) bay.addPort({ id: `${VCV}:${n}:${n === 'vcos' ? 'value' : 'audio'}-in`, dir: 'in', medium: n === 'vcos' ? 'value' : 'audio', ...(n === 'vcos' ? { shape: CV } : {}) });
+  for (const n of ['vcos', 'filter', 'delay']) bay.addPort({ id: `${VCV}:${n}:audio-out`, dir: 'out', medium: 'audio' });
   bay.addPort({ id: P.RACK_OUT, dir: 'out', medium: 'audio' });
+  for (const [a, b] of [['voice:value-out', 'vcos:value-in'], ['vcos:audio-out', 'filter:audio-in'], ['filter:audio-out', 'delay:audio-in'], ['delay:audio-out', 'out:audio-in']])
+    bay.link(`${VCV}:${a}`, `${VCV}:${b}`, [], { site: VCV });
 
   const d = mount({ name: 'DIMI dance', what: '', readout: null, index: '/', indexLabel: 'positron' });
   conceptNav('remote/dance');
@@ -89,62 +100,184 @@
   // ── the sound: the Rack voice the owner liked, in the browser: a square with a sine an octave down, through a warm
   // low-pass (from about 400 Hz with the hand low to about 8 kHz with it high, and it stays open up there), plucked and dying away, into a 375 ms delay; and one soft tone per pointer ──
   let ctx = null, bus = null;
+  const organ = { on: true };   // the browser organ; silent whenever Rack is playing (never both, asked 2026-12-01)
+  const cx = { at: 0, c: -1, last: 0 };
+  function chargeFx(now) {
+    if (!cx.in) return;
+    const c = charge.v, t = ctx.currentTime, off = c < cx.last - 1e-4; cx.last = c;
+    // letting go cuts the chain in about 0.1 s, the self-feeding delay included, rather than letting it ring on
+    // one gathered hand already brings the drive and the wah in, by how closed it is; two held charge it further
+    const g1 = Math.max(0, ...[...pointers.values()].map((p) => (p.on ? p.gat || 0 : 0)));
+    cx.wet.gain.setTargetAtTime(Math.max(0.9 * c ** 1.2, 0.6 * g1), t, off ? 0.03 : 0.1);
+    cx.rd.gain.setTargetAtTime(700 * c, t, 0.2); cx.ro.frequency.setTargetAtTime(0.2 + 3 * c, t, 0.2);
+    cx.swp.Q.setTargetAtTime(1 + 9 * c, t, 0.2);
+    cx.fb.gain.setTargetAtTime(off ? 0 : 0.3 + 0.58 * c, t, off ? 0.03 : 0.2);
+    cx.lfo.frequency.setTargetAtTime(0.5 + 6.5 * c, t, 0.2); cx.lg.gain.setTargetAtTime(0.012 * c, t, 0.2);
+    const cc = Math.max(c, 0.5 * g1);
+    if (Math.abs(cc - cx.c) > 0.04 && now - cx.at > 100) {           // the shaper's curve: drive, then crushed to fewer bits
+      cx.c = cc; cx.at = now;
+      const n = 1024, curve = new Float32Array(n), drive = 1 + 12 * cc, steps = 2 ** Math.round(12 - 9 * cc);
+      for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, y = Math.tanh(drive * x) / Math.tanh(drive); curve[i] = Math.round(y * steps) / steps; }
+      cx.shape.curve = curve;
+    }
+  }
   const tones = new Map();
   function audio() {
     if (ctx) return;
     ctx = new AudioContext();
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6; comp.connect(ctx.destination);
+    dbg.comp = comp; if (DEBUG) dbgRecord(comp);
     bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(comp);
     const dl = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain(), dlp = ctx.createBiquadFilter();
     dl.delayTime.value = 0.375; fb.gain.value = 0.38; wet.gain.value = 0.32; dlp.type = 'lowpass'; dlp.frequency.value = 2600;
     bus.connect(dl); dl.connect(dlp); dlp.connect(fb); fb.connect(dl); dlp.connect(wet); wet.connect(comp);
+    // the charge's chain, mixed in by a hand held gathered: a waveshaper (drive, then fewer and fewer bits), a resonant
+    // low-pass swooping on a slow wobble that quickens with the charge (a wah, never a ring modulator: "NO CLANGY"), and a
+    // warbling delay fed back towards self-oscillation
+    cx.in = ctx.createGain(); cx.shape = ctx.createWaveShaper(); cx.swp = ctx.createBiquadFilter(); cx.swp.type = 'lowpass'; cx.swp.frequency.value = 900;
+    cx.ro = ctx.createOscillator(); cx.rd = ctx.createGain(); cx.rd.gain.value = 0; cx.ro.connect(cx.rd); cx.rd.connect(cx.swp.frequency); cx.ro.start();
+    cx.dl = ctx.createDelay(2); cx.dl.delayTime.value = 0.09; cx.fb = ctx.createGain(); cx.fb.gain.value = 0;
+    cx.lfo = ctx.createOscillator(); cx.lg = ctx.createGain(); cx.lg.gain.value = 0; cx.lfo.connect(cx.lg); cx.lg.connect(cx.dl.delayTime); cx.lfo.start();
+    cx.wet = ctx.createGain(); cx.wet.gain.value = 0;
+    bus.connect(cx.in); cx.in.connect(cx.shape); cx.shape.connect(cx.swp); cx.swp.connect(cx.dl); cx.dl.connect(cx.fb); cx.fb.connect(cx.dl); cx.dl.connect(cx.wet); cx.wet.connect(comp);
+    meter.all = ctx.createAnalyser(); meter.all.fftSize = 1024; comp.connect(meter.all);
+    const lows = ctx.createBiquadFilter(); lows.type = 'lowpass'; lows.frequency.value = 150;
+    meter.low = ctx.createAnalyser(); meter.low.fftSize = 1024; comp.connect(lows); lows.connect(meter.low);
   }
-  function pluck(s, vel, bright) {
-    if (!ctx || rack.sound) return;
+  // ── the tube's supply under the sound: loudness sags it (bloom, a slightly larger picture), the lows hold the phosphor ──
+  const meter = { all: null, low: null, buf: new Float32Array(1024), sag: 0, hold: 0 };
+  function listen(dt) {
+    const rms = (a) => { if (!a) return 0; a.getFloatTimeDomainData(meter.buf); let e = 0; for (const x of meter.buf) e += x * x; return Math.sqrt(e / meter.buf.length); };
+    const ease = (cur, to, up, down) => cur + (to - cur) * (1 - Math.exp(-dt / (to > cur ? up : down)));
+    meter.sag = ease(meter.sag, Math.min(1, rms(meter.all) * 4), 40, 400);
+    meter.hold = ease(meter.hold, Math.min(1, rms(meter.low) * 6), 60, 900);
+  }
+  // the magnet's strength before gathering multiplied it
+  const p0 = (mag, gat) => mag / (1 + 2 * gat);
+  // both of my hands gathered at once doubles every effect: the magnet, the bend, the tear and the supply's sag. It is the
+  // lesser of the two hands' gathering, so one closed hand alone changes nothing; 1 to 2
+  const both = { k: 1 };
+  function bothHands() {
+    const g = (h) => { const p = pointers.get(`${me}${h * TIPS.length + 1}`); return p?.on ? p.gat || 0 : 0; };
+    both.k = (1 + Math.min(g(0), g(1))) * (1 + 0.6 * past());
+  }
+  const voices = [];
+  function damp(v, t) {
+    if (!v) return;
+    v.g.gain.cancelAndHoldAtTime(t); v.g.gain.setTargetAtTime(0, t, 0.03);
+    for (const o of v.oscs) { try { o.stop(t + 0.25); } catch { /* already stopped */ } }
+  }
+  function pluck(s, vel, bright, mag = 0, gat = 0) {
+    if (!ctx || !organ.on || rack.sound) return;
     const t = ctx.currentTime, f = mtof(pitchOf(s));
+    damp(voices[s], t); dbg.plucks++;
     const sq = ctx.createOscillator(), sub = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain(), sg = ctx.createGain();
     sq.type = 'square'; sq.frequency.value = f; sub.type = 'sine'; sub.frequency.value = f / 2 * 0.997; sg.gain.value = 0.6;
     lp.type = 'lowpass'; lp.Q.value = 0.7; lp.frequency.setValueAtTime(400 * 2 ** (bright * 4.3), t); lp.frequency.setTargetAtTime(300 * 2 ** (bright * 3.3), t, 0.35);
-    sq.connect(lp); sub.connect(sg); sg.connect(lp); lp.connect(g); g.connect(bus);
-    // low on the picture it drones: a slow swell and a ring of up to about 5 s; high it is plucked and short
-    const low = 1 - bright, atk = 0.004 + 0.3 * low * low, ring = 0.42 + 1.9 * low * low;
+    // high on the string it thins as a real string does near its end: the sub and the low body go (a high-pass up to
+    // about 1 kHz), and a flageolet rings through, the octave in the upper third and the twelfth at the very top
+    const top = Math.max(0, (bright - 0.55) / 0.45), hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 40 + 1000 * top * top; sg.gain.value = 0.6 * (1 - top);
+    sq.connect(lp); sub.connect(sg); sg.connect(lp); lp.connect(hp); hp.connect(g); g.connect(bus);
+    const flag = [];
+    if (top > 0) {
+      const fo = ctx.createOscillator(), fg = ctx.createGain();
+      fo.type = 'sine'; fo.frequency.value = f * (top > 0.7 ? 3 : 2); fg.gain.setValueAtTime(0, t);
+      fg.gain.linearRampToValueAtTime(0.5 * top, t + 0.004); fg.gain.setTargetAtTime(0, t + 0.004, 0.25 + 0.35 * top);
+      fo.connect(fg); fg.connect(g); flag.push(fo);
+    }
+    // the magnet pulls the string sharp, up to 90 cents open and 180 gathered, and lets it settle over about half a second
+    for (const o of [sq, sub]) { o.detune.setValueAtTime(90 * Math.min(1, p0(mag, gat)) * (1 + gat) * both.k, t); o.detune.setTargetAtTime(0, t, 0.15); }
+    // low on the picture it drones: lower octaves fade in (one below from halfway down, two below near the bottom), a
+    // slower swell, a held level and a ring of up to about 15 s; high it is plucked and short
+    const low = 1 - bright, atk = 0.004 + 0.6 * low * low, hold = 1.6 * low * low, ring = (0.42 + 4.6 * low * low) * (1 + 1.5 * Math.min(1, p0(mag, gat)));
+    const deep = [[2, Math.min(1, Math.max(0, (low - 0.45) / 0.3)) * 0.9], [4, Math.min(1, Math.max(0, (low - 0.7) / 0.25)) * 0.8]]
+      .filter(([, k]) => k > 0).map(([div, k]) => {
+        const o = ctx.createOscillator(), og = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = f / div / 2 * 1.002; og.gain.value = k; o.connect(og); og.connect(g);
+        return o;
+      });
     const peak = 0.16 * (0.35 + 0.65 * vel);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + atk); g.gain.setTargetAtTime(0, t + atk, ring);
-    const end = t + atk + ring * 6;
-    sq.start(t); sub.start(t); sq.stop(end); sub.stop(end);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + atk);
+    g.gain.setTargetAtTime(peak * 0.8, t + atk, 0.3); g.gain.setTargetAtTime(0, t + atk + hold, ring);
+    const end = t + atk + hold + ring * 6;
+    const oscs = [sq, sub, ...deep, ...flag];
+    for (const o of oscs) { o.start(t); o.stop(end); }
+    voices[s] = { g, oscs, end, lp };
   }
   // the gradient: a soft tone that glides with the pointer across the strings, as loud as the movement is quick
+  // waving is induction: a pointer moving fast near a string makes it hum without a pluck, a sine and a quiet
+  // octave, up to about -24 dB, swelling in 0.15 s and letting go over about 0.8 s
+  const hums = [];
+  function induce() {
+    if (!ctx) return;
+    const t = ctx.currentTime, gap = 0.84 / NS;
+    for (let s = 0; s < STRINGS; s++) {
+      let h = hums[s];
+      if (!h) {
+        const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain(), g = ctx.createGain();
+        o.type = 'sine'; o2.type = 'triangle'; g2.gain.value = 0.25; g.gain.value = 0;
+        o.connect(g); o2.connect(g2); g2.connect(g); g.connect(bus); o.start(); o2.start();
+        h = hums[s] = { o, o2, g, level: 0 };
+      }
+      let level = 0;
+      if (st.running && organ.on && !rack.sound && s < NS) for (const p of pointers.values()) if (p.on) level += p.v * Math.max(0, 1 - Math.abs(p.x - strX(s)) / gap);
+      // a finger resting on a ringing string and sliding along it sweeps its filter, high bright and low dark, with some
+      // resonance while it is touched
+      const v = voices[s];
+      let on = null;
+      if (s < NS) for (const p of pointers.values()) if (p.on && Math.abs(p.x - strX(s)) < gap * 0.35) { on = p; break; }
+      if (on) rs[s].bright = 1 - on.y;           // Rack's filter follows the slide whether or not the organ is sounding
+      resting[s] = on && on.v < 0.08 ? { y: on.y, gat: on.gat || 0 } : null;
+      if (v && v.end > t) {
+        if (on) { v.lp.frequency.setTargetAtTime(200 * 2 ** ((1 - on.y) * 5), t, 0.04); v.lp.Q.setTargetAtTime(7, t, 0.08); }
+        else v.lp.Q.setTargetAtTime(0.7, t, 0.25);
+      }
+      const to = Math.min(0.06, 0.08 * level);
+      const f0 = mtof(pitchOf(s));
+      h.o.frequency.setTargetAtTime(f0, t, 0.05); h.o2.frequency.setTargetAtTime(f0 * 2, t, 0.05);
+      h.g.gain.setTargetAtTime(to, t, to > h.level ? 0.05 : 0.27);
+      h.level = to;
+    }
+  }
   function toneFor(id) {
     let v = tones.get(id);
     if (!v && ctx) {
       const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
       o.type = 'triangle'; o2.type = 'sine'; lp.type = 'lowpass'; lp.frequency.value = 900; g.gain.value = 0;
+      const lfo = ctx.createOscillator(), wob = ctx.createGain(); lfo.frequency.value = 5.2; wob.gain.value = 0;
+      lfo.connect(wob); wob.connect(o.detune); wob.connect(o2.detune); lfo.start();
       o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(bus); o.start(); o2.start();
-      v = { o, o2, lp, g }; tones.set(id, v);
+      v = { o, o2, lp, g, wob }; tones.set(id, v);
     }
     return v;
   }
   function steer(id, p) {
     const v = toneFor(id); if (!v) return;
-    const t = ctx.currentTime, posn = Math.min(STRINGS - 1, Math.max(0, (p.x - 0.14) / 0.72 * STRINGS - 0.5));
-    const lo = Math.floor(posn), hi = Math.min(STRINGS - 1, lo + 1), m = pitchOf(lo) + (pitchOf(hi) - pitchOf(lo)) * (posn - lo);
+    const t = ctx.currentTime, posn = Math.min(NS - 1, Math.max(0, (p.x - 0.08) / 0.84 * NS - 0.5));
+    const lo = Math.floor(posn), hi = Math.min(NS - 1, lo + 1), m = pitchOf(lo) + (pitchOf(hi) - pitchOf(lo)) * (posn - lo);
     v.o.frequency.setTargetAtTime(mtof(m - 12), t, 0.08); v.o2.frequency.setTargetAtTime(mtof(m - 24), t, 0.08);
-    v.lp.frequency.setTargetAtTime(300 * 2 ** ((1 - p.y) * 4), t, 0.1);
+    const mag = p.on ? Math.min(1.5, p.mag || 0) : 0, gat = p.on ? p.gat || 0 : 0;
+    // gathered, the tone narrows to a resonant band (Q 0.7 to 8) and comes up about 3 dB
+    v.lp.frequency.setTargetAtTime(300 * 2 ** ((1 - p.y) * 4 + 1.5 * mag), t, 0.1);
+    v.lp.Q.setTargetAtTime(0.7 + 7.3 * gat, t, 0.1);
+    v.wob.gain.setTargetAtTime(30 * mag, t, 0.1);
     // the tone drones under a low hand: louder and steadier the lower it is, even when the hand moves slowly
-    v.g.gain.setTargetAtTime(rack.sound || !p.on ? 0 : Math.min(0.2, p.v * 0.09 + 0.15 * p.y * p.y), t, p.y > 0.6 ? 0.8 : 0.12);
+    v.g.gain.setTargetAtTime(!organ.on || rack.sound || !p.on ? 0 : p.share * (1 + 0.4 * gat) * Math.min(0.28, p.v * 0.09 + 0.15 * p.y * p.y + 0.12 * mag), t, p.y > 0.6 ? 0.8 : 0.12);
   }
 
   // ── the camera: where it moved since the last frame, as one pointer (the moving centre), x and y 0 to 1 ──
   const camera = createCamera({ log: (l, k) => d.log(l, k) });
-  const W = 48, H = 64;
+  let W = 64, H = 48;
   const small = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const sctx = small.getContext('2d', { willReadFrequently: true });
   const prev = new Float32Array(W * H), cur = new Float32Array(W * H);
   let touch = 70 - 0.64 * 70, framesIn = 0;
-  const pointers = new Map();          // id -> { x, y, v, on, at, tint, trail: [[x, y, t]] }
+  const ripples = [];                  // { x, y, at, k }: a fast pointer's wake in the beam
+  const pointers = new Map();          // id -> { x, y, v, on, at, tint, share }
   const pointer = (id) => {
     let p = pointers.get(id);
-    if (!p) { p = { x: 0.5, y: 0.5, v: 0, on: false, at: 0, tint: tintOf(id.slice(0, -1)), trail: [], last: [] }; pointers.set(id, p); }
+    if (!p) { p = { x: 0.5, y: 0.5, v: 0, on: false, at: 0, tint: tintOf(id.slice(0, -1)), share: 1, last: [] }; pointers.set(id, p); }
     return p;
   };
   function sense() {
@@ -176,27 +309,29 @@
     if (ga.length > min * 0.5 && gb.length > min * 0.5 && (b - a) / W > 0.2) return [centre(ga), centre(gb)];
     return [centre([...ga, ...gb])];
   }
-  // ── hands: MediaPipe's hand landmarker (vendored with /devices/dimi/'s segmenter), each index fingertip a pointer, up to
-  // two, left first. Loaded only when hands is chosen and the camera runs; a still hand stays a pointer, so it can drone. ──
+  // ── hands: MediaPipe's hand landmarker (vendored with /devices/dimi/'s segmenter), every fingertip a pointer, two hands
+  // of five, in a fixed slot (hand by wrist, left first, then thumb to little finger). Loaded only when hands is chosen and the camera runs; a still hand stays a pointer, so it can drone. ──
   const VENDOR = '/devices/dimi/vendor';
-  const follow = { mode: 'movement', hands: null, loading: null, lastAt: 0, last: [], found: 0 };
+  const TIPS = [4, 8, 12, 16, 20], SLOTS = TIPS.length * 2;
+  const follow = { mode: 'hands', hands: null, loading: null, lastAt: 0, last: [], found: 0 };
   function loadHands() {
     if (follow.hands || follow.loading) return follow.loading;
     d.log('hands: loading the hand model (about 8 MB, once)');
     follow.loading = (async () => {
       const { FilesetResolver, HandLandmarker } = await import(`${VENDOR}/vision_bundle.mjs`);
       const files = { wasmLoaderPath: `${VENDOR}/vision_wasm_internal.js`, wasmBinaryPath: `${VENDOR}/vision_wasm_internal.wasm` };
-      const opts = (delegate) => ({ baseOptions: { modelAssetPath: `${VENDOR}/hand_landmarker.task`, delegate }, runningMode: 'VIDEO', numHands: 2 });
+      const opts = (delegate) => ({ baseOptions: { modelAssetPath: `${VENDOR}/hand_landmarker.task`, delegate }, runningMode: 'VIDEO', numHands: 2,
+        minHandDetectionConfidence: 0.3, minHandPresenceConfidence: 0.3, minTrackingConfidence: 0.3 });
       try { follow.hands = await HandLandmarker.createFromOptions(files, opts('GPU')); }
       catch { follow.hands = await HandLandmarker.createFromOptions(files, opts('CPU')); }
-      d.log('hands: ready, your index fingers are the pointers');
+      d.log('hands: ready, your fingertips are the pointers');
     })().catch((e) => {
       follow.loading = null; follow.mode = 'movement'; followChoice.set(0, true);
       d.log(`hands: the model did not load (${e.message}), following movement instead`, 'warn');
     });
     return follow.loading;
   }
-  /** Index fingertips (landmark 8) in the picture's own frame: the centred 3:4 crop, mirrored. At most 30 times a second. */
+  /** Fingertips (landmarks 4 8 12 16 20) in the picture's own frame: the centred 4:3 crop, mirrored. At most 30 times a second. */
   function senseHands(now) {
     const v = camera.video;
     if (!follow.hands || v.readyState < 2) return [];
@@ -204,34 +339,152 @@
     follow.lastAt = now;
     let res; try { res = follow.hands.detectForVideo(v, now); } catch { return follow.last; }
     const vw = v.videoWidth, vh = v.videoHeight, cw = Math.min(vw, vh * W / H), ch = cw * H / W;
-    const pts = (res?.landmarks || []).map((lm) => lm[8]).filter(Boolean)
-      .map((t) => ({ x: 1 - (t.x * vw - (vw - cw) / 2) / cw, y: (t.y * vh - (vh - ch) / 2) / ch }))
-      .filter((q) => q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1)
-      .sort((a, b) => a.x - b.x);
-    follow.found = pts.length; follow.last = pts;
+    // in the picture's own frame, so a finger lines up with what it plays; the tube is 4:3 landscape so the crop keeps most
+    // of a 16:9 camera (of 127 hands lost on 2026-12-01 with a 3:4 crop, 68 were at its edge)
+    const at = (t) => ({ x: 1 - (t.x * vw - (vw - cw) / 2) / cw, y: (t.y * vh - (vh - ch) / 2) / ch });
+    const inside = (q) => q.x >= 0 && q.x <= 1 && q.y >= 0 && q.y <= 1;
+    const pts = new Array(TIPS.length * 2).fill(null);
+    (res?.landmarks || []).filter((lm) => lm[0]).map((lm) => ({ lm, x: at(lm[0]).x })).sort((a, b) => a.x - b.x).slice(0, 2)
+      .forEach(({ lm }, h) => {
+        const size = Math.hypot((lm[9].x - lm[0].x) * vw / cw, (lm[9].y - lm[0].y) * vh / ch);
+        // gathered: the five tips' mean distance from their centre, against the hand's size; open is about 0.6, a pinch
+        // about 0.15
+        const tips = TIPS.map((k) => lm[k] && at(lm[k])).filter(Boolean);
+        const cx = tips.reduce((a, q) => a + q.x, 0) / tips.length, cy = tips.reduce((a, q) => a + q.y, 0) / tips.length;
+        const spread = tips.reduce((a, q) => a + Math.hypot(q.x - cx, (q.y - cy) * H / W), 0) / tips.length / Math.max(0.01, size);
+        const gat = Math.min(1, Math.max(0, (0.55 - spread) / 0.35));
+        TIPS.forEach((k, i) => { const q = lm[k] && at(lm[k]); if (q && inside(q)) { q.z = size; q.g = gat; pts[h * TIPS.length + i] = q; } });
+      });
+    follow.found = pts.filter(Boolean).length; follow.last = pts;
+    if (DEBUG) handLog(now, res, at, inside, vw, vh);
     return pts;
   }
+  // ?debug=1: every detection (hands seen, which, how sure, the wrist in the picture's frame, tips inside the picture) is
+  // kept and sent once a second to the dev server's /_log (.tap/log.jsonl); a hand gained or lost is also a log line
+  const hlog = { rows: [], sentAt: 0, n: 0, t0: performance.now() };
+  // ?debug=1, the rest: thrown errors; once a second the plucks, live voices, the audio clock against the wall clock (a
+  // stall is the sound stopping), the longest frame, the compressor's reduction, the meters; and the page's own sound,
+  // recorded in 5 s webm chunks, all to /_log (.tap/log.jsonl, page remote/dance). why: plans/plan-dance-vfx.md
+  const dbg = { plucks: 0, comp: null, frameMax: 0, lastFrame: 0, wall: 0, audio: 0, seq: 0, session: randomId(6) };
+  const post = (kind, data) => fetch('/_log', { method: 'POST', body: JSON.stringify({ page: 'remote/dance', session: dbg.session, kind, at: new Date().toISOString(), ...data }) }).catch(() => {});
+  if (DEBUG) {
+    addEventListener('error', (e) => { if (/ResizeObserver loop/.test(e.message)) return; d.log(`error: ${e.message} ${e.filename?.split('/').pop()}:${e.lineno}`, 'warn'); post('error', { message: e.message, line: e.lineno, stack: e.error?.stack }); });
+    addEventListener('unhandledrejection', (e) => { d.log(`rejection: ${e.reason?.message || e.reason}`, 'warn'); post('error', { message: String(e.reason?.message || e.reason), stack: e.reason?.stack }); });
+    setInterval(() => {
+      const now = performance.now(), live = ctx ? voices.filter((v) => v && v.end > ctx.currentTime).length : 0;
+      const wall = now - (dbg.wall || now), au = ctx ? (ctx.currentTime - (dbg.audio || ctx.currentTime)) * 1000 : 0;
+      dbg.wall = now; dbg.audio = ctx?.currentTime || 0;
+      const row = { t: Math.round(now - hlog.t0), plucks: dbg.plucks, live, hums: hums.filter((h) => h && h.level > 0.005).length, tones: tones.size,
+        state: ctx?.state, audioMs: Math.round(au), wallMs: Math.round(wall), frameMax: Math.round(dbg.frameMax), reduce: +(dbg.comp?.reduction ?? 0).toFixed(1),
+        sag: +meter.sag.toFixed(2), hold: +meter.hold.toFixed(2), on: [...pointers.values()].filter((p) => p.on).length, found: follow.found };
+      if (ctx && st.running && Math.abs(au - wall) > 150) d.log(`audio clock ${row.audioMs} ms in ${row.wallMs} ms: the sound stalled`, 'warn');
+      if (row.frameMax > 120) d.log(`a frame took ${row.frameMax} ms`, 'warn');
+      post('stats', row); dbg.plucks = 0; dbg.frameMax = 0;
+    }, 1000);
+  }
+  function dbgRecord(node) {
+    if (typeof MediaRecorder === 'undefined') return;
+    const dest = ctx.createMediaStreamDestination(); node.connect(dest);
+    const rec = new MediaRecorder(dest.stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 96000 });
+    rec.ondataavailable = async (e) => {
+      if (!e.data.size) return;
+      const b = new Uint8Array(await e.data.arrayBuffer()); let bin = '';
+      for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+      post('audio', { seq: dbg.seq++, b64: btoa(bin) });
+    };
+    rec.start(5000);
+    d.log(`debug: recording the sound and logging to .tap/log.jsonl as session ${dbg.session}`);
+  }
+  function handLog(now, res, at, inside, vw, vh) {
+    const hands = (res?.landmarks || []).map((lm, i) => {
+      const c = res.handedness?.[i]?.[0], w = at(lm[0]);
+      return { side: c?.categoryName, score: +(c?.score ?? 0).toFixed(2), wx: +w.x.toFixed(2), wy: +w.y.toFixed(2), tips: TIPS.filter((k) => lm[k] && inside(at(lm[k]))).length };
+    });
+    if (hands.length !== hlog.n) d.log(`hands: ${hlog.n} to ${hands.length} ${hands.map((h) => `${h.side} ${h.score} wrist ${h.wx},${h.wy} tips ${h.tips}`).join(', ')}`);
+    hlog.n = hands.length;
+    hlog.rows.push({ t: Math.round(now - hlog.t0), cam: `${vw}x${vh}`, hands });
+    if (now - hlog.sentAt > 1000 && hlog.rows.length) {
+      hlog.sentAt = now;
+      post('hands', { rows: hlog.rows.splice(0) });
+    }
+  }
 
+  function strike(s, vel, p, now) {
+    pluck(s, vel, 1 - p.y, p.mag || 0, p.gat || 0); flash[s] = { at: now, tint: p.tint }; toRack(s, now, p.y, vel, p.mag || 0, p.gat || 0);
+    if (takeArmed) { const at = pos(); deck.sched.schedule({ at, kind: 'pluck', id: `p${nid++}`, payload: { s, vel, y: p.y, mag: p.mag || 0, gat: p.gat || 0 } }); takes.push({ at, s }); }
+  }
+  // ── the sound, in the picture. Hum bars: a note leaking into the video draws horizontal bands, pitch over the
+  // 50 Hz field of them (few and wide low, many and fine high), drifting at a slowed beat against the field: Rack's held
+  // strings when it plays, the organ's plucked ones (fading as they ring) when it does. Burn-in: a hand with its fingers gathered burns a light spot into
+  // the phosphor, up over about 1.5 s, fading over about 2.5 s after it opens. Neither moves the picture. ──
+  const burnOf = new Map();
+  // how long a hand has been held gathered beside another, 0 to 1 (15 s): the burn grows with it, and past about 2 s the tube joins in,
+  // flickering harder, holding its phosphor longer, the magnet pulling harder, and Rack's crush rising
+  const charge = { v: 0 }, past = () => Math.max(0, (charge.v - 0.33) / 0.67);
+  const HB = 4, drone = new Float32Array(STRINGS), droneAt = { t: 0 }, hbv = new Float32Array(HB * 4), burnv = new Float32Array(10 * 4);
+  function drones(now) {
+    const dt = Math.min(100, now - (droneAt.t || now)) / 1000; droneAt.t = now;
+    const sounding = !!rack.sound;
+    for (let s = 0; s < STRINGS; s++) {
+      // Rack: a held string; the organ: a string plucked in the last second or so, fading as it rings
+      const to = sounding ? (resting[s] ? 1 : 0) : Math.exp(-(now - flash[s].at) / 1200);
+      drone[s] += (to - drone[s]) * (1 - Math.exp(-dt / (to > drone[s] ? 0.3 : 0.7)));
+    }
+    hbv.fill(0);
+    [...drone.keys()].filter((s) => drone[s] > 0.02).sort((a, b) => drone[b] - drone[a]).slice(0, HB).forEach((s, i) => {
+      const f = mtof(pitchOf(s)), beat = f - 50 * Math.round(f / 50);
+      hbv.set([f / 50, (now / 1000) * beat * 0.05, 0.14 * drone[s], 0], i * 4);
+    });
+    // burn-in only where many fingers are together: a hand (five slots of one pointer id) whose fingertips are gathered
+    burnv.fill(0); let n = 0;
+    const hands = new Map();
+    for (const [id, p] of pointers) {
+      const slot = Number(id.slice(-1)), key = `${id.slice(0, -1)}${Math.floor(slot / TIPS.length)}`;
+      if (!hands.has(key)) hands.set(key, []);
+      hands.get(key).push(p);
+    }
+    let most = 0;
+    // the charge needs two hands gathered at once, both of one person's or one each of two people in the room
+    const isGathered = (ps) => { const on = ps.filter((p) => p.on); return on.length >= 3 && Math.max(...on.map((p) => p.gat || 0)) > 0.65; };
+    const two = [...hands.values()].filter(isGathered).length >= 2;
+    for (const [key, ps] of hands) {
+      const on = ps.filter((p) => p.on), gat = on.length >= 3 ? Math.max(...on.map((p) => p.gat || 0)) : 0;
+      const h = burnOf.get(key) || { v: 0, x: 0.5, y: 0.5, t: 0 };
+      if (on.length) { h.x = on.reduce((a, p) => a + p.x, 0) / on.length; h.y = on.reduce((a, p) => a + p.y, 0) / on.length; }
+      const to = gat > 0.5 ? (gat - 0.5) * 2 : 0;
+      h.v += (to - h.v) * (1 - Math.exp(-dt / (to > h.v ? 1.5 : 0.35)));
+      // held gathered while a second hand is too, a hand charges: full in about 15 s, drained in about 1 s once either opens
+      h.t = to > 0.3 && two ? Math.min(15, h.t + dt) : Math.max(0, h.t - 15 * dt);
+      const ch = h.t / 15; most = Math.max(most, ch);
+      burnOf.set(key, h);
+      if (h.v > 0.02 && n < 10) { burnv.set([h.x, h.y, 0.22 * h.v * (0.5 + 1.5 * ch), (0.0015 + 0.0015 * h.v) * (1 + 2.5 * ch)], n * 4); n++; }
+    }
+    charge.v = most;
+  }
   /** A pointer moves to (x, y): it plucks every string it crossed, by how fast, and steers its tone. */
-  function move(id, x, y, on, now) {
+  function move(id, x, y, on, now, size, gat) {
     const p = pointer(id), dt = Math.max(16, now - (p.at || now - 33));
+    // a hand twice as large in the picture is a magnet about three times as strong; movement and others' pointers are half
+    const base = on ? (Number.isFinite(size) ? Math.min(1, Math.max(0, (size - 0.2) / 0.3)) ** 2 : 0.25) : 0;
+    // gathering the fingers multiplies it, up to three times, into a tighter spot
+    const k80 = 1 - Math.exp(-dt / 80);
+    p.gat = (p.gat || 0) + ((on && Number.isFinite(gat) ? gat : 0) - (p.gat || 0)) * k80;
+    p.base = (p.base || 0) + (base - (p.base || 0)) * k80;
+    p.mag = p.base * (1 + 2 * p.gat);
     const ox = p.x, oy = p.y;
     if (on) { p.x = p.on ? ox + (x - ox) * 0.4 : x; p.y = p.on ? oy + (y - oy) * 0.4 : y; }
     const v = on && p.on ? Math.min(1, Math.hypot(p.x - ox, p.y - oy) / dt * 60) : 0;
     p.v = p.v * 0.6 + v * 0.4; p.at = now;
-    if (on && p.on) for (let s = 0; s < STRINGS; s++) {
+    if (on && p.v > 0.35 && now - (p.ripAt || 0) > 150) { p.ripAt = now; ripples.push({ x: p.x, y: p.y, at: now, k: Math.min(1, p.v) }); if (ripples.length > RIPS) ripples.shift(); }
+    if (on && p.on) for (let s = 0; s < NS; s++) {
       const sxp = strX(s);
       // a string the same pointer plucked under 200 ms ago waits, so a hand resting on it does not buzz
       if ((ox - sxp) * (p.x - sxp) < 0 && now - (p.last[s] || 0) > 200) {
         p.last[s] = now;
-        const vel = Math.min(1, 0.25 + p.v * 1.5);
-        pluck(s, vel, 1 - p.y); flash[s] = { at: now, tint: p.tint }; toRack(s, now);
-        if (takeArmed) { const at = pos(); deck.sched.schedule({ at, kind: 'pluck', id: `p${nid++}`, payload: { s, vel, y: p.y } }); takes.push({ at, s }); }
+        strike(s, Math.min(1, 0.25 + p.v * 1.5), p, now);
       }
     }
     p.on = on;
-    if (on) p.trail.push([p.x, p.y, now]);
-    while (p.trail.length && now - p.trail[0][2] > 1500) p.trail.shift();
     steer(id, p);
     return p;
   }
@@ -243,7 +496,7 @@
       onMessage: (got) => {
         const m = got.msg;
         if (got.kind !== 'json' || m?.type !== 'harp' || m.who === me) return;
-        if (Array.isArray(m.hands)) m.hands.slice(0, 2).forEach((h, i) => { if ([h?.x, h?.y].every(Number.isFinite)) move(`${m.who}${i}`, h.x, h.y, !!h.on, performance.now()); });
+        if (Array.isArray(m.hands)) m.hands.slice(0, SLOTS).forEach((h, i) => { if (!h || ![h.x, h.y].every(Number.isFinite)) return; pointer(`${m.who}${i}`).share = m.hands.length > 2 ? 0.35 : 1; move(`${m.who}${i}`, h.x, h.y, !!h.on, performance.now(), Number.isFinite(h.m) ? 0.2 + 0.3 * Math.sqrt(h.m) : undefined, Number.isFinite(h.g) ? h.g : undefined); });
       },
       onOpen: () => d.log(`in room ${ROOM}: everybody here plays the same harp`),
     });
@@ -257,7 +510,7 @@
     caps: { rates: [1], continuous: false },
     actuate(payload) {
       if (takeArmed) return;
-      pluck(payload.s, payload.vel, 1 - payload.y); flash[payload.s] = { at: performance.now(), tint: [230, 240, 255] }; toRack(payload.s, performance.now());
+      pluck(payload.s, payload.vel, 1 - payload.y, payload.mag || 0, payload.gat || 0); flash[payload.s] = { at: performance.now(), tint: [230, 240, 255] }; toRack(payload.s, performance.now(), payload.y, payload.vel, payload.mag || 0, payload.gat || 0);
     },
     reduce() { return {}; },
     assertState() { return {}; },
@@ -284,42 +537,96 @@
   // switches it on ──
   const rack = { on: false, board: null, open: false, sound: null, link: null, sent: 0, poly: false };
   const gateUntil = new Float64Array(STRINGS);
-  function toRack(s, now) { gateUntil[s] = now + 90; }
+  // what the browser organ hears goes to Rack too, per string: the gate held longer low on the picture (as the organ's
+  // hold), the magnet's bend on the pitch (decaying over about 150 ms), brightness on ch7 (from how high it was plucked,
+  // then the slide), and how low on ch8 (the ring's length)
+  const rs = Array.from({ length: STRINGS }, () => ({ bright: 0.5, low: 0, vel: 0.6, bend: 0, at: 0 }));
+  const resting = new Array(STRINGS).fill(null);   // a finger resting on the string, for 'held' (plans/plan-rack-distinct.md)
+  function toRack(s, now, y = 0.5, vel = 0.6, mag = 0, gat = 0) {
+    gateUntil[s] = now + 90 + 1600 * y * y;
+    rs[s] = { bright: 1 - y, low: y, vel, bend: 90 * Math.min(1, p0(mag, gat)) * (1 + gat) * both.k, at: now };
+  }
   const MAY_SEND = !SELFCHECK || q.get('board') === '1';
-  const cvFrame = createCvFrame(8);
+
   const st = { running: false };
-  createCvClock({
-    active: () => rack.on && rack.open && rack.poly && MAY_SEND && st.running,
-    onBatch: (ts) => {
-      const first = (x) => ts.map((_, i) => (i ? null : x)), now = performance.now();
-      bay.send(P.HARP_CV, { of: 'cv', ch: 5, t: ts, v: first(Array.from({ length: STRINGS }, (_, s) => (pitchOf(s) - 60) / 12)) });
-      bay.send(P.HARP_CV, { of: 'cv', ch: 6, t: ts, v: first(Array.from({ length: STRINGS }, (_, s) => (now < gateUntil[s] ? 10 : 0))) });
-      bay.send(P.HARP_CV, { of: 'cv', ch: 7, t: ts, v: first(3.5) });
-      const rows = cvFrame.rows();
-      if (rows && rack.board) { rack.board.send(cvMessage(rows)); rack.sent++; }
-    },
-  });
+  // ── Rack over MIDI: notes on IAC channel 16 (15 from 0) and CC 20 with 52 (14 bit), only on a change. Rack is the other engine (on, the organ is silent): a note sounds while a
+  // finger rests on its string, at its pitch, its velocity the finger's height (the wavetable), CC 20 the gathering
+  // (the crush). A few messages a second, never a stream. ──
+  const rht = { v: -1, at: 0 }, RCH = 15, CRUSH = 20, rstut = new Float64Array(STRINGS), rnote = new Array(STRINGS).fill(null), rext = Array.from({ length: STRINGS }, () => []), rcc = { v: -1, at: 0 };
+  const rsend = (m) => { if (rack.board && rack.open && MAY_SEND) rack.board.send({ ...m, ch: RCH }); };
+  // CC 21 opens the Eurorack signature in cv-erica-euro.vcv (the random burble and the noise): on 127, off 0
+  const EURO = 21, euro = { on: false, at: 0 };
+  // as a 14 bit pair (21 with 53): MIDI-CC in lsbMode applies a CC under 32 only once its fine half arrives (measured)
+  const sendEuro = () => { const v = euro.on ? 127 : 0; rsend({ type: 'cc', ctrl: EURO, value: v }); rsend({ type: 'cc', ctrl: EURO + 32, value: v }); };
+  function midiAllOff() {
+    rnote.forEach((n, s) => { if (n != null) rsend({ type: 'note.off', note: n }); rnote[s] = null; });
+    rext.forEach((ns, s) => { for (const n of ns) rsend({ type: 'note.off', note: n }); rext[s] = []; });
+    rcc.v = -1;
+  }
+  function midiTick(now) {
+    if (!rack.on || !rack.open) return;
+    // the euro switch is restated every 2 s, so a connect that missed it or a reloaded patch catches up
+    if (now - euro.at > 2000) { euro.at = now; sendEuro(); }
+    if (!st.running) return;
+    for (let s = 0; s < STRINGS; s++) {
+      const held = s < NS ? resting[s] : null;
+      const want = held ? Math.max(0, Math.min(127, pitchOf(s))) : null;
+      if (rnote[s] != null && rnote[s] !== want) { rsend({ type: 'note.off', note: rnote[s] }); rnote[s] = null; }
+      if (want != null && rnote[s] == null) { rsend({ type: 'note.on', note: want, vel: Math.max(1, Math.round(127 * (1 - held.y))) }); rnote[s] = want; rstut[s] = now; }
+      else if (want != null && past() > 0.15 && rnote.filter((x) => x != null).indexOf(want) < 4 && now - rstut[s] > 1000 / (3 + 13 * past())) {
+        rstut[s] = now; rsend({ type: 'note.off', note: want }); rsend({ type: 'note.on', note: want, vel: Math.max(1, Math.round(127 * (1 - held.y))) });
+      }
+    }
+    // gathered fingers bloom the three highest held strings into chords: past half gathered the octave above joins,
+    // fully gathered the twelfth too (MIDI-CV has nine voices, so at most three strings bloom)
+    const g = Math.max(0, ...[...pointers.values()].map((p) => (p.on ? p.gat || 0 : 0)));
+    const bloom = new Set([...Array(STRINGS).keys()].filter((s) => rnote[s] != null).slice(-3));
+    for (let s = 0; s < STRINGS; s++) {
+      const want = rnote[s] != null && bloom.has(s) ? [g > 0.5 && rnote[s] + 12, g > 0.8 && rnote[s] + 19].filter((n) => n && n <= 127) : [];
+      for (const n of rext[s]) if (!want.includes(n)) rsend({ type: 'note.off', note: n });
+      for (const n of want) if (!rext[s].includes(n)) rsend({ type: 'note.on', note: n, vel: 110 });
+      rext[s] = want;
+    }
+    // height (the highest resting finger) on CC 22 with 54, 14 bit: Rack's filter cutoff
+    const top = Math.max(0, ...resting.map((h) => (h ? 1 - h.y : 0))), hv = Math.round(16383 * top);
+    if (Math.abs(hv - rht.v) >= 128 && now - rht.at > 50) { rht.v = hv; rht.at = now; rsend({ type: 'cc', ctrl: 22, value: hv >> 7 }); rsend({ type: 'cc', ctrl: 54, value: hv & 127 }); }
+    // gathering: any on-screen hand's, not only a resting finger's
+    const gat = Math.max(0, ...[...pointers.values()].map((p) => (p.on ? p.gat || 0 : 0)));
+    // 14 bit: CC 20 the coarse 7 bits, CC 52 the fine 7 (MIDI-CC in lsbMode reads the pair)
+    const v = Math.round(16383 * Math.min(1, gat * both.k * (0.6 + 0.8 * charge.v)));
+    if (Math.abs(v - rcc.v) >= 128 && now - rcc.at > 50) {
+      rcc.v = v; rcc.at = now;
+      rsend({ type: 'cc', ctrl: CRUSH, value: v >> 7 }); rsend({ type: 'cc', ctrl: CRUSH + 32, value: v & 127 });
+    }
+  }
   async function rackOn() {
     rack.on = true;
     const r = bay.link(P.HARP_CV, P.RACK_IN, [], {}); if (r.ok) rack.link = r.id;
     pb.refresh();
     if (!MAY_SEND) { d.log('A check is running, so nothing goes to the Mac', 'warn'); return; }
     let open; const opened = new Promise((res) => { open = res; });
-    rack.board = createBoard({ room: MAC_ROOM, of: 'studio Mac', showName: false, log: (l, k) => d.log(l, k), onOpen: () => open(true) });
+    // into the page's own audio when the rates match, so Rack's sound reaches the compressor and the tube's meters
+    const shared = false;   // into the page's own audio silenced Rack (recorded at -91 dB, 2026-12-01): its own context, as before
+    rack.board = createBoard({ room: MAC_ROOM, of: 'studio Mac', showName: false, log: (l, k) => d.log(l, k), onOpen: () => open(true),
+      ...(shared ? { audioContext: ctx, toDestination: false } : {}) });
+    rack.shared = shared;
     if (!await Promise.race([opened, new Promise((res) => setTimeout(() => res(false), 8000))]) || !rack.on) { d.log('The studio Mac did not answer', 'warn'); return; }
     rack.open = true;
     const s = await rack.board.ask({ type: 'cv.get' }, 'cv.state', 6000);
     rack.poly = (s?.channels ?? 4) >= 8;
-    if (!s?.rack || !rack.poly) { d.log('VCV Rack is not ready on the Mac', 'warn'); return; }
+    rack.poly = false;   // MIDI, not CV: the CV clock stays off (trowaSoft's OSC module crashed Rack, 2026-12-01)
+    if (!s?.rack) { d.log('VCV Rack is not open on the Mac', 'warn'); return; }
     await rack.board.startAudio();
+    if (rack.shared) rack.board.playout()?.connect(dbg.comp);
     const a = await rack.board.ask({ type: 'audio.start', node: 'rack', source: 'rack' }, 'audio.started', 8000);
     if (a?.ok && rack.on) {
       const l = bay.link(P.RACK_OUT, P.SPK, [], { site: S, via: 'relay' }); if (l.ok) rack.sound = l.id;
-      d.log('Rack plays the harp; its sound comes back here');
+      d.log('Rack plays the harp; its sound comes back here'); sendEuro();
     }
     pb.refresh();
   }
   function rackOff() {
+    midiAllOff();
     rack.on = false;
     if (rack.link) { bay.unlink(rack.link); rack.link = null; }
     if (rack.sound) { bay.unlink(rack.sound); rack.sound = null; }
@@ -329,101 +636,206 @@
 
   // ── the tube: your camera in the film's blues (as /devices/ballet/), the strings, each pointer's path, a slight bulge ──
   // The frame is drawn in 2D, then shown through the bulge by WebGL with linear filtering, so curved lines stay smooth;
-  // the bezel is a 2D canvas laid over it.
-  const TW = 480, TH = 640, BULGE = 0.075;
+  // the bezel is a rounded box in the bulged coordinates, drawn by the same shader, so it is symmetric.
+  let TW = 640, TH = 480;
+  const BULGE = 0.075;
   const tube = el('div', 'dn-tube'); tube.style.position = 'relative';
   const glc = Object.assign(document.createElement('canvas'), { width: TW * 2, height: TH * 2 });
-  const over = Object.assign(document.createElement('canvas'), { width: TW * 2, height: TH * 2 });
-  for (const c of [glc, over]) Object.assign(c.style, { position: 'absolute', inset: '0', width: '100%', height: '100%' });
-  tube.append(glc, over);
+  Object.assign(glc.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'contain' });   // 4:3 in full screen too
+  tube.append(glc);
   const frame = new OffscreenCanvas(TW * 2, TH * 2), tctx = frame.getContext('2d');
   tctx.scale(2, 2);
   const gl = glc.getContext('webgl', { antialias: true, premultipliedAlpha: false });
   const shader = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
-  const prog = gl.createProgram();
-  gl.attachShader(prog, shader(gl.VERTEX_SHADER, 'attribute vec2 a; varying vec2 uv; void main() { uv = a * 0.5 + 0.5; gl_Position = vec4(a, 0.0, 1.0); }'));
-  gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, `precision mediump float; uniform sampler2D t; varying vec2 uv;
-    void main() { vec2 p = uv * 2.0 - 1.0; vec2 s = p * (1.0 + ${BULGE.toFixed(3)} * dot(p, p)); vec2 q = s * 0.5 + 0.5;
-      if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) { gl_FragColor = vec4(0.055, 0.06, 0.075, 1.0); return; }
-      gl_FragColor = texture2D(t, vec2(q.x, 1.0 - q.y)); }`));
-  gl.linkProgram(prog); gl.useProgram(prog);
+  const VERT = 'attribute vec2 a; varying vec2 uv; void main() { uv = a * 0.5 + 0.5; gl_Position = vec4(a, 0.0, 1.0); }';
+  const program = (frag) => { const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, VERT)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, frag)); gl.linkProgram(p); return p; };
+  const MAGS = 10, RIPS = 8;
+  // the beam: each magnet (a fingertip, Paik's Magnet TV) pulls the picture in towards it and twists it a little, at most
+  // about a third of the gap between strings; the sag grows the picture up to 2 % and softens it; the phosphor keeps the
+  // brightest of now and the fading last frame
+  const beam = program(`precision mediump float; uniform sampler2D t, last; uniform float gain, sag, decay, rk, ab; uniform vec4 hb[${HB}]; uniform vec4 burn[10]; uniform vec2 asp; uniform vec4 mag[${MAGS}]; uniform vec4 rip[${RIPS}]; varying vec2 uv;
+    void main() { vec2 p = uv * 2.0 - 1.0; vec2 s = p * (1.0 + ${BULGE.toFixed(3)} * dot(p, p)) / (1.0 + 0.02 * sag);
+      vec2 pic = vec2(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5), w = pic;
+      for (int i = 0; i < ${MAGS}; i++) { vec2 d = pic - mag[i].xy, da = d * asp;
+        float f = mag[i].z * exp(-dot(da, da) / max(mag[i].w, 0.0001)); w += d * f * 0.22 + vec2(-d.y, d.x) * f * 0.06; }
+      for (int i = 0; i < ${RIPS}; i++) { float age = rip[i].z; if (rip[i].w <= 0.0 || age > 1.5) continue;
+        vec2 d = (pic - rip[i].xy) * asp; float dist = length(d), front = age * 0.35, x = (dist - front) / 0.05;
+        w += d / max(dist, 0.001) * rip[i].w * 0.004 * exp(-age * 2.5) * exp(-x * x) * sin((dist - front) * 60.0); }
+      float blur = 0.0035 * sag;
+      vec3 c = texture2D(t, w).rgb * 0.6 + (texture2D(t, w + vec2(blur, 0.0)).rgb + texture2D(t, w - vec2(blur, 0.0)).rgb
+        + texture2D(t, w + vec2(0.0, blur)).rgb + texture2D(t, w - vec2(0.0, blur)).rgb) * 0.1;
+      // Rack on: a misconverged colour tube, red and blue pulled apart sideways (wider as fingers gather), and the film
+      // blues recoloured deep violet to hot magenta to cyan white by brightness
+      if (rk > 0.001) {
+        vec3 a = vec3(texture2D(t, w + vec2(ab, 0.0)).r, texture2D(t, w).g, texture2D(t, w - vec2(ab, 0.0)).b);
+        float L = dot(a, vec3(0.3, 0.5, 0.2));
+        vec3 pal = mix(vec3(0.16, 0.02, 0.28), vec3(0.95, 0.2, 0.62), smoothstep(0.1, 0.55, L));
+        pal = mix(pal, vec3(0.62, 1.0, 0.96), smoothstep(0.55, 0.95, L));
+        c = mix(c, pal + (a - vec3(L)) * 1.6, rk);
+      }
+      float bar = 1.0;
+      for (int i = 0; i < ${HB}; i++) bar *= 1.0 - hb[i].z * (0.5 + 0.5 * sin(6.2832 * (w.y * hb[i].x + hb[i].y)));
+      c *= gain * bar;
+      for (int i = 0; i < 10; i++) { vec2 d = (w - burn[i].xy) * asp; c += vec3(0.55, 0.65, 1.0) * burn[i].z * exp(-dot(d, d) / max(burn[i].w, 1e-5)); }
+      gl_FragColor = vec4(max(c, texture2D(last, uv).rgb * decay), 1.0); }`);
+  // the glass: the rounded box in the bulged coordinates, so all four sides and corners match
+  const glass = program(`precision mediump float; uniform sampler2D t; uniform vec2 asp; varying vec2 uv;
+    void main() { vec2 p = uv * 2.0 - 1.0; vec2 s = p * (1.0 + ${BULGE.toFixed(3)} * dot(p, p));
+      vec2 a = asp, b = a * vec2(0.93, 0.89) - 0.13, dq = abs(s * a) - b;
+      float box = length(max(dq, 0.0)) + min(max(dq.x, dq.y), 0.0) - 0.13, face = 1.0 - smoothstep(-0.003, 0.003, box);
+      gl_FragColor = vec4(mix(vec3(0.055, 0.06, 0.075), texture2D(t, uv).rgb, face), 1.0); }`);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const aLoc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(aLoc); gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
-  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  function showFrame() {
+  for (const pr of [beam, glass]) { const l = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0); }
+  const texture = () => {
+    const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return tx;
+  };
+  const tex = texture();
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  const phos = [0, 1].map(() => {
+    const tx = texture(); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, glc.width, glc.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tx, 0);
+    return { tx, fb };
+  });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  const ASP = () => (TW > TH ? [1, TH / TW] : [TW / TH, 1]);
+  /** Landscape (4:3, nine strings) or portrait (3:4, eight): every buffer the picture passes through is resized. */
+  function orient(land) {
+    [TW, TH] = land ? [640, 480] : [480, 640]; [W, H] = land ? [64, 48] : [48, 64]; [VW, VH] = land ? [480, 360] : [360, 480];
+    NS = land ? STRINGS : STRINGS - 1;
+    glc.width = TW * 2; glc.height = TH * 2; frame.width = TW * 2; frame.height = TH * 2; tctx.setTransform(2, 0, 0, 2, 0, 0);
+    pic.width = TW * 2; pic.height = TH * 2; pctx.setTransform(2, 0, 0, 2, 0, 0);
+    small.width = W; small.height = H; vid.width = VW; vid.height = VH; vimg = new ImageData(VW, VH);
+    for (const p of phos) { gl.bindTexture(gl.TEXTURE_2D, p.tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, glc.width, glc.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); }
+    framesIn = 0;
+    panel?.el.querySelector('.pos-vp-stage')?.style.setProperty('--vp-aspect', land ? '4 / 3' : '3 / 4');
+    panel?.el.classList.toggle('dn-portrait', !land);
+  }
+  const U = Object.fromEntries(['t', 'last', 'gain', 'sag', 'decay', 'mag', 'rip', 'hb', 'burn', 'rk', 'ab'].map((n) => [n, gl.getUniformLocation(beam, n)]));
+  const uGlassT = gl.getUniformLocation(glass, 't'), uGlassAsp = gl.getUniformLocation(glass, 'asp'), uAsp = gl.getUniformLocation(beam, 'asp');
+  const magv = new Float32Array(MAGS * 4), ripv = new Float32Array(RIPS * 4);
+  const look = { rk: 0, lvl: 0 }, LOOK_RACK = q.get('look') === 'rack';   // ?look=rack shows Rack's colour without Rack
+  let flick = 1, ph = 0, lastShown = 0;
+  function showFrame(now) {
+    const dt = Math.min(100, now - (lastShown || now - 16)); lastShown = now;
+    listen(dt);
+    // analogue: a small random flicker that settles, a dim hum bar rolling up, and the playing's own breathe
+    flick += (1 + (Math.random() - 0.5) * 0.09 * (1 + 3 * past()) - flick) * 0.5;
+    magv.fill(0); let n = 0;
+    for (const p of pointers.values()) if (p.mag > 0.01 && n < MAGS) { magv.set([p.x, p.y, p.mag * both.k, 0.0064 * (1 - 0.6 * (p.gat || 0))], n * 4); n++; }
     gl.viewport(0, 0, glc.width, glc.height);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, phos[ph].tx);
+    gl.useProgram(beam);
+    gl.uniform1i(U.t, 0); gl.uniform1i(U.last, 1); gl.uniform2fv(uAsp, ASP());
+    gl.uniform1f(U.gain, flick * (1 + 0.12 * meter.sag * both.k)); gl.uniform4fv(U.hb, hbv); gl.uniform4fv(U.burn, burnv);
+    // Rack's colour eases in and out over about half a second; the split widens with the gathering
+    look.rk += ((rack.sound || LOOK_RACK ? 1 : 0) - look.rk) * (1 - Math.exp(-dt / 180));
+    gl.uniform1f(U.rk, look.rk);
+    // the split follows the sound as well: Rack's returning level when it plays, the organ's meter when it does
+    const lvl = rack.sound ? (rack.board?.outLevel?.() ?? 0) : meter.sag;
+    look.lvl += (Math.min(1, lvl * 2) - look.lvl) * (1 - Math.exp(-dt / (lvl * 2 > look.lvl ? 30 : 250)));
+    gl.uniform1f(U.ab, 0.003 + 0.01 * Math.max(0, ...[...pointers.values()].map((p) => (p.on ? p.gat || 0 : 0))) + 0.025 * look.lvl);
+    gl.uniform1f(U.sag, meter.sag * both.k); gl.uniform4fv(U.mag, magv);
+    ripv.fill(0); ripples.forEach((r, i) => ripv.set([r.x, r.y, (now - r.at) / 1000, r.k], i * 4)); gl.uniform4fv(U.rip, ripv);
+    // 0.80 a frame is crisp; held lows leave about 0.97, a second or two of trail
+    gl.uniform1f(U.decay, (0.8 + 0.17 * Math.max(meter.hold, past())) ** (dt / 16.7));
+    ph ^= 1;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, phos[ph].fb); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, phos[ph].tx);
+    gl.useProgram(glass); gl.uniform1i(uGlassT, 0); gl.uniform2fv(uGlassAsp, ASP());
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
-  function facePath() {
-    const L = TW * 0.05, R = TW * 0.95, T = TH * 0.035, B = TH * 0.965, r = TW * 0.11, bx = TW * 0.018, by = TH * 0.01;
-    const p = new Path2D();
-    p.moveTo(L + r, T); p.quadraticCurveTo(TW / 2, T - by, R - r, T); p.quadraticCurveTo(R, T, R, T + r);
-    p.quadraticCurveTo(R + bx, TH / 2, R, B - r); p.quadraticCurveTo(R, B, R - r, B); p.quadraticCurveTo(TW / 2, B + by, L + r, B);
-    p.quadraticCurveTo(L, B, L, B - r); p.quadraticCurveTo(L - bx, TH / 2, L, T + r); p.quadraticCurveTo(L, T, L + r, T);
-    return p;
-  }
-  const FACE = facePath();
-  { const o = over.getContext('2d'); o.scale(2, 2); const bezel = new Path2D(); bezel.rect(0, 0, TW, TH); bezel.addPath(FACE); o.fillStyle = 'rgb(14 15 19)'; o.fill(bezel, 'evenodd'); }
   const TONES = [[34, 40, 70], [92, 112, 176], [168, 190, 236], [226, 236, 252]];
   const shade = (v) => {
     const t = Math.min(1, Math.max(0, (v - 12) / 215)) * (TONES.length - 1), i = Math.min(TONES.length - 2, Math.floor(t)), k = t - i;
     return TONES[i].map((c, j) => c + (TONES[i + 1][j] - c) * k);
   };
-  const VW = 120, VH = 160, vid = new OffscreenCanvas(VW, VH), vctx = vid.getContext('2d', { willReadFrequently: true }), vimg = new ImageData(VW, VH);
+  const LUT = new Uint32Array(256);
+  for (let v = 0; v < 256; v++) { const [r, g, b] = shade(v); LUT[v] = 0xff000000 | (Math.round(b) << 16) | (Math.round(g) << 8) | Math.round(r); }
+  let VW = 480, VH = 360, vimg = new ImageData(VW, VH);
+  const vid = new OffscreenCanvas(VW, VH), vctx = vid.getContext('2d', { willReadFrequently: true });
+  const pic = new OffscreenCanvas(TW * 2, TH * 2), pctx = pic.getContext('2d');
+  pctx.scale(2, 2);
+  const SEG = 48, glow = Array.from({ length: STRINGS }, () => new Float32Array(SEG));
+  let glowAt = 0;
   const flash = Array.from({ length: STRINGS }, () => ({ at: -1e9, tint: [230, 240, 255] }));
   function draw() {
     requestAnimationFrame(draw);
     const now = performance.now();
+    if (dbg.lastFrame) dbg.frameMax = Math.max(dbg.frameMax, now - dbg.lastFrame);
+    dbg.lastFrame = now;
     if (st.running) {
       const hands = follow.mode === 'hands' && follow.hands ? senseHands(now) : (sense() || []);
-      for (let h = 0; h < 2; h++) { const g = hands[h]; move(`${me}${h}`, g ? g.x : 0, g ? g.y : 0, !!g, now); }
+      const share = hands.length > 2 ? 0.35 : 1;
+      for (let h = 0; h < SLOTS; h++) { const g = hands[h], p = pointer(`${me}${h}`); p.share = share; move(`${me}${h}`, g ? g.x : p.x, g ? g.y : p.y, !!g, now, g?.z, g?.g); }
+      bothHands();
       if (now - lastSent > 50) {
         lastSent = now;
-        wire?.send({ type: 'harp', who: me, hands: [0, 1].map((h) => { const p = pointer(`${me}${h}`); return { x: +p.x.toFixed(3), y: +p.y.toFixed(3), on: p.on }; }) });
+        wire?.send({ type: 'harp', who: me, hands: Array.from({ length: hands.length > 2 ? SLOTS : 2 }, (_, h) => { const p = pointer(`${me}${h}`); return { x: +p.x.toFixed(3), y: +p.y.toFixed(3), on: p.on, m: +(p.base || 0).toFixed(2), g: +(p.gat || 0).toFixed(2) }; }) });
       }
     }
+    induce(); drones(now); midiTick(now); chargeFx(now);
     for (const [id, p] of pointers) if (!id.startsWith(me) && now - p.at > 4000) { const v = tones.get(id); if (v) v.g.gain.value = 0; pointers.delete(id); }
     if (takeLen && !takeArmed && pos() >= takeLen - 20) deck.seek(0);
 
-    const bg = tctx.createLinearGradient(0, 0, 0, TH);
+    const bg = pctx.createLinearGradient(0, 0, 0, TH);
     bg.addColorStop(0, 'rgb(26 30 56)'); bg.addColorStop(0.6, 'rgb(66 82 146)'); bg.addColorStop(1, 'rgb(140 162 214)');
-    tctx.fillStyle = bg; tctx.fillRect(0, 0, TW, TH);
+    pctx.fillStyle = bg; pctx.fillRect(0, 0, TW, TH);
     if (st.running && camera.video.readyState >= 2) {
       const v = camera.video, vw = v.videoWidth, vh = v.videoHeight, cw = Math.min(vw, vh * VW / VH), ch = cw * VH / VW;
       vctx.save(); vctx.translate(VW, 0); vctx.scale(-1, 1); vctx.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, VW, VH); vctx.restore();
       const px4 = vctx.getImageData(0, 0, VW, VH).data, dta = vimg.data;
-      for (let k = 0; k < VW * VH; k++) { const c = shade(0.299 * px4[4 * k] + 0.587 * px4[4 * k + 1] + 0.114 * px4[4 * k + 2]); dta[4 * k] = c[0]; dta[4 * k + 1] = c[1]; dta[4 * k + 2] = c[2]; dta[4 * k + 3] = 255; }
+      const out = new Uint32Array(dta.buffer);
+      for (let k = 0; k < VW * VH; k++) out[k] = LUT[(77 * px4[4 * k] + 150 * px4[4 * k + 1] + 29 * px4[4 * k + 2]) >> 8];
       vctx.putImageData(vimg, 0, 0);
-      tctx.save(); tctx.imageSmoothingEnabled = true; tctx.imageSmoothingQuality = 'high'; tctx.drawImage(vid, 0, 0, TW, TH); tctx.restore();
+      pctx.save(); pctx.imageSmoothingEnabled = true; pctx.imageSmoothingQuality = 'high'; pctx.drawImage(vid, 0, 0, TW, TH); pctx.restore();
     }
-    // the strings: thin and still; plucked, they shiver and settle like a string
-    for (let s = 0; s < STRINGS; s++) {
-      const x = strX(s) * TW, y0 = TH * 0.1, y1 = TH * 0.9, k = Math.max(0, 1 - (now - flash[s].at) / 900);
-      tctx.strokeStyle = k > 0 ? `rgb(${flash[s].tint.join(' ')} / ${0.45 + 0.5 * k})` : 'rgb(230 240 255 / 0.32)';
-      tctx.lineWidth = 1.8 + 1.6 * k; tctx.lineCap = 'round'; tctx.lineJoin = 'round';
-      tctx.beginPath();
-      for (let y = y0; y <= y1; y += 8) { const w = k * 5 * Math.sin((y - y0) / (y1 - y0) * Math.PI) * Math.sin(now / 18 + s); if (y === y0) tctx.moveTo(x + w, y); else tctx.lineTo(x + w, y); }
-      tctx.stroke();
-    }
-    // each pointer: its path over the last second and a half as a fading line, and a small ring where it is
-    for (const p of pointers.values()) {
-      const [r, g2, b] = p.tint;
-      for (let i = 1; i < p.trail.length; i++) {
-        const a = p.trail[i - 1], c = p.trail[i], age = 1 - (now - c[2]) / 1500;
-        tctx.strokeStyle = `rgb(${r} ${g2} ${b} / ${0.7 * age})`; tctx.lineWidth = 3; tctx.lineCap = 'round';
-        tctx.beginPath(); tctx.moveTo(a[0] * TW, a[1] * TH); tctx.lineTo(c[0] * TW, c[1] * TH); tctx.stroke();
+    tctx.drawImage(pic, 0, 0, TW, TH);
+    // the strings: thin and still; a pointer near one whitens the part of it nearby, falling off along the string, and the
+    // white fades behind it (about 0.6 s); plucked, a string shivers and settles
+    const y0 = TH * 0.14, y1 = TH * 0.86, fade = Math.exp(-Math.min(100, now - (glowAt || now)) / 600);
+    glowAt = now;
+    for (let s = 0; s < NS; s++) {
+      const gs = glow[s], sx = strX(s);
+      for (let i = 0; i < SEG; i++) gs[i] *= fade;
+      for (const p of pointers.values()) {
+        if (!p.on) continue;
+        const near = Math.exp(-(((p.x - sx) * TW / 22) ** 2));
+        if (near < 0.02) continue;
+        for (let i = 0; i < SEG; i++) {
+          const yy = (y0 + (y1 - y0) * (i + 0.5) / SEG) / TH;
+          gs[i] = Math.max(gs[i], near * Math.exp(-(((yy - p.y) * TH / 60) ** 2)));
+        }
       }
-      if (p.on) { tctx.strokeStyle = `rgb(${r} ${g2} ${b})`; tctx.lineWidth = 3; tctx.beginPath(); tctx.arc(p.x * TW, p.y * TH, 9, 0, 2 * Math.PI); tctx.stroke(); }
+      const x = sx * TW, k = Math.max(0, 1 - (now - flash[s].at) / 900);
+      const wob = (y) => k * 5 * Math.sin((y - y0) / (y1 - y0) * Math.PI) * Math.sin(now / 18 + s);
+      // a tapered shape rather than a stroke: full width at the bottom, a third of it at the top (thin and high up)
+      const wd = (y) => (2.8 + 1.6 * k) * (0.33 + 0.67 * (y - y0) / (y1 - y0)), N = 64, path = new Path2D();
+      for (let i = 0; i <= N; i++) { const y = y0 + (y1 - y0) * i / N; (i ? path.lineTo : path.moveTo).call(path, x + wob(y) - wd(y) / 2, y); }
+      for (let i = N; i >= 0; i--) { const y = y0 + (y1 - y0) * i / N; path.lineTo(x + wob(y) + wd(y) / 2, y); }
+      path.closePath();
+      // semitransparent white; touched, the part near the finger goes full white
+      const line = tctx.createLinearGradient(0, y0, 0, y1);
+      for (let i = 0; i < SEG; i++) {
+        const g = gs[i], a = Math.min(1, 0.4 + 0.45 * k);
+        line.addColorStop((i + 0.5) / SEG, `rgb(255 255 255 / ${a + (1 - a) * g})`);
+      }
+      tctx.lineCap = 'round'; tctx.lineJoin = 'round';
+      tctx.strokeStyle = line;
+      if (s === NS - 1 && DEBUG) for (const [id, p] of pointers) {
+        if (!p.on) continue;
+        tctx.strokeStyle = 'rgb(255 120 80)'; tctx.lineWidth = 2; tctx.beginPath(); tctx.arc(p.x * TW, p.y * TH, 10, 0, 2 * Math.PI); tctx.stroke();
+        tctx.fillStyle = 'rgb(255 120 80)'; tctx.font = '12px monospace'; tctx.fillText(id.slice(-1), p.x * TW + 13, p.y * TH + 4);
+        tctx.strokeStyle = line;
+      }
+      tctx.fillStyle = line; tctx.fill(path);
     }
-    // darker to the rim, following the tube's shape, then the bulge and the bezel
-    tctx.save(); tctx.translate(TW / 2, TH / 2); tctx.scale(1, TH / TW);
-    const vg = tctx.createRadialGradient(0, 0, TW * 0.36, 0, 0, TW * 0.72);
-    vg.addColorStop(0, 'rgba(0 0 10 / 0)'); vg.addColorStop(1, 'rgba(0 0 10 / 0.6)');
-    tctx.fillStyle = vg; tctx.fillRect(-TW / 2, -TW / 2, TW, TW); tctx.restore();
-    showFrame();
+    showFrame(now);
     vals.set('chord', chordNow()[0]); vals.set('people', String(new Set([...pointers.keys()].map((k) => k.slice(0, -1))).size));
   }
 
@@ -440,6 +852,7 @@
     play.set('stop', 'stop'); d.log('move your hand across the strings');
   }
   function stop() {
+    midiAllOff();
     st.running = false;
     for (const v of tones.values()) v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
     camera.stop();
@@ -452,7 +865,7 @@
   const play = createIconButton({ icon: 'play', label: 'start the camera', onPress: () => (st.running ? stop() : start()) });
   const top = el('div', 'dn-top');
   top.append(play.el, el('span', 'cc-say', 'Move a hand across the strings. Record a take and play over it.'), el('span', 'dn-link', `${location.origin}${location.pathname}?room=${ROOM}`));
-  const panel = createVideoPanel({ media: tube, aspect: '3 / 4', left: el('span', 'cc-say', 'harp'),
+  const panel = createVideoPanel({ media: tube, aspect: '4 / 3', left: el('span', 'cc-say', 'harp'),
     values: [{ key: 'chord', label: 'chord', reserve: 2 }, { key: 'people', label: 'people', reserve: 2 }] });
   const vals = panel.values;
   panel.el.classList.add('dn-mon');
@@ -473,18 +886,21 @@
   const takeBlock = createGlue(bar.el, strip.surface);
   const kSens = createKnob({ label: 'sensitivity', min: 0, max: 100, step: 1, value: 70, unit: '%',
     title: 'how small a movement plays: high plays small movements, low only big clear ones', onInput: (v) => { touch = 70 - 0.64 * v; } });
-  const chordChoice = createChoice({ label: 'chord', options: [['F', 'F'], ['film', 'film']], at: 0,
+  const chordChoice = createChoice({ label: 'chord', options: [['F', 'F'], ['film', 'film']], at: 1,
     title: (v) => (v === 'F' ? 'always F' : 'the film\'s progression, a chord every 16 s'), onPick: (v) => { chord.mode = v; } });
   const rackT = createToggle({ label: 'rack', checked: false, title: 'play the harp on VCV Rack on the studio Mac', onChange: (on) => (on ? rackOn() : rackOff()) });
-  const followChoice = createChoice({ label: 'follow', options: [['movement', 'movement'], ['hands', 'hands']], at: 0,
-    title: (v) => (v === 'movement' ? 'anything that moves is the pointer' : 'your index fingertips are the pointers, up to two'),
+  const followChoice = createChoice({ label: 'follow', options: [['movement', 'movement'], ['hands', 'hands']], at: 1,
+    title: (v) => (v === 'movement' ? 'anything that moves is the pointer' : 'your fingertips are the pointers, two hands'),
     onPick: (v) => { follow.mode = v; if (v === 'hands' && st.running) loadHands(); } });
-  const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el, rackT.el);
+  const screenChoice = createChoice({ label: 'screen', options: [['landscape', 'landscape'], ['portrait', 'portrait']], at: 0,
+    title: (v) => (v === 'landscape' ? 'a 4:3 tube, nine strings' : 'a 3:4 tube, eight strings'), onPick: (v) => orient(v === 'landscape') });
+  const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el, screenChoice.el, rackT.el);
   const pb = createPatchbay(bay, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
   d.stack.add(top, panel.el, takeBlock, row, pb.el);
   draw(); face();
   window.__demo.dance = {
     follow: (m) => { if (m) followChoice.set(m === 'hands' ? 1 : 0); return follow.mode; },
+    screen: (v) => screenChoice.set(v === 'portrait' ? 1 : 0), strings: () => NS,
     handsReady: () => !!follow.hands, handsFound: () => follow.found,
     // a still image through the same model, for a check with no camera: fingertips in image coordinates, 0 to 1
     detectImage: async (url) => {
@@ -495,7 +911,7 @@
       await follow.hands.setOptions({ runningMode: 'VIDEO' });
       return (res.landmarks || []).map((lm) => ({ x: +lm[8].x.toFixed(3), y: +lm[8].y.toFixed(3) }));
     },
-    me, running: () => st.running, pointer: () => [0, 1].map((h) => { const p = pointer(`${me}${h}`); return { x: p.x, y: p.y, v: p.v, on: p.on }; }),
+    me, running: () => st.running, pointer: () => Array.from({ length: SLOTS }, (_, h) => { const p = pointer(`${me}${h}`); return { x: p.x, y: p.y, v: p.v, on: p.on }; }),
     people: () => pointers.size, plucks: () => takes.length, record: () => record(), stopRecording: () => stopRecording(),
     flashes: () => flash.map((f) => f.at), move: (x, y, on, h = 0) => move(`${me}${h}`, x, y, on, performance.now()) };
   d.ready();

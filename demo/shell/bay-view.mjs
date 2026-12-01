@@ -134,8 +134,12 @@ export function createBayView(bay, { stretch = false, sizeAs = 0, maxWire = Infi
     svg.setAttribute('width', avail + 2);
     svg.setAttribute('height', H + 2);
 
+    // `described: true` on a node: known from a description (a patch file on another machine), not from anything this
+    // page saw happen. It, its ports and every wire touching it draw lighter.
+    const described = new Set(boxes.filter((b) => b.n.described).map((b) => b.n.id));
+    const describedPort = (id) => described.has(String(id).split(':').slice(0, 2).join(':'));
     for (const b of boxes) {
-      const g = s('g', { class: 'lv-box' });
+      const g = s('g', { class: `lv-box${b.n.described ? ' lv-described' : ''}` });
       g.append(s('rect', { x: b.x + 0.5, y: b.y + 0.5, width: b.w - 1, height: b.h - 1, rx: 4 }));
       const ty = b.phone ? b.y + PAD / 2 + ROW / 2 + 5 : b.y + PAD + TITLE - 2;
       g.append(s('text', { x: b.x + PAD, y: ty, class: 'lv-title' }, b.n.id));
@@ -158,7 +162,7 @@ export function createBayView(bay, { stretch = false, sizeAs = 0, maxWire = Infi
         : q.side === 'r' ? { x: q.x - PAD, y: q.y + 4, 'text-anchor': 'end' }
         : q.side === 't' ? { x: q.x, y: q.y + ROW - 4, 'text-anchor': 'middle' }
         : { x: q.x, y: q.y - 8, 'text-anchor': 'middle' };
-      svg.append(s('text', { ...t, class: `lv-pname md-${p.medium}${linked ? '' : ' lv-free'}` }, portName(p.id)));
+      svg.append(s('text', { ...t, class: `lv-pname md-${p.medium}${linked ? '' : ' lv-free'}${describedPort(p.id) ? ' lv-described' : ''}` }, portName(p.id)));
     }
     // Wires, outlet to inlet, under the boxes' text. Links with the same two
     // ends (an octaver's three transposes) fan out instead of lying on one line.
@@ -181,7 +185,7 @@ export function createBayView(bay, { stretch = false, sizeAs = 0, maxWire = Infi
       // the only typed label this view draws.
       // why: lessons/kit-bay-view.md#timed-label
       const timed = printOptions(l.options, TIMING_NAMES);
-      const path = s('path', { d, class: `lv-wire md-${medium}${timed ? ' lv-timed' : ''}` });
+      const path = s('path', { d, class: `lv-wire md-${medium}${timed ? ' lv-timed' : ''}${describedPort(l.from) || describedPort(l.to) ? ' lv-described' : ''}` });
       wires.set(l.id, path);
       svg.insertBefore(path, svg.firstChild);
       if (timed) {
@@ -225,6 +229,7 @@ export const BAY_VIEW_CSS = `
   .lv-f { font-size: ${FONT}px; fill: var(--dim2); font-family: var(--sans); }
   .lv-wire { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
   .lv-free { opacity: 0.45; }
+  .lv-described { opacity: 0.4; }
   .lv-timed { stroke-dasharray: 6 4; }
   .lv-opt { font-size: ${FONT - 1}px; fill: currentColor; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
 `;

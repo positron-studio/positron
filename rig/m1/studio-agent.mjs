@@ -78,6 +78,8 @@ function startMidi() {
 }
 const midiLine = (line) => { try { startMidi().stdin.write(line + '\n'); return true; } catch { return false; } };
 const byte = (v, lo = 0) => Math.max(lo, Math.min(127, Math.round(Number(v) || 0)));
+// a MIDI channel 0 to 15 when a page names one (/remote/dance/ plays Rack on 15, Live keeps 0), else 0
+const chan = (m) => (Number.isInteger(m.ch) && m.ch >= 0 && m.ch <= 15 ? m.ch : 0);
 
 // ── an app's sound, only while asked: Live's, or Rack's for /remote/vcv/ ─────
 // audiotap takes the first process whose name contains the word, so the word is the app's own process name.
@@ -304,13 +306,13 @@ async function handle(m, reply) {
   switch (m.type) {
     case 'note.on':
       if (!Number.isInteger(m.note)) return;
-      held.add(m.note); midiLine(`on ${byte(m.note)} ${byte(m.vel ?? 100, 1)}`); return;
+      held.add(m.note); midiLine(`on ${byte(m.note)} ${byte(m.vel ?? 100, 1)} ${chan(m)}`); return;
     case 'note.off':
-      held.delete(m.note); midiLine(`off ${byte(m.note)}`); return;
+      held.delete(m.note); midiLine(`off ${byte(m.note)} 0 ${chan(m)}`); return;
     case 'note.panic':
       held.clear(); midiLine('panic 0'); return reply('note.panic', { ok: true });
     case 'cc':
-      midiLine(`cc ${byte(m.ctrl)} ${byte(m.value)}`); return;
+      midiLine(`cc ${byte(m.ctrl)} ${byte(m.value)} ${chan(m)}`); return;
     case 'audio.start': {
       const source = m.source === 'rack' || m.node === 'rack' ? 'rack' : 'live';
       if (!running[source]) return reply('audio.started', { ok: false, source, reason: source === 'rack' ? 'VCV Rack is not open' : 'Ableton Live is not open' });

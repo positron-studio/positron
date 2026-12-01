@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="/shell/shell.css">
+
+<script type="module">
+  // The roundtable's last stop: VCV Rack on the studio Mac, in words.
+  import { mount } from '/shell/shell.mjs';
+  import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
+
+  const d = mount({ name: 'VCV Rack under the organ', what: '', readout: null, showLog: false, chrome: false });
+
+  const lay = createPresentLayout({
+    title: 'VCV Rack plays the rhythm',
+    sub: "While a finger rests on a string, VCV Rack on the studio Mac plays it two octaves down, as a rhythm.",
+    desc: "Nine Erica Synths Black WaveTable VCOs, one per string, from Girts Ozolins' company in Riga. Each held string strikes its own Euclidean pattern on a shared 16th clock at 120 BPM. Finger height scans the wavetable and gathering the fingers crushes it, then an ADSR, a VCF and a Fusion Delay. The notes reach Rack as MIDI over the Mac's IAC bus, because the OSC route crashed Rack.",
+    main: null, pages: ROUNDTABLE,
+  });
+
+  window.__demo.how = lay.setHow;
+  window.__demo.raid = () => lay.keys.raid();
+  d.ready();
+</script>
+</html>
