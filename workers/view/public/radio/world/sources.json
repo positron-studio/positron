@@ -662,6 +662,13 @@
    "lat": 48.5913,
    "lng": -123.0588,
    "country": "United States"
+  },
+  {
+   "name": "Point Robinson",
+   "node": "rpi_point_robinson",
+   "lat": 47.388383,
+   "lng": -122.37267,
+   "country": "United States"
   }
  ]
 }
