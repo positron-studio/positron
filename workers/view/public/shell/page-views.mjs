@@ -44,6 +44,21 @@ const CSS = `
 .pv-mobile button { min-height: 44px; }
 .pv-mobile .pos-icobtn { width: 44px; height: 44px; }
 .pv-desktop .pv-row, .prl .pv-row { flex-wrap: wrap; overflow: visible; row-gap: 20px; }
+/* the choice segments at the views' own sizes: 44 px on the desk and a phone, 56 px on a slide beside its large knobs */
+.pv .pos-choice, .prl .pv-row .pos-choice { height: auto; flex-wrap: wrap; row-gap: 8px; }
+.pv .pos-choice-l, .prl .pv-row .pos-choice-l { flex-basis: 100%; }
+.prl .pv-row > button { height: 56px; font-size: 17px; padding: 0 22px; }
+.pv .pos-choice .step, .pv .pos-choice button { height: 44px; }
+.pv .pos-choice button { font-size: 14px; padding: 0 16px; }
+.pv .pos-choice-l, .prl .pv-row .pos-choice-l { font-size: 11px; }
+.prl .pv-row .pos-choice { height: auto; }
+.prl .pv-row .pos-choice .step, .prl .pv-row .pos-choice button { height: 56px; }
+.prl .pv-row .pos-choice button { font-size: 17px; padding: 0 22px; }
+/* the desk: knobs at 1.6 times the kit's, buttons 44 px, so one row reads at the same size as the segments */
+.pv-desktop .pv-row .pos-knob { --knob-w: calc(var(--ctl-w) * 1.6); --knob-num-h: 18px; }
+.pv-desktop .pv-row .pos-knob-v { font-size: 13px; line-height: var(--knob-num-h); }
+.pv-desktop .pv-row .pos-knob-lab { font-size: 11px; }
+.pv-desktop .pv-row > button { height: 44px; font-size: 14px; padding: 0 18px; }
 .pv-fullbtn.pos-lg { flex: none; width: var(--ctl-lg); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 `;
 let styled = false;
