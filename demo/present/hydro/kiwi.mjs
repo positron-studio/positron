@@ -2,9 +2,6 @@
 // Each voice is one listener slot on somebody's receiver, so it opens only when asked and closes on every way out.
 // Protocol as kiwiclient (github.com/jks-prv/kiwiclient): SET lines out, "MSG" and "SND" frames in.
 
-// voices opened in one millisecond shared a timestamp and the receiver fed only three of four: one per voice
-let seq = 0;
-
 /**
  * @param {AudioContext} ctx
  * @param {AudioNode} out           where the voice plays
@@ -17,8 +14,7 @@ let seq = 0;
 export function kiwiVoice(ctx, out, { id, khz, mode = 'am', log = () => {} }) {
   const host = `${id}.proxy2.kiwisdr.com:8073`;
   // the receivers speak plain ws on :8073 only: an http page goes direct, an https one through the site's relay
-  const ts = Date.now() * 100 + (seq++ % 100);
-  const ws = new WebSocket(location.protocol === 'https:' ? `wss://${location.host}/kiwi/${id}/${ts}/SND` : `ws://${host}/kiwi/${ts}/SND`);
+  const ws = new WebSocket(location.protocol === 'https:' ? `wss://${location.host}/kiwi/${id}/${Date.now()}/SND` : `ws://${host}/kiwi/${Date.now()}/SND`);
   ws.binaryType = 'arraybuffer';
   const gain = ctx.createGain(); gain.gain.value = 1; gain.connect(out);
   let rate = 12000, acked = false, at = 0, alive = 0, closed = false, frames = 0, tuned = khz;
