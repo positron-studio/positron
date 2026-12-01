@@ -35,12 +35,14 @@ const CSS = `
 .pv-how p { font: 400 15px/1.55 var(--sans); color: var(--dim); max-width: 62ch; }
 .pv-mobile .pv-main { aspect-ratio: auto; height: 45svh; max-height: none; }
 .pv-mobile .pv-params { display: flex; flex-direction: column; gap: 18px; margin: 20px 0; }
-.pv-mobile .pv-params .sld { display: flex; width: 100%; height: 44px; }
+.pv-mobile .pv-params .sld { display: flex; width: 100%; height: 56px; }
 .pv-mobile .pv-params .sld-l { min-width: 9ch; }
-.pv-mobile .pv-params .sld-lane { flex: 1; width: auto; height: 44px; }
+.pv-mobile .pv-params .sld-lane { flex: 1; width: auto; height: 56px; }
 .pv-mobile .pv-primary { width: 100%; height: 56px; margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 600 15px/1 var(--mono); }
 .pv-mobile .pv-src { max-width: none; }
-.pv-mobile .pv-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.pv-mobile .pv-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+/* one height for every button and segment in a view: the start button's 56 px on a phone */
+.pv.pv-mobile .pv-acts > button, .pv.pv-mobile .pos-choice .step, .pv.pv-mobile .pos-choice button { height: 56px; font-size: 15px; }
 .pv-mobile button { min-height: 44px; }
 .pv-mobile .pos-icobtn { width: 44px; height: 44px; }
 .pv-desktop .pv-row, .prl .pv-row { flex-wrap: wrap; overflow: visible; row-gap: 20px; }
@@ -48,7 +50,7 @@ const CSS = `
 .pv .pos-choice, .prl .pv-row .pos-choice { height: auto; flex-wrap: wrap; row-gap: 8px; }
 .pv .pos-choice-l, .prl .pv-row .pos-choice-l { flex-basis: 100%; }
 .prl .pv-row > button { height: 56px; font-size: 17px; padding: 0 22px; }
-.pv .pos-choice .step, .pv .pos-choice button { height: 44px; }
+.pv .pos-choice .step, .pv .pos-choice button { height: var(--ctl-lg); }
 .pv .pos-choice button { font-size: 14px; padding: 0 16px; }
 .pv .pos-choice-l, .prl .pv-row .pos-choice-l { font-size: 11px; }
 .prl .pv-row .pos-choice { height: auto; }
@@ -58,7 +60,7 @@ const CSS = `
 .pv-desktop .pv-row .pos-knob { --knob-w: calc(var(--ctl-w) * 1.6); --knob-num-h: 18px; }
 .pv-desktop .pv-row .pos-knob-v { font-size: 13px; line-height: var(--knob-num-h); }
 .pv-desktop .pv-row .pos-knob-lab { font-size: 11px; }
-.pv-desktop .pv-row > button { height: 44px; font-size: 14px; padding: 0 18px; }
+.pv-desktop .pv-row > button { height: var(--ctl-lg); font-size: 14px; padding: 0 18px; }
 .pv-fullbtn.pos-lg { flex: none; width: var(--ctl-lg); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 `;
 let styled = false;
