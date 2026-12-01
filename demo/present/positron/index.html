@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="/shell/shell.css">
+<style>
+  /* the title slide: the title is the slide, as /present/studio/'s */
+  .prl .prl-head h1 { font-size: clamp(56px, 9vw, 140px); line-height: 1.05; letter-spacing: -0.03em; }
+</style>
+
+<script type="module">
+  // The roundtable's title slide (2026-12-01): the name and nothing else.
+  import { mount } from '/shell/shell.mjs';
+  import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
+
+  const d = mount({ name: 'Positron', what: '', readout: null, showLog: false, chrome: false });
+  const lay = createPresentLayout({ title: 'Positron', main: null, pages: ROUNDTABLE });
+  window.__demo.how = lay.setHow;
+  window.__demo.raid = () => lay.keys.raid();
+  d.ready();
+</script>
+</html>

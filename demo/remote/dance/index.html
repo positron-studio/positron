@@ -44,6 +44,7 @@
   import { createStripView } from '/shell/strip.mjs';
   import { createGlue } from '/shell/glue.mjs';
   import { createDeck } from '/timeline/transport.mjs';
+  import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
 
   // ── the harp: the film's 2:30 chord (F A C E flat) as nine strings, F3 to F5, low at the left ──
   const BASE = [53, 57, 60, 63, 65, 69, 72, 75, 77];
@@ -94,7 +95,9 @@
   for (const [a, b] of [['voice:value-out', 'vcos:value-in'], ['vcos:audio-out', 'filter:audio-in'], ['filter:audio-out', 'delay:audio-in'], ['delay:audio-out', 'out:audio-in']])
     bay.link(`${VCV}:${a}`, `${VCV}:${b}`, [], { site: VCV });
 
-  const d = mount({ name: 'DIMI dance', what: '', readout: null, index: '/', indexLabel: 'positron' });
+  // ?layout=present: the page as a slide of the roundtable deck (present-layout.mjs), the tube as its picture
+  const PRESENT = q.get('layout') === 'present';
+  const d = mount({ name: 'DIMI dance', what: '', readout: null, index: '/', indexLabel: 'positron', ...(PRESENT ? { chrome: false, showLog: false } : {}) });
   conceptNav('remote/dance');
 
   // ── the sound: the Rack voice the owner liked, in the browser: a square with a sine an octave down, through a warm
@@ -896,7 +899,15 @@
     title: (v) => (v === 'landscape' ? 'a 4:3 tube, nine strings' : 'a 3:4 tube, eight strings'), onPick: (v) => orient(v === 'landscape') });
   const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el, screenChoice.el, rackT.el);
   const pb = createPatchbay(bay, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
-  d.stack.add(top, panel.el, takeBlock, row, pb.el);
+  if (PRESENT) {
+    // the slide's controls large (button.pos-lg), since they are the point of the slide
+    for (const b of [rackT.el, screenChoice.el].flatMap((e) => (e.matches('button') ? [e] : [...e.querySelectorAll('button')]))) b.classList.add('pos-lg');
+    const lay = createPresentLayout({ title: 'DIMI dance', sub: 'A gesture harp after the 1971 Yle film. Every fingertip plays the strings; switch rack to play VCV Rack on the studio Mac.',
+      desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here, or with rack on, a resting finger holds the string in VCV Rack, sent as MIDI over the Mac\'s IAC bus, its sound coming back over the relay.',
+      main: panel.el, aspect: '4 / 3', extra: '57px', patch: pb.el, actions: [play.el, rackT.el, screenChoice.el], pages: ROUNDTABLE,
+      onHow: (open) => { if (open) pb.refresh(); } });
+    window.__demo.how = lay.setHow;
+  } else d.stack.add(top, panel.el, takeBlock, row, pb.el);
   draw(); face();
   window.__demo.dance = {
     follow: (m) => { if (m) followChoice.set(m === 'hands' ? 1 : 0); return follow.mode; },
