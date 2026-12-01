@@ -378,7 +378,7 @@
       const [x, y] = at(l.lo, l.la), rgb = LIGHT_RGB[l.c] || LIGHT_RGB.white, v = litAt(l, t);
       if (v > 0.01) { const g = c.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `rgb(${rgb} / ${0.42 * v})`); g.addColorStop(0.35, `rgb(${rgb} / ${0.12 * v})`); g.addColorStop(1, `rgb(${rgb} / 0)`); c.fillStyle = g; c.fillRect(x - R, y - R, 2 * R, 2 * R); }
     }
-    if (land) { c.globalCompositeOperation = 'destination-out'; c.beginPath(); landPath(c, at); c.fill('evenodd'); c.globalCompositeOperation = 'source-over'; }
+    if (land) { c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.beginPath(); landPath(c, at); c.fill('evenodd'); c.globalCompositeOperation = 'source-over'; }
   }
   requestAnimationFrame(drawLights);
   // the Salish Sea at Natural Earth 1:10m (map/salish.json, cut from world-atlas), the six hydrophones as points
