@@ -17,6 +17,7 @@
   .hy-row:has(.pos-knob) { flex-wrap: nowrap; align-items: center; }
   .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
   .hy-row button.hy-start { width: 72px; height: 72px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+  .prl .prl-head p.hy-hint { margin-top: .5em; color: var(--dim); font-size: .85em; }
   .hy-stage { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
   /* the keys and their bar one panel, as wide as the keys */
   .hy-stage .pos-glue { width: fit-content; max-width: 100%; overflow-x: auto; }
@@ -221,17 +222,18 @@
     if (id[0] === 'k') {
       const k = KIWIS[i], voices = RADIO.filter((r) => r.kiwi === i).map((r) => Object.assign(kiwiVoice(ctx, radioBus, { id: k.id, khz: r.khz, log: d.log }), r));
       const l = bay.link(`kiwi:${k.short}:audio-out`, 'web:ring:audio-in', [], { site: 'web', consent: true, via: 'websocket' });
-      streams.set(id, { calls: voices.map((v) => v.call), close() { for (const v of voices) v.close(); if (l.ok) bay.unlink(l.id); } });
+      for (const v of voices) watchLevel(id + v.khz, v.gain);
+      streams.set(id, { calls: voices.map((v) => v.call), close() { for (const v of voices) { unwatch(id + v.khz); v.close(); } if (l.ok) bay.unlink(l.id); } });
       pb.refresh(); drawMap(); return;
     }
     const o = ORCAS[i], el = new Audio(); el.crossOrigin = 'anonymous';
     let hls = null, src = null;
     const l = bay.link(`orca:${o.short.toLowerCase()}:audio-out`, 'web:ring:audio-in', [], { site: 'web', consent: true, via: 'https' });
-    const st = { close() { if (hls) hls.destroy(); el.pause(); el.removeAttribute('src'); el.load(); src?.disconnect(); if (l.ok) bay.unlink(l.id); } };
+    const st = { close() { unwatch(id); if (hls) hls.destroy(); el.pause(); el.removeAttribute('src'); el.load(); src?.disconnect(); if (l.ok) bay.unlink(l.id); } };
     streams.set(id, st); pb.refresh(); drawMap();
     try {
       if (o.file) {
-        src = ctx.createMediaElementSource(el); src.connect(mix);
+        src = ctx.createMediaElementSource(el); src.connect(leveled(id)).connect(mix);
         el.src = o.file; el.loop = true; await el.play();
         d.log(`playing ${o.name}, recorded`); return;
       }
@@ -239,7 +241,7 @@
       if (!r.ok) throw new Error(`latest.txt ${r.status}`);
       const url = `${ORCA}/${o.node}/hls/${(await r.text()).trim()}/live.m3u8`;
       if (streams.get(id) !== st) return;
-      src = ctx.createMediaElementSource(el); src.connect(mix);
+      src = ctx.createMediaElementSource(el); src.connect(leveled(id)).connect(mix);
       if (window.ManagedMediaSource && el.canPlayType('application/vnd.apple.mpegurl')) el.src = url;
       else {
         const Hls = await loadHls();
@@ -255,6 +257,25 @@
       closeStation(id);
     }
   }
+  // every station levelled to one loudness, so a loud hydrophone or a radio's AGC does not bury the others: an
+  // analyser after each station's gain, the gain eased toward 0.08 RMS (about -22 dBFS) over a few seconds
+  const levels = new Map();
+  function watchLevel(key, g) {
+    const a = ctx.createAnalyser(); a.fftSize = 2048; g.connect(a);
+    levels.set(key, { g, a, buf: new Float32Array(a.fftSize) });
+  }
+  function leveled(key) { const g = ctx.createGain(); watchLevel(key, g); return g; }
+  function unwatch(key) { for (const k of [...levels.keys()]) if (k === key || k.startsWith(key)) { try { levels.get(k).a.disconnect(); } catch { /* gone */ } levels.delete(k); } }
+  setInterval(() => {
+    if (!ctx) return;
+    for (const { g, a, buf } of levels.values()) {
+      a.getFloatTimeDomainData(buf);
+      let e = 0; for (const v of buf) e += v * v;
+      const post = Math.sqrt(e / buf.length), pre = post / Math.max(1e-3, g.gain.value);
+      if (pre < 1e-4) continue;   // silent (not started yet): leave it
+      g.gain.setTargetAtTime(Math.min(6, Math.max(0.05, 0.08 / pre)), ctx.currentTime, 1.5);
+    }
+  }, 250);
   function closeStation(id) {
     const st = streams.get(id); if (!st) return;
     streams.delete(id); st.close(); pb.refresh(); drawMap();
@@ -311,7 +332,7 @@
   fetch('/radio/seaside/map/salish.json').then((r) => r.json()).then((j) => { coast = j; drawMap(); }).catch(() => {});
   const K = Math.cos(48.3 * Math.PI / 180);
   function frame() {
-    const W = mapCv.width, H = mapCv.height, [lo0, lo1] = [-125.6, -121.2], [la0, la1] = [46.9, 49.7];
+    const W = mapCv.width, H = mapCv.height, [lo0, lo1] = [-126.4, -120.6], [la0, la1] = [46.3, 50.1];
     const sc = Math.min(W * 0.84 / ((lo1 - lo0) * K), H * 0.84 / (la1 - la0)), cx = W / 2, cy = H / 2, mx = (lo0 + lo1) / 2, my = (la0 + la1) / 2;
     return (lon, lat) => [cx + (lon - mx) * K * sc, cy - (lat - my) * sc];
   }
@@ -328,14 +349,13 @@
     // the radio receivers: yellow rings, names to the left; solid while on, faint while off
     KIWIS.forEach((k, i) => {
       const [x, y] = at(k.lon, k.lat), lit = on.has('k' + i), st = streams.get('k' + i);
-      c.strokeStyle = lit ? 'rgb(255 214 90)' : 'rgb(255 214 90 / .4)'; c.lineWidth = 2 * dpr;
-      c.beginPath(); c.arc(x, y, 9 * dpr, 0, 2 * Math.PI); c.stroke();
-      c.beginPath(); c.arc(x, y, 15 * dpr, -0.6, 0.6); c.stroke(); c.beginPath(); c.arc(x, y, 15 * dpr, Math.PI - 0.6, Math.PI + 0.6); c.stroke();
+      c.fillStyle = lit ? 'rgb(255 214 90)' : 'rgb(255 214 90 / .5)';
+      c.beginPath(); c.arc(x, y, (lit ? 6 : 4) * dpr, 0, 2 * Math.PI); c.fill();
       const label = `${k.name.replace(' SDR', '')} radio${st ? '  ' + st.calls.join(' ') : ''}`;
       c.fillStyle = lit ? 'rgb(255 214 90)' : 'rgb(255 214 90 / .5)'; c.textAlign = 'right';
-      const tx = x - 22 * dpr, tw = c.measureText(label).width;
+      const tx = x - 12 * dpr, tw = c.measureText(label).width;
       c.fillText(label, tx, y); c.textAlign = 'left';
-      kiwiBox[i] = [tx - tw, y - 10 * dpr, tw + 40 * dpr, 20 * dpr];
+      kiwiBox[i] = [tx - tw, y - 10 * dpr, tw + 20 * dpr, 20 * dpr];
     });
     ORCAS.forEach((o, i) => {
       const [x, y] = at(o.lon, o.lat), lit = on.has('h' + i);
@@ -504,7 +524,7 @@
     title: 'where the band sits, 60 Hz to 8 kHz', onInput: (v) => { dimMap(); fxF = v / 100; fxSet(); } });
   function dimMap() {}   // the map is faint unless hovered (CSS), so a knob needs nothing more
   // the radio under the hydrophones, and under the grains while the granulator plays
-  function radioSet() { if (radioOut && ctx) radioOut.gain.setTargetAtTime(gran.on ? 0.25 : 0.8, ctx.currentTime, 0.2); }
+  function radioSet() { if (radioOut && ctx) radioOut.gain.setTargetAtTime(gran.on ? 0.15 : 0.6, ctx.currentTime, 0.2); }
   row.append(fxFK.el, fxWK.el, granK.el);
 
   const g2 = cv.getContext('2d', { alpha: false });
@@ -568,6 +588,8 @@
     desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a swarm, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live.',
     main: null, actions: [row], patch: pb.el, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
   });
+  // the one thing to know about the map, under the line
+  { const sub = document.querySelector('.prl-head p'); if (sub) { const h = document.createElement('p'); h.className = 'hy-hint'; h.textContent = 'Toggle stations on the map to play them separately or together.'; sub.after(h); } }
 
   Object.assign(window.__demo, {
     how: lay.setHow,
