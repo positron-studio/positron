@@ -815,7 +815,7 @@
       const x = sx * TW, k = Math.max(0, 1 - (now - flash[s].at) / 900);
       const wob = (y) => k * 5 * Math.sin((y - y0) / (y1 - y0) * Math.PI) * Math.sin(now / 18 + s);
       // a tapered shape rather than a stroke: full width at the bottom, a third of it at the top (thin and high up)
-      const wd = (y) => (2.8 + 1.6 * k) * (0.33 + 0.67 * (y - y0) / (y1 - y0)), N = 64, path = new Path2D();
+      const wd = (y) => (3.8 + 1.8 * k) * (0.38 + 0.62 * (y - y0) / (y1 - y0)), N = 64, path = new Path2D();
       for (let i = 0; i <= N; i++) { const y = y0 + (y1 - y0) * i / N; (i ? path.lineTo : path.moveTo).call(path, x + wob(y) - wd(y) / 2, y); }
       for (let i = N; i >= 0; i--) { const y = y0 + (y1 - y0) * i / N; path.lineTo(x + wob(y) + wd(y) / 2, y); }
       path.closePath();
