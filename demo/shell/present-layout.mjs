@@ -13,14 +13,14 @@ export const PAGES = ['/present/studio/', '/present/typist/', '/present/typists/
 // One volume for every slide: keys 1, 2 and 3 (3 is full), remembered across slides. Whatever a page connects to its
 // speakers goes through one gain per AudioContext, so every engine on every slide obeys it without being told.
 const VOLUMES = { 1: 0.06, 2: 0.25, 3: 1 };
-let volume = 3;
+let volume = 3, pageGain = 1;   // pageGain: a slide that is louder than the others turns itself down
 try { volume = +localStorage.getItem('prl-volume') || 3; } catch { /* no storage */ }
 const masters = new Set(), masterOf = new WeakMap();
 if (typeof AudioNode !== 'undefined' && !AudioNode.prototype.connect.prlVolume) {
   const connect = AudioNode.prototype.connect, disconnect = AudioNode.prototype.disconnect;
   const master = (dest) => {
     let m = masterOf.get(dest.context);
-    if (!m) { m = dest.context.createGain(); m.gain.value = VOLUMES[volume]; connect.call(m, dest); masterOf.set(dest.context, m); masters.add(m); }
+    if (!m) { m = dest.context.createGain(); m.gain.value = VOLUMES[volume] * pageGain; connect.call(m, dest); masterOf.set(dest.context, m); masters.add(m); }
     return m;
   };
   AudioNode.prototype.connect = function (dest, ...rest) {
@@ -35,7 +35,7 @@ if (typeof AudioNode !== 'undefined' && !AudioNode.prototype.connect.prlVolume) 
 function setVolume(v) {
   volume = v;
   try { localStorage.setItem('prl-volume', String(v)); } catch { /* no storage */ }
-  for (const m of masters) m.gain.setTargetAtTime(VOLUMES[v], m.context.currentTime, 0.08);
+  for (const m of masters) m.gain.setTargetAtTime(VOLUMES[v] * pageGain, m.context.currentTime, 0.08);
 }
 
 export const ROUNDTABLE = ['/present/positron/', '/present/hydro/', '/remote/dance/?layout=present'];
@@ -147,7 +147,7 @@ const CSS = `
  * while `moving()` says it moves; it keeps its last frame until `blank()` says to clear it. Answers `{ root, setHow, how, keys, go }`.
  */
 export function createPresentLayout({ title, sub = '', desc = '', main, line = null, patch = null, aspect = '4 / 3', extra = '0px',
-  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {}, pages = PAGES }) {
+  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {}, pages = PAGES, gain = 1 }) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   const volTag = el('div', 'prl-vol');
   document.body.append(volTag);
@@ -156,6 +156,7 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
     setVolume(+e.key);
     volTag.textContent = `volume ${e.key}`; volTag.classList.add('on'); clearTimeout(volTag.t); volTag.t = setTimeout(() => volTag.classList.remove('on'), 1200);
   });
+  pageGain = gain; setVolume(volume);
   document.title = String(title).replace(/\s*\n\s*/g, ' ');   // the tab reads as the slide does
   const eye = el('div', 'pos-hero-eye prl-eye');
   eye.append('POSITRON', el('b', '', '.'), 'STUDIO');
