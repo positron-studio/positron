@@ -3,6 +3,8 @@
 // /err-img exists because ERR thumbnails send no ACAO, so WebGL can display but not read them.
 // why: lessons/workers-view.md#header
 
+import { isKiwi, kiwi } from './kiwi.mjs';
+
 const UA = 'elektron-view/1.0 (+https://positron.studio; archive viewer prototype; contact kristjan.jansen@gmail.com)';
 
 const json = (obj, status = 200, extra = {}) =>
@@ -204,6 +206,9 @@ const routes = {
 
 export default {
   async fetch(request, env, ctx) {
+    // a websocket answer cannot be rebuilt by marked(), so the radio relay answers directly
+    const url = new URL(request.url);
+    if (isKiwi(url)) return kiwi(request, url, ctx);
     return marked(await routes.fetch(request, env, ctx));
   },
 };

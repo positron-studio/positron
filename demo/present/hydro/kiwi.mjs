@@ -6,13 +6,14 @@
  * @param {AudioContext} ctx
  * @param {AudioNode} out           where the voice plays
  * @param {object} o
- * @param {string} o.host           `21088.proxy2.kiwisdr.com:8073`
+ * @param {string} o.id             the receiver's number on the kiwisdr.com proxy, `21088`
  * @param {number} o.khz            the frequency to tune, in kHz
  * @param {(s:string, cls?:string)=>void} [o.log]
  */
-export function kiwiVoice(ctx, out, { host, khz, log = () => {} }) {
-  // the receivers speak plain ws on :8073 only, so an https page cannot reach them without a relay
-  const ws = new WebSocket(`ws://${host}/kiwi/${Date.now()}/SND`);
+export function kiwiVoice(ctx, out, { id, khz, log = () => {} }) {
+  const host = `${id}.proxy2.kiwisdr.com:8073`;
+  // the receivers speak plain ws on :8073 only: an http page goes direct, an https one through the site's relay
+  const ws = new WebSocket(location.protocol === 'https:' ? `wss://${location.host}/kiwi/${id}/${Date.now()}/SND` : `ws://${host}/kiwi/${Date.now()}/SND`);
   ws.binaryType = 'arraybuffer';
   const gain = ctx.createGain(); gain.gain.value = 1; gain.connect(out);
   let rate = 12000, acked = false, at = 0, alive = 0, closed = false, frames = 0, tuned = khz;

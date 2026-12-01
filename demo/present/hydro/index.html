@@ -67,8 +67,8 @@
   // AM radio from two public KiwiSDR receivers by the water (rx.linkfanel.net, 2026-12-01): each voice is one of a
   // receiver's listener slots, so three in all, opened only while that receiver is on and the page plays
   const KIWIS = [
-    { short: 'westseattle', name: 'West Seattle SDR', host: '21088.proxy2.kiwisdr.com:8073', lat: 47.56, lon: -122.39 },
-    { short: 'lynnwood', name: 'Lynnwood SDR', host: '21762.proxy2.kiwisdr.com:8073', lat: 47.85, lon: -122.31 },
+    { short: 'westseattle', name: 'West Seattle SDR', id: '21088', lat: 47.56, lon: -122.39 },
+    { short: 'lynnwood', name: 'Lynnwood SDR', id: '21762', lat: 47.85, lon: -122.31 },
   ];
   const RADIO = [{ kiwi: 0, khz: 1000, call: 'KOMO' }, { kiwi: 0, khz: 710, call: 'KIRO' }, { kiwi: 1, khz: 570, call: 'KVI' }];
   const ORCAS = [
@@ -217,7 +217,7 @@
     if (streams.has(id) || !playing) return;
     const i = +id.slice(1);
     if (id[0] === 'k') {
-      const k = KIWIS[i], voices = RADIO.filter((r) => r.kiwi === i).map((r) => Object.assign(kiwiVoice(ctx, radioBus, { host: k.host, khz: r.khz, log: d.log }), r));
+      const k = KIWIS[i], voices = RADIO.filter((r) => r.kiwi === i).map((r) => Object.assign(kiwiVoice(ctx, radioBus, { id: k.id, khz: r.khz, log: d.log }), r));
       const l = bay.link(`kiwi:${k.short}:audio-out`, 'web:ring:audio-in', [], { site: 'web', consent: true, via: 'websocket' });
       streams.set(id, { calls: voices.map((v) => v.call), close() { for (const v of voices) v.close(); if (l.ok) bay.unlink(l.id); } });
       pb.refresh(); drawMap(); return;
