@@ -10,6 +10,34 @@ import { createPresentKeys } from './present-keys.mjs';
 /** The presentation, in order: the arrows and the arrow keys walk it, round again at the ends. */
 export const PAGES = ['/present/studio/', '/present/typist/', '/present/typists/', '/present/pi/', '/present/newsreels/', '/present/floor/', '/present/radio/', '/present/huddersfield/'];
 /** The synth studies roundtable, 2026-12-01: a page's `pages` option; a stop may carry a query (the dance page's own present mode). */
+// One volume for every slide: keys 1, 2 and 3 (3 is full), remembered across slides. Whatever a page connects to its
+// speakers goes through one gain per AudioContext, so every engine on every slide obeys it without being told.
+const VOLUMES = { 1: 0.2, 2: 0.5, 3: 1 };
+let volume = 3;
+try { volume = +localStorage.getItem('prl-volume') || 3; } catch { /* no storage */ }
+const masters = new Set(), masterOf = new WeakMap();
+if (typeof AudioNode !== 'undefined' && !AudioNode.prototype.connect.prlVolume) {
+  const connect = AudioNode.prototype.connect, disconnect = AudioNode.prototype.disconnect;
+  const master = (dest) => {
+    let m = masterOf.get(dest.context);
+    if (!m) { m = dest.context.createGain(); m.gain.value = VOLUMES[volume]; connect.call(m, dest); masterOf.set(dest.context, m); masters.add(m); }
+    return m;
+  };
+  AudioNode.prototype.connect = function (dest, ...rest) {
+    if (dest instanceof AudioDestinationNode) { connect.call(this, master(dest), ...rest); return dest; }
+    return connect.call(this, dest, ...rest);
+  };
+  AudioNode.prototype.connect.prlVolume = true;
+  AudioNode.prototype.disconnect = function (dest, ...rest) {
+    return disconnect.call(this, dest instanceof AudioDestinationNode ? master(dest) : dest, ...rest);
+  };
+}
+function setVolume(v) {
+  volume = v;
+  try { localStorage.setItem('prl-volume', String(v)); } catch { /* no storage */ }
+  for (const m of masters) m.gain.setTargetAtTime(VOLUMES[v], m.context.currentTime, 0.08);
+}
+
 export const ROUNDTABLE = ['/present/positron/', '/present/hydro/', '/remote/dance/?layout=present'];
 
 const CSS = `
@@ -63,6 +91,8 @@ const CSS = `
   .prl-foot { grid-area: foot; position: relative; min-width: 0; }
   /* edge to edge: the panel and the patch's own scroller reach past the page margin, padded back by the same margin,
      so a wide patch scrolls from screen edge to screen edge while everything sits where it did */
+  .prl-vol { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); z-index: 200; padding: 8px 16px; border-radius: 4px; background: rgb(0 0 0 / .75); color: var(--fg); font: 600 14px var(--mono); letter-spacing: .12em; text-transform: uppercase; opacity: 0; transition: opacity .4s; pointer-events: none; }
+  .prl-vol.on { opacity: 1; transition: opacity .1s; }
   .prl-how { position: absolute; left: calc(-1 * var(--pr-m)); right: calc(-1 * var(--pr-m)); bottom: 0; padding-inline: var(--pr-m);; background: #000; }
   /* bay-view sets overflow-x inline, so only !important lets a wide patch scroll */
   .prl-how .lv { overflow-x: auto !important; }
@@ -119,6 +149,13 @@ const CSS = `
 export function createPresentLayout({ title, sub = '', desc = '', main, line = null, patch = null, aspect = '4 / 3', extra = '0px',
   banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {}, pages = PAGES }) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
+  const volTag = el('div', 'prl-vol');
+  document.body.append(volTag);
+  addEventListener('keydown', (e) => {
+    if (!(e.key in VOLUMES) || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, [contenteditable]')) return;
+    setVolume(+e.key);
+    volTag.textContent = `volume ${e.key}`; volTag.classList.add('on'); clearTimeout(volTag.t); volTag.t = setTimeout(() => volTag.classList.remove('on'), 1200);
+  });
   document.title = String(title).replace(/\s*\n\s*/g, ' ');   // the tab reads as the slide does
   const eye = el('div', 'pos-hero-eye prl-eye');
   eye.append('POSITRON', el('b', '', '.'), 'STUDIO');
