@@ -6,7 +6,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Seaside">
-<meta property="og:description" content="Seven underwater microphones and two shortwave radios between Seattle and Vancouver. Granulate them.">
+<meta property="og:description" content="Seven underwater microphones and a shortwave radio between Seattle and Vancouver. Granulate them.">
 <meta property="og:url" content="https://positron.studio/seaside/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -88,18 +88,16 @@
 
   const ORCA = 'https://audio-orcasound-net.s3.amazonaws.com';
   const HLS_JS = '/proto/flipper/hls.min.js';
-  // AM radio from two public KiwiSDR receivers by the water (rx.linkfanel.net, 2026-12-01): each voice is one of a
-  // receiver's listener slots, so three in all, opened only while that receiver is on and the page plays
+  // shortwave from a public KiwiSDR receiver by the water (rx.linkfanel.net, 2026-12-01): each voice is one of its
+  // listener slots, opened only while it is on and the page plays; West Seattle left when its signals went off air
   const KIWIS = [
-    { short: 'westseattle', name: 'West Seattle SDR', id: '21088', lat: 47.56, lon: -122.39 },
     { short: 'lynnwood', name: 'Lynnwood SDR', id: '21762', lat: 47.85, lon: -122.31 },
   ];
   // signals, not programmes, found on Lynnwood 2026-12-01 morning there by a waterfall scan and 5 s of each (rig: the
   // survey scripts): an aviation beacon keying its Morse name, keyed bursts, three steady data carriers, the WWV time
-  // station; anything that moved like speech or music was dropped. West Seattle's two were not checked on that receiver.
+  // station; anything that moved like speech or music was dropped.
   const RADIO = [
-    { kiwi: 1, khz: 381.9, call: 'beacon', mode: 'usb', morse: true }, { kiwi: 1, khz: 9334.7, call: 'Morse', mode: 'usb', morse: true }, { kiwi: 1, khz: 11129.2, call: 'data', mode: 'usb' }, { kiwi: 1, khz: 10000, call: 'WWV' },
-    { kiwi: 0, khz: 4161, call: 'data', mode: 'usb' }, { kiwi: 0, khz: 10609.1, call: 'carrier', mode: 'usb' },
+    { kiwi: 0, khz: 381.9, call: 'beacon', mode: 'usb', morse: true }, { kiwi: 0, khz: 9334.7, call: 'Morse', mode: 'usb', morse: true }, { kiwi: 0, khz: 11129.2, call: 'data', mode: 'usb' }, { kiwi: 0, khz: 10000, call: 'WWV' },
   ];
   const ORCAS = [
     { short: 'Townsend', name: 'Port Townsend', node: 'rpi_port_townsend', lat: 48.1357, lon: -122.7606 },
@@ -662,7 +660,7 @@
   }, true);
   const lay = createPresentLayout({
     title: 'Seaside',
-    sub: 'Underwater microphones and shortwave radios on the coast between Seattle and Vancouver, granulated live.',
+    sub: 'Underwater microphones and a shortwave radio on the coast between Seattle and Vancouver, granulated live.',
     desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a swarm, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live. The lighthouses blink in their charted rhythms, from OpenStreetMap, over Natural Earth land.',
     main: null, actions: [row], patch: pb.el, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
   });
