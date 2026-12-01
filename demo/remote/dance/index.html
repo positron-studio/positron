@@ -21,6 +21,10 @@
   .prl-main.dn-port:has(> .dn-tube) { align-items: start; }
   /* Rack's window, under the slide's controls */
   .dn-rackshot { display: block; width: 125%; max-width: calc(100vw - 32px); margin-top: 56px; object-fit: contain; background: #000; border-radius: 4px; }
+  /* the slide's buttons large: one height for all, the eye a square */
+  .prl .prl-acts button { height: 60px; font-size: 17px; padding: 0 24px; }
+  .prl .prl-acts button.pos-icobtn { width: 60px; padding: 0; }
+  .prl .prl-acts button svg { width: 24px; height: 24px; }
   /* the slide's title is the experiment's number, dim */
   .prl .prl-head h1 { color: var(--dim2); }
 </style>

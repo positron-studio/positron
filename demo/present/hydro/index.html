@@ -331,17 +331,19 @@
     const steps = Math.round(up * gran.pitch * PENTA.length), o = Math.floor(steps / PENTA.length), i = ((steps % PENTA.length) + PENTA.length) % PENTA.length;
     return 12 * o + PENTA[i];
   }
-  function grain(at = Math.random(), semi = 0, place = Math.random() * 1.6 - 0.8, band = 0, size = gran.size) {
+  function grain(at = Math.random(), semi = 0, place = Math.random() * 1.6 - 0.8, band = 0, size = gran.size, { rev = false, glide = 0, level = 1 } = {}) {
     const sr = ctx.sampleRate, n = Math.max(64, Math.round(sr * size / 1000));
     const back = Math.round(at * Math.min(ringFilled - n, gran.reach * sr)) + n;
     const from = (ringAt - back + ring.length * 2) % ring.length;
     const buf = ctx.createBuffer(1, n, sr), out = buf.getChannelData(0);
-    for (let k = 0; k < n; k++) out[k] = ring[(from + k) % ring.length] * 0.5 * (1 - Math.cos((2 * Math.PI * k) / (n - 1)));
-    const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 2 ** (semi / 12);
+    for (let k = 0; k < n; k++) out[rev ? n - 1 - k : k] = ring[(from + k) % ring.length] * 0.5 * (1 - Math.cos((2 * Math.PI * k) / (n - 1)));
+    const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 2 ** ((semi + glide) / 12);
+    if (glide) src.playbackRate.linearRampToValueAtTime(2 ** (semi / 12), ctx.currentTime + n / sr * 0.7);   // a tape slur onto the note
     const pan = ctx.createStereoPanner(); pan.pan.value = place;
     const g = ctx.createGain(); g.gain.value = 0.55;
     let head = src;
-    if (band) { const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = band; bp.Q.value = 1.4; src.connect(bp); head = bp; g.gain.value = 1.1; }
+    g.gain.value *= level;
+    if (band) { const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = band; bp.Q.value = 1.4; src.connect(bp); head = bp; g.gain.value = 1.1 * level; }
     head.connect(g).connect(pan).connect(wet); src.start();
     marks++;
   }
@@ -353,6 +355,7 @@
   // four players across the stereo field, each with a rhythm (k of 16), a register, a home band drifting on a slow sine
   // of its own period, and a speed of travel through the last seconds; moods every 15 to 25 s set how many play, how
   // long their grains are and how fast (MEM's players and moods, demo/shell/mem.mjs)
+  const CHORDS = [[0, 3, 7, 10], [-4, 0, 3, 7], [3, 7, 10, 14], [-2, 2, 5, 9]];
   const PLAYERS = [
     { pan: -0.75, k: 3, rot: 0, oct: -12, band: 220, period: 41, speed: 0.07, at: Math.random() },
     { pan: -0.25, k: 5, rot: 3, oct: 0, band: 520, period: 29, speed: 0.13, at: Math.random() },
@@ -379,19 +382,27 @@
       const step = Math.floor(Date.now() / STEP_MS());
       if (step === lastStep) return;
       lastStep = step;
-      const i = step % 16, t = now / 1000, ARP = [0, 3, 7, 10, 12, 10, 7, 3];
+      // the four players are the voices of a chord that moves every two bars (Am7, Fmaj7, Cmaj7, G6); each walks the
+      // chord's tones in its own register. Turned low, long held grains make the chord a pad under sparse hits; turned up
+      // the pad thins and the hits multiply. A quarter of the grains play backwards, a fifth slur onto their note.
+      const i = step % 16, t = now / 1000, bar = Math.floor(step / 32) % CHORDS.length, ch = CHORDS[bar], m = mood.m ?? 0.4;
+      const tones = [...ch, ...ch.map((x) => x + 12)];
+      const c = mood.c || 0;
       PLAYERS.slice(0, mood.players).forEach((p, v) => {
         // each player travels through the last seconds at its own speed and plays its own rhythm and register
         p.at = (p.at + p.speed * mood.pace * STEP_MS() / 1000 / gran.reach) % 1;
-        const c = mood.c || 0;
+        const band = p.band * 2 ** (1.2 * Math.sin(2 * Math.PI * t / p.period + v));   // its home band, drifting slowly
+        // the pad: on each beat, a long grain on this voice's chord tone, louder the lower the knob
+        if (i % 4 === 0 && Math.random() < 0.9 - 0.7 * m)
+          grain(Math.random(), ch[v % ch.length] + Math.min(0, p.oct), p.pan * 0.6, band * 0.7, 900 + 700 * Math.random(), { level: 0.55 * (1 - m * 0.7), rev: Math.random() < 0.3 });
         if (!euclid(p.k, 16, (i + p.rot) % 16) && Math.random() >= c * 0.35) return;
         if (mood.pace < 1 && (step % Math.round(1 / mood.pace)) !== 0) return;
-        const band = p.band * 2 ** (1.2 * Math.sin(2 * Math.PI * t / p.period + v));   // its home band, drifting slowly
-        grain(p.at, ARP[(i + v * 2) % ARP.length] + p.oct, p.pan, band, mood.size);
+        const note = tones[(i + v * 3) % tones.length] + p.oct;
+        grain(p.at, note, p.pan, band, mood.size, { rev: Math.random() < 0.25, glide: Math.random() < 0.2 ? (Math.random() < 0.5 ? -2 : 1) : 0, level: i === 0 ? 1.35 : (i % 4 === 0 ? 1.1 : 0.85) });
         if (c && Math.random() < c * 0.6) {
           const n = 2 + Math.floor(Math.random() * 3), leap = [12, -12, 24, 7, 19][Math.floor(Math.random() * 5)];
-          for (let r = 1; r < n; r++) setTimeout(() => grain(Math.random(), ARP[(i + v * 2 + r) % ARP.length] + p.oct + (Math.random() < c ? leap : 0),
-            Math.random() * 2 - 1, band * 2 ** (Math.random() * 2 * c - c), mood.size * 0.6), r * STEP_MS() / n);
+          for (let r = 1; r < n; r++) setTimeout(() => grain(Math.random(), tones[(i + v * 3 + r) % tones.length] + p.oct + (Math.random() < c ? leap : 0),
+            Math.random() * 2 - 1, band * 2 ** (Math.random() * 2 * c - c), mood.size * 0.6, { rev: Math.random() < 0.4 }), r * STEP_MS() / n);
         }
       });
       return;
@@ -412,7 +423,7 @@
   // the granulator is one macro knob: 0 is off, turning up goes from a slow sparse drone (two players, long grains,
   // half pace) to a swarm (four players, short grains, double pace); past half, c grows to 1: off-grid hits, ratchets
   // of two to four grains, octave and fifth leaps, flung across the stereo field
-  const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, c: Math.max(0, (m - 0.5) / 0.5) });
+  const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, m, c: Math.max(0, (m - 0.5) / 0.5) });
   const granK = createKnob({ label: 'granulator', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'off at 0, sparse and slow up to a fast swarm',
     onInput: (v) => { gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); } });
   // with the granulator on, the live hydrophone drops to a trace under the grains
