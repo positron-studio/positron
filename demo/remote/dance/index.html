@@ -25,9 +25,6 @@
   .dn-rackshot { display: block; width: 125%; max-width: calc(100vw - 32px); margin-top: 56px; object-fit: contain; background: #000; border-radius: 4px; }
   .dn-rackshot { cursor: zoom-in; }
   .dn-rackshot.dn-full { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; margin: 0; border-radius: 0; z-index: 100; cursor: zoom-out; }
-  /* the title slide's USB camera behind the slide, dimmer here so the tube stays the picture */
-  .dn-bgcam { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 10; object-fit: cover; background: #000; filter: brightness(.22) saturate(.7); transition: filter 1.2s; pointer-events: none; }
-  body.prl-open .dn-bgcam { filter: brightness(.08); }
   /* the slide's title is the experiment's number, dim */
   .prl .prl-head h1 { color: var(--dim2); }
 </style>
@@ -1000,22 +997,6 @@
       a.style.cssText = 'color:inherit;text-decoration:underline;text-underline-offset:.18em';
       subP.replaceChildren('From ', a, ' to the banks of Daugava.');
     }
-    // behind the slide, the USB camera as on the title slide (?cam=<part of its name> picks another)
-    const bgcam = Object.assign(document.createElement('video'), { className: 'dn-bgcam', muted: true, playsInline: true, autoplay: true });
-    document.body.prepend(bgcam);
-    (async () => {
-      try {
-        let st = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        const want = q.get('cam'), vids = (await navigator.mediaDevices.enumerateDevices()).filter((v) => v.kind === 'videoinput');
-        const pick = want ? vids.find((v) => v.label.toLowerCase().includes(want.toLowerCase())) : vids.find((v) => !/facetime|built-in|desk view|iphone|continuity|virtual/i.test(v.label));
-        if (pick && pick.deviceId !== st.getVideoTracks()[0].getSettings().deviceId) {
-          st.getTracks().forEach((t) => t.stop());
-          st = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: pick.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-        }
-        bgcam.srcObject = st;
-        addEventListener('pagehide', () => st.getTracks().forEach((t) => t.stop()));
-      } catch (e) { d.log('no background camera: ' + e.message); }
-    })();
     window.__demo.how = lay.setHow;
   } else d.stack.add(top, panel.el, takeBlock, row, pb.el);
   draw(); face();
