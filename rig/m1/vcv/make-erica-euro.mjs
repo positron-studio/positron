@@ -46,7 +46,7 @@ console.log(`cv-erica-euro.vcv: ${p.modules.length} modules, ${p.cables.length} 
 // (as make-music.mjs uses it). Mixer: inputs 0.., output 0, param 0 level.
 {
   const m = JSON.parse(JSON.stringify(p));
-  m.modules.find((x) => x.id === 31).params = P({ 0: adsr(400), 1: adsr(800), 2: 1, 3: adsr(3000), 5: 0, 7: 0 });
+  m.modules.find((x) => x.id === 31).params = P({ 0: adsr(25), 1: adsr(600), 2: 0.9, 3: adsr(1200), 5: 0, 7: 0 })   /* in fast (25 ms), out in 1.2 s */;
   // the filter is played: finger height (CC 22 with 54) on cutoff, gathering (CC 20 with 52) on resonance and drive.
   // VCF inputs 0 FREQ, 1 RES, 2 DRIVE; params 0 FREQ, 2 RES, 3 FREQ CV, 4 DRIVE, 5 RES CV, 6 DRIVE CV
   m.modules.find((x) => x.id === 32).params = P({ 0: 0.3, 2: 0.15, 3: 1, 4: 0.25, 5: 0.75, 6: 1 });

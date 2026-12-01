@@ -19,9 +19,14 @@
   .hy-row:has(.pos-knob) { flex-wrap: nowrap; align-items: center; }
   .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
   .prl .prl-head h1 { font-size: clamp(30px, 3.4vw, 46px); }
-  .hy-stage { display: flex; flex-direction: column; gap: 16px; }
+  .hy-stage { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
+  /* the keys and their bar one panel, as wide as the keys */
+  .hy-stage .pos-glue { width: fit-content; max-width: 100%; overflow-x: auto; }
+  /* a phone: the map takes the lower part of the screen, under the words */
+  @media (max-width: 760px) { .hy-map { top: 42vh; width: 100vw; height: 58vh; } }
+  .hy-stage .kbd { background: transparent; }
   /* the spectrogram is the slide's ground, the whole viewport, as /present/huddersfield/'s; dimmed under How it works */
-  .hy-wave { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 10; margin: 0; display: block; background: rgb(26 30 56); transition: filter 1.2s; }
+  .hy-wave { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 10; margin: 0; display: block; background: rgb(26 30 56); transition: filter 1.2s; filter: brightness(.5); }
   body.prl-open .hy-wave { filter: brightness(.12); }
   /* the map (the arunadal talk's drift map, Natural Earth) over the spectrogram and under the words: the picked
      hydrophone glows, a click near one picks it */
@@ -38,6 +43,7 @@
 <script type="module">
   // A slide: one Orcasound hydrophone into an 8 s ring buffer; the keys replay its last 1.5 s at their pitch, a granulator grains it.
   // Nothing is fetched until play is pressed: the press is the consent to open somebody else's server.
+  import { icon } from '/shell/icons.mjs';
   import { mount } from '/shell/shell.mjs';
   import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
   import { createPatchbay, useMediumColours } from '/shell/patchbay.mjs';
@@ -45,9 +51,10 @@
   import { createChoice } from '/shell/choice.mjs';
   import { createToggle } from '/shell/toggle.mjs';
   import { createKnob } from '/shell/knob.mjs';
-  import { createDriftMap } from './map/heatmap.js';
-  import { createIconButton } from '/shell/icon-button.mjs';
   import { createKeyboard } from '/shell/keyboard.mjs';
+  import { createBar, barButton } from '/shell/bar.mjs';
+  import { createGlue } from '/shell/glue.mjs';
+  import { createIconButton, setIcon } from '/shell/icon-button.mjs';
 
   const d = mount({ name: 'Hydrophones, played live', what: '', readout: null, showLog: false, chrome: false });
 
@@ -73,22 +80,21 @@
   // the map shows the hydrophone the selector picked
   const N = (id, kind, label, place = 'browser') => bay.addNode({ id, kind, label, place });
   const PT = (id, dir, medium) => bay.addPort({ id, label: id.split(':')[2], dir, medium });
-  N('orca:hydrophone', 'external', 'Orcasound hydrophone', 'orca');
+  for (const o of ORCAS) N(`orca:${o.short.toLowerCase()}`, 'external', o.name, 'orca');
+  N('web:keys', 'device', 'keyboard, a chord a key');
+  N('web:sampler', 'engine', 'sampler, the last 1.5 s');
   N('web:selector', 'device', 'hydrophone selector and map');
+  N('web:map', 'screen', 'Salish Sea map');
+  PT('web:map:value-in', 'in', 'value');
   N('web:ring', 'engine', 'ring buffer, the last 8 s');
-  N('web:keys', 'device', 'keyboard');
-  N('web:sampler', 'engine', 'sampler, a key replays 1.5 s at its pitch');
-  N('web:knobs', 'device', 'density, size, reach, pitch, tempo, rhythm');
-  N('web:granulator', 'engine', 'granulator, on the scale, on the beat');
+  N('web:granulator', 'engine', 'granulator, the keys\' chord, on the beat');
   N('web:delay', 'engine', 'feedback delay');
   N('web:spectrogram', 'screen', 'spectrogram');
   N('web:speaker', 'endpoint', 'speaker');
-  PT('orca:hydrophone:audio-out', 'out', 'audio'); PT('web:selector:value-out', 'out', 'value');
+  for (const o of ORCAS) PT(`orca:${o.short.toLowerCase()}:audio-out`, 'out', 'audio');
+  PT('web:keys:midi-out', 'out', 'midi'); PT('web:sampler:audio-in', 'in', 'audio'); PT('web:sampler:midi-in', 'in', 'midi'); PT('web:sampler:audio-out', 'out', 'audio'); PT('web:selector:value-out', 'out', 'value');
   PT('web:ring:audio-in', 'in', 'audio'); PT('web:ring:value-in', 'in', 'value'); PT('web:ring:audio-out', 'out', 'audio');
-  PT('web:keys:midi-out', 'out', 'midi');
-  PT('web:sampler:audio-in', 'in', 'audio'); PT('web:sampler:midi-in', 'in', 'midi'); PT('web:sampler:audio-out', 'out', 'audio');
-  PT('web:knobs:value-out', 'out', 'value');
-  PT('web:granulator:audio-in', 'in', 'audio'); PT('web:granulator:value-in', 'in', 'value'); PT('web:granulator:midi-in', 'in', 'midi'); PT('web:granulator:audio-out', 'out', 'audio');
+  PT('web:granulator:audio-in', 'in', 'audio'); PT('web:granulator:midi-in', 'in', 'midi'); PT('web:granulator:audio-out', 'out', 'audio');
   PT('web:delay:audio-in', 'in', 'audio'); PT('web:delay:audio-out', 'out', 'audio');
   PT('web:spectrogram:audio-in', 'in', 'audio');
   PT('web:speaker:audio-in', 'in', 'audio');
@@ -97,14 +103,14 @@
   function linkUp() {
     if (linkIds.length) return;
     for (const [a, b, o] of [
-      ['orca:hydrophone:audio-out', 'web:ring:audio-in', { site: 'web', consent: true, via: 'https' }],
-      ['web:selector:value-out', 'web:ring:value-in', { site: 'web' }],
+      [`orca:${ORCAS[choice.get()].short.toLowerCase()}:audio-out`, 'web:ring:audio-in', { site: 'web', consent: true, via: 'https' }],
       ['web:ring:audio-out', 'web:sampler:audio-in', { site: 'web' }],
-      ['web:ring:audio-out', 'web:granulator:audio-in', { site: 'web' }],
       ['web:keys:midi-out', 'web:sampler:midi-in', { site: 'web' }],
       ['web:keys:midi-out', 'web:granulator:midi-in', { site: 'web' }],
-      ['web:knobs:value-out', 'web:granulator:value-in', { site: 'web' }],
       ['web:sampler:audio-out', 'web:delay:audio-in', { site: 'web' }],
+      ['web:selector:value-out', 'web:ring:value-in', { site: 'web' }],
+      ['web:selector:value-out', 'web:map:value-in', { site: 'web' }],
+      ['web:ring:audio-out', 'web:granulator:audio-in', { site: 'web' }],
       ['web:granulator:audio-out', 'web:delay:audio-in', { site: 'web' }],
       ['web:delay:audio-out', 'web:speaker:audio-in', { site: 'web' }],
       ['web:delay:audio-out', 'web:spectrogram:audio-in', { site: 'web' }],
@@ -220,7 +226,7 @@
     audio.pause(); audio.removeAttribute('src'); audio.load();
     if (playing) d.log(`closed ${playing.name}`);
     playing = null; sounding = false;
-    playBtn.set('play', 'play'); playBtn.pressed(false);
+    playBtn.set('play', 'start'); playBtn.pressed(false);
     linkDown();
   }
 
@@ -255,26 +261,64 @@
 
   // ── controls ──
   const choice = createChoice({ options: ORCAS.map((o, i) => [o.short, i]), at: 3,
-    title: (i) => ORCAS[i].name, onPick: (i) => { place(i); if (playing) start(); } });
+    title: (i) => ORCAS[i].name, onPick: (i) => { place(i); if (playing) { linkDown(); start(); } } });
   const mapCv = document.createElement('canvas'); mapCv.className = 'hy-map';
   document.body.append(mapCv);
-  const map = createDriftMap(mapCv, { theme: 'dark', backdrop: 0, labels: true, minKm: 5 });
-  const place = (i) => { const o = ORCAS[i]; map.show([{ lat: o.lat, lon: o.lon, w: 1, r: 6, name: o.name }], { asked: { lat: o.lat, lon: o.lon, label: o.name } }); };
-  setTimeout(() => place(3), 300);
+  // the Salish Sea at Natural Earth 1:10m (map/salish.json, cut from world-atlas), the six hydrophones as points
+  let coast = null, picked = 3;
+  const labelBox = [];
+  fetch('/present/hydro/map/salish.json').then((r) => r.json()).then((j) => { coast = j; drawMap(); }).catch(() => {});
+  const K = Math.cos(48.3 * Math.PI / 180);
+  function frame() {
+    const W = mapCv.width, H = mapCv.height, [lo0, lo1] = [-125.6, -121.2], [la0, la1] = [46.9, 49.7];
+    const sc = Math.min(W * 0.84 / ((lo1 - lo0) * K), H * 0.84 / (la1 - la0)), cx = W / 2, cy = H / 2, mx = (lo0 + lo1) / 2, my = (la0 + la1) / 2;
+    return (lon, lat) => [cx + (lon - mx) * K * sc, cy - (lat - my) * sc];
+  }
+  function drawMap() {
+    const dpr = devicePixelRatio || 1, r = mapCv.getBoundingClientRect();
+    mapCv.width = Math.round(r.width * dpr); mapCv.height = Math.round(r.height * dpr);
+    const c = mapCv.getContext('2d'), at = frame();
+    c.clearRect(0, 0, mapCv.width, mapCv.height);
+    if (coast) {
+      c.strokeStyle = 'rgb(220 230 255 / .6)'; c.lineWidth = 1.3 * dpr; c.lineJoin = 'round';
+      for (const l of coast.lines) { c.beginPath(); for (let i = 0; i < l.length; i += 2) { const [x, y] = at(l[i], l[i + 1]); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
+    }
+    c.font = `${13 * dpr}px JetBrains Mono, monospace`; c.textBaseline = 'middle';
+    ORCAS.forEach((o, i) => {
+      const [x, y] = at(o.lon, o.lat), on = i === picked;
+      if (on) { const g = c.createRadialGradient(x, y, 0, x, y, 40 * dpr); g.addColorStop(0, 'rgb(150 190 255 / .55)'); g.addColorStop(1, 'rgb(150 190 255 / 0)'); c.fillStyle = g; c.fillRect(x - 40 * dpr, y - 40 * dpr, 80 * dpr, 80 * dpr); }
+      c.fillStyle = on ? '#fff' : 'rgb(200 215 255 / .85)';
+      c.beginPath(); c.arc(x, y, (on ? 6 : 4) * dpr, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = on ? '#fff' : 'rgb(200 215 255 / .7)';
+      // Andrews Bay sits beside Orcasound Lab: its name goes to the left
+      const left = o.short === 'Andrews'; c.textAlign = left ? 'right' : 'left';
+      const tx = x + (left ? -12 : 12) * dpr, ty = y + (left ? 8 * dpr : 0), tw = c.measureText(o.name).width;
+      c.fillText(o.name, tx, ty);
+      labelBox[i] = [left ? tx - tw : tx, ty - 10 * dpr, tw, 20 * dpr];
+      c.textAlign = 'left';
+    });
+  }
+  const place = (i) => { picked = i; drawMap(); };
+  addEventListener('resize', drawMap);
+  setTimeout(() => place(3), 0);
   mapCv.addEventListener('click', (e) => {
-    const r = mapCv.getBoundingClientRect(), k = mapCv.width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+    const r = mapCv.getBoundingClientRect(), k = mapCv.width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k, at = frame();
+    const hit = labelBox.findIndex((b) => b && x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3]);
+    if (hit >= 0) { choice.set(hit); return; }
     let best = -1, bd = Infinity;
-    ORCAS.forEach((o, i) => { const [px, py] = map.project(o.lat, o.lon); const dd = Math.hypot(px - x, py - y); if (dd < bd) { bd = dd; best = i; } });
-    if (best >= 0 && bd < 80 * k) choice.set(best);
+    ORCAS.forEach((o, i) => { const [px, py] = at(o.lon, o.lat); const dd = Math.hypot(px - x, py - y); if (dd < bd) { bd = dd; best = i; } });
+    if (best >= 0 && bd < 70 * k) choice.set(best);
   });
-  const playBtn = createIconButton({ icon: 'play', label: 'play', pressed: false, onPress: () => (playing ? stop() : start()) });
-  playBtn.el.classList.add('pos-lg');
+  // a word, start or stop, at the kit's size
+  const playBtn = { el: (() => { const b = document.createElement('button'); b.type = 'button'; b.className = 'dn-word'; b.style.cssText = 'display:inline-flex;align-items:center;gap:8px'; b.append(icon('play'), 'start'); return b; })(),
+    set(_i, l) { const on = l === 'stop'; this.el.replaceChildren(icon(on ? 'stop' : 'play'), on ? 'stop' : 'start'); }, pressed() {} };
+  playBtn.el.onclick = () => (playing ? stop() : start());
   const row = document.createElement('div'); row.className = 'hy-row';
   // the granulator, played by four knobs: density (grains a second), size (each grain's length), reach (how far back in
   // the last 8 s grains are taken from) and pitch (how many octaves either side a grain may land); Hann shaped, spread
   // across the stereo field, through the keys' delay
-  let marks = 0;   // grains since the last frame, each drawn once as a white line at the newest edge
-  const gran = { on: false, rhythm: true, density: 40, size: 140, reach: 6, pitch: 1, bpm: 120, root: 0, due: 0 };
+  let marks = 0, loopMarks = 0;   // grains since the last frame, each drawn once as a white line at the newest edge
+  const gran = { on: false, rhythm: true, density: 48, size: 220, reach: 6, pitch: 1, bpm: 110, root: 0, chord: [0, 3, 7], due: 0 };
   const granT = createToggle({ label: 'granulator', checked: false, title: 'grains from the last seconds of the hydrophone', onChange: (on) => { gran.on = on; } });
   const knob = (label, key, min, max, step, unit, title) => createKnob({ label, min, max, step, value: gran[key], unit, title, onInput: (v) => { gran[key] = v; } });
   const knobs = [knob('density', 'density', 2, 80, 1, '/s', 'grains a second'), knob('size', 'size', 20, 500, 5, 'ms', 'each grain'),
@@ -291,7 +335,7 @@
     const from = (ringAt - back + ring.length * 2) % ring.length;
     const buf = ctx.createBuffer(1, n, sr), out = buf.getChannelData(0);
     for (let k = 0; k < n; k++) out[k] = ring[(from + k) % ring.length] * 0.5 * (1 - Math.cos((2 * Math.PI * k) / (n - 1)));
-    const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 2 ** ((gran.root + degree(up)) / 12);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 2 ** ((gran.chord[Math.floor(Math.abs(up) * 97) % gran.chord.length] + (up < -0.5 ? -12 : up > 0.6 ? 12 : 0)) / 12);
     const pan = ctx.createStereoPanner(); pan.pan.value = Math.random() * 1.6 - 0.8;
     const g = ctx.createGain(); g.gain.value = Math.min(0.8, 4 / Math.sqrt(gran.density));
     src.connect(g).connect(pan).connect(wet); src.start();
@@ -318,8 +362,9 @@
   }, 5);
   const rhyT = createToggle({ label: 'rhythm', checked: true, title: 'grains on a 16th grid at 120 BPM, or free', onChange: (on) => { gran.rhythm = on; } });
   const knobRow = document.createElement('div'); knobRow.className = 'hy-row';
-  knobRow.append(granT.el, rhyT.el, ...knobs.map((k) => k.el));
-  row.append(choice.el, playBtn.el);
+  knobRow.append(granT.el);
+  // the stations are picked on the map (the choice stays, unseen, as the one place the pick lives)
+  row.append(playBtn.el);
 
   // ── the picture: a spectrogram scrolling left, newest on the right, low at the bottom, in the dance page's blues;
   // a key marks where its slice starts. The kit keyboard under it plays the slice at each key's pitch. ──
@@ -327,7 +372,47 @@
   addEventListener('resize', () => { cv.width = innerWidth; cv.height = innerHeight; g2.fillStyle = 'rgb(26 30 56)'; g2.fillRect(0, 0, cv.width, cv.height); });
   document.body.append(cv);
   const stage = document.createElement('div'); stage.className = 'hy-stage';
-  const kb = createKeyboard(stage, { base: 48, onDown: (note) => { gran.root = note - 60; fire(note); }, chord: false, pad: false });
+  // a chord a key; rec records the chords played, play plays the take, loop repeats it in the background (a looped
+  // chord draws a yellow line on the spectrogram)
+  function chord(note, looped = false) {
+    gran.chord = [note - 60, note - 57, note - 53];
+    const tones = [note, note + 3, note + 7], who = looped ? 'loop' : 'self';
+    for (const n of tones) fire(n);
+    if (looped) { loopMarks++; tk.played = (tk.played || 0) + 1; }
+    // the keys light the chord they sound, live and looped, for about a third of a second
+    for (const n of tones) { kb?.lightNote(n, true, who); setTimeout(() => kb?.lightNote(n, false, who), 350); }
+  }
+  const tk = { rec: false, t0: 0, events: [], len: 0, playing: false, loop: true, start: 0, idx: 0 };
+  const kbHost = document.createElement('div');
+  const kb = createKeyboard(kbHost, { base: 48, chord: false, pad: false, onDown: (note) => {
+    chord(note);
+    if (tk.rec) tk.events.push({ t: performance.now() - tk.t0, note });
+  } });
+  const recB = barButton({ icon: 'record', aria: 'record a take', title: 'record the chords you play', onPress: () => {
+    recB.classList.toggle('on', !tk.rec); recB.setAttribute('aria-pressed', String(!tk.rec));
+    if (!tk.rec) { tk.rec = true; tk.t0 = performance.now(); tk.events = []; tk.playing = false; setIcon(recB, 'stop', 'stop recording'); playB.classList.remove('on'); return; }
+    tk.rec = false; tk.len = Math.max(500, performance.now() - tk.t0); setIcon(recB, 'record', 'record a take');
+    if (tk.events.length) { tk.playing = true; tk.start = performance.now(); tk.idx = 0; setIcon(playB, 'pause', 'stop the take'); }
+  } });
+  const playB = barButton({ icon: 'play', aria: 'play the take', title: 'play the take', onPress: () => {
+    if (!tk.events.length) return;
+    tk.playing = !tk.playing; tk.start = performance.now(); tk.idx = 0;
+    setIcon(playB, tk.playing ? 'pause' : 'play', tk.playing ? 'stop the take' : 'play the take');
+  } });
+  const loopB = barButton({ icon: 'loop', aria: 'loop the take', title: 'loop the take', onPress: () => {
+    tk.loop = !tk.loop; loopB.classList.toggle('on', tk.loop); loopB.setAttribute('aria-pressed', String(tk.loop));
+  } });
+  loopB.classList.add('on'); loopB.setAttribute('aria-pressed', 'true');
+  setInterval(() => {
+    if (!tk.playing || !tk.events.length) return;
+    const pos = performance.now() - tk.start;
+    while (tk.idx < tk.events.length && tk.events[tk.idx].t <= pos) chord(tk.events[tk.idx++].note, true);
+    if (pos >= tk.len) {
+      if (tk.loop) { tk.start += tk.len; tk.idx = 0; } else { tk.playing = false; setIcon(playB, 'play', 'play the take'); }
+    }
+  }, 5);
+  const kbBar = createBar({ start: [playB, recB, loopB] });
+  stage.append(createGlue(kbBar.el, kb.el));
   const g2 = cv.getContext('2d', { alpha: false });
   const TONE = [[20, 23, 44], [52, 64, 120], [120, 140, 200], [190, 205, 245]];
   const ink = (v) => { const t = Math.min(1, v) * (TONE.length - 1), i = Math.min(TONE.length - 2, Math.floor(t)), k = t - i; return TONE[i].map((c, j) => Math.round(c + (TONE[i + 1][j] - c) * k)); };
@@ -354,22 +439,41 @@
       for (let m = 0; m < Math.min(marks, 4); m++) g2.fillRect(W - PX + m % PX, 0, 1, H);
       marks = 0;
     }
+    if (loopMarks) { g2.fillStyle = 'rgb(255 210 60 / .9)'; g2.fillRect(W - PX, 0, PX, H); loopMarks = 0; }
     lastT = now;
   }
   requestAnimationFrame(draw);
 
   setInterval(() => { if (lay.how()) pb.refresh?.(); }, 200);
+  function fadeThen(go) {
+    if (!ctx) return go();
+    const t = ctx.currentTime;
+    for (const g of [monitor, wet]) { if (!g) continue; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.6); }
+    setTimeout(go, 650);
+  }
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.target.closest?.('input, textarea, select')) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    fadeThen(() => lay.go(e.key === 'ArrowRight' ? 1 : -1));
+  }, true);
+  addEventListener('click', (e) => {
+    const b = e.target.closest?.('button[aria-label="previous"], button[aria-label="next"]');
+    if (!b) return;
+    e.stopImmediatePropagation(); e.preventDefault();
+    fadeThen(() => lay.go(b.getAttribute('aria-label') === 'next' ? 1 : -1));
+  }, true);
   const lay = createPresentLayout({
     title: 'Experiment #1',
     sub: 'Underwater granulation from the coasts of Puget Sound to the San Juan Islands of the Salish Sea.',
-    desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:keys play web:sampler and set the granulator\'s key; web:knobs play web:granulator, on a minor pentatonic scale and on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live.',
+    desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:keys play a minor chord a key on web:sampler and give web:granulator its notes, on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live.',
     main: null, line: stage, actions: [row, knobRow], patch: pb.el, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
   });
 
   Object.assign(window.__demo, {
     how: lay.setHow,
     hydro: { playing: () => playing?.name ?? null, filled: () => (ctx ? ringFilled / ctx.sampleRate : 0), heard: () => heardSignal,
-      fired: () => fired, links: () => linkIds.length, fire, start, stop },
+      fired: () => fired, take: () => ({ rec: tk.rec, events: tk.events.length, len: Math.round(tk.len), playing: tk.playing, loop: tk.loop, played: tk.played || 0 }), links: () => linkIds.length, fire, start, stop },
   });
   d.ready();
 </script>

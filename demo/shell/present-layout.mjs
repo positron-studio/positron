@@ -10,7 +10,7 @@ import { createPresentKeys } from './present-keys.mjs';
 /** The presentation, in order: the arrows and the arrow keys walk it, round again at the ends. */
 export const PAGES = ['/present/studio/', '/present/typist/', '/present/typists/', '/present/pi/', '/present/newsreels/', '/present/floor/', '/present/radio/', '/present/huddersfield/'];
 /** The synth studies roundtable, 2026-12-01: a page's `pages` option; a stop may carry a query (the dance page's own present mode). */
-export const ROUNDTABLE = ['/present/positron/', '/present/hydro/', '/remote/dance/?layout=present', '/present/huddersfield/'];
+export const ROUNDTABLE = ['/present/positron/', '/present/hydro/', '/remote/dance/?layout=present'];
 
 const CSS = `
   :root { --pr-m: clamp(16px, 4vw, 48px); }

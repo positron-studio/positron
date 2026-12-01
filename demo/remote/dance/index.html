@@ -17,6 +17,8 @@
   .dn-link { font: 13px var(--mono); color: var(--dim); overflow-wrap: anywhere; }
   /* on the slide the tube is centred in its space, both ways */
   .prl-main:has(> .dn-tube) { justify-items: center; align-items: center; }
+  /* Rack's window, in the tube's place */
+  .dn-rackshot { display: block; width: 100%; max-height: calc(100dvh - 160px); object-fit: contain; background: #000; }
   /* the slide's title is the experiment's number, dim */
   .prl .prl-head h1 { color: var(--dim2); }
 </style>
@@ -27,6 +29,7 @@
   // /synth/timeline/) and loops, so one person can play over their own gesture. Everyone who opens the link is a pointer
   // of their own. The step sequencer version is commit 57d51c68. why: plans/plan-ballet.md
   import { conceptNav } from '/shell/concept-nav.mjs';
+  import { icon } from '/shell/icons.mjs';
   import { mount, el } from '/shell/shell.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
@@ -179,8 +182,8 @@
   const voices = [];
   function damp(v, t) {
     if (!v) return;
-    v.g.gain.cancelAndHoldAtTime(t); v.g.gain.setTargetAtTime(0, t, 0.03);
-    for (const o of v.oscs) { try { o.stop(t + 0.25); } catch { /* already stopped */ } }
+    v.g.gain.cancelAndHoldAtTime(t); v.g.gain.setTargetAtTime(0, t, 0.12);
+    for (const o of v.oscs) { try { o.stop(t + 0.8); } catch { /* already stopped */ } }
   }
   function pluck(s, vel, bright, mag = 0, gat = 0) {
     if (!ctx || !organ.on || rack.sound) return;
@@ -205,7 +208,7 @@
     for (const o of [sq, sub]) { o.detune.setValueAtTime(90 * Math.min(1, p0(mag, gat)) * (1 + gat) * both.k, t); o.detune.setTargetAtTime(0, t, 0.15); }
     // low on the picture it drones: lower octaves fade in (one below from halfway down, two below near the bottom), a
     // slower swell, a held level and a ring of up to about 15 s; high it is plucked and short
-    const low = 1 - bright, atk = 0.004 + 0.6 * low * low, hold = 1.6 * low * low, ring = (0.42 + 4.6 * low * low) * (1 + 1.5 * Math.min(1, p0(mag, gat)));
+    const low = 1 - bright, atk = 0.004 + 0.3 * low * low, hold = 0.9 * low * low, ring = (0.45 + 2.6 * low * low) * (1 + 0.8 * Math.min(1, p0(mag, gat)));   // shorter tails (asked 2026-12-01)
     const deep = [[2, Math.min(1, Math.max(0, (low - 0.45) / 0.3)) * 0.9], [4, Math.min(1, Math.max(0, (low - 0.7) / 0.25)) * 0.8]]
       .filter(([, k]) => k > 0).map(([div, k]) => {
         const o = ctx.createOscillator(), og = ctx.createGain();
@@ -460,7 +463,7 @@
     }
     let most = 0;
     // the charge needs two hands gathered at once, both of one person's or one each of two people in the room
-    const isGathered = (ps) => { const on = ps.filter((p) => p.on); return on.length >= 3 && Math.max(...on.map((p) => p.gat || 0)) > 0.45; };
+    const isGathered = (ps) => { const on = ps.filter((p) => p.on); return on.length >= 3 && Math.max(...on.map((p) => p.gat || 0)) > 0.75; };
     const two = [...hands.values()].filter(isGathered).length >= 2;
     for (const [key, ps] of hands) {
       const on = ps.filter((p) => p.on), gat = on.length >= 3 ? Math.max(...on.map((p) => p.gat || 0)) : 0;
@@ -469,8 +472,8 @@
       const to = gat > 0.3 ? Math.min(1, (gat - 0.3) / 0.5) : 0;
       h.v += (to - h.v) * (1 - Math.exp(-dt / (to > h.v ? 0.4 : 0.35)));
       // held gathered while a second hand is too, a hand charges: full in about 15 s, drained in about 1 s once either opens
-      h.t = to > 0.3 && two ? Math.min(6, h.t + dt) : Math.max(0, h.t - 6 * dt);
-      const ch = h.t / 6; most = Math.max(most, ch);
+      h.t = to > 0.3 && two ? Math.min(10, h.t + dt) : Math.max(0, h.t - 10 * dt);
+      const ch = h.t / 10; most = Math.max(most, ch);
       burnOf.set(key, h);
       if (h.v > 0.02 && n < 10) { burnv.set([h.x, h.y, 0.22 * h.v * (0.5 + 1.5 * ch), (0.0015 + 0.0015 * h.v) * (1 + 2.5 * ch)], n * 4); n++; }
     }
@@ -614,6 +617,29 @@
       rsend({ type: 'cc', ctrl: CRUSH, value: v >> 7 }); rsend({ type: 'cc', ctrl: CRUSH + 32, value: v & 127 });
     }
   }
+  // leaving the page (a slide change) releases Rack's held notes, so none stay stuck
+  addEventListener('pagehide', () => midiAllOff());
+  // ── Rack's window, as /remote/vcv/ shows it: JPEG frames from the studio agent while asked (every 5 s), on a panel
+  // over the corner of the slide; only while 1981 is playing, since the frames come over Rack's board ──
+  const shot = Object.assign(document.createElement('canvas'), { className: 'dn-rackshot' });
+  const scr = { on: false, last: -1, busy: false };
+  async function rackFrame(m) {
+    if (!scr.on || scr.busy || !Number.isFinite(m.n) || typeof m.jpg !== 'string' || m.n <= scr.last) return;
+    scr.last = m.n; scr.busy = true;
+    try {
+      const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(m.jpg), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }));
+      if (shot.width !== bmp.width || shot.height !== bmp.height) { shot.width = bmp.width; shot.height = bmp.height; }
+      shot.getContext('2d').drawImage(bmp, 0, 0); bmp.close?.();
+    } catch { /* a frame that did not decode is skipped */ }
+    scr.busy = false;
+  }
+  setInterval(() => { if (scr.on && rack.board && rack.open) rack.board.send({ type: 'screen.start', node: 'rack' }); }, 5000);
+  function screenOn(on) {
+    scr.on = on; scr.last = -1;
+    // in the tube's place: the tube steps aside while Rack's window shows
+    if (on) { tube.style.display = 'none'; tube.after(shot); rack.board?.send({ type: 'screen.start', node: 'rack' }); if (!rack.board) d.log('Rack screen: pick 1981 first, the frames come over Rack\'s board'); }
+    else { shot.remove(); tube.style.display = ''; rack.board?.send({ type: 'screen.stop', node: 'rack' }); }
+  }
   async function rackOn() {
     rack.on = true;
     const r = bay.link(P.HARP_CV, P.RACK_IN, [], {}); if (r.ok) rack.link = r.id;
@@ -623,6 +649,7 @@
     // into the page's own audio when the rates match, so Rack's sound reaches the compressor and the tube's meters
     const shared = false;   // into the page's own audio silenced Rack (recorded at -91 dB, 2026-12-01): its own context, as before
     rack.board = createBoard({ room: MAC_ROOM, of: 'studio Mac', showName: false, log: (l, k) => d.log(l, k), onOpen: () => open(true),
+      onMessage: (m) => { if (m.type === 'screen.frame') rackFrame(m); },
       ...(shared ? { audioContext: ctx, toDestination: false } : {}) });
     rack.shared = shared;
     if (!await Promise.race([opened, new Promise((res) => setTimeout(() => res(false), 8000))]) || !rack.on) { d.log('The studio Mac did not answer', 'warn'); return; }
@@ -660,13 +687,25 @@
   async function turn(land) {
     if (turning || land === TW > TH) return;
     turning = true;
-    const a = tube.animate([{ transform: 'rotate(0deg) scale(1)' }, { transform: `rotate(${land ? -90 : 90}deg) scale(0.75)` }],
-      { duration: 1200, easing: 'ease-in-out', fill: 'forwards' });
-    await a.finished.catch(() => {});
+    const dir = land ? -1 : 1;
+    // out: a quarter turn and a little smaller; the tube takes its new shape; in: the last few degrees settle back
+    const out = tube.animate([{ transform: "rotate(0deg) scale(1)" }, { transform: `rotate(${90 * dir}deg) scale(0.8)` }],
+      { duration: 650, easing: "ease-in", fill: "forwards" });
+    await out.finished.catch(() => {});
     orient(land);
-    if (PRESENT) tube.style.aspectRatio = land ? '4 / 3' : '3 / 4';
-    a.cancel(); turning = false;
+    if (PRESENT) sizeTube(land);
+    const back = tube.animate([{ transform: `rotate(${-12 * dir}deg) scale(0.9)` }, { transform: "rotate(0deg) scale(1)" }],
+      { duration: 550, easing: "ease-out" });
+    out.cancel();
+    await back.finished.catch(() => {});
+    turning = false;
   }
+  // portrait takes the slide's height (as tall as the window allows), landscape the layout's 4:3 box
+  function sizeTube(land) {
+    tube.style.aspectRatio = land ? "4 / 3" : "3 / 4";
+    tube.style.width = land ? "" : "min(100%, calc((100dvh - 120px) * 3 / 4))";
+  }
+
   const glc = Object.assign(document.createElement('canvas'), { width: TW * 2, height: TH * 2 });
   Object.assign(glc.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'contain' });   // 4:3 in full screen too
   tube.append(glc);
@@ -766,7 +805,7 @@
     // the split follows the sound as well: Rack's returning level when it plays, the organ's meter when it does
     const lvl = rack.sound ? (rack.board?.outLevel?.() ?? 0) : meter.sag;
     look.lvl += (Math.min(1, lvl * 2) - look.lvl) * (1 - Math.exp(-dt / (lvl * 2 > look.lvl ? 30 : 250)));
-    gl.uniform1f(U.ab, 0.003 + 0.01 * Math.max(0, ...[...pointers.values()].map((p) => (p.on ? p.gat || 0 : 0))) + 0.025 * look.lvl);
+    gl.uniform1f(U.ab, 0.003 + 0.01 * Math.max(0, ...[...pointers.values()].map((p) => (p.on ? p.gat || 0 : 0))) + 0.006 * look.lvl);   // the sound widens it a little, not a lot
     gl.uniform1f(U.sag, meter.sag * both.k); gl.uniform4fv(U.mag, magv);
     ripv.fill(0); ripples.forEach((r, i) => ripv.set([r.x, r.y, (now - r.at) / 1000, r.k], i * 4)); gl.uniform4fv(U.rip, ripv);
     // 0.80 a frame is crisp; held lows leave about 0.97, a second or two of trail
@@ -886,11 +925,14 @@
     camera.stop();
     while (held.length) bay.unlink(held.pop());
     pb.refresh();
-    play.set('play', 'start the camera'); d.log('stopped');
+    play.set('play', 'start'); d.log('stopped');
   }
   addEventListener('pagehide', () => { if (st.running) stop(); wire?.close(); if (rack.on) rackOff(); });
 
-  const play = createIconButton({ icon: 'play', label: 'start the camera', onPress: () => (st.running ? stop() : start()) });
+  // a word, start or stop
+  const play = { el: (() => { const b = document.createElement('button'); b.type = 'button'; b.className = 'dn-word'; b.style.cssText = 'display:inline-flex;align-items:center;gap:8px'; b.append(icon('play'), 'start'); return b; })(),
+    set(_i, l) { const on = l === 'stop'; this.el.replaceChildren(icon(on ? 'stop' : 'play'), on ? 'stop' : 'start'); }, pressed() {} };
+  play.el.onclick = () => (st.running ? stop() : start());
   const top = el('div', 'dn-top');
   top.append(play.el, el('span', 'cc-say', 'Move a hand across the strings. Record a take and play over it.'), el('span', 'dn-link', `${location.origin}${location.pathname}?room=${ROOM}`));
   const panel = createVideoPanel({ media: tube, aspect: '4 / 3', left: el('span', 'cc-say', 'harp'),
@@ -918,18 +960,25 @@
     title: (v) => (v === 'F' ? 'always F' : 'the film\'s progression, a chord every 16 s'), onPick: (v) => { chord.mode = v; } });
   // the engine as a year: 1971 the organ in this browser, 1981 VCV Rack on the studio Mac
   const rackT = createChoice({ options: [['1971', '1971'], ['1981', '1981']], at: 0,
-    title: (v) => (v === '1971' ? 'the organ in this browser' : 'VCV Rack on the studio Mac'), onPick: (v) => (v === '1981' ? rackOn() : rackOff()) });
+    title: (v) => (v === '1971' ? 'the organ in this browser' : 'VCV Rack on the studio Mac'), onPick: (v) => { shotT.el.disabled = v !== '1981'; if (v !== '1981' && scr.on) { screenOn(false); shotT.pressed(false); } return v === '1981' ? rackOn() : rackOff(); } });
   const followChoice = createChoice({ label: 'follow', options: [['movement', 'movement'], ['hands', 'hands']], at: 1,
     title: (v) => (v === 'movement' ? 'anything that moves is the pointer' : 'your fingertips are the pointers, two hands'),
     onPick: (v) => { follow.mode = v; if (v === 'hands' && st.running) loadHands(); } });
-  const screenChoice = createChoice({ label: 'screen', options: [['landscape', 'landscape'], ['portrait', 'portrait']], at: 0,
+  const screenChoice = createChoice({ options: [['landscape', 'landscape'], ['portrait', 'portrait']], at: 0,
     title: (v) => (v === 'landscape' ? 'a 4:3 tube, nine strings' : 'a 3:4 tube, eight strings'), onPick: (v) => turn(v === 'landscape') });
-  const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el, screenChoice.el, rackT.el);
-  const pb = createPatchbay(bay, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
+  // Rack's window: an eye, live only with 1981 (the frames come over Rack's board)
+  const shotT = createIconButton({ icon: 'eye', label: 'show VCV Rack\'s window', pressed: false, onPress: () => { screenOn(!scr.on); shotT.pressed(scr.on); } });
+  shotT.el.disabled = true;
+  const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el, screenChoice.el, rackT.el, shotT.el);
+  // with 1971 the patchbay leaves Rack out: its nodes, ports and wires show only while 1981 plays
+  const rackPart = (id) => String(id).startsWith(`${VCV}:`);
+  const bayView = { nodes: () => bay.nodes().filter((n) => rack.on || !rackPart(n.id)), ports: () => bay.ports().filter((p) => rack.on || !rackPart(p.id)),
+    links: () => bay.links().filter((l) => rack.on || (!rackPart(l.from) && !rackPart(l.to))) };
+  const pb = createPatchbay(bayView, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
   if (PRESENT) {
-    const lay = createPresentLayout({ title: 'Experiment #2', sub: 'A gesture harp after the 1971 Yle film. Every fingertip plays the strings. 1971 is the organ, 1981 is VCV Rack on the studio Mac.',
+    const lay = createPresentLayout({ title: 'Experiment #2', sub: 'From TV ballet to the banks of Daugava.',
       desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string in VCV Rack, sent as MIDI over the Mac\'s IAC bus, its sound coming back over the relay.',
-      main: tube, aspect: '4 / 3', extra: '0px', patch: pb.el, actions: [play.el, rackT.el, screenChoice.el], pages: ROUNDTABLE,
+      main: tube, aspect: '4 / 3', extra: '0px', patch: pb.el, actions: [play.el, rackT.el, shotT.el, screenChoice.el], pages: ROUNDTABLE,
       onHow: (open) => { if (open) pb.refresh(); } });
     window.__demo.how = lay.setHow;
   } else d.stack.add(top, panel.el, takeBlock, row, pb.el);
