@@ -73,7 +73,7 @@
   const RADIO = [{ kiwi: 0, khz: 1000, call: 'KOMO' }, { kiwi: 0, khz: 710, call: 'KIRO' }, { kiwi: 1, khz: 570, call: 'KVI' }];
   const ORCAS = [
     { short: 'Townsend', name: 'Port Townsend', node: 'rpi_port_townsend', lat: 48.1357, lon: -122.7606 },
-    { short: 'Sunset', name: 'Beach Camp at Sunset Bay', node: 'rpi_sunset_bay', lat: 47.865, lon: -122.3339 },
+    { short: 'Sunset', name: 'Beach Camp at Sunset Bay', node: 'rpi_sunset_bay', lat: 47.865, lon: -122.3339, file: '/present/hydro/sunset.mp3' },   // a minute recorded from it, played in a loop
     { short: 'Andrews', name: 'Andrews Bay', node: 'rpi_andrews_bay', lat: 48.5467, lon: -123.1664 },
     { short: 'Lab', name: 'Orcasound Lab', node: 'rpi_orcasound_lab', lat: 48.5583, lon: -123.1736 },
     { short: 'Bush', name: 'Bush Point', node: 'rpi_bush_point', lat: 48.0337, lon: -122.604 },
@@ -228,6 +228,11 @@
     const st = { close() { if (hls) hls.destroy(); el.pause(); el.removeAttribute('src'); el.load(); src?.disconnect(); if (l.ok) bay.unlink(l.id); } };
     streams.set(id, st); pb.refresh(); drawMap();
     try {
+      if (o.file) {
+        src = ctx.createMediaElementSource(el); src.connect(mix);
+        el.src = o.file; el.loop = true; await el.play();
+        d.log(`playing ${o.name}, recorded`); return;
+      }
       const r = await fetch(`${ORCA}/${o.node}/latest.txt`, { cache: 'no-store' });
       if (!r.ok) throw new Error(`latest.txt ${r.status}`);
       const url = `${ORCA}/${o.node}/hls/${(await r.text()).trim()}/live.m3u8`;
