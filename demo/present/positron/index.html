@@ -10,7 +10,8 @@
   /* the title slide: the title is the slide, as /present/studio/'s */
   .prl .prl-head h1 { font-size: clamp(40px, 6.2vw, 104px); line-height: 1.05; letter-spacing: -0.03em; white-space: pre; }
   .prl .prl-head p { max-width: 44ch; }
-  .prl .prl-head p.pp-with { margin-top: 1.2em; color: var(--dim2); }
+  /* the line and the collaborators are one block, light, well clear of the title */
+  .prl .prl-head p.pp-line { margin-top: 1.6em; color: rgb(236 240 255); text-shadow: 0 0 14px rgb(0 0 0 / .9), 0 1px 2px #000; }
   /* the USB camera is the slide's ground, dimmed so the words stay legible */
   .pp-cam { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 10; object-fit: cover; background: #000; filter: brightness(.45) saturate(.8); transition: filter 1.2s; pointer-events: none; }
   body.prl-open .pp-cam { filter: brightness(.12); }
@@ -26,7 +27,7 @@
   // the front page's own title (demo/shell/hero.mjs), its full stop in the accent as there
   const lay = createPresentLayout({ title: HERO.head.replace(/\.$/, '').replace(' everything', '\neverything'), sub: HERO.line, main: null, pages: ROUNDTABLE });
   const sub = document.querySelector('.prl-head p');
-  if (sub) { const w = document.createElement('p'); w.className = 'pp-with'; w.textContent = 'In collaboration with Estonian Centre of Contemporary Music, Tallinn 1965 Studio, V2IN Radio and Kyiv Contemporary Music Days'; sub.after(w); }
+  if (sub) { sub.classList.add('pp-line'); sub.append(document.createElement('br'), 'In collaboration with Estonian Centre of Contemporary Music, Tallinn 1965 Studio, V2IN Radio and Kyiv Contemporary Music Days'); }
   const h1 = document.querySelector('.prl-head h1'); if (h1) { const dot = document.createElement('b'); dot.textContent = '.'; dot.style.color = 'var(--hi)'; h1.append(dot); }
   // the camera behind the title: the first one that is not the laptop's own (a USB camera), or ?cam=<part of its name>
   const cam = document.createElement('video'); cam.className = 'pp-cam'; cam.muted = true; cam.playsInline = true; cam.autoplay = true;
