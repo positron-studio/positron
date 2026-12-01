@@ -1,3 +1,46 @@
+# Handoff, 2026-12-01, session 104: the roundtable deck, then Seaside and Videoballet as pages of their own
+
+Last deploy BUILD 61969c12-171314-b0e9. Everything committed on main, 70-odd commits ahead of origin (not pushed:
+the push needs `gh auth switch --user kristjanjansen`, CLAUDE.md).
+
+- **The roundtable ran 2026-12-01 16:00 EET; the audience heard no sound** (the call shared the screen without the tab's
+  audio). Deck: `ROUNDTABLE` in `demo/shell/present-layout.mjs` = /present/positron/ (title "Patch anything / to
+  everything", the USB camera behind it), /present/hydro/ (Experiment #1), /remote/dance/?layout=present (Experiment #2).
+- **Slide layout (`present-layout.mjs`), every slide:** keys 1, 2, 3 set one volume (0.06, 0.25, 1; remembered;
+  every connect to a speaker goes through a per-context gain, AudioNode.prototype.connect is wrapped); a slide may pass
+  `gain` (dance 0.45); the tab title is the slide title; POSITRON.STUDIO links to /; a page not in `pages` has no
+  arrows; the top button reads "How it works"/"Close" at one width on a desk, the icon alone on a phone; How it works
+  draws the patch at 1.5x and scrolls sideways.
+- **https://positron.studio/radio/seaside/** (copy of /present/hydro/, both kept in step by hand): 7 Orcasound
+  hydrophones (Point Robinson added: hidden on Orcasound's site, recording that day) and 2 KiwiSDR receivers as map
+  dots; a click plays one station, shift+click adds; stations levelled to about -22 dBFS each; FREQ/WIDTH band-pass
+  (FREQ starts at 8 kHz), GRANULATOR macro (chords Am7 Fmaj7 Cmaj7 G6, pad low, wild past a quarter); grains drawn as
+  trailing points; the map shows until start, then only on hover.
+- **The radio:** receivers answer plain ws on :8073 only (`<id>.proxy2.kiwisdr.com:8073`; `proxy.` redirects there).
+  New relay route `/kiwi/<id>/<ts>/<SND|W/F>` in `workers/view/src/kiwi.mjs` (TCP connect(), WebSocket by hand),
+  MEASURED 101 frames in 6 s through it. ⚠️ `workers/kiwi` (kiwi.positron.studio, /radio/world/'s pass-through) already
+  existed and was not checked first; two relays now do one job. Signals, not programmes (*"these are talk radios"*):
+  a waterfall scan of Lynnwood found an aviation beacon 381.9 kHz (keyed), Morse bursts 9334.7, data 11129.2, 4161,
+  10609.1, plus WWV 10 MHz; all but WWV played in USB 1 kHz low so a carrier is a tone. **Not yet heard by anybody.**
+  West Seattle stopped answering this machine after about six test connections (a per-address limit, likely).
+  Scripts in the session scratchpad only (survey.mjs, wf.mjs, classify.mjs); `rig/radio/kiwi-survey.mjs` from the plan
+  is not written.
+- **https://positron.studio/video/videoballet/**: copy of /remote/dance/ as a standalone slide, room `videoballet`.
+  1981 still plays VCV Rack on the M1. Open: the browser 1981 (Web Audio copy of cv-erica-massive) or the Cardinal
+  route (VCV in wasm, no Erica modules); the owner has not chosen.
+- **Front page:** "Latest demos" (Seaside, Videoballet, Radio1965), then "about" (Lonely Software).
+- **Plan:** `plans/plan-seaside-videoballet.md` (reported in full in chat).
+- **Lighthouses:** no radio left (US DGPS off 2020 to 22, Canada's 19 sites off 2022-12-15); Wikipedia's Washington list
+  has 18 with coordinates (Lime Kiln is Orcasound Lab, Bush Point, Point Robinson, Point Wilson by Port Townsend); the
+  BC list came back with wrong coordinates; OpenStreetMap flash patterns not fetched (both Overpass servers at
+  capacity). Offered: draw the 18 on the map, blinking in their patterns. Not answered.
+- **Experiment #2 / dance:** fingertip harp, 1971 organ or 1981 Rack (MIDI over IAC ch16, CC 22/54 height, 20/52
+  gathering, bloom +12/+19), Rack screen under the controls (click fills the screen), portrait 96 px short of the window,
+  a fade on the orientation change, the strings fade out and in.
+- **Memories added:** ask-before-restarting-rack, no-unasked-sound-changes.
+- **Uncommitted elsewhere:** ~/personal/v2in `server/config/channels.json` (mem `from`), push was blocked, owner said move on.
+- No headless Chrome left. Deploys from <scratchpad>/deploy-wt with CLOUDFLARE_ACCOUNT_ID=dc1ee8d72a1fb7da857c46479a8503b8.
+
 # Handoff, 2026-11-30, session 103: the roundtable picture, the ballet rethought into /remote/dance/, Rack on the M1
 
 - **Roundtable is Tue 2026-12-01 16:00 EET** (Nordic-Baltic-British synth studies, Zoom https://helsinki.zoom.us/j/63189966050).
