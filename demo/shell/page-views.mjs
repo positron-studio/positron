@@ -3,7 +3,8 @@
 // own pictures; it never draws them and never touches the sound. why: plans/plan-page-views.md section 2
 //
 // renderView(view, page, ctx) -> { destroy(), sync() }
-//   ctx: { state, set(id, v), act(id), pick(id, on, solo), main: Element, patch: Element|null, chooser, onHow }
+//   ctx: { state, set(id, v), act(id), pick(id, on, solo), main: Element|null, patch: Element|null, chooser, onHow, pages }
+// Every view returns how(), setHow(on) and go(by) as well, so a page's keys and its How it works work in any of them.
 
 import { el } from './shell.mjs';
 import { createKnob } from './knob.mjs';
@@ -15,12 +16,13 @@ import { icon } from './icons.mjs';
 import { showParam } from './page-data.mjs';
 
 const CSS = `
-.pv { --pv-m: clamp(16px, 4vw, 48px); min-height: 100vh; min-height: 100dvh; padding: var(--pv-m); box-sizing: border-box; }
+.pv { position: relative; z-index: 20; --pv-m: clamp(16px, 4vw, 48px); min-height: 100vh; min-height: 100dvh; padding: var(--pv-m); box-sizing: border-box; }
 .pv-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
 .pv-eye { text-decoration: none; }
 .pv-h1 { font: 600 clamp(28px, 5vw, 48px)/1.1 var(--mono); margin: 0 0 10px; text-wrap: balance; }
 .pv-sub { font: 400 17px/1.5 var(--sans); color: var(--dim); margin: 0 0 8px; max-width: 60ch; text-wrap: balance; }
 .pv-hint { font: 400 13px/1.5 var(--sans); color: var(--dim2); margin: 0 0 24px; }
+.prl .prl-head p.pv-hint { margin: 1em 0 1.4em; color: var(--dim); font-size: .85em; }
 .pv-main { width: 100%; aspect-ratio: 16 / 9; max-height: 60vh; position: relative; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--card); }
 .pv-main > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pv-row { display: flex; align-items: center; gap: 16px; margin: 28px 0; overflow-x: auto; min-width: 0; }
@@ -35,9 +37,13 @@ const CSS = `
 .pv-how p { font: 400 15px/1.55 var(--sans); color: var(--dim); max-width: 62ch; }
 .pv-mobile .pv-main { aspect-ratio: auto; height: 45svh; max-height: none; }
 .pv-mobile .pv-params { display: flex; flex-direction: column; gap: 18px; margin: 20px 0; }
-.pv-mobile .pv-params .sld { display: flex; width: 100%; height: 56px; }
-.pv-mobile .pv-params .sld-l { min-width: 9ch; }
+.pv-sl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.pv-sl-name { font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.pv-sl-val { font: 500 15px/1 var(--mono); font-variant-numeric: tabular-nums; }
+.pv-mobile .pv-params .sld { display: flex; width: 100%; height: 56px; gap: 0; }
+.pv-mobile .pv-params .sld-l, .pv-mobile .pv-params .sld-v { display: none; }
 .pv-mobile .pv-params .sld-lane { flex: 1; width: auto; height: 56px; }
+.pv-mobile .pv-params .sld-knob { height: 56px; }
 .pv-mobile .pv-primary { width: 100%; height: 56px; margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 600 15px/1 var(--mono); }
 .pv-mobile .pv-src { max-width: none; }
 .pv-mobile .pv-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -59,7 +65,7 @@ const CSS = `
 /* the desk: knobs at 1.6 times the kit's, buttons 44 px, so one row reads at the same size as the segments */
 .pv-desktop .pv-row .pos-knob { --knob-w: calc(var(--ctl-w) * 1.6); --knob-num-h: 18px; }
 .pv-desktop .pv-row .pos-knob-v { font-size: 13px; line-height: var(--knob-num-h); }
-.pv-desktop .pv-row .pos-knob-lab { font-size: 11px; }
+.pv-desktop .pv-row .pos-knob-lab { font-size: 11px; overflow: visible; text-overflow: clip; }
 .pv-desktop .pv-row > button { height: var(--ctl-lg); font-size: 14px; padding: 0 18px; }
 .pv-fullbtn.pos-lg { flex: none; width: var(--ctl-lg); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 `;
@@ -84,8 +90,13 @@ function paramControls(page, ctx, kind) {
       c = createChoice({ label: p.label, options: p.options.map((o) => [String(o), o]), at: p.options.indexOf(v), onPick: (val) => ctx.set(p.id, val) });
       set = (x) => c.set(p.options.indexOf(x));
     } else if (kind === 'slider') {
-      c = createSlider({ label: p.label, min: p.min, max: p.max, step: p.step, value: v, unit: p.unit ?? '', onInput: (x) => ctx.set(p.id, x) });
-      set = (x) => c.set(x);
+      // a phone: the name and the value (in the param's own words) on a line above a lane the full width
+      const head = el('div', 'pv-sl-head'), name = el('span', 'pv-sl-name', p.label), val = el('span', 'pv-sl-val', showParam(p, v));
+      head.append(name, val);
+      const s = createSlider({ label: '', aria: p.label, min: p.min, max: p.max, step: p.step, value: v, unit: p.unit ?? '', onInput: (x) => { val.textContent = showParam(p, x); ctx.set(p.id, x); } });
+      const wrap = el('div', 'pv-sl'); wrap.append(head, s.el);
+      c = { el: wrap };
+      set = (x) => { s.set(x); val.textContent = showParam(p, x); };
     } else {
       c = createKnob({ label: p.label, min: p.min, max: p.max, step: p.step, value: v, unit: p.unit ?? '', format: (x) => showParam(p, x), hand: true, onInput: (x) => ctx.set(p.id, x) });
       set = (x) => c.set(x);
@@ -132,6 +143,7 @@ function sourceList(page, ctx) {
 
 function howFold(page, ctx) {
   const d = el('details', 'pv-how');
+  d.dataset.how = '1';
   d.append(el('summary', '', 'How it works'), ...(page.words.desc ? [el('p', '', page.words.desc)] : []), ...(ctx.patch ? [ctx.patch] : []));
   d.addEventListener('toggle', () => ctx.onHow?.(d.open));
   return d;
@@ -147,7 +159,7 @@ function header(ctx, withFull) {
 
 function renderDesktop(page, ctx) {
   const root = el('div', 'pv pv-desktop');
-  const main = el('div', 'pv-main'); main.append(ctx.main);
+  const main = el('div', 'pv-main'); if (ctx.main) main.append(ctx.main);
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx);
   const row = el('div', 'pv-row'); row.append(...acts.els, ...params.els);
   const src = sourceList(page, ctx);
@@ -155,22 +167,24 @@ function renderDesktop(page, ctx) {
     ...(page.words.hint ? [el('p', 'pv-hint', page.words.hint)] : []), main, row,
     ...(src ? [el('div', 'pv-sec', 'sources'), src.el] : []), howFold(page, ctx));
   document.body.append(root);
-  return { params, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+  const how = root.querySelector('[data-how]');
+  return { params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: () => {}, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
 }
 
 function renderSlide(page, ctx) {
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx, { large: true });
   const row = el('div', 'pv-row'); row.style.margin = '0'; row.append(...acts.els, ...params.els);
   const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: ctx.main,
-    actions: [row], patch: ctx.patch, pages: [], onHow: ctx.onHow });
+    actions: [row], patch: ctx.patch, pages: ctx.pages ?? [], onHow: ctx.onHow });
+  if (page.words.hint) lay.root.querySelector('.prl-head > p')?.after(el('p', 'pv-hint', page.words.hint));
   // the full screen button at the right end of the top bar, after How it works
   lay.root.querySelector('.prl-top').append(fullButton(ctx.chooser));
-  return { params, destroy: () => lay.destroy(), sync: () => { params.sync(); acts.sync(); } };
+  return { params, how: lay.how, setHow: lay.setHow, go: lay.go, destroy: () => lay.destroy(), sync: () => { params.sync(); acts.sync(); } };
 }
 
 function renderMobile(page, ctx) {
   const root = el('div', 'pv pv-mobile');
-  const main = el('div', 'pv-main'); main.append(ctx.main);
+  const main = el('div', 'pv-main'); if (ctx.main) main.append(ctx.main);
   const acts = actionButtons(page, ctx);
   const primary = acts.btns.find((x) => x.a.primary);
   if (primary) primary.b.classList.add('pv-primary');
@@ -183,11 +197,13 @@ function renderMobile(page, ctx) {
     ...(src ? [el('div', 'pv-sec', 'sources'), src.el] : []), howFold(page, ctx));
   if (others.length) root.querySelector('.pv-acts').append(...others);
   document.body.append(root);
-  return { params, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+  const how = root.querySelector('[data-how]');
+  return { params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: () => {}, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
 }
 
 export function renderView(view, page, ctx) {
   style();
   document.body.dataset.view = view;
+  document.title = page.words.title;
   return ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, ctx);
 }
