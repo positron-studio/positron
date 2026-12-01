@@ -1,8 +1,6 @@
 ## Open
 
 - **Seaside: decode the Morse** (2026-12-01). Asked *"can morse be decoded?"*. /seaside/ plays Lynnwood 381.9 kHz (an aviation beacon keying its name) and 9334.7 kHz (Morse bursts) as USB 1 kHz tones (`demo/seaside/kiwi.mjs`, the same in /present/hydro/). Answered in chat. Then *"decode in bg"*: a background agent builds it (2026-12-01).
-- **Seaside and Videoharp at the top level** (2026-12-01). Asked *"lets have just /seaside as url and /videoharp (not ballet)"*. demo/seaside/, demo/videoharp/, manifest rows, DEMO_CARDS under Latest, 301s from the old addresses.
-- **Retire positron-kiwi** (2026-12-01). Asked *"yes"* to deleting the worker from Cloudflare and marking workers/kiwi/ retired.
 
 - **/remote/dance/: the afternoon of 2026-12-01** (uncommitted, in dev). Asked in turn: *"sound stopping on fast movements"* (one voice per string, damped on repluck; debug logging and sound recording), *"whute hilights, semtransparent strings. bit thicker"*, *"i want lineup"* (4:3 landscape tube, tracking in the picture frame), *"can you keep that aspec ration?"* (object-fit contain), *"orientation flip buttn ... more padding top and bottom ... spread lines ... on portaint lose 1 line ... sliting up down on signle string should sweep sound"*. Then *"rack sound is super borign"* (per-string gate length, bend, brightness ch7 and lowness ch8 to Rack; rig/m1/vcv/make-erica.mjs uses them) and *"audoharp on portrait, filter on landscape? ... fix rack too"* (the hum bar every 4 s on the wall clock). All done in demo/remote/dance/index.html; deploy when the owner is happy.
 
