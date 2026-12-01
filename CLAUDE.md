@@ -1,7 +1,7 @@
 # positron
 
-Live at **https://positron.studio**. R&D, not a product. 72 demo rows of which
-67 are built (counted 2026-11-12), a Raspberry Pi at a second site, a Novation Circuit on the
+Live at **https://positron.studio**. R&D, not a product. 76 demo rows of which
+71 are built (counted 2026-12-01), a Raspberry Pi at a second site, a Novation Circuit on the
 desk, and a pile of measurements about streaming.
 
 ⚠️ **COUNT THE DEMOS, NEVER REMEMBER THEM.** This line said `47 of 49` one

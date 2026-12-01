@@ -1,6 +1,6 @@
 ## Open
 
-- **Views plan** (2026-12-01). Chose *"Write the views plan"*: plans/plan-page-views.md, reported in full.
+- **Views plan** (2026-12-01). Written: plans/plan-page-views.md, reported in full. OPEN, the owner's calls: iPad portrait desk or mobile; dance merge (default room, surviving URL); /present/hydro/ 404 or 302; go ahead with steps 1 to 7.
 
 - **One page data, three views: desktop, slide, mobile** (2026-12-01). Asked *"maybe we just have desktop view, a slide view and a mobile view, and all of them can have different control types and layouts, but they have some kind of page data which they can render differently. And also, how could we not expose it in the URL? ... There maybe should be just one mobile layout optimized to this page data structure, which is common on all."* A concept, answered in chat; a plan in plans/ if the owner wants it. The phone knob sizing waits on it.
 
