@@ -6,16 +6,16 @@
  * @param {AudioContext} ctx
  * @param {AudioNode} out           where the voice plays
  * @param {object} o
- * @param {string} o.host           `21088.proxy.kiwisdr.com` or `host:8073`
+ * @param {string} o.host           `21088.proxy2.kiwisdr.com:8073`
  * @param {number} o.khz            the frequency to tune, in kHz
  * @param {(s:string, cls?:string)=>void} [o.log]
  */
 export function kiwiVoice(ctx, out, { host, khz, log = () => {} }) {
-  const secure = location.protocol === 'https:';
-  const ws = new WebSocket(`${secure ? 'wss' : 'ws'}://${host}/kiwi/${Date.now()}/SND`);
+  // the receivers speak plain ws on :8073 only, so an https page cannot reach them without a relay
+  const ws = new WebSocket(`ws://${host}/kiwi/${Date.now()}/SND`);
   ws.binaryType = 'arraybuffer';
   const gain = ctx.createGain(); gain.gain.value = 1; gain.connect(out);
-  let rate = 12000, at = 0, alive = 0, closed = false, frames = 0, tuned = khz;
+  let rate = 12000, acked = false, at = 0, alive = 0, closed = false, frames = 0, tuned = khz;
   const send = (s) => { if (ws.readyState === 1) ws.send(s); };
   const tune = (k) => { tuned = k; send(`SET mod=am low_cut=-4500 high_cut=4500 freq=${k.toFixed(3)}`); };
   ws.onopen = () => {
@@ -32,9 +32,10 @@ export function kiwiVoice(ctx, out, { host, khz, log = () => {} }) {
     const b = new Uint8Array(e.data), tag = String.fromCharCode(b[0], b[1], b[2]);
     if (tag === 'MSG') {
       const s = new TextDecoder().decode(b.subarray(4));
-      const r = /audio_rate=(\d+)/.exec(s);
-      if (r) { rate = +r[1]; send(`SET AR OK in=${rate} out=${ctx.sampleRate}`); }
-      if (/too_busy|badp|down/.test(s)) log(`radio ${host}: ${s.slice(0, 80)}`, 'bad');
+      // newer firmware says sample_rate=11998.97, older audio_rate=12000
+      const r = /(?:audio_rate|sample_rate)=([\d.]+)/.exec(s);
+      if (r && !acked) { acked = true; rate = Math.round(+r[1]); send(`SET AR OK in=${rate} out=${ctx.sampleRate}`); }
+      if (/(too_busy|badp|down)=[1-9]/.test(s)) log(`radio ${host}: ${s.slice(0, 80)}`, 'bad');
       return;
     }
     if (tag !== 'SND') return;
