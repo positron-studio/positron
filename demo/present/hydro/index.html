@@ -52,7 +52,6 @@
   import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
   import { createPatchbay, useMediumColours } from '/shell/patchbay.mjs';
   import { createBay } from '/shell/bay.mjs';
-  import { createChoice } from '/shell/choice.mjs';
   import { createToggle } from '/shell/toggle.mjs';
   import { createKnob } from '/shell/knob.mjs';
   import { createKeyboard } from '/shell/keyboard.mjs';
@@ -65,7 +64,7 @@
   const ORCA = 'https://audio-orcasound-net.s3.amazonaws.com';
   const HLS_JS = '/proto/flipper/hls.min.js';
   // AM radio from two public KiwiSDR receivers by the water (rx.linkfanel.net, 2026-12-01): each voice is one of a
-  // receiver's listener slots, so three in all, opened only while the radio knob is up and the page is playing
+  // receiver's listener slots, so three in all, opened only while that receiver is on and the page plays
   const KIWIS = [
     { short: 'westseattle', name: 'West Seattle SDR', host: '21088.proxy.kiwisdr.com', lat: 47.56, lon: -122.39 },
     { short: 'lynnwood', name: 'Lynnwood SDR', host: '21762.proxy.kiwisdr.com', lat: 47.85, lon: -122.31 },
@@ -88,12 +87,12 @@
   const bay = createBay();
   // the patch as the page runs it: the hydrophone into a ring buffer, played by the keys (the sampler) and the
   // granulator (its knobs on its value-in), both through the delay to the speakers; the spectrogram hears the mix,
-  // the map shows the hydrophone the selector picked
+  // the map shows which stations are on
   const N = (id, kind, label, place = 'browser') => bay.addNode({ id, kind, label, place });
   const PT = (id, dir, medium) => bay.addPort({ id, label: id.split(':')[2], dir, medium });
   for (const o of ORCAS) N(`orca:${o.short.toLowerCase()}`, 'external', o.name, 'orca');
   for (const k of KIWIS) N(`kiwi:${k.short}`, 'external', k.name, 'kiwi');
-  N('web:controls', 'device', 'start, granulator, filter, radio');
+  N('web:controls', 'device', 'start, granulator, filter freq and width');
   N('web:selector', 'device', 'hydrophone selector and map');
   N('web:map', 'screen', 'Salish Sea map');
   PT('web:map:value-in', 'in', 'value');
@@ -101,7 +100,7 @@
   N('web:granulator', 'engine', 'granulator, an arpeggio on the beat');
   N('web:delay', 'engine', 'feedback delay');
   N('web:spectrogram', 'screen', 'spectrogram');
-  N('web:filter', 'engine', 'filter, a slow resonant sweep');
+  N('web:filter', 'engine', 'band-pass filter');
   N('web:speaker', 'endpoint', 'speaker');
   for (const k of KIWIS) PT(`kiwi:${k.short}:audio-out`, 'out', 'audio');
   for (const o of ORCAS) PT(`orca:${o.short.toLowerCase()}:audio-out`, 'out', 'audio');
@@ -117,7 +116,6 @@
   function linkUp() {
     if (linkIds.length) return;
     for (const [a, b, o] of [
-      [`orca:${ORCAS[choice.get()].short.toLowerCase()}:audio-out`, 'web:ring:audio-in', { site: 'web', consent: true, via: 'https' }],
       ['web:controls:value-out', 'web:granulator:value-in', { site: 'web' }],
       ['web:selector:value-out', 'web:ring:value-in', { site: 'web' }],
       ['web:selector:value-out', 'web:map:value-in', { site: 'web' }],
@@ -137,11 +135,11 @@
   function linkDown() { for (const id of linkIds) bay.unlink(id); linkIds = []; pb.refresh(); }
 
   // ── audio: element -> monitor gain -> destination, and -> a tap that fills the ring buffer ──
-  let radioBus = null, radioOut = null, anF = null, fx = null, fxLfo = null, fxDepth = null, fxOn = false;
-  let an = null, ctx = null, srcNode = null, monitor = null, wet = null, tap = null, ring = null, ringAt = 0, ringFilled = 0;
-  let hls = null, hlsLoad = null, playing = null, heardSignal = false, silentSince = 0;
-  const audio = new Audio();
-  audio.crossOrigin = 'anonymous';
+  let radioBus = null, radioOut = null, anF = null, fx = null, fxOn = false;
+  let an = null, ctx = null, mix = null, monitor = null, wet = null, tap = null, ring = null, ringAt = 0, ringFilled = 0;
+  // every station is a switch: hydrophones h0..h5 and receivers k0, k1, any number at once; the start button plays them
+  let hlsLoad = null, playing = false, heardSignal = false;
+  const on = new Set(['h3']), streams = new Map();
   const PEAKS = 400; // waveform columns over the 8 s
   const peaks = new Float32Array(PEAKS); let peakAt = 0, peakAcc = 0, peakN = 0;
   const flashes = []; // { col, t }
@@ -163,17 +161,16 @@
     if (ctx) { if (ctx.state !== 'running') await ctx.resume(); return; }
     ctx = new AudioContext();
     ring = new Float32Array(Math.round(ctx.sampleRate * RING_S));
-    srcNode = ctx.createMediaElementSource(audio);
+    mix = ctx.createGain(); mix.gain.value = 1;   // every hydrophone sums here
     monitor = ctx.createGain(); monitor.gain.value = gran.on ? 0.08 : 0.6;
     // everything ends in the filter: open (20 kHz) while off, a slow resonant sweep while on
-    fx = ctx.createBiquadFilter(); fx.type = 'lowpass'; fx.frequency.value = 20000; fx.Q.value = 0.7;
-    fxLfo = ctx.createOscillator(); fxLfo.frequency.value = 0.09; fxDepth = ctx.createGain(); fxDepth.gain.value = 0;
-    fxLfo.connect(fxDepth).connect(fx.frequency); fxLfo.start(); fx.connect(ctx.destination);
-    srcNode.connect(monitor).connect(fx);
+    fx = ctx.createBiquadFilter(); fx.type = 'allpass'; fx.frequency.value = 1000; fx.Q.value = 0.7;
+    fx.connect(ctx.destination);
+    mix.connect(monitor).connect(fx);
     // the picture hears the filter too: the analyser listens through a twin of it, at the live level, not the ducked one
     an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.3;
-    anF = ctx.createBiquadFilter(); anF.type = 'lowpass'; anF.frequency.value = 20000; anF.Q.value = 0.7; fxDepth.connect(anF.frequency);
-    anF.connect(an); srcNode.connect(anF);
+    anF = ctx.createBiquadFilter(); anF.type = 'allpass'; anF.frequency.value = 1000; anF.Q.value = 0.7;
+    anF.connect(an); mix.connect(anF);
     // the pads' space: a short feedback delay, no convolution
     wet = ctx.createGain(); wet.gain.value = 1;
     const dly = ctx.createDelay(1), fb = ctx.createGain(), tone = ctx.createBiquadFilter(), send = ctx.createGain();
@@ -188,7 +185,7 @@
     tap = new AudioWorkletNode(ctx, 'hy-tap', { numberOfInputs: 1, numberOfOutputs: 1 });
     const hush = ctx.createGain(); hush.gain.value = 0; tap.connect(hush).connect(ctx.destination);
     tap.port.onmessage = (e) => take(e.data);
-    srcNode.connect(tap);
+    mix.connect(tap);
     // the radio: heard through the filter, seen on the spectrogram, and in the ring the granulator plays from
     radioBus = ctx.createGain(); radioBus.gain.value = 1; radioOut = ctx.createGain(); radioOut.gain.value = 0;
     radioBus.connect(radioOut).connect(fx); radioBus.connect(anF); radioBus.connect(tap);
@@ -206,8 +203,7 @@
       if (++peakN >= per) { peaks[peakAt] = peakAcc; peakAt = (peakAt + 1) % PEAKS; peakAcc = 0; peakN = 0; }
     }
     ringFilled = Math.min(ring.length, ringFilled + block.length);
-    if (peak > 1e-5) { heardSignal = true; silentSince = 0; }
-    else if (playing && !audio.paused && !silentSince) silentSince = performance.now();
+    if (peak > 1e-5) heardSignal = true;
   }
 
   const loadHls = () => (hlsLoad ??= new Promise((res, rej) => {
@@ -216,55 +212,66 @@
     document.head.append(s);
   }));
 
-  async function start() {
-    const o = ORCAS[choice.get()];
-    stop();
-    playing = o; heardSignal = false; silentSince = 0;
-    playBtn.set('stop', 'stop'); playBtn.pressed(true);
+  async function openStation(id) {
+    if (streams.has(id) || !playing) return;
+    const i = +id.slice(1);
+    if (id[0] === 'k') {
+      const k = KIWIS[i], voices = RADIO.filter((r) => r.kiwi === i).map((r) => Object.assign(kiwiVoice(ctx, radioBus, { host: k.host, khz: r.khz, log: d.log }), r));
+      const l = bay.link(`kiwi:${k.short}:audio-out`, 'web:ring:audio-in', [], { site: 'web', consent: true, via: 'websocket' });
+      streams.set(id, { calls: voices.map((v) => v.call), close() { for (const v of voices) v.close(); if (l.ok) bay.unlink(l.id); } });
+      pb.refresh(); drawMap(); return;
+    }
+    const o = ORCAS[i], el = new Audio(); el.crossOrigin = 'anonymous';
+    let hls = null, src = null;
+    const l = bay.link(`orca:${o.short.toLowerCase()}:audio-out`, 'web:ring:audio-in', [], { site: 'web', consent: true, via: 'https' });
+    const st = { close() { if (hls) hls.destroy(); el.pause(); el.removeAttribute('src'); el.load(); src?.disconnect(); if (l.ok) bay.unlink(l.id); } };
+    streams.set(id, st); pb.refresh(); drawMap();
     try {
-      await ensureAudio();
-      linkUp();
       const r = await fetch(`${ORCA}/${o.node}/latest.txt`, { cache: 'no-store' });
       if (!r.ok) throw new Error(`latest.txt ${r.status}`);
       const url = `${ORCA}/${o.node}/hls/${(await r.text()).trim()}/live.m3u8`;
-      if (playing !== o) return;
-      d.log(`opening ${url}`);
-      if (window.ManagedMediaSource && audio.canPlayType('application/vnd.apple.mpegurl')) {
-        audio.src = url;
-      } else {
+      if (streams.get(id) !== st) return;
+      src = ctx.createMediaElementSource(el); src.connect(mix);
+      if (window.ManagedMediaSource && el.canPlayType('application/vnd.apple.mpegurl')) el.src = url;
+      else {
         const Hls = await loadHls();
-        if (playing !== o) return;
+        if (streams.get(id) !== st) return;
         hls = new Hls();
         hls.on(Hls.Events.ERROR, (_, e) => { if (e.fatal) d.log(`${o.name}: ${e.details}`, 'bad'); });
-        hls.loadSource(url);
-        hls.attachMedia(audio);
+        hls.loadSource(url); hls.attachMedia(el);
       }
-      await audio.play();
-      if (radio.level > 0) radioOpen();
-      sounding = true; pb.refresh();
+      await el.play();
       d.log(`playing ${o.name}`);
     } catch (e) {
       d.log(`${o.name}: ${e.message}`, 'bad');
-      stop();
+      closeStation(id);
     }
   }
+  function closeStation(id) {
+    const st = streams.get(id); if (!st) return;
+    streams.delete(id); st.close(); pb.refresh(); drawMap();
+  }
+  // a click on the map switches a station on or off, playing or not
+  function toggle(id) {
+    if (on.has(id)) { on.delete(id); closeStation(id); } else { on.add(id); openStation(id); }
+    drawMap();
+  }
+  async function start() {
+    stop();
+    playing = true; heardSignal = false;
+    playBtn.set('stop', 'stop'); playBtn.pressed(true);
+    try { await ensureAudio(); } catch (e) { d.log(e.message, 'bad'); stop(); return; }
+    linkUp();
+    for (const id of on) openStation(id);
+    sounding = true; pb.refresh();
+  }
   function stop() {
-    radioClose();
-    if (hls) { hls.destroy(); hls = null; }
-    audio.pause(); audio.removeAttribute('src'); audio.load();
-    if (playing) d.log(`closed ${playing.name}`);
-    playing = null; sounding = false;
+    for (const id of [...streams.keys()]) closeStation(id);
+    playing = false; sounding = false;
     playBtn.set('play', 'start'); playBtn.pressed(false);
     linkDown();
   }
-
-  // a MediaElementSource from a server without CORS headers gives zeros: say so instead of looking broken
-  setInterval(() => {
-    if (playing && !audio.paused && !heardSignal && silentSince && performance.now() - silentSince > 4000 && audio.currentTime > 2) {
-      d.log('the hydrophone plays but Web Audio hears only zeros: the stream is CORS tainted, so the keys have nothing to replay', 'bad');
-      silentSince = performance.now() + 1e9;
-    }
-  }, 1000);
+  addEventListener('pagehide', stop);
 
   // ── the pads: the last 1.5 s at a rate, 10 ms fades, into the delay ──
   let fired = 0;
@@ -288,13 +295,11 @@
   }
 
   // ── controls ──
-  const choice = createChoice({ options: ORCAS.map((o, i) => [o.short, i]), at: 3,
-    title: (i) => ORCAS[i].name, onPick: (i) => { place(i); if (playing) { linkDown(); start(); } } });
   const mapCv = document.createElement('canvas'); mapCv.className = 'hy-map';
   document.body.append(mapCv);
   // the Salish Sea at Natural Earth 1:10m (map/salish.json, cut from world-atlas), the six hydrophones as points
-  let coast = null, picked = 3;
-  const labelBox = [];
+  let coast = null;
+  const labelBox = [], kiwiBox = [];
   fetch('/present/hydro/map/salish.json').then((r) => r.json()).then((j) => { coast = j; drawMap(); }).catch(() => {});
   const K = Math.cos(48.3 * Math.PI / 180);
   function frame() {
@@ -312,19 +317,24 @@
       for (const l of coast.lines) { c.beginPath(); for (let i = 0; i < l.length; i += 2) { const [x, y] = at(l[i], l[i + 1]); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
     }
     c.font = `${13 * dpr}px JetBrains Mono, monospace`; c.textBaseline = 'middle';
-    // the radio receivers: rings, lit while they play
+    // the radio receivers: yellow rings, names to the left; solid while on, faint while off
     KIWIS.forEach((k, i) => {
-      const [x, y] = at(k.lon, k.lat), on = radio.voices.some((v) => v.kiwi === i);
-      c.strokeStyle = on ? 'rgb(255 214 90)' : 'rgb(200 215 255 / .55)'; c.lineWidth = 1.5 * dpr;
-      c.beginPath(); c.arc(x, y, 7 * dpr, 0, 2 * Math.PI); c.stroke();
-      if (on) { c.fillStyle = 'rgb(255 214 90 / .9)'; c.textAlign = 'right'; c.fillText(radio.voices.filter((v) => v.kiwi === i).map((v) => v.call).join(' '), x - 14 * dpr, y); c.textAlign = 'left'; }
+      const [x, y] = at(k.lon, k.lat), lit = on.has('k' + i), st = streams.get('k' + i);
+      c.strokeStyle = lit ? 'rgb(255 214 90)' : 'rgb(255 214 90 / .4)'; c.lineWidth = 2 * dpr;
+      c.beginPath(); c.arc(x, y, 9 * dpr, 0, 2 * Math.PI); c.stroke();
+      c.beginPath(); c.arc(x, y, 15 * dpr, -0.6, 0.6); c.stroke(); c.beginPath(); c.arc(x, y, 15 * dpr, Math.PI - 0.6, Math.PI + 0.6); c.stroke();
+      const label = `${k.name.replace(' SDR', '')} AM${st ? '  ' + st.calls.join(' ') : ''}`;
+      c.fillStyle = lit ? 'rgb(255 214 90)' : 'rgb(255 214 90 / .5)'; c.textAlign = 'right';
+      const tx = x - 22 * dpr, tw = c.measureText(label).width;
+      c.fillText(label, tx, y); c.textAlign = 'left';
+      kiwiBox[i] = [tx - tw, y - 10 * dpr, tw + 40 * dpr, 20 * dpr];
     });
     ORCAS.forEach((o, i) => {
-      const [x, y] = at(o.lon, o.lat), on = i === picked;
-      if (on) { const g = c.createRadialGradient(x, y, 0, x, y, 40 * dpr); g.addColorStop(0, 'rgb(150 190 255 / .55)'); g.addColorStop(1, 'rgb(150 190 255 / 0)'); c.fillStyle = g; c.fillRect(x - 40 * dpr, y - 40 * dpr, 80 * dpr, 80 * dpr); }
-      c.fillStyle = on ? '#fff' : 'rgb(200 215 255 / .85)';
-      c.beginPath(); c.arc(x, y, (on ? 6 : 4) * dpr, 0, 2 * Math.PI); c.fill();
-      c.fillStyle = on ? '#fff' : 'rgb(200 215 255 / .7)';
+      const [x, y] = at(o.lon, o.lat), lit = on.has('h' + i);
+      if (lit) { const g = c.createRadialGradient(x, y, 0, x, y, 40 * dpr); g.addColorStop(0, 'rgb(150 190 255 / .55)'); g.addColorStop(1, 'rgb(150 190 255 / 0)'); c.fillStyle = g; c.fillRect(x - 40 * dpr, y - 40 * dpr, 80 * dpr, 80 * dpr); }
+      c.fillStyle = lit ? '#fff' : 'rgb(200 215 255 / .85)';
+      c.beginPath(); c.arc(x, y, (lit ? 6 : 4) * dpr, 0, 2 * Math.PI); c.fill();
+      c.fillStyle = lit ? '#fff' : 'rgb(200 215 255 / .7)';
       // Andrews Bay sits beside Orcasound Lab: its name goes to the left
       const left = o.short === 'Andrews'; c.textAlign = left ? 'right' : 'left';
       const tx = x + (left ? -12 : 12) * dpr, ty = y + (left ? 8 * dpr : 0), tw = c.measureText(o.name).width;
@@ -333,16 +343,16 @@
       c.textAlign = 'left';
     });
   }
-  const place = (i) => { picked = i; drawMap(); };
   addEventListener('resize', drawMap);
-  setTimeout(() => place(3), 0);
+  setTimeout(drawMap, 0);
   mapCv.addEventListener('click', (e) => {
     const r = mapCv.getBoundingClientRect(), k = mapCv.width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k, at = frame();
-    const hit = labelBox.findIndex((b) => b && x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3]);
-    if (hit >= 0) { choice.set(hit); return; }
-    let best = -1, bd = Infinity;
-    ORCAS.forEach((o, i) => { const [px, py] = at(o.lon, o.lat); const dd = Math.hypot(px - x, py - y); if (dd < bd) { bd = dd; best = i; } });
-    if (best >= 0 && bd < 70 * k) choice.set(best);
+    const inBox = (b) => b && x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3];
+    const kh = kiwiBox.findIndex(inBox); if (kh >= 0) return toggle('k' + kh);
+    const hh = labelBox.findIndex(inBox); if (hh >= 0) return toggle('h' + hh);
+    let best = null, bd = Infinity;
+    for (const [list, p] of [[ORCAS, 'h'], [KIWIS, 'k']]) list.forEach((o, i) => { const [px, py] = at(o.lon, o.lat); const dd = Math.hypot(px - x, py - y); if (dd < bd) { bd = dd; best = p + i; } });
+    if (best && bd < 40 * k) toggle(best);
   });
   // a word, start or stop, at the kit's size
   // start and stop: one large icon, no word
@@ -451,7 +461,6 @@
   }, 5);
   const rhyT = createToggle({ label: 'rhythm', checked: true, title: 'grains on a 16th grid at 120 BPM, or free', onChange: (on) => { gran.rhythm = on; } });
   const knobRow = document.createElement('div'); knobRow.className = 'hy-row';
-  // the stations are picked on the map (the choice stays, unseen, as the one place the pick lives)
   row.append(playBtn.el);
 
   // ── the picture: a spectrogram scrolling left, newest on the right, low at the bottom, in the dance page's blues;
@@ -472,46 +481,20 @@
     onInput: (v) => { dimMap(); gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); } });
   // with the granulator on, the live hydrophone drops to a trace under the grains
   const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); radioSet(); };
-  // FILTER, a knob: 0 is open; turning up lowers a lowpass on everything, sweeps it slowly wider and makes it ring
-  let fxAmt = 0;
+  // FILTER, a band-pass in two knobs: WIDTH 0 is no filter at all, turning it up narrows the band to a ringing
+  // sliver; FREQ moves the band from 60 Hz to 8 kHz. The spectrogram listens through the same band.
+  let fxW = 0, fxF = 0.5;
+  const fxHz = () => 60 * (8000 / 60) ** fxF, fxQ = () => 0.5 + 24 * fxW ** 2;
   function fxSet() {
     if (!fx) return;
-    const t = ctx.currentTime, k = fxAmt;
-    for (const f of [fx, anF]) { f.frequency.setTargetAtTime(fxOn ? 3200 * (1 - k) + 900 * k : 20000, t, 0.3); f.Q.setTargetAtTime(fxOn ? 1 + 13 * k : 0.7, t, 0.3); }
-    fxDepth.gain.setTargetAtTime(fxOn ? (2400 * (1 - k) + 750 * k) * Math.min(1, 3 * k) : 0, t, 0.3);
+    const t = ctx.currentTime;
+    for (const f of [fx, anF]) { f.type = fxOn ? 'bandpass' : 'allpass'; f.frequency.setTargetAtTime(fxHz(), t, 0.08); f.Q.setTargetAtTime(fxOn ? fxQ() : 0.7, t, 0.08); }
   }
-  const fxK = createKnob({ label: 'filter', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'open at 0, a slow ringing sweep turned up',
-    onInput: (v) => { dimMap(); fxOn = v > 0; fxAmt = v / 100; fxSet(); } });
-  // RADIO, a knob: 0 is off (no receiver is opened); up, three AM stations from the two receivers, louder; past half,
-  // each voice drifts off its station by up to 40 kHz and back, through the whistles between stations
-  function dimMap() { mapCv.classList.add('hy-dim'); clearTimeout(dimMap.t); dimMap.t = setTimeout(() => mapCv.classList.remove('hy-dim'), 1200); }
-  const radio = { level: 0, voices: [], links: [], t0: 0 };
-  function radioSet() {
-    if (radioOut && ctx) radioOut.gain.setTargetAtTime(radio.level * (gran.on ? 0.25 : 0.9), ctx.currentTime, 0.2);
-  }
-  function radioOpen() {
-    if (radio.voices.length || !ctx || !playing) return;
-    radio.t0 = performance.now();
-    radio.voices = RADIO.map((r) => Object.assign(kiwiVoice(ctx, radioBus, { host: KIWIS[r.kiwi].host, khz: r.khz, log: d.log }), r));
-    for (const k of KIWIS) { const l = bay.link(`kiwi:${k.short}:audio-out`, 'web:ring:audio-in', [], { site: 'web', consent: true, via: 'websocket' }); if (l.ok) radio.links.push(l.id); }
-    pb.refresh(); drawMap();
-  }
-  function radioClose() {
-    for (const v of radio.voices) v.close();
-    for (const id of radio.links) bay.unlink(id);
-    const had = radio.voices.length; radio.voices = []; radio.links = [];
-    if (had) { pb.refresh(); drawMap(); d.log('radio closed'); }
-  }
-  setInterval(() => {
-    const scan = Math.max(0, (radio.level - 0.5) / 0.5);
-    if (!scan) { for (const v of radio.voices) if (v.tuned() !== v.khz) v.tune(v.khz); return; }
-    const t = (performance.now() - radio.t0) / 1000;
-    radio.voices.forEach((v, i) => v.tune(v.khz + Math.round(40 * scan * Math.sin(t / (9 + 4 * i) + i * 2)) ));
-  }, 250);
-  addEventListener('pagehide', radioClose);
-  const radioK = createKnob({ label: 'radio', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'AM radio from receivers by the Sound: off at 0, past half it drifts between stations',
-    onInput: (v) => { dimMap(); radio.level = v / 100; if (v > 0 && playing) radioOpen(); if (v === 0) radioClose(); radioSet(); } });
-  row.append(granK.el, fxK.el, radioK.el);
+  const fxWK = createKnob({ label: 'width', min: 0, max: 100, step: 1, value: 0, unit: '%', hand: true, title: 'no filter at 0, a narrower band turned up',
+    onInput: (v) => { dimMap(); fxW = v / 100; fxOn = v > 0; fxSet(); } });
+  const fxFK = createKnob({ label: 'freq', min: 0, max: 100, step: 1, value: 50, hand: true, format: (n) => { const h = 60 * (8000 / 60) ** (n / 100); return h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz'; },
+    title: 'where the band sits, 60 Hz to 8 kHz', onInput: (v) => { dimMap(); fxF = v / 100; fxSet(); } });
+  row.append(granK.el, fxFK.el, fxWK.el);
 
   const g2 = cv.getContext('2d', { alpha: false });
   const TONE = [[20, 23, 44], [52, 64, 120], [120, 140, 200], [190, 205, 245]];
@@ -537,7 +520,7 @@
     }
     flashes.length = 0;
     for (const m of marks) {
-      const y = H * (0.88 - Math.min(1, Math.max(0, (m.semi + 24) / 60)) * 0.76) + m.pan * 18, x = W - 6 - Math.random() * 10;
+      const y = H * (0.88 - Math.min(1, Math.max(0, (m.semi + 24) / 60)) * 0.76) + m.pan * 18, x = W * (0.42 + 0.4 * Math.random());   // born across the middle of the screen, then carried left
       const r = 1.2 + Math.min(6, m.size / 90);
       g3.fillStyle = '#fff'; g3.strokeStyle = '#fff'; g3.lineWidth = 1.2;
       if (m.glide) { g3.beginPath(); g3.moveTo(x - 14, y + m.glide * 3); g3.lineTo(x, y); g3.stroke(); }
@@ -554,7 +537,7 @@
     if (!ctx) return go();
     const t = ctx.currentTime;
     for (const g of [monitor, wet, radioOut]) { if (!g) continue; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.6); }
-    setTimeout(() => { radioClose(); go(); }, 650);
+    setTimeout(() => { stop(); go(); }, 650);
   }
   addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -577,8 +560,8 @@
 
   Object.assign(window.__demo, {
     how: lay.setHow,
-    hydro: { playing: () => playing?.name ?? null, filled: () => (ctx ? ringFilled / ctx.sampleRate : 0), heard: () => heardSignal,
-      fired: () => fired, gran: () => gran.on, filter: () => fxOn, links: () => linkIds.length, fire, start, stop },
+    hydro: { playing: () => [...streams.keys()], filled: () => (ctx ? ringFilled / ctx.sampleRate : 0), heard: () => heardSignal,
+      fired: () => fired, gran: () => gran.on, filter: () => (fxOn ? { hz: Math.round(fxHz()), q: +fxQ().toFixed(2) } : null), toggle, links: () => linkIds.length, fire, start, stop },
   });
   d.ready();
 </script>
