@@ -346,6 +346,13 @@ export const DEMOS = [
     src: 'demo/huddersfield/index.html', page: '/huddersfield/',
     one: 'the v2in mem channel as a full page spectrogram',
     tags: ['WebAudio'] },
+  // Seaside and Videoharp: stand-alone slides at the top level, first under Latest demos (2026-12-01).
+  { name: 'seaside', title: 'Seaside', group: 'radio', act: 0, created: '2026-12-01', built: true,
+    one: 'hydrophones and shortwave receivers by the Salish Sea, granulated live',
+    tags: ['WebAudio', 'HLS', 'websocket'] },
+  { name: 'videoharp', title: 'Videoharp', group: 'video', act: 0, created: '2026-12-01', built: true,
+    one: 'strings plucked by your fingertips across your camera picture',
+    tags: ['camera', 'WebAudio', 'relay'] },
   // why: lessons/page-radio1965.md#header
   { name: 'radio1965', title: 'Radio1965', group: 'radio', act: 0, created: '2026-10-23', built: true,
     one: 'the scan landscape, full screen, after the radio1965 broadcast',

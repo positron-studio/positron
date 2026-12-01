@@ -206,7 +206,7 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   // a stop is matched with its query first (/remote/dance/?layout=present), then by its path alone
   const at = location.pathname + location.search;
   const here = pages.includes(at) ? pages.indexOf(at) : pages.indexOf(location.pathname);
-  // a page outside the deck (a stand-alone slide such as /radio/seaside/) has no arrows and no arrow keys
+  // a page outside the deck (a stand-alone slide such as /seaside/) has no arrows and no arrow keys
   const go = (by) => { if (here < 0) return; const to = pages[((here < 0 ? 0 : here) + by + pages.length) % pages.length]; if (to !== at) location.href = to; };
   const arrows = createButtonGroup({ buttons: [
     { id: 'prev', icon: 'arrow-left', label: 'previous', onPress: () => go(-1) },

@@ -7,7 +7,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Seaside">
 <meta property="og:description" content="Seven underwater microphones and two shortwave radios between Seattle and Vancouver. Granulate them.">
-<meta property="og:url" content="https://positron.studio/radio/seaside/">
+<meta property="og:url" content="https://positron.studio/seaside/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -354,10 +354,10 @@
   // ── controls ──
   const mapCv = document.createElement('canvas'); mapCv.className = 'hy-map';
   document.body.append(mapCv);
-  // the Salish Sea at Natural Earth 1:10m (map/salish.json, cut from world-atlas), the six hydrophones as points
+  // the Salish Sea at Natural Earth 1:10m (salish.json, cut from world-atlas), the six hydrophones as points
   let coast = null;
   const labelBox = [], kiwiBox = [];
-  fetch('/radio/seaside/map/salish.json').then((r) => r.json()).then((j) => { coast = j; drawMap(); }).catch(() => {});
+  fetch('/seaside/salish.json').then((r) => r.json()).then((j) => { coast = j; drawMap(); }).catch(() => {});
   const K = Math.cos(48.3 * Math.PI / 180);
   function frame() {
     const W = mapCv.width, H = mapCv.height, [lo0, lo1] = [-126.4, -120.6], [la0, la1] = [46.3, 50.1];

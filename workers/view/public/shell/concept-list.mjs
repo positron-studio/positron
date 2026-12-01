@@ -3,9 +3,6 @@
 // unique in its group, never the group's name. `group` sets the card heading when it is not the folder.
 // why: lessons/kit-concept-list.md#header
 export const CONCEPTS = [
-  // the newest pages first, under Latest demos (2026-12-01)
-  { id: 'radio/seaside', group: 'latest', title: 'Seaside', say: 'Seven underwater microphones and two shortwave radios between Seattle and Vancouver. Granulate them.' },
-  { id: 'video/videoballet', group: 'latest', title: 'Videoballet', say: 'Your fingertips pluck strings across your camera picture, after Kurenniemi\'s 1971 video ballet.' },
   // Patch from words is off the index; the page stays at /room/words/.
   // why: lessons/kit-concept-list.md#words
   { id: 'synth/keyboard', title: 'Keyboard', say: 'Play a sine synthesizer from the on-screen keys or a MIDI keyboard plugged into this computer.' },
@@ -134,6 +131,8 @@ export const DEMO_CARDS = {
   social: { group: 'kit', plain: true, title: 'Social', say: 'Pictures and reels the site makes of itself. Download one and post it.' },
   // concept like rows first, then use cases; archived rows are listed on /archive/.
   // why: lessons/kit-concept-list.md#archived-rows
+  seaside: { group: 'latest', plain: true, title: 'Seaside', say: 'Seven underwater microphones and two shortwave radios between Seattle and Vancouver. Granulate them.' },
+  videoharp: { group: 'latest', plain: true, title: 'Videoharp', say: 'Your fingertips pluck strings across your camera picture, after Kurenniemi\'s 1971 video ballet.' },
   radio1965: { group: 'latest', plain: true, title: 'Radio1965', say: 'Sound archives processed, mixed and visualized in Oct 2026.' },
   'lonely-software': { group: 'about', plain: true, title: 'Lonely Software', say: 'When everyone can create anything, what makes someone else care?' },
   held: { group: 'performances', say: 'Held in Human, a 2024 mixed reality piece, played back from its own score across its eight scenes.' },

@@ -5,9 +5,9 @@
 <meta name="robots" content="noindex, nofollow">
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Videoballet">
+<meta property="og:title" content="Videoharp">
 <meta property="og:description" content="Your fingertips pluck strings across your camera picture, after Kurenniemi&apos;s 1971 video ballet.">
-<meta property="og:url" content="https://positron.studio/video/videoballet/">
+<meta property="og:url" content="https://positron.studio/videoharp/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -19,7 +19,7 @@
 <meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0e14">
-<title>Videoballet</title>
+<title>Videoharp</title>
 <link rel="stylesheet" href="/shell/shell.css">
 <link rel="stylesheet" href="/shell/concept.css">
 <style>
@@ -131,8 +131,8 @@
     bay.link(`${VCV}:${a}`, `${VCV}:${b}`, [], { site: VCV });
 
   // ?layout=present: the page as a slide of the roundtable deck (present-layout.mjs), the tube as its picture
-  const PRESENT = true;   // Videoballet is a slide, always
-  const d = mount({ name: 'Videoballet', what: '', readout: null, index: '/', indexLabel: 'positron', ...(PRESENT ? { chrome: false, showLog: false } : {}) });
+  const PRESENT = true;   // Videoharp is a slide, always
+  const d = mount({ name: 'Videoharp', what: '', readout: null, index: '/', indexLabel: 'positron', ...(PRESENT ? { chrome: false, showLog: false } : {}) });
   conceptNav('remote/dance');
 
   // ── the sound: the Rack voice the owner liked, in the browser: a square with a sine an octave down, through a warm
@@ -1000,7 +1000,7 @@
     links: () => bay.links().filter((l) => rack.on || (!rackPart(l.from) && !rackPart(l.to))) };
   const pb = createPatchbay(bayView, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
   if (PRESENT) {
-    const lay = createPresentLayout({ title: 'Videoballet', sub: 'From video synth ballet to the banks of Daugava.',
+    const lay = createPresentLayout({ title: 'Videoharp', sub: 'From video synth ballet to the banks of Daugava.',
       desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string in VCV Rack, sent as MIDI over the Mac\'s IAC bus, its sound coming back over the relay.',
       main: tube, aspect: '4 / 3', extra: '0px', patch: pb.el, actions: [play.el, rackT.el, shotT.el, screenChoice.el], pages: ROUNDTABLE, gain: 0.45,
       onHow: (open) => { if (open) pb.refresh(); } });
