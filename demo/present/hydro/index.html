@@ -494,6 +494,10 @@
     onInput: (v) => { dimMap(); fxW = v / 100; fxOn = v > 0; fxSet(); } });
   const fxFK = createKnob({ label: 'freq', min: 0, max: 100, step: 1, value: 50, hand: true, format: (n) => { const h = 60 * (8000 / 60) ** (n / 100); return h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz'; },
     title: 'where the band sits, 60 Hz to 8 kHz', onInput: (v) => { dimMap(); fxF = v / 100; fxSet(); } });
+  // while a knob turns, the map steps back
+  function dimMap() { mapCv.classList.add('hy-dim'); clearTimeout(dimMap.t); dimMap.t = setTimeout(() => mapCv.classList.remove('hy-dim'), 1200); }
+  // the radio under the hydrophones, and under the grains while the granulator plays
+  function radioSet() { if (radioOut && ctx) radioOut.gain.setTargetAtTime(gran.on ? 0.25 : 0.8, ctx.currentTime, 0.2); }
   row.append(fxFK.el, fxWK.el, granK.el);
 
   const g2 = cv.getContext('2d', { alpha: false });
