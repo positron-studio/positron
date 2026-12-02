@@ -1,5 +1,7 @@
 ## Open
 
+- **Seaside: decoded Morse replaces the station's map label** (2026-12-02). Asked *"seaside. decoded morse will replase map label. no extra block in desc area"*. demo/seaside/index.html morseLine/morseShow and the map label drawing. DONE 2026-12-02 (the label is the decoded text while there is any, the name otherwise; the paragraph gone).
+
 - **Views, phone: a button group the same height as the button, borders whole; choice segments too** (2026-12-02, screenshot). Asked *"fix radiobuttoins (borders, same h as button)"*. demo/shell/page-views.mjs. DONE 2026-12-02 (choice 48, segment edge on its cells 0/0; group rule written, no page with two actions to measure it on).
 - **Views, phone: the solo (headphones) button has no inset in its row** (2026-12-02, screenshot). Asked *"fix imagebutton padding"*. DONE 2026-12-02 (36 px in a 48 row, 6 px inset on three sides).
 - **json-tree: more space around - and +** (2026-12-02, screenshot). Asked *"add more space ariund - +"*. demo/shell/json-tree.mjs. DONE 2026-12-02 (--jt-step 2.6ch, marker 1.6ch plus 1ch).
