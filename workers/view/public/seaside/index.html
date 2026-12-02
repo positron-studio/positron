@@ -80,7 +80,6 @@
   import { icon } from '/shell/icons.mjs';
   import { kiwiVoice } from './kiwi.mjs';
   import { mount } from '/shell/shell.mjs';
-  import { ROUNDTABLE } from '/shell/present-layout.mjs';
   import { checkPage } from '/shell/page-data.mjs';
   import { createViewChooser } from '/shell/view.mjs';
   import { renderView } from '/shell/page-views.mjs';
@@ -377,6 +376,8 @@
   // the land (land.json) is cut out of that canvas, so a light only shows as the sea it lights
   const lightCv = document.createElement('canvas'); lightCv.className = 'hy-map hy-lights';
   mapCv.after(lightCv);
+  // the charted rhythms played five times slower, flash and fade alike: at the charted rate the coast flickered
+  const LIGHT_SLOW = 5;
   const LIGHT_RGB = { white: '255 248 225', red: '255 95 85', green: '95 230 140', yellow: '255 214 90' };
   let lights = [], land = null;
   fetch('land.json').then((r) => r.json()).then((j) => { land = j.polys; drawMap(); }).catch(() => {});
@@ -389,7 +390,7 @@
     requestAnimationFrame(drawLights);
     if (!lights.length || document.hidden) return;
     if (lightCv.width !== mapCv.width || lightCv.height !== mapCv.height) { lightCv.width = mapCv.width; lightCv.height = mapCv.height; }
-    const dpr = devicePixelRatio || 1, c = lightCv.getContext('2d'), at = frame(), t = now / 1000, R = 26 * dpr;
+    const dpr = devicePixelRatio || 1, c = lightCv.getContext('2d'), at = frame(), t = now / 1000 / LIGHT_SLOW, R = 26 * dpr;
     c.clearRect(0, 0, lightCv.width, lightCv.height);
     for (const l of lights) {
       const [x, y] = at(l.lo, l.la), rgb = LIGHT_RGB[l.c] || LIGHT_RGB.white, v = litAt(l, t);
@@ -564,10 +565,15 @@
 
   // ── the picture: a spectrogram scrolling left, newest on the right, low at the bottom, in the dance page's blues;
   // a key marks where its slice starts. The kit keyboard under it plays the slice at each key's pitch. ──
+  // both sized to where the view put them: the whole screen behind a slide, a box of their own on the desk and a phone
   const cv = document.createElement('canvas'); cv.className = 'hy-wave'; cv.width = innerWidth; cv.height = innerHeight;
-  addEventListener('resize', () => { cv.width = innerWidth; cv.height = innerHeight; g2.fillStyle = 'rgb(26 30 56)'; g2.fillRect(0, 0, cv.width, cv.height); });
   const mk = document.createElement('canvas'); mk.className = 'hy-marks'; mk.width = innerWidth; mk.height = innerHeight;
-  addEventListener('resize', () => { mk.width = innerWidth; mk.height = innerHeight; });
+  new ResizeObserver(() => {
+    const w = Math.round(cv.clientWidth), h = Math.round(cv.clientHeight);
+    if (!w || !h || (w === cv.width && h === cv.height)) return;
+    cv.width = mk.width = w; cv.height = mk.height = h;
+    g2.fillStyle = 'rgb(26 30 56)'; g2.fillRect(0, 0, w, h);
+  }).observe(cv);
   const g3 = mk.getContext('2d');
   const stage = document.createElement('div'); stage.className = 'hy-stage';
   // the granulator is one macro knob: 0 is off, turning up goes from a slow sparse drone (two players, long grains,
@@ -652,7 +658,7 @@
     id: 'seaside',
     words: {
       title: 'Seaside',
-      sub: 'Underwater microphones and a shortwave radio on the coast between Seattle and Vancouver, granulated live.',
+      sub: 'Underwater microphones and a shortwave radio on the coast between Seattle and Vancouver.',
       hint: 'Click stations on the map to add them together, shift+click to hear one alone.',
       desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a swarm, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live. The lighthouses blink in their charted rhythms, from OpenStreetMap, over Natural Earth land.',
     },
@@ -673,7 +679,7 @@
   let view = null, lay = { how: () => false, setHow: () => {}, go: () => {} };
   function viewSync() { if (!view) return; readState(); view.sync(); }
   const viewCtx = () => ({
-    state, patch: pb.el, chooser, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
+    state, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
     parts: { ground: cv, marks: mk, main: mapBox },
     set(id, v) { state.params[id] = v; SETTERS[id](v); },
     act(id) { if (id === 'start') (playing ? stop() : start()); },

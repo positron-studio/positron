@@ -178,13 +178,13 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   howGroup.button('how').classList.add('prl-howbtn');
   // the word beside the icon on a desk screen, the icon alone on a phone; both words are laid out on one cell and
   // only one shows, so the button keeps the longer one's width either way
-  const howWord = () => { const b = howGroup.button('how'); let w = b.querySelector('.prl-howword'); if (!w) { w = el('span', 'prl-howword'); w.append(el('span', 'prl-hw-how', 'How it works'), el('span', 'prl-hw-close', 'Close')); } b.append(w); w.dataset.open = how ? '1' : '0'; };
+  const howWord = () => { const b = howGroup.button('how'); let w = b.querySelector('.prl-howword'); if (!w) { w = el('span', 'prl-howword'); w.append(el('span', 'prl-hw-how', 'How it works'), el('span', 'prl-hw-close', 'Go back')); } b.append(w); w.dataset.open = how ? '1' : '0'; };
   howWord();
   function setHow(on) {
     how = !!on;
     document.body.classList.toggle('prl-open', how);
     howGroup.button('how').setAttribute('aria-expanded', String(how));
-    howGroup.setIcon('how', how ? 'close' : 'info', how ? 'close How it works' : 'How it works');
+    howGroup.setIcon('how', how ? 'close' : 'info', how ? 'go back' : 'How it works');
     howWord();
     fitHow();
     onHow(how);
