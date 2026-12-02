@@ -104,7 +104,7 @@
   // THE HERO, LARGE on top, the block /kit/frontpage/ shows (demo/shell/hero.mjs),
   // one copy for both. Its headline is this page's h1, so the shell's own title
   // goes and the Feedback button keeps the title row to itself.
-  const hero = createHero({ tag: 'h1' });
+  const hero = createHero({ tag: 'h1', small: false, bay: false });
   d.el.prepend(hero.el);
   // The wordmark takes the title's place, on the Feedback button's row and centred on it.
   // See lessons/page-index.md#index-6
@@ -116,9 +116,10 @@
   // Concept groups first, in CONCEPT_GROUPS order (a group only CONCEPTS uses
   // is added at the end so nothing vanishes), then the use case groups. Each is
   // one block under the kit's section heading, built when it first gets a card.
-  const order = [...CONCEPT_GROUPS];
+  // wish last, just above the kit (the kit is not in order, so its group lands after it)
+  const order = CONCEPT_GROUPS.filter((g) => g !== 'wish');
   for (const c of CONCEPTS) { const g = c.group || c.id.split('/')[0]; if (!order.includes(g)) order.push(g); }
-  order.push(...CASE_GROUPS, 'other');
+  order.push(...CASE_GROUPS, 'other', 'wish');
   const cards = new Map(order.map((g) => [g, []]));
 
   CONCEPTS.forEach(({ title, say, id, group: shown }) => {

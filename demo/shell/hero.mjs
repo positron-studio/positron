@@ -119,9 +119,10 @@ function style() {
 /**
  * The hero as one block. `tag` is the headline's element: `h2` inside the kit,
  * `h1` on the front page, where it is the page's heading. It renders the same
- * either way. Returns `{ el, phone }`: `phone()` says which picture is up.
+ * either way. `small: false` leaves out the small line and `bay: false` the patchbay (the front page).
+ * Returns `{ el, phone }`: `phone()` says which picture is up.
  */
-export function createHero({ tag = 'h2' } = {}) {
+export function createHero({ tag = 'h2', small = true, bay: withBay = true } = {}) {
   style();
   const big = el('div', 'pos-hero');
   const eye = el('p', 'pos-hero-eye');
@@ -130,7 +131,8 @@ export function createHero({ tag = 'h2' } = {}) {
   // why: lessons/kit-hero.md#headline
   const head = el(tag, 'pos-hero-h');
   head.append(HERO.head.replace(/\.$/, ''), el('b', '', '.'));
-  big.append(eye, head, el('p', 'pos-hero-l', HERO.line), el('p', 'pos-hero-s', HERO.small));
+  big.append(eye, head, el('p', 'pos-hero-l', HERO.line), ...(small ? [el('p', 'pos-hero-s', HERO.small)] : []));
+  if (!withBay) return { el: big, phone: () => false };
 
   const frame = el('div', 'pos-hero-bay'), inner = el('div', 'pos-hero-bay-in');
   frame.append(inner);
