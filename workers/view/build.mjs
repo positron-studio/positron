@@ -642,6 +642,7 @@ await writeFile(join(OUT, '_headers'), '/archive/*.md\n  Content-Type: text/plai
 // still carry is taken out of what is served, counted. The sources keep theirs; nothing reads it there.
 // why: lessons/workers-view.md#robots-meta
 const ROBOTS_META_RE = /<meta name="robots" content="noindex, nofollow">\n?/g;
+const CHARSET = '<meta charset="utf-8">';
 const patched = [];
 
 function withRobotsMeta(src, text) {
@@ -679,9 +680,7 @@ function withShareMeta(src, dst, text) {
   const tags = shareTags({ title: known.title || own || 'positron', description: sentence(known.description || desc || ''), url, card: OWN_CARDS[dst] || CARD });
   shared.push(dst);
   const block = tags.join('\n');
-  return text.includes(ROBOTS_META) ? text.replace(ROBOTS_META, `${ROBOTS_META}\n${block}`)
-    : text.includes(CHARSET) ? text.replace(CHARSET, `${CHARSET}\n${block}`)
-      : `${block}\n${text}`;
+  return text.includes(CHARSET) ? text.replace(CHARSET, `${CHARSET}\n${block}`) : `${block}\n${text}`;
 }
 
 // The apple touch icon and the manifest, named in every page after its share
