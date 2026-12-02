@@ -13,55 +13,17 @@ const json = (obj, status = 200, extra = {}) =>
     headers: { 'content-type': 'application/json; charset=utf-8', ...extra },
   });
 
-// Not to be indexed. X-Robots-Tag rides on every response and is the only channel that removes an
-// indexed URL. Assets skip this Worker, so public/_headers (build.mjs) must say the same.
-// why: lessons/workers-view.md#noindex
-const NOINDEX = 'noindex, nofollow';
+// Every response went out with X-Robots-Tag: noindex until 2026-12-02; the site may be indexed now, so marked()
+// passes a response through (kept so the routes below stay as they are). why: lessons/workers-view.md#noindex
+const marked = (res) => res;
 
-// Rebuilds rather than mutates: cache and asset responses have immutable headers (`.set()` throws),
-// and a 204 must not be given a body.
-// why: lessons/workers-view.md#marked
-function marked(res) {
-  const bodyless = res.status === 204 || res.status === 304;
-  const out = new Response(bodyless ? null : res.body, res);
-  out.headers.set('x-robots-tag', NOINDEX);
-  return out;
-}
-
-// One `User-agent` per group, never shared: Meta's parser binds directives to the nearest line
-// only.
-// Preview bots are allowed on purpose (link cards); to go dark, delete every group above `*`.
-// why: lessons/workers-view.md#robots-groups
-const PREVIEW_BOTS = [
-  'Twitterbot', 'Slackbot', 'Slack-ImgProxy', 'facebookexternalhit',
-  'meta-externalfetcher', 'LinkedInBot', 'Discordbot', 'TelegramBot', 'WhatsApp',
-];
-
-const ROBOTS = `# positron.studio is R&D and is not ready to be found. Asked for 2026-09-16:
-# "hide positron from Google, no indexing, we are not ready".
-#
-# THIS FILE IS THE POLITE HALF AND IT IS THE WEAKER HALF. robots.txt stops a
-# compliant crawler FETCHING a page. It does not stop one LISTING a URL it
-# heard about somewhere else, and a URL already in an index is only removed by
-# a noindex the crawler is allowed to read. The gate that does the real work is
-# the X-Robots-Tag header, which rides on every response from this site.
-#
-# The groups below are LINK PREVIEW bots, allowed on purpose: they render the
-# card when somebody pastes a link into a chat, and they do not index. Delete
-# them to go completely dark. One User-agent per group is not a style choice,
-# it is what Meta's parser requires.
-
-${PREVIEW_BOTS.map((b) => `User-agent: ${b}\nAllow: /\n`).join('\n')}
-# Everybody else gets nothing, anywhere.
+const ROBOTS = `# positron.studio may be indexed since 2026-12-02 ("positron can be indexed now").
 #
 # Content-Signal is a machine-readable reservation of rights under Article 4 of
-# EU Directive 2019/790. Cloudflare's free plan serves a default robots.txt that
-# EXPLAINS these signals without expressing any preference, and it serves it
-# only while a domain has no robots.txt of its own. This file replaces that
-# default, so the preference is stated here rather than lost with it.
+# EU Directive 2019/790: search yes, AI input and AI training no.
 User-agent: *
-Content-Signal: search=no, ai-input=no, ai-train=no
-Disallow: /
+Content-Signal: search=yes, ai-input=no, ai-train=no
+Allow: /
 `;
 
 // Routes live here and the export below, so no route can return without the header.

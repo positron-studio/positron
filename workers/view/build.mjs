@@ -631,30 +631,24 @@ for (const [NET, S, FILL] of [['instagram', 320, 0.56], ['github', 460, 0.62], [
   console.log(`  ${NET} avatar ${path}: ${S}x${S}, ${png.length} bytes`);
 }
 
-// _headers: assets skip the Worker, so this carries X-Robots-Tag for them. It is config, not an
-// asset. Also: archive notes as text/plain, the share card cached a year.
+// _headers: archive notes as text/plain, the share cards and icons cached a year. No X-Robots-Tag since
+// 2026-12-02: the site may be indexed ("positron can be indexed now").
 // why: lessons/workers-view.md#headers
-await writeFile(join(OUT, '_headers'), '/*\n  X-Robots-Tag: noindex, nofollow\n'
-  + '/archive/*.md\n  Content-Type: text/plain; charset=utf-8\n'
+await writeFile(join(OUT, '_headers'), '/archive/*.md\n  Content-Type: text/plain; charset=utf-8\n'
   + '/og/*\n  Cache-Control: public, max-age=31536000, immutable\n'
   + '/icons/*\n  Cache-Control: public, max-age=31536000, immutable\n');
 
-// The noindex meta on every deployed page, so a page's source shows it; counted, so a rise means
-// a page shipped without the tag.
+// The site may be indexed since 2026-12-02 ("positron can be indexed now"): the noindex meta the pages' sources
+// still carry is taken out of what is served, counted. The sources keep theirs; nothing reads it there.
 // why: lessons/workers-view.md#robots-meta
-const ROBOTS_META = '<meta name="robots" content="noindex, nofollow">';
-const CHARSET = '<meta charset="utf-8">';
+const ROBOTS_META_RE = /<meta name="robots" content="noindex, nofollow">\n?/g;
 const patched = [];
 
 function withRobotsMeta(src, text) {
-  if (text.includes('name="robots"')) return text;
+  if (!ROBOTS_META_RE.test(text)) return text;
+  ROBOTS_META_RE.lastIndex = 0;
   patched.push(src);
-  // After the charset declaration, which every page here opens with, so the
-  // encoding is still declared inside the first 1024 bytes. A page without one
-  // gets the tag at the very top, where it is still inside the head.
-  return text.includes(CHARSET)
-    ? text.replace(CHARSET, `${CHARSET}\n${ROBOTS_META}`)
-    : `${ROBOTS_META}\n${text}`;
+  return text.replace(ROBOTS_META_RE, '');
 }
 
 // Open Graph and X card tags in every deployed page (bots run no script), titled from the
@@ -726,8 +720,8 @@ for (const [src, dst] of FILES) {
   }
 }
 console.log(patched.length
-  ? `  noindex meta added to ${patched.length} page(s) that lacked it: ${patched.join(', ')}`
-  : '  noindex meta: every page carried it already');
+  ? `  noindex meta taken out of ${patched.length} page(s)`
+  : '  noindex meta: no page carried it');
 console.log(`  icon links written into ${iconLinked} page(s)`);
 console.log(`  share tags written into ${shared.length} page(s), every one naming ${CARD.path}`
   + (ownShare.length ? `; ${ownShare.length} carried their own og:image and were left alone: ${ownShare.join(', ')}` : ''));
