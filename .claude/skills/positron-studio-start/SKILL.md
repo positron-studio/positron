@@ -491,7 +491,7 @@ Then the four that this repository actually paid for:
 1. **A Worker's free hostname contains its script name**, as
    `<worker>.<subdomain>.workers.dev`. Renaming a Worker creates a NEW one and
    abandons the Durable Object holding its state, so the script name tends to be
-   permanent. This site's worker is STILL called `elektron-view`, two project
+   permanent. This site's worker was called `elektron-view` until 2026-12-02 (now `positron-studio`), two project
    renames later, and on `workers.dev` that fossil would be the address
    everybody types. On a domain it is an internal handle nobody sees.
 2. **Related services want to live together.** This site runs the pages, a

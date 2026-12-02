@@ -1,14 +1,9 @@
 # positron.studio — DEPLOYED
 
-> Worker **script name** is still `elektron-view`. The public identity is the
-> custom domain; the script name is an internal handle nobody types. It was
-> first kept because renaming a script creates a NEW Worker and would have
-> abandoned the `Gate` Durable Object holding the durable ERR cache. That reason
-> is gone: the ERR proxy (`/api/search`, `/api/item`, `/api/stats`) and `Gate`
-> were removed on 2026-10-14, and `wrangler.jsonc` carries migration `v2`
-> (`deleted_classes: ["Gate"]`), which permanently deletes the Gate's stored
-> cache on the next deploy. A rename would still change the `workers.dev` name
-> and the deploy record, so it stays as it is.
+> Worker **script name** is `positron-studio` since 2026-12-02 (asked: *"that worker name should change"*).
+> It was `elektron-view` until then, kept because renaming a script creates a NEW Worker and would have
+> abandoned the `Gate` Durable Object; Gate was deleted on 2026-10-14 (migration v2), so nothing was left to
+> abandon. The new Worker has no migrations. Its free address is `positron-studio.kristjan-jansen.workers.dev`.
 
 **URL:** `https://positron.studio`
 **Deployed:** 2026-09-04 (version `2c810777-48a0-4516-ab68-9e4921c05a1f` — the

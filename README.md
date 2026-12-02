@@ -123,10 +123,10 @@ better for four reasons, and the first two are the ones this repo learned the
 hard way.
 
 **1. A worker's free hostname contains its script name, so renaming the worker
-changes the public address.** This site's worker is still called
-`elektron-view`, two renames after the project stopped being called elektron,
+changes the public address.** This site's worker was called `elektron-view`
+until 2026-12-02, two renames after the project stopped being called elektron,
 because renaming a Worker script creates a NEW one and abandons the Durable
-Object holding its state. On `workers.dev` that fossil would be in the URL
+Object holding its state; once that object was gone it became `positron-studio`. On `workers.dev` that fossil would be in the URL
 everybody types. On a domain the public identity is `positron.studio` and the
 script name is an internal handle nobody sees.
 
@@ -143,7 +143,7 @@ level.
 **4. A link is something you hand to a person.** This project has a standing
 rule that finished work is handed over as a URL somebody can click, and
 `positron.studio/stage/` is a thing you can say out loud, print on a wall, or put
-in a QR code beside an installation. `elektron-view.kristjan-jansen.workers.dev`
+in a QR code beside an installation. `positron-studio.kristjan-jansen.workers.dev`
 is not.
 
 ⚠️ There is a fifth reason often given, that some corporate and school networks

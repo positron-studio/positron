@@ -261,7 +261,7 @@ Clear with `POST /logs/clear`. `GET /status` blocks on the container's cold star
 Telia's filter rates the domain "Malicious Websites" and answers its DNS with a block page (`208.91.112.55`), even
 for `dig @1.1.1.1`. Check `dig +short positron.studio` first. The fix that worked (2026-11-11): pin
 `positron.studio`, `pub.`, `ws.positron.studio` (the relay) AND `tapes.` (the recordings proxy) in `/etc/hosts`, IPv4 AND IPv6, on the laptop
-and the Pi. The site also answers at `https://elektron-view.kristjan-jansen.workers.dev/` (the Worker serving positron.studio). `positron.kristjan-jansen.workers.dev` is a second Worker over the same files (`wrangler.positron.jsonc`), deployed only by hand, so it goes stale (it answered not found on 2026-12-02). The Fast Track dropping off
+and the Pi. The site also answers at `https://positron-studio.kristjan-jansen.workers.dev/` (the Worker `positron-studio`, named `elektron-view` until 2026-12-02). The Fast Track dropping off
 USB hangs JACK and every sound button. Everything else from that day: `lessons/venue-setup.md`.
 
 ## The VPN passes the handshake and drops the media

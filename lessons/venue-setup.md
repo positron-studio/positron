@@ -30,11 +30,9 @@ certificate, and Cloudflare in general (cloudflare.com, workers.dev) was fine.
   - Remove the lines afterwards (marked "Telia filter workaround 2026-11-11, remove after" on the Pi).
 - Browser only, no admin rights: Chrome, Settings, Privacy and security, Security, Use secure DNS, Cloudflare.
   Does nothing for the Pi.
-- The site under another name, with no DNS of ours: `https://positron.kristjan-jansen.workers.dev/` (worker
-  `positron`, `workers/view/wrangler.positron.jsonc`, same files, no custom domain) and the original
-  `https://elektron-view.kristjan-jansen.workers.dev/`. The pages still call `ws.` and `pub.positron.studio` by
-  name, so the live parts need the hosts lines anyway. Deploying `positron` is a second command:
-  `cd workers/view && env -u CF_API_TOKEN -u CLOUDFLARE_API_TOKEN npx wrangler deploy -c wrangler.positron.jsonc`.
+- The site under another name, with no DNS of ours: `https://positron-studio.kristjan-jansen.workers.dev/` (the site's
+  own Worker, every deploy updates it; until 2026-12-02 there were two, `elektron-view` and a hand deployed `positron`).
+  The pages still call `ws.` and `pub.positron.studio` by name, so the live parts need the hosts lines anyway.
 - Local fallback for the slides: `node demo/server.mjs`, then `http://127.0.0.1:8890/present/studio/`. Films,
   radio and the Pi still need the internet.
 - Phone hotspot avoids all of it, if the phone is not on the same filtered plan.
