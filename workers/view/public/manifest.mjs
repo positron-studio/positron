@@ -354,7 +354,7 @@ export const DEMOS = [
     one: 'strings plucked by your fingertips across your camera picture',
     tags: ['camera', 'WebAudio', 'relay'] },
   // why: lessons/page-radio1965.md#header
-  { name: 'radio1965', title: 'Radio1965', group: 'radio', act: 0, created: '2026-10-23', built: true,
+  { name: 'yleheli', title: 'Soundscape', group: 'radio', act: 0, created: '2026-10-23', built: true,
     one: 'the scan landscape, full screen, after the radio1965 broadcast',
     tags: ['WebGL2', 'WebAudio'] },
   { name: 'social/kyiv', title: 'Every hour', group: 'kit', act: 0, created: '2026-11-02', built: true, unlisted: true,

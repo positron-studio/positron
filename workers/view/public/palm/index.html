@@ -667,7 +667,7 @@
 <script type="module">
   // These pages are shown as slides: /mic/, /radio1965/, /huddersfield/ and round again. The arrow buttons and keys step.
   import { createButtonGroup } from '/shell/button-group.mjs';
-  const PREV = '/huddersfield/', NEXT = '/radio1965/';
+  const PREV = '/huddersfield/', NEXT = '/yleheli/';
   // the page fades out first (soundscapeLeave in the module above); presses during the fade are ignored
   let going = false;
   const go = async (to) => { if (going) return; going = true; await (window.soundscapeLeave?.() ?? Promise.resolve()); location.href = to; };
