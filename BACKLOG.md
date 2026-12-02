@@ -1,5 +1,7 @@
 ## Open
 
+- **Videoharp 1981: other chords, suited to its aesthetic** (2026-12-02). Asked *"another chords for 1981, more sutable to astetic?"*. DONE 2026-12-02: 1981 plays Am9 Fmaj7 Cmaj7 Em7, 16 s a chord on the shared clock, the nine strings re-voiced to each chord from E3; 1971 keeps the film. Not heard.
+
 - **Seaside: measure the hydrophones' sides myself** (2026-12-02). Asked *"just do it"* after the console instructions. One headless listen, all seven at once, about 15 s, then stop. DONE 2026-12-02: Port Townsend L -26.7 R -60.0, Beach Camp L -23.0 R -80.0, Orcasound Lab L -16.1 R -54.3 (stereo, left only); Andrews Bay L -38.8 R -33.0; Bush Point -17.0, North San Juan Channel -50.0, Point Robinson -56.4 mono. The mono sum deployed at 4162de21 centres the three. Quiet ones lifted by the leveller up to 6x.
 
 - **Seaside: user feedback, some sources sound one sided; mono? stereo effect on the granulator? measure. Grains as growing circles, not line and circle** (2026-12-02, screenshot). Asked *"some sources are panned to single channel? convert all mono? granulator add stereo fx? measure. also replace line+circle to small circles growing to large to keep circly feel?"*. DONE 2026-12-02: every hydrophone summed to mono at its leveller; each measured left and right first (__demo.hydro.channels(), and a log line 5 s in); the granulator's echo a ping-pong, 230 ms each way; a slur drawn as three circles growing into the grain. Not heard; nothing opened on Orcasound to test it.
