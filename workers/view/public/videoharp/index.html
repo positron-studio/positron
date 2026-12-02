@@ -380,7 +380,9 @@
         const tips = TIPS.map((k) => lm[k] && at(lm[k])).filter(Boolean);
         const cx = tips.reduce((a, q) => a + q.x, 0) / tips.length, cy = tips.reduce((a, q) => a + q.y, 0) / tips.length;
         const spread = tips.reduce((a, q) => a + Math.hypot(q.x - cx, (q.y - cy) * H / W), 0) / tips.length / Math.max(0.01, size);
-        const gat = Math.min(1, Math.max(0, (0.75 - spread) / 0.4));   // loosely closed already counts (asked: "hard to get")
+        // an open hand (0.6) is 0, loosely closed (0.45) just under the effects' 0.3, a pinch 1; 0.75 / 0.4 had an open hand
+        // already past 0.3 ("too easy", 2026-12-02, after "hard to get")
+        const gat = Math.min(1, Math.max(0, (0.55 - spread) / 0.35));
         TIPS.forEach((k, i) => { const q = lm[k] && at(lm[k]); if (q && inside(q)) { q.z = size; q.g = gat; pts[h * TIPS.length + i] = q; } });
       });
     follow.found = pts.filter(Boolean).length; follow.last = pts;
