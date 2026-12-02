@@ -35,7 +35,7 @@
      hydrophone glows, a click near one picks it */
   /* where each layer sits and what is in front is page-views.mjs's (PAGE.layers); the map and its lights fill the box */
   .hy-mapbox > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .hy-map { cursor: pointer; transition: filter 1.2s, opacity 10s; }
+  .hy-map { cursor: pointer; transition: filter 1.2s, opacity 2.5s; }
   body[data-view="slide"] .hy-mapbox { left: auto; width: 62vw; }
   /* the map shows until the stations play, then dims until the pointer is on it */
   body[data-view="slide"].hy-playing .hy-map { opacity: .35; }
@@ -117,7 +117,7 @@
   const PT = (id, dir, medium) => bay.addPort({ id, label: id.split(':')[2], dir, medium });
   for (const o of ORCAS) N(`orca:${o.short.toLowerCase()}`, 'external', o.name, 'orca');
   for (const k of KIWIS) N(`kiwi:${k.short}`, 'external', k.name, 'kiwi');
-  N('web:controls', 'device', 'start, granulator, filter freq and width');
+  N('web:controls', 'device', 'start, granulator, filter');
   N('web:selector', 'device', 'hydrophone selector and map');
   N('web:map', 'screen', 'Salish Sea map');
   PT('web:map:value-in', 'in', 'value');
@@ -569,18 +569,17 @@
   const setGran = (v) => { gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); };
   // with the granulator on, the live hydrophone drops to a trace under the grains
   const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); radioSet(); };
-  // FILTER, a band-pass in two knobs: WIDTH 0 is no filter at all, turning it up narrows the band to a ringing
-  // sliver; FREQ moves the band from 60 Hz to 8 kHz. The spectrogram listens through the same band.
-  let fxW = 0, fxF = 1;   // the band starts at the top, so turning WIDTH up first is heard at once
+  // FILTER, one macro knob on a band-pass: 0 is no filter at all; turning up narrows the band towards a ringing sliver
+  // and sinks it from 8 kHz to about 200 Hz. The spectrogram listens through the same band.
+  let fxW = 0, fxF = 1;
   const fxHz = () => 60 * (8000 / 60) ** fxF, fxQ = () => 0.5 + 24 * fxW ** 2;
   function fxSet() {
     if (!fx) return;
     const t = ctx.currentTime;
     for (const f of [fx, anF]) { f.type = fxOn ? 'bandpass' : 'allpass'; f.frequency.setTargetAtTime(fxHz(), t, 0.08); f.Q.setTargetAtTime(fxOn ? fxQ() : 0.7, t, 0.08); }
   }
-  const setWidth = (v) => { fxW = v / 100; fxOn = v > 0; fxSet(); };
-  const setFreq = (v) => { fxF = v / 100; fxSet(); };
-  const freqText = (n) => { const h = 60 * (8000 / 60) ** (n / 100); return h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz'; };
+  const setFilter = (v) => { const m = v / 100; fxOn = m > 0; fxW = m; fxF = 1 - 0.75 * m; fxSet(); };
+  const filterText = (v) => { if (!v) return 'off'; const h = 60 * (8000 / 60) ** (1 - 0.75 * v / 100); return h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz'; };
   // the radio under the hydrophones, and under the grains while the granulator plays
   function radioSet() { if (radioOut && ctx) radioOut.gain.setTargetAtTime(gran.on ? 0.15 : 0.6, ctx.currentTime, 0.2); }
 
@@ -652,14 +651,13 @@
     layers: [{ role: 'ground', name: 'spectrogram' }, { role: 'marks', name: 'grains' }, { role: 'main', name: 'map', slide: 'fill' }],
     actions: [{ id: 'start', label: 'start', kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [
-      { id: 'freq', label: 'freq', type: 'abs', min: 0, max: 100, step: 1, def: 100, format: freqText, title: 'where the band sits, 60 Hz to 8 kHz' },
-      { id: 'width', label: 'width', type: 'abs', min: 0, max: 100, step: 1, def: 0, unit: '%', title: 'no filter at 0, a narrower band turned up' },
+      { id: 'filter', label: 'filter', type: 'abs', min: 0, max: 100, step: 1, def: 0, format: filterText, title: 'off at 0, a band that narrows and sinks as it turns up' },
       { id: 'granulator', label: 'granulator', type: 'abs', min: 0, max: 100, step: 1, def: 0, unit: '%', title: 'off at 0, sparse and slow up to a fast swarm' },
     ],
     picks: { solo: true },
   });
-  const SETTERS = { freq: setFreq, width: setWidth, granulator: setGran };
-  const state = { params: { freq: 100, width: 0, granulator: 0 }, sources: {}, actions: { start: false } };
+  const SETTERS = { filter: setFilter, granulator: setGran };
+  const state = { params: { filter: 0, granulator: 0 }, sources: {}, actions: { start: false } };
   // the views read state; the engine's own sets (on, playing) are the truth, copied in before every redraw
   const readState = () => { for (const s of PAGE.sources) state.sources[s.id] = on.has(s.id); state.actions.start = playing; };
   let view = null, lay = { how: () => false, setHow: () => {}, go: () => {} };
