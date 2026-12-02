@@ -593,6 +593,8 @@
       const i = step % 16, t = now / 1000, bar = Math.floor(step / 32) % CHORDS.length, ch = CHORDS[bar], m = mood.m ?? 0.4;
       const tones = [...ch, ...ch.map((x) => x + 12)];
       const c = mood.c || 0;
+      // a pause before every chord change: the last beat of each chord's two bars rests (the drums keep time)
+      if (step % 32 >= 28) return;
       PLAYERS.slice(0, mood.players).forEach((p, v) => {
         // each player travels through the last seconds at its own speed and plays its own rhythm and register
         p.at = (p.at + p.speed * mood.pace * STEP_MS() / 1000 / gran.reach) % 1;
@@ -638,7 +640,16 @@
   // the granulator is one macro knob: 0 is off, turning up goes from a slow sparse drone (two players, long grains,
   // half pace) to a swarm (four players, short grains, double pace); past half, c grows to 1: off-grid hits, ratchets
   // of two to four grains, octave and fifth leaps, flung across the stereo field; past 45 % the beatmaker comes in
-  const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, m, c: Math.max(0, (m - 0.25) / 0.75), beat: Math.max(0, (m - 0.45) / 0.55) });
+  // up to half it grows as before; past half it does not keep shrinking into ripples ("100% is just ripples, it should go
+  // somewhere else"): the players thin to two, their grains lengthen to 420 ms, the pace halves and the chaos calms, so
+  // the top is a slow heavy groove the beatmaker's drums carry
+  const macro = (m) => {
+    const lo = Math.min(m, 0.5), t = Math.max(0, (m - 0.5) / 0.5);
+    const size0 = 500 * (90 / 500) ** lo, pace0 = 0.5 * 4 ** lo, c0 = Math.max(0, (lo - 0.25) / 0.75);
+    return { name: m.toFixed(2), m, players: m <= 0.5 ? 1 + Math.round(3 * m) : 3 - Math.round(t),
+      size: Math.round(size0 + (420 - size0) * t), pace: pace0 * (1 - 0.5 * t), c: c0 * (1 - 0.6 * t),
+      beat: Math.max(0, (m - 0.45) / 0.55) };
+  };
   const setGran = (v) => { gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); };
   // with the granulator on, the live hydrophone drops to a trace under the grains
   const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); radioSet(); };
