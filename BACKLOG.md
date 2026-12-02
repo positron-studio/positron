@@ -1,5 +1,7 @@
 ## Open
 
+- **Messenger shows no card for /seaside/** (2026-12-02, screenshot: the link and only positron.studio). Asked *"no social image???"*. DONE 2026-12-02: the page was right all along (every tag, 200, the image); Facebook's Sharing Debugger scraped again and shows the full card, so it was a stale or unfinished first scrape. Videoharp and /yleheli/ to warm the same way before sharing. Offered: the og:description of Seaside and Videoharp from the cards' own words.
+
 - **Videoharp share card: a horizontal tube** (2026-12-02). Asked *"can videoharp hve horiz sceren tube"*. Landscape, at the right of the link card. DONE 2026-12-02 (520x390, 56 px from the right).
 
 - **Videoharp: Erkki in the first row; legendary synth DIMI-O** (2026-12-02). Asked *"erkki can be in 1st row. i's legendary synth DIMI-O"*. The card and the page's line under the title alike. DONE 2026-12-02.
