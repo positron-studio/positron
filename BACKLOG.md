@@ -1,5 +1,9 @@
 ## Open
 
+- **Seaside: the line under the title starts Realtime underwater** (2026-12-02). Asked *"Realtime underwater ..."*. DONE 2026-12-02: Realtime underwater microphones and a shortwave radio on the coast between Seattle and Vancouver. (The hydrophones run 30 s or more behind live.)
+
+- **Seaside: the radio source named AM radio Morse signal** (2026-12-02). Asked *"AM radio"*, clarified *"AM radio morse signal"*. The source list and the map label. DONE 2026-12-02.
+
 - **Slides: title and words in the default colours, a minimal shadow** (2026-12-02). Asked *"keep default color to title and desc and miiiinimal shadow"*. DONE 2026-12-02 (Seaside and Videoharp titles back to --fg, the line --dim; Seaside shadow 0 1px 2px at 60 %).
 
 - **Seaside: the radio (Morse) by default, the granulator at 50 %; the filter kills the sound** (2026-12-02). Asked *"granulator is great on morse. make it default. 50% gran. filter is great on visual but kills sound. what to do. wide lfo?"*. Plan: the picture keeps the narrow band, the sound gets the same movement wide and gentle with the dry sound kept. DONE 2026-12-02 (radio k0 on by default, granulator 50; the sound through the filter at Q at most 1.5 with half the dry under it, the picture keeps the narrow band; granulator and radio sound unchanged).
