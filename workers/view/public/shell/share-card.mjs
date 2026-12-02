@@ -171,8 +171,8 @@ export const PAGE_CARDS = {
     lineLines: ['Realtime underwater microphones', 'and a shortwave radio on the coast', 'between Seattle and Vancouver', 'positron.studio/seaside'],
     bg: 'seaside-card.png', igBg: 'seaside-ig.png', noMark: true },
   'videoharp/index.html': { kind: 'videoharp', lines: ['Videoharp'],
-    line: 'Bringing back Erkki Kurenniemi\'s DIMI-O positron.studio/videoharp',
-    lineLines: ['Bringing back', 'Erkki Kurenniemi\'s DIMI-O', 'positron.studio/videoharp'],
+    line: 'Bringing back Erkki Kurenniemi\'s legendary synth DIMI-O positron.studio/videoharp',
+    lineLines: ['Bringing back Erkki', 'Kurenniemi\'s legendary synth DIMI-O', 'positron.studio/videoharp'],
     bg: 'videoharp-card.png', igBg: 'videoharp-ig.png', noMark: true },
   // the essay's title and its subtitle, broken as the page breaks it
   'lonely-software/index.html': { kind: 'lonely-software', lines: ['Lonely', 'Software'],
