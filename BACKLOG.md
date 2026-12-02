@@ -2,7 +2,7 @@
 
 - **Seaside: the granulator crazier still** (2026-12-02). Asked *"more grrazier granul"* after the beatmaker shipped. DONE 2026-12-02 (from 45 %, beat repeats in 32nds, reversed snare, chord chops hard L/R, hat rolls doubled; not heard here).
 
-- **Videoharp: port the presented version onto page data and the views** (2026-12-02). Asked *"port my latest videoharp (the one i presented)"*.
+- **Videoharp: port the presented version onto page data and the views** (2026-12-02). Asked *"port my latest videoharp (the one i presented)"*. DONE 2026-12-02 (actions start, rack window needs engine 1981; params engine, screen; main tube 4:3 in the box; gain 0.45 on the slide). The harness cannot run it: WebGL, and the manifest row has no gl: true; looked at with the GPU on.
 
 - **START reads STOP while playing, one width** (2026-12-02, asked again: *"when playing, button label is STOP"*, *"i laready asked for this"*). Label pairs in page data, both words in one grid cell. DONE 2026-12-02 (phone 311, desk 106, slide 125, the same in both states). DONE 2026-12-02 (phone 311, desk 106, slide 125, the same in both states).
 
