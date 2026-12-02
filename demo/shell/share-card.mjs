@@ -156,15 +156,24 @@ export const siteCard = (bg) => heroCard(W, H, 72, 'site', [2], bg);
  * The build tags that page with it instead of the site card. why: lessons/kit-share-card.md#page-cards
  */
 export const PAGE_CARDS = {
-  'radio1965/index.html': { kind: 'radio1965', lines: ['Radio1965', '@ Üle Heli', 'festival'], line: 'Sound archives processed, mixed and visualized positron.studio/radio1965',
+  'radio1965/index.html': { kind: 'radio1965', lines: ['Soundscape', 'at Üle Heli', 'festival in', 'Tallinn'], line: 'Experiment to process and visualize live radio positron.studio/radio1965',
     // the line broken as the page breaks it
-    lineLines: ['Sound archives processed,', 'mixed and visualized', 'positron.studio/radio1965'],
+    lineLines: ['Experiment to process and', 'visualize live radio', 'positron.studio/radio1965'],
     // frames of the page's own landscape, captured live, behind the card and the Instagram card
     bg: 'radio1965-card.png', igBg: 'radio1965-ig.png',
     // stronger waves than 4.5:1 small text allows, asked for: "stronger waves on social" (2026-10-23)
     scrimMax: 0.55,
     // no positron.studio at the foot: the line already says it ("rm footer positron.studio from social and ig")
     noMark: true },
+  // the two pages on page data (2026-12-02), each over a frame of its own picture, the address in the line as radio1965's
+  'seaside/index.html': { kind: 'seaside', lines: ['Seaside'],
+    line: 'Realtime underwater microphones and a shortwave radio on the coast between Seattle and Vancouver positron.studio/seaside',
+    lineLines: ['Realtime underwater microphones', 'and a shortwave radio on the coast', 'between Seattle and Vancouver', 'positron.studio/seaside'],
+    bg: 'seaside-card.png', igBg: 'seaside-ig.png', noMark: true },
+  'videoharp/index.html': { kind: 'videoharp', lines: ['Videoharp'],
+    line: 'Bringing back Erkki Kurenniemi\'s DIMI-O positron.studio/videoharp',
+    lineLines: ['Bringing back', 'Erkki Kurenniemi\'s DIMI-O', 'positron.studio/videoharp'],
+    bg: 'videoharp-card.png', igBg: 'videoharp-ig.png', noMark: true },
   // the essay's title and its subtitle, broken as the page breaks it
   'lonely-software/index.html': { kind: 'lonely-software', lines: ['Lonely', 'Software'],
     line: 'When everyone can create anything, what makes someone else care?',
