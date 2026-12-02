@@ -8,9 +8,9 @@
 <link rel="stylesheet" href="/shell/shell.css">
 <style>
   /* the slide's title is the experiment's number, dim */
-  .prl .prl-head h1 { color: var(--dim2); }   /* as Experiment #2 */
   /* legible over the spectrogram: light words with a dark glow, the picked hydrophone solid */
-  .prl .prl-head h1, .prl .prl-head p, .prl-eye { text-shadow: 0 0 18px rgb(0 0 12 / .95), 0 0 6px rgb(0 0 12 / .9), 0 1px 2px #000; }
+  /* the words keep the layout's own colours; one minimal shadow so they read over the map */
+  .prl .prl-head h1, .prl .prl-head p, .prl-eye { text-shadow: 0 1px 2px rgb(0 0 0 / .6); }
   /* over the spectrogram: the knobs' circles light, the invisible hand's button without its dark disc */
   .hy-row .pos-knob-track { stroke: rgb(255 255 255 / .45); }
   .hy-row .pos-knob-hand { background: transparent; box-shadow: none; }
@@ -163,11 +163,11 @@
   function linkDown() { for (const id of linkIds) bay.unlink(id); linkIds = []; pb.refresh(); }
 
   // ── audio: element -> monitor gain -> destination, and -> a tap that fills the ring buffer ──
-  let radioBus = null, radioOut = null, anF = null, fx = null, fxOn = false;
+  let radioBus = null, radioOut = null, anF = null, fx = null, fxIn = null, fxDry = null, fxOn = false;
   let an = null, ctx = null, mix = null, monitor = null, wet = null, tap = null, ring = null, ringAt = 0, ringFilled = 0;
   // every station is a switch: hydrophones h0..h5 and receivers k0, k1, any number at once; the start button plays them
   let hlsLoad = null, playing = false, heardSignal = false;
-  const on = new Set(['h3']), streams = new Map();
+  const on = new Set(['k0']), streams = new Map();   // the Lynnwood radio by default: the granulator on its Morse
   const PEAKS = 400; // waveform columns over the 8 s
   const peaks = new Float32Array(PEAKS); let peakAt = 0, peakAcc = 0, peakN = 0;
   const flashes = []; // { col, t }
@@ -191,10 +191,13 @@
     ring = new Float32Array(Math.round(ctx.sampleRate * RING_S));
     mix = ctx.createGain(); mix.gain.value = 1;   // every hydrophone sums here
     monitor = ctx.createGain(); monitor.gain.value = gran.on ? 0.08 : 0.6;
-    // everything ends in the filter: open (20 kHz) while off, a slow resonant sweep while on
+    // everything ends in the filter: open while off; on, the sound hears the band wide (Q at most 1.5) with half the dry
+    // sound under it, while the picture's twin (anF) keeps the narrow band, so the filter shapes the picture without
+    // killing the sound
+    fxIn = ctx.createGain(); fxDry = ctx.createGain(); fxDry.gain.value = 0;
     fx = ctx.createBiquadFilter(); fx.type = 'allpass'; fx.frequency.value = 1000; fx.Q.value = 0.7;
-    fx.connect(ctx.destination);
-    mix.connect(monitor).connect(fx);
+    fxIn.connect(fx).connect(ctx.destination); fxIn.connect(fxDry).connect(ctx.destination);
+    mix.connect(monitor).connect(fxIn);
     // the picture hears the filter too: the analyser listens through a twin of it, at the live level, not the ducked one
     an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.3;
     anF = ctx.createBiquadFilter(); anF.type = 'allpass'; anF.frequency.value = 1000; anF.Q.value = 0.7;
@@ -203,9 +206,9 @@
     wet = ctx.createGain(); wet.gain.value = 1;
     const dly = ctx.createDelay(1), fb = ctx.createGain(), tone = ctx.createBiquadFilter(), send = ctx.createGain();
     dly.delayTime.value = 0.23; fb.gain.value = 0.38; tone.type = 'lowpass'; tone.frequency.value = 3200; send.gain.value = 0.45;
-    wet.connect(fx); wet.connect(anF);
+    wet.connect(fxIn); wet.connect(anF);
     wet.connect(send).connect(dly).connect(tone).connect(fb).connect(dly);
-    tone.connect(fx);
+    tone.connect(fxIn);
     fxSet();
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
     await ctx.audioWorklet.addModule(url);
@@ -216,7 +219,7 @@
     mix.connect(tap);
     // the radio: heard through the filter, seen on the spectrogram, and in the ring the granulator plays from
     radioBus = ctx.createGain(); radioBus.gain.value = 1; radioOut = ctx.createGain(); radioOut.gain.value = 0;
-    radioBus.connect(radioOut).connect(fx); radioBus.connect(anF); radioBus.connect(tap);
+    radioBus.connect(radioOut).connect(fxIn); radioBus.connect(anF); radioBus.connect(tap);
     radioSet();
   }
 
@@ -620,8 +623,10 @@
   function fxSet() {
     if (!fx) return;
     const t = ctx.currentTime;
-    for (const f of [fx, anF]) { f.type = fxOn ? 'bandpass' : 'allpass'; f.frequency.setTargetAtTime(fxHz(), t, 0.08); f.Q.setTargetAtTime(fxOn ? fxQ() : 0.7, t, 0.08); }
+    for (const f of [fx, anF]) { f.type = fxOn ? 'bandpass' : 'allpass'; f.frequency.setTargetAtTime(fxHz(), t, 0.08); f.Q.setTargetAtTime(fxOn ? Math.min(f === fx ? AUDIO_Q : 99, fxQ()) : 0.7, t, 0.08); }
+    fxDry.gain.setTargetAtTime(fxOn ? 0.5 : 0, t, 0.08);
   }
+  const AUDIO_Q = 1.5;   // the sound's band stays wide whatever the picture's does
   const setFilter = (v) => { const m = v / 100; fxOn = m > 0; fxW = m; fxF = 1 - 0.75 * m; fxSet(); };
   // the filter is the mood, the granulator the rhythm: chapters of 8 bars on the granulator's clock, each moving the
   // band slowly its own way around the home the knob sets, gliding into the next, shuffled every round. The knob is also
@@ -647,7 +652,7 @@
     }
     const { oct, q } = chapter.at(st % 128, (st % 128) / 128), depth = 0.4 + 1.2 * fxW;
     const hz = Math.max(50, Math.min(12000, fxHz() * 2 ** (oct * depth))), t = ctx.currentTime, tc = 0.6;   // glides, never jumps
-    for (const f of [fx, anF]) { f.frequency.setTargetAtTime(hz, t, tc); f.Q.setTargetAtTime(Math.min(30, fxQ() * q), t, tc); }
+    for (const f of [fx, anF]) { f.frequency.setTargetAtTime(hz, t, tc); f.Q.setTargetAtTime(Math.min(f === fx ? AUDIO_Q : 30, fxQ() * q), t, tc); }
   }, 20);
   const filterText = (v) => { if (!v) return 'off'; const h = 60 * (8000 / 60) ** (1 - 0.75 * v / 100); return h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz'; };
   // the radio under the hydrophones, and under the grains while the granulator plays
@@ -722,12 +727,13 @@
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [
       { id: 'filter', label: 'filter', type: 'abs', min: 0, max: 100, step: 1, def: 0, format: filterText, title: 'off at 0; up, a band that drifts through moods, chapter by chapter, narrower and further' },
-      { id: 'granulator', label: 'granulator', type: 'abs', min: 0, max: 100, step: 1, def: 0, unit: '%', title: 'off at 0, sparse and slow up to a fast swarm, a beatmaker at the top' },
+      { id: 'granulator', label: 'granulator', type: 'abs', min: 0, max: 100, step: 1, def: 50, unit: '%', title: 'off at 0, sparse and slow up to a fast swarm, a beatmaker at the top' },
     ],
     picks: { solo: true },
   });
   const SETTERS = { filter: setFilter, granulator: setGran };
-  const state = { params: { filter: 0, granulator: 0 }, sources: {}, actions: { start: false } };
+  const state = { params: { filter: 0, granulator: 50 }, sources: {}, actions: { start: false } };
+  setGran(50);
   // the views read state; the engine's own sets (on, playing) are the truth, copied in before every redraw
   const readState = () => { for (const s of PAGE.sources) state.sources[s.id] = on.has(s.id); state.actions.start = playing; };
   let view = null, lay = { how: () => false, setHow: () => {}, go: () => {} };

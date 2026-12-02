@@ -1,5 +1,10 @@
 ## Open
 
+- **Slides: title and words in the default colours, a minimal shadow** (2026-12-02). Asked *"keep default color to title and desc and miiiinimal shadow"*. DONE 2026-12-02 (Seaside and Videoharp titles back to --fg, the line --dim; Seaside shadow 0 1px 2px at 60 %).
+
+- **Seaside: the radio (Morse) by default, the granulator at 50 %; the filter kills the sound** (2026-12-02). Asked *"granulator is great on morse. make it default. 50% gran. filter is great on visual but kills sound. what to do. wide lfo?"*. Plan: the picture keeps the narrow band, the sound gets the same movement wide and gentle with the dry sound kept. DONE 2026-12-02 (radio k0 on by default, granulator 50; the sound through the filter at Q at most 1.5 with half the dry under it, the picture keeps the narrow band; granulator and radio sound unchanged).
+- **Seaside: rethink from the ground up** (2026-12-02). Asked *"rethink seaside processing from ground up. what we coudl use this material for?"*. Five directions given in chat (Night crossing recommended, The coast plays itself, Orca radio, The coast's day, What is now on the coast); waiting for which to write up.
+
 - **/radio1965/: Play threw ReferenceError btn is not defined** (2026-12-02, console screenshot, *"cmpon"*). The port left play() pointing at the removed button. DONE 2026-12-02: playBtn() finds the view's Play; pressed against a dead local stream (?v2in=http://127.0.0.1:9), no errors, nothing sent to v2in.
 
 - **/radio1965/: a reload shows the Ukrainian background first** (2026-12-02). Asked *"when i reload i see ukrainian bg first"*.
