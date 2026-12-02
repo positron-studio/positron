@@ -4,7 +4,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Seaside">
-<meta property="og:description" content="Seven underwater microphones and a shortwave radio between Seattle and Vancouver. Granulate them.">
+<meta property="og:description" content="Realtime underwater microphones and a shortwave radio between Seattle and Vancouver. Granulate them.">
 <meta property="og:url" content="https://positron.studio/seaside/">
 <meta property="og:image" content="https://positron.studio/og/seaside-32819f5c.png">
 <meta property="og:image:width" content="1200">
@@ -514,7 +514,33 @@
   // four players across the stereo field, each with a rhythm (k of 16), a register, a home band drifting on a slow sine
   // of its own period, and a speed of travel through the last seconds; moods every 15 to 25 s set how many play, how
   // long their grains are and how fast (MEM's players and moods, demo/shell/mem.mjs)
-  const CHORDS = [[0, 3, 7, 10], [-4, 0, 3, 7], [3, 7, 10, 14], [-2, 2, 5, 9]];
+  // the harmony has a long form, so it does not loop ("beautiful but getting too repetitive over time"): home is
+  // Am7 Fmaj7 Cmaj7 G6, two bars a chord; about every 32 bars another progression of the same family takes over,
+  // now and then a fourth up or down and back, and the players' rhythms shift every 16 bars, with a breath of pad alone
+  const PROGRESSIONS = [
+    [[0, 3, 7, 10], [-4, 0, 3, 7], [3, 7, 10, 14], [-2, 2, 5, 9]],      // home: Am7 Fmaj7 Cmaj7 G6
+    [[5, 8, 12, 15], [-2, 2, 5, 8], [3, 7, 10, 14], [-4, 0, 3, 7]],     // Dm7 G7 Cmaj7 Fmaj7
+    [[-4, 0, 3, 7], [-5, -2, 2, 5], [5, 8, 12, 15], [0, 3, 7, 10, 14]], // Fmaj7 Em7 Dm7 Am9
+    [[0, 2, 3, 7], [0, 2, 3, 7], [-4, 0, 3, 7, 11], [-5, 0, 2, 7]],     // Am(add9) Am(add9) Fmaj9 Esus4, open
+  ];
+  const form = { prog: 0, key: 0, breathUntil: 0 };
+  let CHORDS = PROGRESSIONS[0];
+  const transposed = () => PROGRESSIONS[form.prog].map((c) => c.map((x) => x + form.key));
+  setInterval(() => {
+    if (!gran.on || !playing) return;
+    const bar = 4 * 60000 / gran.bpm;
+    // about every 32 bars: another progression (home half the time), sometimes a fourth away, home key after
+    if (Math.random() < 1 / 4) {
+      form.prog = Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * (PROGRESSIONS.length - 1));
+      form.key = form.key ? 0 : (Math.random() < 0.35 ? [5, -5][Math.floor(Math.random() * 2)] : 0);
+      CHORDS = transposed();
+      d.log(`granulator: progression ${form.prog}${form.key ? `, ${form.key > 0 ? 'up' : 'down'} a fourth` : ''}`);
+    }
+    // every 16 bars the players' rhythms shift: where their hits fall, one more or fewer
+    for (const p of PLAYERS) { p.rot = Math.floor(Math.random() * 16); p.k = Math.max(2, Math.min(9, p.k + [-1, 0, 1][Math.floor(Math.random() * 3)])); }
+    // now and then a breath: two bars of the pad alone
+    if (Math.random() < 0.2) form.breathUntil = performance.now() + 2 * bar;
+  }, 16 * 4 * 60000 / 110);
   const PLAYERS = [
     { pan: -0.75, k: 3, rot: 0, oct: -12, band: 220, period: 41, speed: 0.07, at: Math.random() },
     { pan: -0.25, k: 5, rot: 3, oct: 0, band: 520, period: 29, speed: 0.13, at: Math.random() },
@@ -587,6 +613,7 @@
         // the pad: on each beat, a long grain on this voice's chord tone, louder the lower the knob
         if (i % 4 === 0 && Math.random() < 0.9 - 0.7 * m)
           grain(Math.random(), ch[v % ch.length] + Math.min(0, p.oct), p.pan * 0.6, band * 0.7, 900 + 700 * Math.random(), { level: 0.55 * (1 - m * 0.7), rev: Math.random() < 0.3 });
+        if (now < form.breathUntil) return;   // a breath: the pad alone
         if (!euclid(p.k, 16, (i + p.rot) % 16) && Math.random() >= c * 0.35) return;
         if (mood.pace < 1 && (step % Math.round(1 / mood.pace)) !== 0) return;
         const note = tones[(i + v * 3) % tones.length] + p.oct;
