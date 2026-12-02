@@ -71,7 +71,9 @@
   import { createStripView } from '/shell/strip.mjs';
   import { createGlue } from '/shell/glue.mjs';
   import { createDeck } from '/timeline/transport.mjs';
-  import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
+  import { checkPage } from '/shell/page-data.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
+  import { renderView } from '/shell/page-views.mjs';
 
   // ── the harp: the film's 2:30 chord (F A C E flat) as nine strings, F3 to F5, low at the left ──
   const BASE = [53, 57, 60, 63, 65, 69, 72, 75, 77];
@@ -660,7 +662,8 @@
   function screenOn(on) {
     scr.on = on; scr.last = -1;
     // under the controls (the slide's left column), the tube staying where it is
-    if (on) { (document.querySelector('.prl-acts') || tube).after(shot); rack.board?.send({ type: 'screen.start', node: 'rack' }); if (!rack.board) d.log('Rack screen: pick 1981 first, the frames come over Rack\'s board'); }
+    state.actions.window = on; view?.sync();
+    if (on) { (document.querySelector('.prl-acts, .pv-ctls') || tube).after(shot); rack.board?.send({ type: 'screen.start', node: 'rack' }); if (!rack.board) d.log('Rack screen: pick 1981 first, the frames come over Rack\'s board'); }
     else { shot.remove(); rack.board?.send({ type: 'screen.stop', node: 'rack' }); }
   }
   async function rackOn() {
@@ -714,12 +717,18 @@
     const out = tube.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, easing: 'ease-in', fill: 'forwards' });
     await out.finished.catch(() => {});
     orient(land);
-    if (PRESENT) sizeTube(land);
+    fitView();
     linesOut = false;
     const back = tube.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-out' });
     out.cancel();
     await back.finished.catch(() => {});
     turning = false;
+  }
+  // the slide's box takes the tube's shape and the tube its size; the desk and the phone contain it in their own box
+  function fitView() {
+    const land = TW > TH, pm = document.querySelector('.prl-main');
+    pm?.style.setProperty('--prl-aspect', land ? '4 / 3' : '3 / 4'); pm?.classList.toggle('dn-port', !land);
+    if (document.body.dataset.view === 'slide') sizeTube(land); else Object.assign(tube.style, { width: '', aspectRatio: '' });
   }
   // portrait takes the slide's height (as tall as the window allows), landscape the layout's 4:3 box
   function sizeTube(land) {
@@ -940,7 +949,7 @@
     if (!wire) join();
     for (const [a, b] of [[P.CAM, P.PTR_IN], [P.PTR_OUT, P.HARP_IN], [P.HARP_OUT, P.SPK]]) { const r = bay.link(a, b, [], { site: S }); if (r.ok) held.push(r.id); }
     pb.refresh();
-    play.set('stop', 'stop'); d.log('move your hand across the strings');
+    state.actions.start = true; view?.sync(); d.log('move your hand across the strings');
   }
   function stop() {
     midiAllOff();
@@ -949,16 +958,12 @@
     camera.stop();
     while (held.length) bay.unlink(held.pop());
     pb.refresh();
-    play.set('play', 'start'); d.log('stopped');
+    state.actions.start = false; view?.sync(); d.log('stopped');
   }
   addEventListener('pagehide', () => { if (st.running) stop(); wire?.close(); if (rack.on) rackOff(); });
 
-  // a word, start or stop
-  const play = { el: (() => { const b = document.createElement('button'); b.type = 'button'; b.className = 'dn-word'; b.style.cssText = 'display:inline-flex;align-items:center;gap:8px'; b.append(icon('play'), 'start'); return b; })(),
-    set(_i, l) { const on = l === 'stop'; this.el.replaceChildren(icon(on ? 'stop' : 'play'), on ? 'stop' : 'start'); }, pressed() {} };
-  play.el.onclick = () => (st.running ? stop() : start());
   const top = el('div', 'dn-top');
-  top.append(play.el, el('span', 'cc-say', 'Move a hand across the strings. Record a take and play over it.'), el('span', 'dn-link', `${location.origin}${location.pathname}?room=${ROOM}`));
+  top.append(el('span', 'cc-say', 'Move a hand across the strings. Record a take and play over it.'), el('span', 'dn-link', `${location.origin}${location.pathname}?room=${ROOM}`));
   const panel = createVideoPanel({ media: tube, aspect: '4 / 3', left: el('span', 'cc-say', 'harp'),
     values: [{ key: 'chord', label: 'chord', reserve: 2 }, { key: 'people', label: 'people', reserve: 2 }] });
   const vals = panel.values;
@@ -982,41 +987,67 @@
     title: 'how small a movement plays: high plays small movements, low only big clear ones', onInput: (v) => { touch = 70 - 0.64 * v; } });
   const chordChoice = createChoice({ label: 'chord', options: [['F', 'F'], ['film', 'film']], at: 1,
     title: (v) => (v === 'F' ? 'always F' : 'the film\'s progression, a chord every 16 s'), onPick: (v) => { chord.mode = v; } });
-  // the engine as a year: 1971 the organ in this browser, 1981 VCV Rack on the studio Mac
-  const rackT = createChoice({ options: [['1971', '1971'], ['1981', '1981']], at: 0,
-    title: (v) => (v === '1971' ? 'the organ in this browser' : 'VCV Rack on the studio Mac'), onPick: (v) => { shotT.el.disabled = v !== '1981'; if (v !== '1981' && scr.on) { screenOn(false); shotT.pressed(false); } return v === '1981' ? rackOn() : rackOff(); } });
   const followChoice = createChoice({ label: 'follow', options: [['movement', 'movement'], ['hands', 'hands']], at: 1,
     title: (v) => (v === 'movement' ? 'anything that moves is the pointer' : 'your fingertips are the pointers, two hands'),
     onPick: (v) => { follow.mode = v; if (v === 'hands' && st.running) loadHands(); } });
-  const screenChoice = createChoice({ options: [['landscape', 'landscape'], ['portrait', 'portrait']], at: 0,
-    title: (v) => (v === 'landscape' ? 'a 4:3 tube, nine strings' : 'a 3:4 tube, eight strings'), onPick: (v) => turn(v === 'landscape') });
-  // Rack's window: an eye, live only with 1981 (the frames come over Rack's board)
-  const shotT = createIconButton({ icon: 'eye', label: 'show VCV Rack\'s window', pressed: false, onPress: () => { screenOn(!scr.on); shotT.pressed(scr.on); } });
-  shotT.el.disabled = true;
-  const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el, screenChoice.el, rackT.el, shotT.el);
+  const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el);
   // with 1971 the patchbay leaves Rack out: its nodes, ports and wires show only while 1981 plays
   const rackPart = (id) => String(id).startsWith(`${VCV}:`);
   const bayView = { nodes: () => bay.nodes().filter((n) => rack.on || !rackPart(n.id)), ports: () => bay.ports().filter((p) => rack.on || !rackPart(p.id)),
     links: () => bay.links().filter((l) => rack.on || (!rackPart(l.from) && !rackPart(l.to))) };
   const pb = createPatchbay(bayView, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
-  if (PRESENT) {
-    const lay = createPresentLayout({ title: 'Videoharp', sub: 'From video synth ballet to the banks of Daugava.',
+  // ── the page as data, drawn by the view the device and the full screen button choose (page-views.mjs) ──
+  const PAGE = checkPage({
+    id: 'videoharp',
+    words: {
+      title: 'Videoharp',
+      sub: 'From video synth ballet to the banks of Daugava.',
       desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string in VCV Rack, sent as MIDI over the Mac\'s IAC bus, its sound coming back over the relay.',
-      main: tube, aspect: '4 / 3', extra: '0px', patch: pb.el, actions: [play.el, rackT.el, shotT.el, screenChoice.el], pages: ROUNDTABLE, gain: 0.45,
-      onHow: (open) => { if (open) pb.refresh(); } });
+    },
+    actions: [
+      { id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true },
+      { id: 'window', label: ['rack window', 'hide window'], kind: 'latch', icon: 'eye', needs: { engine: '1981' } },
+    ],
+    params: [
+      { id: 'engine', label: 'engine', type: 'enum', options: ['1971', '1981'], def: '1971' },
+      { id: 'screen', label: 'screen', type: 'enum', options: ['landscape', 'portrait'], def: 'landscape' },
+    ],
+    layers: [{ role: 'main', name: 'tube', slide: 'box', aspect: '4 / 3' }],
+    gain: 0.45,
+  });
+  const state = { params: { engine: '1971', screen: 'landscape' }, sources: {}, actions: { start: false, window: false } };
+  const SETTERS = {
+    // the engine as a year: 1971 the organ in this browser, 1981 VCV Rack on the studio Mac; Rack's window only with 1981
+    engine: (v) => { if (v !== '1981' && scr.on) screenOn(false); return v === '1981' ? rackOn() : rackOff(); },
+    screen: (v) => turn(v === 'landscape'),
+  };
+  let view = null;
+  const viewCtx = () => ({
+    state, patch: pb.el, chooser, parts: { main: tube }, onHow: (open) => { if (open) pb.refresh(); },
+    set(id, v) { state.params[id] = v; view?.sync(); return SETTERS[id]?.(v); },
+    act(id) { if (id === 'start') return st.running ? stop() : start(); if (id === 'window') screenOn(!scr.on); },
+    pick() {},
+  });
+  function show(v) {
+    view?.destroy();
+    view = renderView(v, PAGE, viewCtx());
+    fitView();
     // the ballet is the 1971 Yle film (Erkki Kurenniemi's DIMI-O), linked where it is named
-    const subP = document.querySelector('.prl-head p');
+    const subP = document.querySelector('.pv-sub, .prl-head p');
     if (subP) {
       const a = Object.assign(document.createElement('a'), { href: 'https://www.youtube.com/watch?v=d-yHULQ2V5c', target: '_blank', rel: 'noopener', textContent: 'video synth ballet' });
       a.style.cssText = 'color:inherit;text-decoration:underline;text-underline-offset:.18em';
       subP.replaceChildren('From ', a, ' to the banks of Daugava.');
     }
-    window.__demo.how = lay.setHow;
-  } else d.stack.add(top, panel.el, takeBlock, row, pb.el);
+    if (scr.on) (document.querySelector('.prl-acts, .pv-ctls') || tube).after(shot);
+  }
+  const chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
+  window.__demo.how = (on) => view.setHow(on);
   draw(); face();
   window.__demo.dance = {
     follow: (m) => { if (m) followChoice.set(m === 'hands' ? 1 : 0); return follow.mode; },
-    screen: (v) => screenChoice.set(v === 'portrait' ? 1 : 0), strings: () => NS,
+    screen: (v) => viewCtx().set('screen', v), strings: () => NS,
     handsReady: () => !!follow.hands, handsFound: () => follow.found,
     // a still image through the same model, for a check with no camera: fingertips in image coordinates, 0 to 1
     detectImage: async (url) => {

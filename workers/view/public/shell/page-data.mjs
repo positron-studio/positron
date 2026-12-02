@@ -5,10 +5,13 @@
 // PAGE = {
 //   id, words: { title, sub, hint, desc },
 //   sources: [{ id, label, on }],                       things a press opens, each a switch
-//   actions: [{ id, label, kind: 'latch' | 'momentary', icon, primary }],   label and icon may be [off, on] for a latch
+//   actions: [{ id, label, kind: 'latch' | 'momentary', icon, primary, needs }],   label and icon may be [off, on] for a
+//            latch; needs: { param: value } switches the button off, with the reason, while that param is anything else
 //   params:  [{ id, label, type: 'abs' | 'bi' | 'enum', min, max, step, def, unit, format, options }],
 //   picks:   { solo: true },                            sources can be heard alone
-//   layers:  [{ role: 'ground' | 'marks' | 'main', name, slide: 'box' | 'fill' }],   the page's own pictures, back to front
+//   layers:  [{ role: 'ground' | 'marks' | 'main', name, slide: 'box' | 'fill', aspect }],   the page's own pictures, back
+//            to front; aspect ('4 / 3') is the shape of the slide's picture box for main
+//   gain:    the slide's own level, 0 to 1 (present-layout.mjs), for a page louder than its neighbours
 // }
 // A layer is an element the page draws and hands over as ctx.parts[role]; page-views.mjs decides where it sits.
 // ground: the whole screen behind everything, never takes a press. marks: the whole screen over the ground, never
@@ -43,12 +46,14 @@ export function checkPage(page) {
     }
   }
   if ((page.actions ?? []).filter((a) => a.primary).length > 1) bad('one primary action at most');
+  for (const a of page.actions ?? []) for (const k of Object.keys(a.needs ?? {})) if (!(page.params ?? []).some((p) => p.id === k)) bad(`action ${a.id} needs ${k}, which is not a param`);
   const roles = new Set();
   for (const l of page.layers ?? []) {
     if (!LAYER_ROLES.includes(l.role)) bad(`layer ${l.name ?? '?'}: role is ${LAYER_ROLES.join(', ')}, got ${l.role}`);
     if (roles.has(l.role)) bad(`two layers with role ${l.role}`);
     if (!l.name) bad(`layer ${l.role} has no name`);
     if (l.slide !== undefined && !(l.role === 'main' && ['box', 'fill'].includes(l.slide))) bad(`layer ${l.name}: slide is 'box' or 'fill', on main only`);
+    if (l.aspect !== undefined && !(l.role === 'main' && /^\d+(\.\d+)? \/ \d+(\.\d+)?$/.test(l.aspect))) bad(`layer ${l.name}: aspect is a ratio like '4 / 3', on main only`);
     roles.add(l.role);
   }
   return page;

@@ -199,7 +199,10 @@ function actionButtons(page, ctx, { large = false } = {}) {
     draw();
     return { a, b, draw };
   });
-  return { group: g.el, els: [g.el], sync: () => btns.forEach((x) => x.draw()), btns };
+  // an action that needs a param value is switched off, with the reason, while the param is anything else
+  const gate = () => { for (const a of acts) if (a.needs) { const miss = Object.entries(a.needs).find(([k, v]) => ctx.state.params[k] !== v); g.enable(a.id, !miss, miss ? `needs ${miss[0]} ${miss[1]}` : ''); } };
+  gate();
+  return { group: g.el, els: [g.el], sync: () => { btns.forEach((x) => x.draw()); gate(); }, btns };
 }
 
 /** The sources as a list of switches; solo, where the page allows it, is a button on each row. */
@@ -317,6 +320,7 @@ function renderSlide(page, ctx) {
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx, { large: true });
   const row = el('div', 'pv-rows'); row.append(...controlRows(acts, params));
   const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: ctx.main,
+    ...(ctx.aspect ? { aspect: ctx.aspect, extra: '0px' } : {}), ...(page.gain ? { gain: page.gain } : {}),
     actions: [row], patch: ctx.patch, pages: ctx.pages ?? [], onHow: ctx.onHow });
   if (page.words.hint) lay.root.querySelector('.prl-head > p')?.after(el('p', 'pv-hint', page.words.hint));
   // the full screen button at the right end of the top bar, after How it works
@@ -350,7 +354,7 @@ function layerParts(page, ctx) {
   const parts = (page.layers ?? []).map((l) => {
     const node = ctx.parts?.[l.role];
     if (!node) throw new Error(`page ${page.id}: layer ${l.role} (${l.name}) has no element in ctx.parts`);
-    return { role: l.role, node, fill: l.slide === 'fill' };
+    return { role: l.role, node, fill: l.slide === 'fill', aspect: l.aspect };
   });
   return parts.sort((a, b) => LAYER_ROLES.indexOf(a.role) - LAYER_ROLES.indexOf(b.role));
 }
@@ -375,7 +379,7 @@ export function renderView(view, page, ctx) {
   const main = parts.find((p) => p.role === 'main');
   const boxed = main && !(view === 'slide' && main.fill) ? main.node : null;
   const under = view === 'slide' ? [] : parts.filter((p) => p.role !== 'main').map((p) => p.node);
-  const v = ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, { ...ctx, ...(main ? { main: boxed } : {}), under });
+  const v = ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, { ...ctx, ...(main ? { main: boxed, aspect: main.aspect } : {}), under });
   placeLayers(view, parts, v.root);
   return v;
 }
