@@ -3,7 +3,7 @@
 // own pictures; it never draws them and never touches the sound. why: plans/plan-page-views.md section 2
 //
 // renderView(view, page, ctx) -> { destroy(), sync() }
-//   ctx: { state, set(id, v), act(id), pick(id, on, solo), main: Element|null, patch: Element|null, chooser, onHow, pages,
+//   ctx: { state, set(id, v), act(id), pick(id, on, solo), main: Element|null, patch: Element|null, chooser, onHow, pages, leave,
 //          parts: { [role]: Element } for page.layers }
 // Layers are stacked here and nowhere else: ground, marks, main, then the view's own UI (z 10 and up), in that DOM
 // order too, so a page never appends a picture to body and never sets a z-index on one.
@@ -228,10 +228,10 @@ function howFold(page, ctx) {
 }
 
 /** Where this page is in ctx.pages (a deck), matched with its query first, as present-layout.mjs does; -1 if not in one. */
-function deckGo(pages = []) {
+function deckGo(pages = [], leave = null) {
   const at = location.pathname + location.search;
   const here = pages.includes(at) ? pages.indexOf(at) : pages.indexOf(location.pathname);
-  const go = (by) => { if (here < 0) return; const to = pages[(here + by + pages.length) % pages.length]; if (to !== at) location.href = to; };
+  const go = async (by) => { if (here < 0) return; const to = pages[(here + by + pages.length) % pages.length]; if (to === at) return; await leave?.(); location.href = to; };
   return { here, go };
 }
 
@@ -241,7 +241,7 @@ function header(ctx, withFull) {
   const eye = el('a', 'pos-hero-eye pv-eye'); eye.href = '/';
   eye.append('POSITRON', el('b', '', '.'), 'STUDIO');
   const right = el('div', 'pv-topr');
-  const deck = deckGo(ctx.pages);
+  const deck = deckGo(ctx.pages, ctx.leave);
   if (deck.here >= 0) {
     const arrows = createButtonGroup({ buttons: [
       { id: 'prev', icon: 'arrow-left', label: 'previous', onPress: () => deck.go(-1) },
@@ -308,7 +308,7 @@ function renderDesktop(page, ctx) {
   root.append(header(ctx, true), words(page, true), main, ...groundBox(ctx), ...(rows.length ? [ctls] : []), ...(src ? [sources(src)] : []), fold);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
-  return { root, params, how: () => true, setHow: (on) => { if (on) how.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, go: (by) => deckGo(ctx.pages).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+  return { root, params, how: () => true, setHow: (on) => { if (on) how.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, go: (by) => deckGo(ctx.pages, ctx.leave).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
 }
 
 function renderSlide(page, ctx) {
@@ -316,7 +316,7 @@ function renderSlide(page, ctx) {
   const row = el('div', 'pv-rows'); row.append(...controlRows(acts, params));
   const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: ctx.main,
     ...(ctx.aspect ? { aspect: ctx.aspect, extra: '0px' } : {}), ...(page.gain ? { gain: page.gain } : {}),
-    actions: [row], patch: ctx.patch, pages: ctx.pages ?? [], onHow: ctx.onHow });
+    actions: [row], patch: ctx.patch, pages: ctx.pages ?? [], onHow: ctx.onHow, leave: ctx.leave });
   if (page.words.hint) lay.root.querySelector('.prl-head > p')?.after(el('p', 'pv-hint', page.words.hint));
   // the full screen button at the right end of the top bar, after How it works
   lay.root.querySelector('.prl-top').append(fullButton(ctx.chooser));
@@ -342,7 +342,7 @@ function renderMobile(page, ctx) {
   root.append(header(ctx, false), words(page, false), main, ...groundBox(ctx), ...(ctls.children.length ? [ctls] : []), ...(src ? [sources(src)] : []), fold);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
-  return { root, params, how: () => true, setHow: (on) => { if (on) how.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, go: (by) => deckGo(ctx.pages).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+  return { root, params, how: () => true, setHow: (on) => { if (on) how.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, go: (by) => deckGo(ctx.pages, ctx.leave).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
 }
 
 function layerParts(page, ctx) {
