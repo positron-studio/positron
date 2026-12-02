@@ -1,5 +1,9 @@
 ## Open
 
+- **Recorder buttons: the timeline order and spacing** (2026-12-02, screenshot of RECORDING with record and play glued). Asked *"make tese same order and sepaation as buttons on timeline"*. DONE 2026-12-02: note-recorder.mjs draws play then record as bar buttons in a transport bar, 14 px apart, at the same x as /synth/timeline/ (305, 353 at 1280).
+
+- **Videoharp share card: strings bow outward ( ), not ) (** (2026-12-02). DONE 2026-12-02.
+
 - **Front page: wish at the bottom, above kit** (2026-12-02). Asked *"move wish to bottom, above kit"*. demo/index.html group order. DONE 2026-12-02.
 
 - **Front page: no Powered by line, no patchbay** (2026-12-02). Asked *"Powered by Cloudflare services. Delivered as agentic skills. -- rm from frompage and the patchbay too"*. createHero({ small: false, bay: false }) on demo/index.html; /kit/frontpage/ keeps both. DONE 2026-12-02.
