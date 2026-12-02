@@ -1,5 +1,9 @@
 ## Open
 
+- **Seaside share card: the map further right in the landscape card** (2026-12-02). Asked *"for seaside move map mre to right in landscape"*.
+
+- **Share cards: the same font sizes on every page card** (2026-12-02). Asked *"use same font sizes"*. heroCard scales each block to fill the frame, so one word titles came out huge. DONE 2026-12-02 (one scale for all page cards: 1.344 link, 2.439 Instagram, the fullest card's fit).
+
 - **/kit/share/ previews every page card** (2026-12-02). Asked *"all 3 social images in social kit page for preview?"*: Seaside, Videoharp, /yleheli/, link and Instagram. DONE 2026-12-02 (cards.json gains pages; a PAGE CARDS section at the top of /kit/share/).
 
 - **/radio1965/ moves to /yleheli/** (2026-12-02). Asked *"rename /radio1965 to /yheheli"*, picked /yleheli/. v2in's channel and stream keep the name radio1965; only the page moves, /radio1965/ answers 301. DONE 2026-12-02 (git mv; manifest, share card, page id, front page card, huddersfield and palm arrows, the worker redirect).
