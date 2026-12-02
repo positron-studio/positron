@@ -1,6 +1,5 @@
 {
-  // elektron-view — the demo sequence on one phone-openable
-  // URL: a menu at / plus four pages under /proto/*.
+  // positron-studio: the site at positron.studio (named elektron-view until 2026-12-02).
   //
   // public/ is ASSEMBLED BY build.mjs from an explicit allowlist, never from a
   // directory glob — the repo root holds .env and an assets directory is
@@ -10,7 +9,7 @@
   // entry straight from the edge. src/index.js runs only for paths with no
   // asset behind them (/err-img, /icy/*, /report, /notes/<slug>, redirects),
   // see DEPLOYED.md.
-  "name": "elektron-view",
+  "name": "positron-studio",
   // Public hostname(s) on positron.studio (Cloudflare Registrar zone, added
   // 2026-09-04). workers_dev stays TRUE on purpose: the .workers.dev name keeps
   // serving, so the move is additive and every old link still resolves.
@@ -26,13 +25,7 @@
     // being answered with an SPA index.html
     "not_found_handling": "none"
   },
-  // The `Gate` Durable Object (the ERR search proxy's global rate gate and
-  // durable 2-day cache) was removed 2026-10-14 with /api/search, /api/item and
-  // /api/stats. v2 DELETES the class and, with it, every row it stored. Both
-  // tags stay: migrations are applied in order and v1 is already applied.
-  "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["Gate"] },
-    { "tag": "v2", "deleted_classes": ["Gate"] }
-  ],
+  // No migrations: this Worker never had a Durable Object. Its predecessor elektron-view created and then deleted
+  // one (Gate, 2026-10-14), so nothing was left behind when the site moved here.
   "observability": { "enabled": true }
 }

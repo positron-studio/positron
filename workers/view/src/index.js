@@ -1,11 +1,11 @@
-// elektron-view, positron.studio's Worker. Assets are served by the edge first; this runs only for
+// positron-studio, positron.studio's Worker (elektron-view until 2026-12-02). Assets are served by the edge first; this runs only for
 // paths with no asset: /robots.txt, /err-img, /icy/*, /report, /notes/<slug>, redirects, the 404.
 // /err-img exists because ERR thumbnails send no ACAO, so WebGL can display but not read them.
 // why: lessons/workers-view.md#header
 
 import { isKiwi, kiwi } from './kiwi.mjs';
 
-const UA = 'elektron-view/1.0 (+https://positron.studio; archive viewer prototype; contact kristjan.jansen@gmail.com)';
+const UA = 'positron-studio/1.0 (+https://positron.studio; archive viewer prototype; contact kristjan.jansen@gmail.com)';
 
 const json = (obj, status = 200, extra = {}) =>
   new Response(typeof obj === 'string' ? obj : JSON.stringify(obj), {

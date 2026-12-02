@@ -1,5 +1,7 @@
 ## Open
 
+- **The site Worker renamed elektron-view to positron-studio** (2026-12-02). Asked *"that worker name should change"*, then *"positron-studio ?"*, *"go"*. Deploy as positron-studio, move positron.studio and www to it, delete elektron-view and the stale positron Worker, remove wrangler.positron.jsonc, update deploy script and notes.
+
 - **Seaside granulator: beautiful but too repetitive over time** (2026-12-02). Asked *"chords or whaterve the granul doing is beautoful but getting too repetiions over time"*. A long form over it: a pool of progressions, an occasional key shift, players' rhythms shifting, breaths; the character kept. DONE 2026-12-02 (4 progressions, home half the time; a fourth away now and then; rhythms shift every 16 bars; a 2 bar breath 1 time in 5; not heard).
 
 - **Seaside card: Realtime, not Seven, underwater microphones** (2026-12-02). Asked *"rm \"Seven\" from undrwater / Reatime instead"*. The front page card and so the share description. DONE 2026-12-02.
