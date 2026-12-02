@@ -1,5 +1,13 @@
 ## Open
 
+- **Seaside: FILTER is only intensity; make it rhythmic, varied, a story** (2026-12-02). Asked *"filter is boring. its just intensity. make it rtyhmic, varied, like a story"*.
+
+- **Seaside: the map does not fade while the pointer is on it** (2026-12-02). Asked *"do not fade map when i am hovering"*. DONE 2026-12-02 (the idle fade skips the map and its lights while the pointer is on the map).
+
+- **Views: How it works is part of the page on the desk and the phone; the button only on the slide** (2026-12-02). Asked *"in mobile/deskito is just a part of page. button only on slide view"*, *"is just a part of page -- how it works"*. DONE 2026-12-02 (a section with its title, always shown; the header keeps only the full button; the slide keeps its How it works).
+- **Videoharp: STOP fades the sound out** (2026-12-02). Asked *"sound should stop on camera stop (fadeout)"*. DONE 2026-12-02 (one gain after the compressor, to 0 with a 0.3 s time constant on STOP, back on START).
+- **Views: the slide is a bare # at the end of the address** (2026-12-02). Asked *"can slide be just # in the end?"*, instead of #slide. DONE 2026-12-02 (/videoharp/# opens the slide, the button writes and removes the #; a trailing # can be dropped by apps that clean links).
+
 - **Views: the How it works panel has no title** (2026-12-02, iPhone screenshot of /videoharp/). Asked *"How it works totle is missing"*. The summary was hidden when the header button came. DONE 2026-12-02 (an h2 HOW IT WORKS in the section heading style, 10 px above the text).
 
 - **Views, phone: the How it works (i) button broken and misaligned** (2026-12-02, iPhone screenshot of /videoharp/). Asked *"I button is broken and mislaigned"*. A lone button inside a kit group whose row stays 34 px. DONE 2026-12-02 (a plain button: phone 48x48 centred on the name, four borders; desk 165x44).

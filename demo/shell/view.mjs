@@ -1,17 +1,16 @@
 // Which view draws a page: mobile on a phone (a fact about the device, asked of the screen), otherwise full (the slide)
 // or regular (the desktop page), toggled by the full screen button and remembered for the site in localStorage.
-// #slide in the address opens the slide, so a slide can be shared; the button keeps the address in step, and a phone
-// ignores it. why: plans/plan-page-views.md section 3 (the URL was kept empty until 2026-12-02: hard to share)
+// A bare # at the end of the address opens the slide, so a slide can be shared; the button keeps the address in step,
+// and a phone ignores it. A lone # leaves location.hash empty, so the address itself is read. why: plans/plan-page-views.md section 3 (the URL was kept empty until 2026-12-02: hard to share)
 // An iPad in portrait is a desk: 768 px holds the knobs at their own size.
 
 export const PHONE = '(max-width: 560px), (pointer: coarse) and (max-height: 500px)';
 const KEY = 'positron-full';
-const HASH = '#slide';
-const hashSays = () => location.hash === HASH;
+const hashSays = () => location.href.endsWith('#');
 /** The address says #slide while the slide shows, and nothing otherwise; replaceState, so no history entry per press. */
 function writeHash(on) {
   if (on === hashSays()) return;
-  try { history.replaceState(history.state, '', location.pathname + location.search + (on ? HASH : '')); } catch { /* sandboxed */ }
+  try { history.replaceState(history.state, '', location.pathname + location.search + (on ? '#' : '')); } catch { /* sandboxed */ }
 }
 
 const readFull = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };

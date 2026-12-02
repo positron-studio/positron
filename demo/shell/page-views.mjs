@@ -63,9 +63,6 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-src-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px 0 12px; background: var(--card); }
 .pv-src-row label { flex: 1; display: flex; align-items: center; gap: 10px; font: 400 14px/1.3 var(--mono); cursor: pointer; min-height: 44px; }
 .pv-src-row input { width: 18px; height: 18px; accent-color: var(--hi); margin: 0; }
-.pv-how > summary { padding-top: 0; }
-.pv-how > summary { font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); cursor: pointer; padding: 14px 0; list-style: none; }
-.pv-how > summary::-webkit-details-marker { display: none; }
 .pv-how p { font: 400 15px/1.55 var(--sans); color: var(--dim); max-width: 62ch; }
 /* one height for every form element on a phone: buttons, segments, sliders, source rows */
 .pv-mobile { --pv-ctl: 48px; }
@@ -125,13 +122,7 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-desktop .pv-row button.pv-act { height: var(--ctl-lg); font-size: 14px; padding: 0 18px; }
 .pv-desktop .pv-row .pv-acts-g { height: var(--ctl-lg); }
 .pv-topr { display: flex; align-items: center; gap: 12px; }
-.pv-topr .pv-howbtn { height: var(--ctl-lg); font-size: 14px; padding: 0 18px; }
-.pv-mobile .pv-topr .pv-howbtn { width: var(--pv-ctl); height: var(--pv-ctl); padding: 0; justify-content: center; }
-.pv-mobile .pv-howword { display: none; }
-/* How it works is opened from the header; the panel at the foot shows only while open */
-.pv-how > summary { display: none; }
 .pv-how > .pv-how-h { margin: 0 0 10px; }
-.pv-how:not([open]) { display: none; }
 .pv-topr > .pv-arrows { margin-right: 12px; }
 .pv-topr .pv-arrows button.pos-lg { width: var(--ctl-lg); height: var(--ctl-lg); padding: 0; justify-content: center; }
 .pv-mobile .pv-topr .pv-arrows button.pos-lg { width: var(--pv-ctl); height: var(--pv-ctl); }
@@ -227,12 +218,12 @@ function sourceList(page, ctx) {
   return { el: wrap, sync: () => rows.forEach((r) => { r.box.checked = !!ctx.state.sources[r.s.id]; }) };
 }
 
+/** How it works on the desk and the phone: a part of the page like any other, always shown (a button only on the slide). */
 function howFold(page, ctx) {
-  const d = el('details', 'pv-how');
+  const d = el('section', 'pv-how');
   d.dataset.how = '1';
-  // the summary stays for the element's sake but is hidden (the header button opens it); the heading is the panel's title
-  d.append(el('summary', '', 'How it works'), el('h2', 'pv-sec pv-how-h', 'How it works'), ...(page.words.desc ? [el('p', '', page.words.desc)] : []), ...(ctx.patch ? [ctx.patch] : []));
-  d.addEventListener('toggle', () => ctx.onHow?.(d.open));
+  d.append(el('h2', 'pv-sec pv-how-h', 'How it works'), ...(page.words.desc ? [el('p', '', page.words.desc)] : []), ...(ctx.patch ? [ctx.patch] : []));
+  queueMicrotask(() => ctx.onHow?.(true));
   return d;
 }
 
@@ -244,9 +235,8 @@ function deckGo(pages = []) {
   return { here, go };
 }
 
-/** The header: the name, then at the right the deck's arrows (when the page is in one), set apart, How it works (opens
- * the panel at the foot and goes there; the icon alone on a phone, as on the slide) and the full button. */
-function header(ctx, withFull, fold) {
+/** The header: the name, then at the right the deck's arrows (when the page is in one), set apart, and the full button. */
+function header(ctx, withFull) {
   const top = el('div', 'pv-top');
   const eye = el('a', 'pos-hero-eye pv-eye'); eye.href = '/';
   eye.append('POSITRON', el('b', '', '.'), 'STUDIO');
@@ -260,13 +250,6 @@ function header(ctx, withFull, fold) {
     arrows.el.classList.add('pv-arrows');
     for (const b of arrows.el.querySelectorAll('button')) b.classList.add('pos-lg');
     right.append(arrows.el);
-  }
-  if (fold) {
-    // one button, so no group: a group's row keeps the kit's 34 px and its join takes an edge of the border
-    const b = el('button', 'pv-act pv-howbtn', '', { type: 'button', 'aria-label': 'How it works' });
-    b.append(icon('info', { size: 16 }), el('span', 'pv-howword', 'How it works'));
-    b.addEventListener('click', () => { fold.open = !fold.open; if (fold.open) fold.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-    right.append(b);
   }
   if (withFull) right.append(fullButton(ctx.chooser));
   top.append(eye, ...(right.children.length ? [right] : []));
@@ -322,10 +305,10 @@ function renderDesktop(page, ctx) {
   const src = sourceList(page, ctx);
   const ctls = el('div', 'pv-ctls'); ctls.append(...rows);
   const fold = howFold(page, ctx);
-  root.append(header(ctx, true, fold), words(page, true), main, ...groundBox(ctx), ...(rows.length ? [ctls] : []), ...(src ? [sources(src)] : []), fold);
+  root.append(header(ctx, true), words(page, true), main, ...groundBox(ctx), ...(rows.length ? [ctls] : []), ...(src ? [sources(src)] : []), fold);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
-  return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: (by) => deckGo(ctx.pages).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+  return { root, params, how: () => true, setHow: (on) => { if (on) how.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, go: (by) => deckGo(ctx.pages).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
 }
 
 function renderSlide(page, ctx) {
@@ -356,10 +339,10 @@ function renderMobile(page, ctx) {
   if (others.length) { const a = el('div', 'pv-acts'); a.append(acts.group); ctls.append(a); }
   if (params.els.length) ctls.append(box);
   const fold = howFold(page, ctx);
-  root.append(header(ctx, false, fold), words(page, false), main, ...groundBox(ctx), ...(ctls.children.length ? [ctls] : []), ...(src ? [sources(src)] : []), fold);
+  root.append(header(ctx, false), words(page, false), main, ...groundBox(ctx), ...(ctls.children.length ? [ctls] : []), ...(src ? [sources(src)] : []), fold);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
-  return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: (by) => deckGo(ctx.pages).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+  return { root, params, how: () => true, setHow: (on) => { if (on) how.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, go: (by) => deckGo(ctx.pages).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
 }
 
 function layerParts(page, ctx) {

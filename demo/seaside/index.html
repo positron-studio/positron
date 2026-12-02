@@ -44,8 +44,9 @@
   /* the filled land would end in a hard edge where the canvas starts: fade it in instead */
   @media (min-width: 761px) { body[data-view="slide"] .hy-map { -webkit-mask-image: linear-gradient(to right, transparent, #000 14%); mask-image: linear-gradient(to right, transparent, #000 14%); } }
   body[data-view="slide"].hy-playing .hy-lights { opacity: .8; }
-  /* while it plays and nobody moves the pointer for 3 s, the map and its lights fade fully out; a move brings them back */
-  body[data-view="slide"].hy-playing.hy-idle .hy-map, body[data-view="slide"].hy-playing.hy-idle .hy-map:hover + .hy-lights { opacity: 0; }
+  /* while it plays and nobody moves the pointer for 3 s, the map and its lights fade fully out, unless the pointer rests
+     on the map; a move brings them back */
+  body[data-view="slide"].hy-playing.hy-idle .hy-map:not(.hy-lights):not(:hover), body[data-view="slide"].hy-playing.hy-idle .hy-map:not(:hover) + .hy-lights { opacity: 0; }
   /* on a phone the map starts under the knob row (it ends about 420 px down), never over it; after the plain rule, which a media query cannot outweigh */
   @media (max-width: 760px) { body[data-view="slide"] .hy-mapbox { top: max(42vh, 440px); width: 100vw; height: calc(100dvh - max(42vh, 440px)); } }
   body.prl-open .hy-map { filter: brightness(.12); }
