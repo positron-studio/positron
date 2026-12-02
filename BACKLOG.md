@@ -1,6 +1,6 @@
 ## Open
 
-- **Messenger still shows no card for /seaside/ after Facebook scraped it fine** (2026-12-02, screenshot). Encrypted chats make the preview on the sending device. Found: /seaside/ has no <title> element at all (the others do). Added; to retest by sending again. DONE 2026-12-02: the work VPN was on (*"vpn was on"*); Messenger's encrypted chats make the preview on the sending Mac, so it fetched through the VPN and came back bare. The page and card were right.
+- **Messenger still shows no card for /seaside/ after Facebook scraped it fine** (2026-12-02, screenshot). Encrypted chats make the preview on the sending device. Found: /seaside/ has no <title> element at all (the others do). Added; to retest by sending again. Not the VPN (*"still nada withou vpn"*), and not robots.txt (the Worker logs show no Messenger or Meta fetch of it during the tests, 14:14 to 14:25 UTC). OPEN: asked to send another site's link in the same chat, and /seaside/ from the phone, to tell Messenger-wide from this site; if only this site, the Malicious Websites rating is the suspect (a review request).
 
 - **Messenger shows no card for /seaside/** (2026-12-02, screenshot: the link and only positron.studio). Asked *"no social image???"*. DONE 2026-12-02: the page was right all along (every tag, 200, the image); Facebook's Sharing Debugger scraped again and shows the full card, so it was a stale or unfinished first scrape. Videoharp and /yleheli/ to warm the same way before sharing. Offered: the og:description of Seaside and Videoharp from the cards' own words.
 
