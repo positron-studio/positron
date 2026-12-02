@@ -34,32 +34,32 @@
   .hy-row .pos-choice-seg > button[aria-pressed="true"] { background: #e8eeff; color: #0b0e1c; border-color: #e8eeff; }
   .hy-row button.hy-start { width: 72px; height: 72px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
   .prl .prl-head p.hy-hint { margin: 1em 0 1.4em; color: var(--dim); font-size: .85em; }
-  p.hy-morse { margin: -.8em 0 1.4em; color: rgb(255 214 90 / .8); font-size: .85em; font-family: 'JetBrains Mono', monospace; white-space: pre-wrap; }
-  p.hy-morse:empty { display: none; }
-  .pv p.hy-morse { margin: 0 0 20px; }
   .hy-stage { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
   /* the keys and their bar one panel, as wide as the keys */
   .hy-stage .pos-glue { width: fit-content; max-width: 100%; overflow-x: auto; }
   /* a phone: the map takes the lower part of the screen, under the words */
   .hy-stage .kbd { background: transparent; }
   /* the spectrogram is the slide's ground, the whole viewport, as /present/huddersfield/'s; dimmed under How it works */
-  .hy-wave { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 10; margin: 0; display: block; background: rgb(26 30 56); transition: filter 1.2s; filter: brightness(.5); }
+  .hy-wave { background: rgb(26 30 56); transition: filter 1.2s; filter: brightness(.5); }
   body.prl-open .hy-wave { filter: brightness(.12); }
   /* the grains' lines on their own layer, undimmed, so they stay white */
-  .hy-marks { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 10; pointer-events: none; transition: filter 1.2s; }
+  .hy-marks { transition: filter 1.2s; }
   body.prl-open .hy-marks { filter: brightness(.12); }
   /* the map (the arunadal talk's drift map, Natural Earth) over the spectrogram and under the words: the picked
      hydrophone glows, a click near one picks it */
-  .hy-map { position: fixed; right: 0; top: 0; width: 62vw; height: 100vh; height: 100dvh; z-index: 11; display: block; cursor: pointer; transition: filter 1.2s, opacity 10s; }
+  /* where each layer sits and what is in front is page-views.mjs's (PAGE.layers); the map and its lights fill the box */
+  .hy-mapbox > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .hy-map { cursor: pointer; transition: filter 1.2s, opacity 10s; }
+  body[data-view="slide"] .hy-mapbox { left: auto; width: 62vw; }
   /* the map shows until the stations play, then dims until the pointer is on it */
-  body.hy-playing .hy-map { opacity: .35; }
-  body.hy-playing .hy-map:hover, body.hy-playing .hy-map:hover + .hy-lights { opacity: 1; transition: filter 1.2s, opacity .6s; }
-  .hy-lights { pointer-events: none; z-index: 12; }
+  body[data-view="slide"].hy-playing .hy-map { opacity: .35; }
+  body[data-view="slide"].hy-playing .hy-map:hover, body[data-view="slide"].hy-playing .hy-map:hover + .hy-lights { opacity: 1; transition: filter 1.2s, opacity .6s; }
+  .hy-lights { pointer-events: none; }
   /* the filled land would end in a hard edge where the canvas starts: fade it in instead */
-  @media (min-width: 761px) { .hy-map { -webkit-mask-image: linear-gradient(to right, transparent, #000 14%); mask-image: linear-gradient(to right, transparent, #000 14%); } }
-  body.hy-playing .hy-lights { opacity: .8; }
+  @media (min-width: 761px) { body[data-view="slide"] .hy-map { -webkit-mask-image: linear-gradient(to right, transparent, #000 14%); mask-image: linear-gradient(to right, transparent, #000 14%); } }
+  body[data-view="slide"].hy-playing .hy-lights { opacity: .8; }
   /* on a phone the map starts under the knob row (it ends about 420 px down), never over it; after the plain rule, which a media query cannot outweigh */
-  @media (max-width: 760px) { .hy-map { top: max(42vh, 440px); width: 100vw; height: calc(100dvh - max(42vh, 440px)); } }
+  @media (max-width: 760px) { body[data-view="slide"] .hy-mapbox { top: max(42vh, 440px); width: 100vw; height: calc(100dvh - max(42vh, 440px)); } }
   body.prl-open .hy-map { filter: brightness(.12); }
   .hy-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
   .hy-row .pos-choice-seg { height: auto; }
@@ -67,15 +67,11 @@
   .hy-row .pos-choice-seg { display: grid; grid-template-columns: repeat(6, 11ch); }
   .hy-row .pos-choice-seg > button { height: var(--ctl-lg); padding: 0 8px; font-size: 13px; width: auto; min-width: 0; }
   .hy-row button.pos-lg[data-glyph="1"] { width: var(--ctl-lg); padding: 0; justify-content: center; }
-  /* off the slide the map is the picture in its box rather than a fixed layer (page-views.mjs puts it in .pv-main) */
-  body:not([data-view="slide"]) .hy-map { position: absolute; inset: 0; top: 0; width: 100%; height: 100%; opacity: 1; -webkit-mask-image: none; mask-image: none; z-index: 1; }
-  body:not([data-view="slide"]) .hy-map.hy-lights { z-index: 2; }
   body:not([data-view="slide"]) .pv-main { background: transparent; }
   body[data-view="mobile"] .pv-main { height: 55svh; }
   .pv-row .pos-knob-track { stroke: rgb(255 255 255 / .45); }
   .pv-row .pos-knob-hand { background: transparent; box-shadow: none; }
   /* the slide as presented: start and the three knobs in one row */
-  body .prl .pv-row { flex-wrap: nowrap; }
 </style>
 
 <script type="module">
@@ -316,14 +312,8 @@
       g.gain.setTargetAtTime(Math.min(6, Math.max(0.05, 0.08 / pre)), ctx.currentTime, 1.5);
     }
   }, 250);
-  // the decoded Morse, on the map and on a line under the hint that stays while the map dims
-  let morseLine = null;
-  function morseShow() {
-    drawMap();
-    if (!morseLine) return;
-    const said = [...streams.values()].flatMap((st) => (st.voices || []).filter((v) => v.morse && v.text().trim()));
-    morseLine.textContent = said.map((v) => `${v.call} ${v.khz} kHz: ${v.text().trim().slice(-24)}`).join('\n');
-  }
+  // the decoded Morse is the receiver's map label while there is any
+  function morseShow() { drawMap(); }
   function closeStation(id) {
     const st = streams.get(id); if (!st) return;
     streams.delete(id); st.close(); pb.refresh(); morseShow();
@@ -434,17 +424,12 @@
       const [x, y] = at(k.lon, k.lat), lit = on.has('k' + i), st = streams.get('k' + i);
       c.fillStyle = lit ? 'rgb(255 214 90)' : 'rgb(255 214 90 / .5)';
       c.beginPath(); c.arc(x, y, (lit ? 6 : 4) * dpr, 0, 2 * Math.PI); c.fill();
-      const label = `${k.name.replace(' SDR', '')} radio${st ? '  ' + st.calls.join(' ') : ''}`;
+      const said = (st?.voices || []).filter((v) => v.morse && v.text().trim());
+      const label = said.length ? said.map((v) => v.text().trim().slice(-16)).join('  ') : `${k.name.replace(' SDR', '')} radio${st ? '  ' + st.calls.join(' ') : ''}`;
       c.fillStyle = lit ? 'rgb(255 214 90)' : 'rgb(255 214 90 / .5)'; c.textAlign = 'right';
       const tx = x - 12 * dpr, tw = c.measureText(label).width;
       c.fillText(label, tx, y); c.textAlign = 'left';
       kiwiBox[i] = [tx - tw, y - 10 * dpr, tw + 20 * dpr, 20 * dpr];
-      // what the Morse voices spell, decoded from their raw samples, quietly on one line under the name
-      const said = (st?.voices || []).filter((v) => v.morse && v.text().trim());
-      c.save(); c.font = `${11 * dpr}px JetBrains Mono, monospace`; c.fillStyle = 'rgb(255 214 90 / .55)'; c.textAlign = 'right';
-      let rx = tx;
-      for (const v of said.reverse()) { const t = `${v.call} ${v.text().slice(-12)}`; c.fillText(t, rx, y + 14 * dpr); rx -= c.measureText(t).width + 16 * dpr; }
-      c.restore();
     });
     ORCAS.forEach((o, i) => {
       const [x, y] = at(o.lon, o.lat), lit = on.has('h' + i);
@@ -581,10 +566,8 @@
   // a key marks where its slice starts. The kit keyboard under it plays the slice at each key's pitch. ──
   const cv = document.createElement('canvas'); cv.className = 'hy-wave'; cv.width = innerWidth; cv.height = innerHeight;
   addEventListener('resize', () => { cv.width = innerWidth; cv.height = innerHeight; g2.fillStyle = 'rgb(26 30 56)'; g2.fillRect(0, 0, cv.width, cv.height); });
-  document.body.append(cv);
   const mk = document.createElement('canvas'); mk.className = 'hy-marks'; mk.width = innerWidth; mk.height = innerHeight;
   addEventListener('resize', () => { mk.width = innerWidth; mk.height = innerHeight; });
-  document.body.append(mk);
   const g3 = mk.getContext('2d');
   const stage = document.createElement('div'); stage.className = 'hy-stage';
   // the granulator is one macro knob: 0 is off, turning up goes from a slow sparse drone (two players, long grains,
@@ -674,6 +657,7 @@
       desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a swarm, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live. The lighthouses blink in their charted rhythms, from OpenStreetMap, over Natural Earth land.',
     },
     sources: [...ORCAS.map((o, i) => ({ id: 'h' + i, label: o.name })), ...KIWIS.map((k, i) => ({ id: 'k' + i, label: k.name.replace(/ SDR$/, ' radio') }))],
+    layers: [{ role: 'ground', name: 'spectrogram' }, { role: 'marks', name: 'grains' }, { role: 'main', name: 'map', slide: 'fill' }],
     actions: [{ id: 'start', label: 'start', kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [
       { id: 'freq', label: 'freq', type: 'abs', min: 0, max: 100, step: 1, def: 100, format: freqText, title: 'where the band sits, 60 Hz to 8 kHz' },
@@ -690,7 +674,7 @@
   function viewSync() { if (!view) return; readState(); view.sync(); }
   const viewCtx = () => ({
     state, patch: pb.el, chooser, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
-    main: chooser.view() === 'slide' ? null : mapBox,
+    parts: { ground: cv, marks: mk, main: mapBox },
     set(id, v) { state.params[id] = v; SETTERS[id](v); },
     act(id) { if (id === 'start') (playing ? stop() : start()); },
     pick(id, want, solo) { if (solo) pick(id, true); else if (want !== on.has(id)) toggle(id); },
@@ -698,13 +682,8 @@
   function show(v) {
     view?.destroy();
     readState();
-    view = renderView(v, PAGE, { ...viewCtx(), main: v === 'slide' ? null : mapBox });
+    view = renderView(v, PAGE, viewCtx());
     lay = view;
-    if (v === 'slide') document.body.prepend(mapBox); // before the layout: same z-index, so DOM order keeps the top bar over the map
-    // the decoded Morse under the hint, or under the line below the title on a phone
-    if (!morseLine) { morseLine = document.createElement('p'); morseLine.className = 'hy-morse'; }
-    document.querySelector('.pv-hint, .pv-sub, .prl-head > p')?.after(morseLine);
-    morseShow();
     requestAnimationFrame(drawMap);
   }
   const chooser = createViewChooser((v) => show(v));

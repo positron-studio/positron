@@ -28,5 +28,5 @@ for (const e of all) {
 }
 out.sort((a, b) => b.la - a.la);
 const doc = { source: 'OpenStreetMap contributors, ODbL; named light stations with a charted pattern, built by demo/resources/build-salish-lights.mjs', lights: out };
-for (const dir of ['seaside', 'present/hydro']) writeFileSync(new URL(`../${dir}/lights.json`, import.meta.url), JSON.stringify(doc) + '\n');
+writeFileSync(new URL('../seaside/lights.json', import.meta.url), JSON.stringify(doc) + '\n');
 console.log(out.length, 'lights:', out.map((l) => `${l.n} (${l.c}, ${l.s.join('/')})`).join(', '));
