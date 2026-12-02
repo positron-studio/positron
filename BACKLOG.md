@@ -1,5 +1,7 @@
 ## Open
 
+- **Seaside card: Realtime, not Seven, underwater microphones** (2026-12-02). Asked *"rm \"Seven\" from undrwater / Reatime instead"*. The front page card and so the share description.
+
 - **positron.studio may be indexed now** (2026-12-02). Asked *"positron can be indexed now"*, reversing 2026-09-16 *"hide positron from Google, no indexing, we are not ready"*. No X-Robots-Tag, no robots meta, robots.txt allows all; the AI signals (ai-input=no, ai-train=no) kept, only indexing was said. DONE 2026-12-02, BUILD 28d38067-142850-545e: no X-Robots-Tag, the meta taken out of 190 served pages, robots.txt Allow all.
 
 - **Messenger still shows no card for /seaside/ after Facebook scraped it fine** (2026-12-02, screenshot). Encrypted chats make the preview on the sending device. Found: /seaside/ has no <title> element at all (the others do). Added; to retest by sending again. Not the VPN (*"still nada withou vpn"*), and not robots.txt (the Worker logs show no Messenger or Meta fetch of it during the tests, 14:14 to 14:25 UTC). OPEN: asked to send another site's link in the same chat, and /seaside/ from the phone, to tell Messenger-wide from this site; if only this site, the Malicious Websites rating is the suspect (a review request). eccm.ee works: same tags, but no noindex and robots allows all. TEST approved (*"go"*) 2026-12-02: noindex off /seaside/ only, put back if the card still does not show.

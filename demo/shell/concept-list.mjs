@@ -131,7 +131,7 @@ export const DEMO_CARDS = {
   social: { group: 'kit', plain: true, title: 'Social', say: 'Pictures and reels the site makes of itself. Download one and post it.' },
   // concept like rows first, then use cases; archived rows are listed on /archive/.
   // why: lessons/kit-concept-list.md#archived-rows
-  seaside: { group: 'latest', plain: true, title: 'Seaside', say: 'Seven underwater microphones and a shortwave radio between Seattle and Vancouver. Granulate them.' },
+  seaside: { group: 'latest', plain: true, title: 'Seaside', say: 'Realtime underwater microphones and a shortwave radio between Seattle and Vancouver. Granulate them.' },
   videoharp: { group: 'latest', plain: true, title: 'Videoharp', say: 'Your fingertips pluck strings across your camera picture, after Kurenniemi\'s 1971 video ballet.' },
   yleheli: { group: 'latest', plain: true, title: 'Soundscape', say: 'At Üle Heli festival in Tallinn. Experiment to process and visualize live radio.' },
   'lonely-software': { group: 'about', plain: true, title: 'Lonely Software', say: 'When everyone can create anything, what makes someone else care?' },
