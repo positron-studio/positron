@@ -1,6 +1,8 @@
 ## Open
 
-- **Seaside card: Realtime, not Seven, underwater microphones** (2026-12-02). Asked *"rm \"Seven\" from undrwater / Reatime instead"*. The front page card and so the share description.
+- **Seaside granulator: beautiful but too repetitive over time** (2026-12-02). Asked *"chords or whaterve the granul doing is beautoful but getting too repetiions over time"*. A long form over it: a pool of progressions, an occasional key shift, players' rhythms shifting, breaths; the character kept. DONE 2026-12-02 (4 progressions, home half the time; a fourth away now and then; rhythms shift every 16 bars; a 2 bar breath 1 time in 5; not heard).
+
+- **Seaside card: Realtime, not Seven, underwater microphones** (2026-12-02). Asked *"rm \"Seven\" from undrwater / Reatime instead"*. The front page card and so the share description. DONE 2026-12-02.
 
 - **positron.studio may be indexed now** (2026-12-02). Asked *"positron can be indexed now"*, reversing 2026-09-16 *"hide positron from Google, no indexing, we are not ready"*. No X-Robots-Tag, no robots meta, robots.txt allows all; the AI signals (ai-input=no, ai-train=no) kept, only indexing was said. DONE 2026-12-02, BUILD 28d38067-142850-545e: no X-Robots-Tag, the meta taken out of 190 served pages, robots.txt Allow all.
 
