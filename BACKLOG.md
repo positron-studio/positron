@@ -1,6 +1,6 @@
 ## Open
 
-- **Videoharp: portrait on a portrait screen** (2026-12-02). Asked *"portrait screen on videoharp"*. Clarified *"i mean in social image"*: the link card shows the tube in portrait at the right; the title running into it is fine (*"run into it is fine"*). DONE 2026-12-02. A stopped command had already shipped a smaller tube; *"bigger one back"*: recaptured, the tube from x 708. Then *"biit more biger"*: 8 px from top and bottom, 40 from the right.
+- **Videoharp: portrait on a portrait screen** (2026-12-02). Asked *"portrait screen on videoharp"*. Clarified *"i mean in social image"*: the link card shows the tube in portrait at the right; the title running into it is fine (*"run into it is fine"*). DONE 2026-12-02. A stopped command had already shipped a smaller tube; *"bigger one back"*: recaptured, the tube from x 708.
 
 - **Proper social images for the ported pages** (2026-12-02). Asked *"i need proper social images for them"*: Seaside, Videoharp, /radio1965/ (and /kit/views/). DONE 2026-12-02: Seaside (the map, labels off) and Videoharp (the tube) over frames of their own pictures, card and Instagram; radio1965 with its new title and line.
 
