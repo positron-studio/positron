@@ -21,7 +21,7 @@ import { showParam, LAYER_ROLES } from './page-data.mjs';
 
 const CSS = `
 /* icon and word centred on each other, not the icon on the word's baseline */
-button.pv-act { display: inline-flex; align-items: center; gap: 10px; }
+button.pv-act { display: inline-flex; align-items: center; gap: 10px; text-transform: uppercase; }
 button.pv-act > svg { flex: none; display: block; }
 .pv-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; margin: 0; display: block; }
 .pv-layer[data-layer="ground"] { z-index: 1; pointer-events: none; }
@@ -44,6 +44,9 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .prl .prl-head p.pv-hint { margin: 1em 0 1.4em; color: var(--dim); font-size: .85em; }
 .pv-main { width: 100%; aspect-ratio: 16 / 9; max-height: 60vh; position: relative; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--card); }
 .pv-main > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* a kit drawing (synth-view.mjs, the scope's wave) takes the whole picture box rather than its own --sv-h */
+.pv-main > .pos-sv .pos-sv-c, .prl-main > .pos-sv .pos-sv-c { height: 100%; }
+.prl-main > .pos-sv { height: 100%; }
 .pv-row { display: flex; align-items: center; gap: 16px; margin: 28px 0; overflow-x: auto; min-width: 0; }
 .pv-sec { font: 600 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 28px 0 10px; }
 .pv-src { display: flex; flex-direction: column; gap: 1px; max-width: 520px; background: var(--line); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
@@ -54,22 +57,32 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-how > summary { font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); cursor: pointer; padding: 14px 0; list-style: none; }
 .pv-how > summary::-webkit-details-marker { display: none; }
 .pv-how p { font: 400 15px/1.55 var(--sans); color: var(--dim); max-width: 62ch; }
+/* one height for every form element on a phone: buttons, segments, sliders, source rows */
+.pv-mobile { --pv-ctl: 48px; }
+.pv-mobile .pv-src-row, .pv-mobile .pv-src-row label { min-height: var(--pv-ctl); }
 .pv-mobile .pv-main { aspect-ratio: auto; height: 45svh; max-height: none; }
 .pv-mobile .pv-params { display: flex; flex-direction: column; gap: 18px; margin: 20px 0; }
 .pv-sl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
 .pv-sl-name { font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
 .pv-sl-val { font: 500 15px/1 var(--mono); font-variant-numeric: tabular-nums; }
-.pv-mobile .pv-params .sld { display: flex; width: 100%; height: 56px; gap: 0; }
+.pv-mobile .pv-params .sld { display: flex; width: 100%; height: var(--pv-ctl); gap: 0; }
 .pv-mobile .pv-params .sld-l, .pv-mobile .pv-params .sld-v { display: none; }
-.pv-mobile .pv-params .sld-lane { flex: 1; width: auto; height: 56px; }
-.pv-mobile .pv-params .sld-knob { height: 56px; }
-.pv-mobile .pv-primary { width: 100%; height: 56px; margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 600 15px/1 var(--mono); }
+.pv-mobile .pv-params .sld-lane { flex: 1; width: auto; height: var(--pv-ctl); }
+.pv-mobile .pv-params .sld-knob { height: var(--pv-ctl); }
+.pv-mobile .pv-primary { width: 100%; height: var(--pv-ctl); margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 600 15px/1 var(--mono); }
 .pv-mobile .pv-src { max-width: none; }
 .pv-mobile .pv-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-/* one height for every button and segment in a view: the start button's 56 px on a phone */
-.pv.pv-mobile .pv-acts button.pv-act, .pv.pv-mobile .pv-acts .pv-acts-g, .pv.pv-mobile .pos-choice .step, .pv.pv-mobile .pos-choice button { height: 56px; font-size: 15px; }
-.pv-mobile button { min-height: 44px; }
-.pv-mobile .pos-icobtn { width: 44px; height: 44px; }
+/* one height for every button and segment on a phone, --pv-ctl */
+.pv.pv-mobile .pv-acts button.pv-act, .pv.pv-mobile .pv-acts .pv-acts-g, .pv.pv-mobile .pos-choice .step, .pv.pv-mobile .pos-choice button { height: var(--pv-ctl); font-size: 15px; }
+.pv-mobile button { min-height: var(--pv-ctl); }
+.pv-mobile .pos-icobtn { width: var(--pv-ctl); height: var(--pv-ctl); }
+/* a group on a phone fills the row, its inner row and every cell at the phone height, so no border is cut */
+.pv.pv-mobile .pv-acts { flex-wrap: nowrap; }
+.pv.pv-mobile .pv-acts .pv-acts-g { display: flex; width: 100%; }
+.pv.pv-mobile .pv-acts .pos-bgroup-row, .pv.pv-mobile .pos-choice-seg { flex: 1; height: var(--pv-ctl); }
+.pv.pv-mobile .pv-acts .pos-bgroup-row > button { flex: 1; justify-content: center; }
+/* the solo button sits inside its row with the row's own 6 px right inset on every side */
+.pv.pv-mobile .pv-src-row .pos-icobtn { width: calc(var(--pv-ctl) - 12px); height: calc(var(--pv-ctl) - 12px); min-height: 0; }
 /* a row never wraps: its groups stay whole and a row too wide scrolls sideways */
 .pv-row { flex-wrap: nowrap; align-items: center; }
 .pv-row > * { flex: none; }

@@ -1,5 +1,15 @@
 ## Open
 
+- **Views, phone: a button group the same height as the button, borders whole; choice segments too** (2026-12-02, screenshot). Asked *"fix radiobuttoins (borders, same h as button)"*. demo/shell/page-views.mjs. DONE 2026-12-02 (choice 48, segment edge on its cells 0/0; group rule written, no page with two actions to measure it on).
+- **Views, phone: the solo (headphones) button has no inset in its row** (2026-12-02, screenshot). Asked *"fix imagebutton padding"*. DONE 2026-12-02 (36 px in a 48 row, 6 px inset on three sides).
+- **json-tree: more space around - and +** (2026-12-02, screenshot). Asked *"add more space ariund - +"*. demo/shell/json-tree.mjs. DONE 2026-12-02 (--jt-step 2.6ch, marker 1.6ch plus 1ch).
+
+- **Views: form elements 48 px tall on a phone** (2026-12-02). Asked *"in mobiile form element h is 48"*. demo/shell/page-views.mjs mobile rules (were 56). DONE 2026-12-02 (--pv-ctl 48px on .pv-mobile; START, WAVE cells, rows, sliders all 48).
+
+- **/kit/views/: no camera, no ping, a scope that stays in the box** (2026-12-02). Asked *"rm camera and ping. show scope."*, *"scope does not go to background"*. The main picture is a scope of the tones, slide: 'box'. DONE 2026-12-02 (rt-scope.mjs make(), fills its box in all three views).
+
+- **Views: buttons are uppercase** (2026-12-02). Asked *"buttons are uppercase!"*. demo/shell/page-views.mjs. DONE 2026-12-02 (button.pv-act text-transform uppercase).
+
 - **/kit/views/: the local camera video panel as the main picture, the background in full view** (2026-12-02, screenshot). Asked *"use local camera videopanel that goes to bg video in fullscreen. note that sometimes we do not want put main elements to bacground in fullscreen"*. So the page data says per page whether main fills the screen on the slide or stays in the slide's picture box. demo/kit/views/index.html, demo/shell/page-data.mjs, page-views.mjs. DONE 2026-12-02: main layer takes slide: 'box' (default, the slide's picture box) or 'fill' (the background); /kit/views/ main is the camera panel with fill, Seaside's map fill. The camera itself not run here (headless has no camera).
 
 - **Views: buttons in a group, no random wrapping** (2026-12-02, screenshot). Asked *"buttons must be in group. do not leave random wrapping to controls"*. DONE 2026-12-02: actions are one createButtonGroup; knobs one block; a row never wraps inside a group (desk: one line, scrolls if too wide; slide: breaks only between groups); fits the slide words column at 768, 1280, 1920.

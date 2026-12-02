@@ -5,13 +5,15 @@
 const CSS = `
 .pos-jt { font: 12px/1.55 var(--mono); color: var(--fg); background: var(--card); border: 1px solid var(--line);
   border-radius: 4px; padding: 10px 12px; overflow: auto; max-height: var(--jt-h, 420px); }
-.pos-jt details { margin-left: 14px; }
+/* one step: the marker, its air, and every indent, so a leaf's key sits under its parent's keys */
+.pos-jt { --jt-step: 2.6ch; }
+.pos-jt details { margin-left: var(--jt-step); }
 .pos-jt > details { margin-left: 0; }
 .pos-jt summary { cursor: pointer; list-style: none; white-space: nowrap; }
 .pos-jt summary::-webkit-details-marker { display: none; }
-.pos-jt summary::before { content: '+'; display: inline-block; width: 1.2ch; color: var(--dim); }
+.pos-jt summary::before { content: '+'; display: inline-block; width: 1.6ch; margin-right: 1ch; text-align: center; color: var(--dim); }
 .pos-jt details[open] > summary::before { content: '-'; }
-.pos-jt .jt-row { margin-left: 14px; white-space: nowrap; }
+.pos-jt .jt-row { margin-left: var(--jt-step); white-space: nowrap; }
 .pos-jt .jt-k { color: var(--dim); }
 .pos-jt .jt-n { color: #9ad16b; }
 .pos-jt .jt-s { color: #ee9a4d; }
