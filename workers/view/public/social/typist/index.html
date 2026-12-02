@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="typist">
+<meta property="og:description" content="A line types itself onto a story frame with a real typewriter, recorded to a file">
+<meta property="og:url" content="https://positron.studio/social/typist/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>POSITRON social/typist</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<script type="module">
+  import { mount, el } from '/shell/shell.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { createSamples, createVoice } from '/typist/sampler.mjs';
+  import { createReel, field, font, drawWordmark, drawLowerLine, W, H, X, TEXT_W, SAFE_TOP, SAFE_BOTTOM, C } from '/shell/reel.mjs';
+
+  // A typewriter reel for a story: the text types itself onto the frame with
+  // the Hermes Precisa's own key sounds, and Record makes the file.
+  const LINE = 1.22, MAX = 160, MIN = 64, TOP = SAFE_TOP + 220;
+
+  const d = mount({
+    name: 'social/typist',
+    what: 'Type a line and it types itself onto a story frame, with a real typewriter. Record makes the file.',
+    readout: null, index: '/social/', indexLabel: 'social',
+  });
+  const h1 = d.head.querySelector('.pos-name');
+  if (h1) h1.textContent = 'typist';
+
+  const main = field('typed', 'Connect anything\nto everything.', 4);
+  const lower = field('lower line', '', 2);
+  const ta = main.t;
+  const note = el('p', 'reel-note', '1080 x 1920, 30 fps, with sound. The typed words stay clear of the top 14% and the bottom 35%; the lower line sits as low as the site name sits high.');
+
+  // The main type is as big as its widest written line allows, between MIN and MAX.
+  function fit(ctx, text) {
+    ctx.font = font(600, 100);
+    const widest = Math.max(1, ...text.split('\n').map((l) => ctx.measureText(l).width));
+    return Math.max(MIN, Math.min(MAX, Math.floor(100 * TEXT_W / widest)));
+  }
+  // Lines as typed: the text's own line breaks, then wrapped to TEXT_W.
+  function layout(ctx, text, size) {
+    ctx.font = font(600, size);
+    const lines = [];
+    for (const para of text.split('\n')) {
+      let line = '';
+      for (const word of para.split(/(?<= )/)) {
+        if (line && ctx.measureText(line + word).width > TEXT_W) { lines.push(line); line = word; } else line += word;
+      }
+      lines.push(line);
+    }
+    return lines;
+  }
+
+  // A seeded random, so a retake of the same text types with the same rhythm.
+  function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); }
+  const hash = (t) => [...t].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+
+  // When each character lands, in ms from the start, and what it sounds like.
+  function schedule(text) {
+    const r = rng(hash(text));
+    const ev = [];
+    let t = 700, col = 0;
+    for (const ch of text) {
+      if (ch === '\n') { t += 380; ev.push({ t, ch, kind: 'insertLineBreak' }); t += 260; col = 0; continue; }
+      t += (ch === ' ' ? 120 : 70) + r() * 90 + (/[.,!?]/.test(ch) ? 140 : 0);
+      ev.push({ t, ch, kind: 'insertText', col: ++col });
+    }
+    return { ev, end: t + 2200 };
+  }
+
+  function draw(ctx, { pos, playing, idle, take }) {
+    const { text, ev } = take;
+    const typed = idle ? ev.length : ev.filter((e) => e.t <= pos).length;
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, W, H);
+    const pad = drawWordmark(ctx);
+    const size = fit(ctx, text);
+    const lines = layout(ctx, text.slice(0, typed), size);
+    ctx.font = font(600, size);
+    let cx = X, cy = TOP;
+    lines.forEach((ln, i) => {
+      const y = TOP + i * size * LINE;
+      // a full stop that ends the text is the accent, as on the front page
+      const last = i === lines.length - 1 && typed === text.length && ln.endsWith('.');
+      ctx.fillStyle = C.fg;
+      ctx.fillText(last ? ln.slice(0, -1) : ln, X, y);
+      if (last) { ctx.fillStyle = C.hi; ctx.fillText('.', X + ctx.measureText(ln.slice(0, -1)).width, y); }
+      cx = X + ctx.measureText(ln).width; cy = y;
+    });
+    // the caret: solid while typing, blinking once it has stopped
+    if ((playing && typed < ev.length) || Math.floor((playing ? pos : performance.now()) / 530) % 2 === 0) {
+      ctx.fillStyle = C.hi;
+      ctx.fillRect(cx + 6, cy - size * 0.78, size * 0.08, size * 0.92);
+    }
+    drawLowerLine(ctx, lower.t.value, pad);
+  }
+
+  const reel = await createReel({
+    d, name: 'typist', kind: 'key', side: [main.wrap, lower.wrap, note], draw,
+    timeline: () => {
+      const { ev, end } = schedule(ta.value);
+      return { text: ta.value, ev, end, items: ev.map((e) => ({ at: e.t, payload: e })) };
+    },
+    sound: {
+      gain: 0.7,   // a recorded take peaked at 0.0 dB at full gain
+      async load(ac, out) {
+        const samples = createSamples();
+        const voice = createVoice(ac, samples, { out, tuning: () => ({ rate: {} }) });
+        await samples.load(ac);
+        d.log(`typewriter sounds ready, ${samples.stat.decoded} files in ${samples.stat.ms} ms`);
+        return voice;
+      },
+    },
+    play: (p, voice) => voice.sound(p.kind, p.ch, p.col || 0),
+  });
+  ta.oninput = () => reel.rebuildSoon();
+
+  if (SELFCHECK) {
+    const { ctx } = reel;
+    const size = fit(ctx, ta.value);
+    const lines = layout(ctx, ta.value, size);
+    ctx.font = font(600, size);
+    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    d.assert('the default text fits the frame between its side margins', widest <= TEXT_W,
+      `widest line ${Math.round(widest)} px of ${TEXT_W}`);
+    const bottom = TOP + (lines.length - 1) * size * LINE;
+    d.assert('the words sit inside the band a story leaves clear', bottom < SAFE_BOTTOM - 80,
+      `last baseline ${Math.round(bottom)}, band ends ${SAFE_BOTTOM}`);
+    const { ev, end } = schedule(ta.value);
+    d.assert('every character is scheduled, in order, and the take is under 15 s',
+      ev.length === [...ta.value].length && ev.every((e, i) => !i || e.t > ev[i - 1].t) && end < 15000,
+      `${ev.length} events, ${(end / 1000).toFixed(1)} s`);
+    const px = ctx.getImageData(X, TOP - size, TEXT_W, size).data;
+    let ink = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i] > 100) ink++;
+    d.assert('the first line of the finished frame has ink', ink > 500, `${ink} bright pixels`);
+    d.assert('a visit opened no audio', reel.audio === null);
+  }
+  d.ready();
+</script>

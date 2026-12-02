@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Typewriter</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Typewriter">
+<meta property="og:description" content="The same paper, now sounding like a Hermes Precisa 305 typewriter, bell and all.">
+<meta property="og:url" content="https://positron.studio/typist/typewriter/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/typist/paper.css">
+<style>
+  /* Typewriter: /typist/paper/'s sheet plus a sampler sounding every key, nine CC0 cuts of a
+     Hermes Precisa 305 in our R2 bucket (SOURCES.md beside this page). Nothing is fetched
+     until the first key press.
+     See lessons/page-typist.md#typist-39 */
+</style>
+<script type="module">
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { createVideoPanel } from '/shell/video-panel.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { addNodes } from '/shell/nodes.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { createIconButton } from '/shell/icon-button.mjs';
+
+  const d = mount({ name: 'Typewriter', what: '', readout: null, index: '/', indexLabel: 'positron' });
+  conceptNav('typist/typewriter');
+
+  const EXAMPLE = 'This is a sheet of paper in a typewriter.\nEvery key you press strikes it.';
+
+  // ── the sheet ────────────────────────────────────────────────────────────
+  const sheet = el('div', 'tp');
+  const col = el('div', 'tp-col');
+  const paper = el('pre', 'tp-type tp-paper', null, { 'aria-hidden': 'true' });
+  // `data-typing` tells verify.mjs to type into this element rather than click it.
+  const keys = el('textarea', 'tp-type tp-keys', null, {
+    spellcheck: 'false', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'sentences',
+    'aria-label': 'the paper', 'data-typing': 'paper',
+  });
+  col.append(paper, keys);
+  sheet.append(col);
+
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  /** The text, and the cursor or the highlight exactly where the textarea's offsets say. */
+  function draw() {
+    const t = keys.value;
+    const a = keys.selectionStart, b = keys.selectionEnd;
+    const mid = a === b ? '<span class="tp-cur"></span>' : `<span class="tp-sel">${esc(t.slice(a, b))}</span>`;
+    // the zero width space gives a trailing newline a line of its own, as the textarea has
+    paper.innerHTML = esc(t.slice(0, a)) + mid + esc(t.slice(b)) + '​';
+    follow();
+  }
+
+  /** The carriage: keep the cursor's line in view, one line of air under it. */
+  function follow() {
+    const cur = paper.querySelector('.tp-cur, .tp-sel');
+    if (!cur) return;
+    const s = sheet.getBoundingClientRect(), c = cur.getBoundingClientRect();
+    const line = parseFloat(getComputedStyle(col).lineHeight) || 28;
+    if (c.bottom + line > s.bottom) sheet.scrollTop += c.bottom + line - s.bottom;
+    else if (c.top - line < s.top) sheet.scrollTop -= s.top - (c.top - line);
+  }
+
+  // Nine files from our R2 bucket (through the station worker's /media/ door, CORS for any
+  // origin), decoded once, one AudioBufferSourceNode per key. Nothing opens on a visit: the
+  // AudioContext and fetch wait for the first key press.
+  // See lessons/page-typist.md#typist-40
+  const BASE = 'https://positron-station.kristjan-jansen.workers.dev/media/typewriter/hermes-precisa-305/';
+  const FILES = ['key-1', 'key-2', 'key-3', 'key-4', 'key-5', 'space', 'bell-1', 'bell-2', 'return'];
+  const STRIKES = ['key-1', 'key-2', 'key-3', 'key-4', 'key-5'];
+  // The space bar was recorded about 14 dB under a strike; lifted to sit with them.
+  const LEVEL = { space: 2.4, 'bell-1': 0.55, 'bell-2': 0.55, return: 0.8 };
+  const BELL_AT = 64 - 8;   // a typewriter rings eight characters before the margin
+  const LATE = 150;         // ms: a press that waited longer than this for the files is dropped, not played late
+
+  let ctx = null, out = null, loading = null, muted = false, lastStrike = -1, until = 0, fetchedAt = 0;
+  const buf = new Map();
+  const stat = { decoded: 0, started: 0, dropped: 0, ms: 0, bytes: 0 };
+
+  function wake() {
+    if (ctx) return loading;
+    ctx = new AudioContext({ latencyHint: 'interactive' });
+    out = ctx.createGain();
+    out.connect(ctx.destination);
+    const t0 = performance.now();
+    loading = Promise.all(FILES.map(async (f) => {
+      const r = await fetch(BASE + f + '.mp3');
+      if (!r.ok) throw new Error(`${f}.mp3 answered ${r.status}`);
+      const ab = await r.arrayBuffer();
+      stat.bytes += ab.byteLength;
+      buf.set(f, await ctx.decodeAudioData(ab));
+      stat.decoded++;
+    })).then(() => { stat.ms = Math.round(performance.now() - t0); fetchedAt = performance.now(); })
+      .catch((e) => d.log(`the typewriter did not load: ${e.message}`, 'warn'));
+    return loading;
+  }
+
+  function play(name, { rate = 1, gain = 1 } = {}) {
+    const b = buf.get(name);
+    if (!b || muted) return;
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
+    src.buffer = b;
+    src.playbackRate.value = rate;
+    g.gain.value = gain * (LEVEL[name] ?? 1);
+    src.connect(g).connect(out);
+    src.start();
+    stat.started++;
+    until = Math.max(until, ctx.currentTime + b.duration / rate);
+  }
+
+  const jitter = (w) => 1 + (Math.random() * 2 - 1) * w;
+  /** A letter: one of five strikes, never the same twice running, a little off in pitch and weight. */
+  function strike(o = {}) {
+    let i = Math.floor(Math.random() * STRIKES.length);
+    if (i === lastStrike) i = (i + 1) % STRIKES.length;
+    lastStrike = i;
+    play(STRIKES[i], { rate: jitter(0.035) * (o.rate || 1), gain: jitter(0.12) * (o.gain || 1) });
+  }
+
+  /** The column the cursor is in on its line, as a typewriter's carriage counts it. */
+  const column = () => { const a = keys.selectionStart; return a - (keys.value.lastIndexOf('\n', a - 1) + 1); };
+
+  /** What one input sounds like. */
+  function sound(e) {
+    const t = e.inputType || '';
+    if (t === 'insertLineBreak' || t === 'insertParagraph') return play('return');
+    if (t.startsWith('delete')) return strike({ rate: 0.78, gain: 0.6 });   // no backspace was recorded: a strike, lower and softer
+    if (t.startsWith('insert')) {
+      if (e.data === ' ') play('space');
+      else strike();
+      if (column() % 64 === BELL_AT) play(Math.random() < 0.5 ? 'bell-1' : 'bell-2');
+    }
+  }
+
+  function typed(e) {
+    if (muted) return;
+    const at = performance.now();
+    // The press that wakes the typewriter always sounds, however long the samples took.
+    // See lessons/page-typist.md#typist-41
+    const first = !ctx;
+    const go = () => { if (first || performance.now() - at < LATE) sound(e); else stat.dropped++; };
+    if (stat.decoded === FILES.length) go();
+    else wake().then(go);
+  }
+
+  // Keyboard to paper and to typewriter, typewriter to speaker, and the samples from our R2
+  // bucket, a node of this page's own bay that announces nothing.
+  // See lessons/page-typist.md#typist-42
+  const S = 'web', CF = 'cf-r2';
+  const bay = createBay();
+  addNodes(bay, S, ['typing', 'paper', 'typewriter', 'speaker', 'typewriter-samples'], {
+    deliver: { 'web:paper:value-in': () => {}, 'web:typewriter:value-in': () => {} },
+    ports: { 'web:typewriter:file-in': {} },
+  });
+  for (const [a, b] of [
+    [`${S}:keys:value-out`, `${S}:paper:value-in`],
+    [`${S}:keys:value-out`, `${S}:typewriter:value-in`],
+    [`${CF}:typewriter:file-out`, `${S}:typewriter:file-in`],
+    [`${S}:typewriter:audio-out`, `${S}:speaker:audio-in`],
+  ]) {
+    const r = bay.link(a, b, [], { site: S });
+    if (!r.ok) d.log(`${a} -> ${b} refused: ${r.why}`, 'warn');
+  }
+  keys.addEventListener('input', (e) => {
+    bay.send(`${S}:keys:value-out`, { text: e.data || '', kind: e.inputType });
+    typed(e);
+  });
+
+  // `file` and `audio` wires are lit, not pulsed: the file wire while the samples come down
+  // and 600 ms after (so a local fetch shows), the audio wire while a sample sounds.
+  // See lessons/page-typist.md#typist-43
+  const flowing = (l, medium) => {
+    if (medium === 'file') return !!loading && (stat.decoded < FILES.length || performance.now() - fetchedAt < 600);
+    if (medium === 'audio') return !!ctx && !muted && ctx.currentTime < until;
+    return false;
+  };
+
+  for (const ev of ['input', 'select', 'keyup', 'pointerup']) keys.addEventListener(ev, draw);
+  document.addEventListener('selectionchange', () => { if (document.activeElement === keys) draw(); });
+  keys.addEventListener('focus', () => { sheet.classList.add('on'); draw(); });
+  keys.addEventListener('blur', () => sheet.classList.remove('on'));
+  // A tap in the margins lands on the sheet, not the textarea: focus it, cursor at the end.
+  sheet.addEventListener('click', (e) => {
+    if (e.target === keys) return;
+    keys.focus({ preventScroll: true });
+    keys.setSelectionRange(keys.value.length, keys.value.length);
+    draw();
+  });
+
+  keys.value = EXAMPLE;
+  keys.setSelectionRange(EXAMPLE.length, EXAMPLE.length);
+
+  // ── the frame ────────────────────────────────────────────────────────────
+  // Sound on by default, and a mute in the footer's left slot. Muting before
+  // the first key press means nothing is ever fetched.
+  const mute = createIconButton({ icon: 'volume', label: 'mute the typewriter', pressed: false, onPress: () => {
+    muted = !muted;
+    mute.pressed(muted);
+    mute.set(muted ? 'mute' : 'volume', muted ? 'unmute the typewriter' : 'mute the typewriter');
+    if (out) out.gain.value = muted ? 0 : 1;
+    keys.focus({ preventScroll: true });
+  } });
+  const panel = createVideoPanel({ left: mute.el, fullMode: 'footer' });
+  panel.el.classList.add('tp-panel');
+  panel.stage.append(sheet);
+  const pb = createPatchbay(bay, { detail: (n) => [{ text: n.label, sans: true }], flowing });
+  d.stack.add(panel.el, pb.el);
+  draw();
+  keys.focus({ preventScroll: true });
+
+  // Read only, for a check over CDP: what was decoded, how many sounds started.
+  window.__demo.typewriter = {
+    get stat() { return { ...stat, muted, state: ctx?.state || 'none' }; },
+    get buffers() { return [...buf].map(([k, b]) => ({ name: k, s: +b.duration.toFixed(3), rate: b.sampleRate })); },
+  };
+
+  d.ready();
+</script>

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Broadcast chat</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Broadcast chat">
+<meta property="og:description" content="Whoever joins first is admin and broadcasts in a column of their own while the rest chat beside.">
+<meta property="og:url" content="https://positron.studio/room/broadcast/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<link rel="stylesheet" href="/shell/shell.css">
+<style>
+  /* The chat window with a broadcast column: members chat in the right third, the admin's
+     broadcasts on the left, room/030's chat, notice and admin links without the camera.
+     No history and no store here; that is /room/history/.
+     See lessons/page-room.md#room-1 */
+
+  /* The chat's pieces are the kit's, demo/shell/chat-ui.mjs. Only the footer row is the page's.
+     See lessons/page-room.md#room-2 */
+  .rc-foot { display: flex; gap: var(--ctl-gap, 8px); }
+</style>
+<script type="module">
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { createChatLog, createChatSign, createChatCompose, createChatColumn, createChatWindow } from '/shell/chat-ui.mjs';
+  import { createButtonGroup } from '/shell/button-group.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { createBayNode, randomSite, ROOM_RE } from '/shell/bay-node.mjs';
+  import { heldPicture } from '/shell/bay-view.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+
+  const d = mount({ name: 'Broadcast chat', what: '', readout: null, index: '/', indexLabel: 'positron' });
+  conceptNav('room/broadcast');
+
+  // ── the sites ─────────────────────────────────────────────────────────────
+  // Its own room, never studio-1. Nothing opens until Join is pressed.
+  const asked = new URLSearchParams(location.search).get('room');
+  const ROOM = asked && ROOM_RE.test(asked) ? asked : 'chat-3';
+  const SITE = randomSite('web');
+  const OUT = `${SITE}:chat:value-out`, IN = `${SITE}:chat:value-in`;
+  const AOUT = `${SITE}:admin:value-out`, NOTICE = `${SITE}:notice:value-in`;
+
+  // First in the room is admin: every tab picks the live site with the earliest `since`,
+  // ties by id, and the next earliest takes over when it leaves. Nothing proves it: an
+  // early clock wins, and the bay checks that ports fit, not who holds them.
+  // See lessons/page-room.md#room-3
+  let since = 0, admin = false, adminSite = '';
+  const selfGraph = () => ({
+    v: 1, site: SITE, place: 'browser', kind: 'browser', label: 'browser', ...(since ? { since } : {}),
+    nodes: [
+      { id: `${SITE}:chat`, kind: 'person', label: 'chat', place: 'browser' },
+      { id: `${SITE}:notice`, kind: 'screen', label: 'broadcast', place: 'browser' },
+      ...(admin ? [{ id: `${SITE}:admin`, kind: 'person', label: 'admin', place: 'browser' }] : []),
+    ],
+    ports: [
+      { id: OUT, label: 'chat', dir: 'out', medium: 'value', transports: ['relay'] },
+      { id: IN, label: 'chat', dir: 'in', medium: 'value', transports: ['relay'] },
+      { id: NOTICE, label: 'broadcast', dir: 'in', medium: 'value', transports: ['relay'] },
+      ...(admin ? [{ id: AOUT, label: 'admin', dir: 'out', medium: 'value', transports: ['relay'] }] : []),
+    ],
+  });
+  // The links, room/030's without the camera: chat speaker and listener `*` links, and
+  // admin:value-out -> *:notice:value-in (admin only) with *:admin:value-out back to notice.
+  // See lessons/page-room.md#room-4
+  function bay() {
+    const b = node.registry.fill(createBay());
+    if (b.port(IN)) b.addPort({ ...b.port(IN), deliver: heard });
+    if (b.port(NOTICE)) b.addPort({ ...b.port(NOTICE), deliver: heardAdmin });
+    b.link(OUT, '*:chat:value-in');
+    b.link('*:chat:value-out', IN);
+    b.link('*:admin:value-out', NOTICE);
+    if (admin && b.port(AOUT)) {
+      b.link(AOUT, '*:notice:value-in');
+    }
+    return b;
+  }
+
+  let pb = null;
+  const node = createBayNode({
+    room: ROOM, graphs: [selfGraph()], bay,
+    log: (line, kind) => d.log(line, kind),
+    onJoin: () => {
+      since = Date.now();
+      node.setGraphs([selfGraph()]);
+      join.enable('join', false, `in ${ROOM}`);
+      clear.enable('clear', true);
+      chatBox.enable(true);
+      decide();
+    },
+    onGraph: () => decide(),
+    onMessage: (m) => { if (m.type === 'chat.clear') wipe(); },
+    onEvent: (m, n) => { if (n < 0) d.log(`refused a line said as ${m.source} by a socket that never announced it`, 'warn'); },
+  });
+
+  /** Who is admin now: the earliest `since` among the live graphs. */
+  function decide() {
+    const live = node.registry.graphs().filter((g) => !g.stale && g.graph.kind === 'browser' && g.graph.since);
+    live.sort((a, b) => a.graph.since - b.graph.since || a.site.localeCompare(b.site));
+    const first = live[0]?.site || '';
+    const was = admin;
+    adminSite = first;
+    admin = !!since && first === SITE;
+    if (admin !== was) {
+      node.setGraphs([selfGraph()]);
+      d.log(admin ? 'you were first in the room, so you are admin and may broadcast' : `${first} is admin now`);
+    }
+    castBox.enable(admin);
+    castCol.title(admin ? 'BROADCAST, YOU ARE ADMIN' : adminSite ? `BROADCAST FROM ${adminSite.toUpperCase()}` : 'BROADCAST');
+    pb?.refresh();
+  }
+
+  // ── the two columns ───────────────────────────────────────────────────────
+  const clock = (at = Date.now()) => new Date(at).toTimeString().slice(0, 5);
+  const short = (site) => (site === SITE ? 'you' : site);
+
+  // The broadcast area shows one broadcast, as a sign; the chat is a log.
+  // See lessons/page-room.md#room-5
+  const casts = createChatSign();
+  const chats = createChatLog();
+
+  // Called by the bay, only along a link this tab holds.
+  function heard(e, l, m) {
+    const by = String(m.speaker || m.from);
+    pb?.pulse(l.from, l.to);
+    chats.add({ who: short(by.split(':')[0]), at: Number(m.sent) || Date.now(), text: String(e.text || '') });
+  }
+  function heardAdmin(e, l, m) {
+    const by = String(m.speaker || m.from);
+    pb?.pulse(l.from, l.to);
+    const mine = by.split(':')[0] === SITE;
+    casts.add({ who: mine ? 'you as admin' : short(by.split(':')[0]), at: Number(m.sent) || Date.now(), text: String(e.text || ''), me: mine });
+  }
+
+  function say(text) {
+    const r = node.emit(OUT, { text });
+    if (r.sent) pb?.pulse(OUT, '*:chat:value-in');
+    chats.add({ who: 'you', at: Date.now(), text, me: true });
+  }
+  function cast(text) {
+    if (!admin) return;
+    const r = node.emit(AOUT, { text });
+    if (r.sent) pb?.pulse(AOUT, '*:notice:value-in');
+    casts.add({ who: 'you as admin', at: Date.now(), text, me: true });
+  }
+
+
+  // Left: the broadcast, in the admin's violet. Only the admin has a composer.
+  const castBox = createChatCompose({ placeholder: 'Broadcast to everybody in the room', onSend: cast });
+  const castCol = createChatColumn({ title: 'BROADCAST', body: casts, compose: castBox, ink: '#c39af0' });
+  // Right: the members chat, everybody writes.
+  const chatBox = createChatCompose({ placeholder: `Message ${ROOM}`, onSend: say });
+  const chatCol = createChatColumn({ title: 'CHAT', body: chats, compose: chatBox });
+
+  const join = createButtonGroup({ buttons: [{ id: 'join', label: `Join ${ROOM}`, onPress: () => node.join() }] });
+  // Clear, as on room/030: every tab in the room empties both columns.
+  // See lessons/page-room.md#room-6
+  function wipe() { casts.el.replaceChildren(); chats.clear(); }
+  function clearAll() {
+    node.send({ type: 'chat.clear' });
+    wipe();
+  }
+  const clear = createButtonGroup({ buttons: [{ id: 'clear', label: 'Clear', onPress: clearAll }] });
+  clear.enable('clear', false, 'join the room first');
+  const foot = el('div', 'rc-foot');
+  foot.append(join.el, clear.el);
+  const panel = createChatWindow({ columns: [castCol, chatCol], footer: foot });
+
+  // ── the patchbay: the links this tab holds, read from bay() ──────────────
+  pb = createPatchbay(heldPicture(bay, SITE), {
+    room: ROOM,
+    detail: (n) => [{ text: n.label, sans: true }],
+  });
+
+  d.stack.add(panel.el, pb.el);
+  d.ready();
+</script>

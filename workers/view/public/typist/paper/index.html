@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Paper</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Paper">
+<meta property="og:description" content="A sheet of white paper to type on, with a blocky cursor and a page that opens full screen.">
+<meta property="og:url" content="https://positron.studio/typist/paper/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/typist/paper.css">
+<style>
+  /* Paper: a video-panel-like frame whose top is white paper with dark type in the brand
+     font and a blocky cursor. Nothing here opens anything or makes a sound.
+     See lessons/page-typist.md#typist-19 */
+</style>
+<script type="module">
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { createVideoPanel } from '/shell/video-panel.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { addNodes } from '/shell/nodes.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+
+  const d = mount({ name: 'Paper', what: '', readout: null, index: '/', indexLabel: 'positron' });
+  conceptNav('typist/paper');
+
+  const EXAMPLE = 'This is a sheet of paper.\nTap it and keep typing.';
+
+  // ── the sheet ────────────────────────────────────────────────────────────
+  const sheet = el('div', 'tp');
+  const col = el('div', 'tp-col');
+  const paper = el('pre', 'tp-type tp-paper', null, { 'aria-hidden': 'true' });
+  // `data-typing` tells verify.mjs to type into this element rather than click it.
+  const keys = el('textarea', 'tp-type tp-keys', null, {
+    spellcheck: 'false', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'sentences',
+    'aria-label': 'the paper', 'data-typing': 'paper',
+  });
+  col.append(paper, keys);
+  sheet.append(col);
+
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  /** The text, and the cursor or the highlight exactly where the textarea's offsets say. */
+  function draw() {
+    const t = keys.value;
+    const a = keys.selectionStart, b = keys.selectionEnd;
+    const mid = a === b ? '<span class="tp-cur"></span>' : `<span class="tp-sel">${esc(t.slice(a, b))}</span>`;
+    // the zero width space gives a trailing newline a line of its own, as the textarea has
+    paper.innerHTML = esc(t.slice(0, a)) + mid + esc(t.slice(b)) + '​';
+    follow();
+  }
+
+  /** The carriage: keep the cursor's line in view, one line of air under it. */
+  function follow() {
+    const cur = paper.querySelector('.tp-cur, .tp-sel');
+    if (!cur) return;
+    const s = sheet.getBoundingClientRect(), c = cur.getBoundingClientRect();
+    const line = parseFloat(getComputedStyle(col).lineHeight) || 28;
+    if (c.bottom + line > s.bottom) sheet.scrollTop += c.bottom + line - s.bottom;
+    else if (c.top - line < s.top) sheet.scrollTop -= s.top - (c.top - line);
+  }
+
+  // The keyboard node sends typing on `keys:value-out` (text) to `paper:value-in`: one link
+  // in this tab, one event per keystroke, so the wire pulses as you type.
+  // See lessons/page-typist.md#typist-20
+  const S = 'web';
+  const bay = createBay();
+  addNodes(bay, S, ['typing', 'paper'], { deliver: { 'paper:value-in': () => {} } });
+  bay.link(`${S}:keys:value-out`, `${S}:paper:value-in`);
+  keys.addEventListener('input', (e) => bay.send(`${S}:keys:value-out`, { text: e.data || '', kind: e.inputType }));
+
+  for (const ev of ['input', 'select', 'keyup', 'pointerup']) keys.addEventListener(ev, draw);
+  document.addEventListener('selectionchange', () => { if (document.activeElement === keys) draw(); });
+  keys.addEventListener('focus', () => { sheet.classList.add('on'); draw(); });
+  keys.addEventListener('blur', () => sheet.classList.remove('on'));
+  // A tap in the margins lands on the sheet, not the textarea: focus it, cursor at the end.
+  sheet.addEventListener('click', (e) => {
+    if (e.target === keys) return;
+    keys.focus({ preventScroll: true });
+    keys.setSelectionRange(keys.value.length, keys.value.length);
+    draw();
+  });
+
+  keys.value = EXAMPLE;
+  keys.setSelectionRange(EXAMPLE.length, EXAMPLE.length);
+
+  // ── the frame ────────────────────────────────────────────────────────────
+  const panel = createVideoPanel({ left: false, fullMode: 'footer' });
+  panel.el.classList.add('tp-panel');
+  panel.stage.append(sheet);
+  const pb = createPatchbay(bay, { detail: (n) => [{ text: n.label, sans: true }] });
+  d.stack.add(panel.el, pb.el);
+  draw();
+  keys.focus({ preventScroll: true });
+
+  d.ready();
+</script>

@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="WebRTC loopback">
+<meta property="og:description" content="Your camera over WebRTC to Cloudflare Stream and back beside the original, with the delay timed.">
+<meta property="og:url" content="https://positron.studio/video/webrtc/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>WebRTC loopback</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/concept.css">
+<style>
+  /* Start and stop on their own row at the left, the camera picker after them
+     once there is more than one camera. A flex row blockifies the group, so it
+     sits on no text line; on a phone the picker wraps under it. */
+  .cc-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  /* The camera as it leaves the page and the picture that comes back, side by
+     side, each half the width. On a phone they stack, the original first. */
+  .cc-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 560px) { .cc-pair { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<script type="module">
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { addNodes, relabel } from '/shell/nodes.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { createVideoPanel } from '/shell/video-panel.mjs';
+  import { fetchIceServers, camWhipPublish, camWhep, whepPlay, CAM_WHIP_PROXY } from '/shell/live.mjs';
+  import { createLoopCamera, createPicture, returnVideo, meter, median, delayText, warm, fadeAt } from '/video/loopback.mjs';
+
+  // /video/camera/ with a WebRTC round trip: WHIP to Stream and back by WHEP via the worker, so
+  // no input key reaches this page. Each press is Stream minutes, capped at 30 s; it shares /cam/'s
+  // one WHIP input (409 means /cam/ is on air). A VPN can pass the handshake and drop the media.
+  // See lessons/page-video.md#video-25
+
+  const S = 'web';
+  const CAM = `${S}:camera:video-out`, SCREEN = `${S}:screen:video-in`;
+  const LIVE_IN = 'cf-stream:live:video-in', LIVE_OUT = 'cf-stream:live:video-out';
+  const LOOP = `${S}:loopback:video-in`;
+  // 30 s a press from the accepted publish, the last 3 a fade. BACKSTOP_MS arms the cap if the
+  // publish has not started it by then.
+  // See lessons/page-video.md#video-26
+  const NO_MEDIA_MS = 7000, CAP_MS = 30000, FADE_MS = 3000, BACKSTOP_MS = 45000;
+
+  // No readout: every number is in the footer of the picture it is about.
+  // See lessons/page-video.md#video-27
+  const d = mount({ name: 'WebRTC loopback', what: '', index: '/', indexLabel: 'positron',
+    readout: null });
+  conceptNav('video/webrtc');
+  const log = (m, k) => d.log(m, k);
+
+  // ── the bay ─────────────────────────────────────────────────────────────
+  // The camera's video goes to Stream's WebRTC input by WHIP and comes back by WHEP.
+  const bay = createBay();
+  addNodes(bay, S, ['camera', 'screen'], {
+    label: { screen: 'original' },
+    ports: { 'camera:video-out': { label: 'camera' }, 'screen:video-in': { label: 'original' } },
+  });
+  addNodes(bay, S, ['stream-live'], { ports: { [LIVE_IN]: { label: 'video' }, [LIVE_OUT]: { label: 'video' } } });
+  addNodes(bay, S, [{ name: 'screen', as: 'loopback', label: 'WebRTC' }], {
+    ports: { 'loopback:video-in': { label: 'WebRTC', transports: ['whep'] } },
+  });
+  // Once on, the camera box takes the device's own name.
+  const camNode = (label) => relabel(bay, `${S}:camera`, label);
+
+  const held = new Map();          // "from to" -> link id
+  function hold(a, b, via) {
+    const k = `${a} ${b}`;
+    if (held.has(k)) return true;
+    bay.seen(a); bay.seen(b);
+    const r = bay.link(a, b, [], { site: S, ...(via ? { via } : {}) });
+    if (r.ok) { held.set(k, r.id); return true; }
+    d.log(`${a} -> ${b} refused: ${r.why}`, 'warn');
+    return false;
+  }
+  const holds = (a, b) => held.has(`${a} ${b}`);
+  // Held from load, so the picture of the patch is the same running or not.
+  // Holding a link opens nothing; the camera and the leg wait for the press.
+  hold(CAM, SCREEN);
+  hold(CAM, LIVE_IN, 'whip');
+  hold(LIVE_OUT, LOOP, 'whep');
+
+  // ── the camera and the picture that comes back ──────────────────────────
+  const back = returnVideo();
+  let gen = 0, pub = null, sub = null, statsTimer = 0, ice = null, noMedia = 0, capTimer = 0, endAt = 0, capFrom = '';
+  let rtc = null;   // the delay meter on the returned picture
+  const camera = createLoopCamera({ log, start: () => start(), stop: () => stop(), render: () => render(), extra: [back] });
+
+  // The footer: the clock delay, then WHEP getStats() cells, empty until read. Three cells,
+  // because the state word and three is what fits a half panel at 1280; the rest are in the hover.
+  // See lessons/page-video.md#video-28
+  const R = createPicture();
+  const state = el('span', 'cc-say', '');
+  const leftW = el('span', 'cc-left'); leftW.append(el('span', 'cc-say cc-proto', 'WebRTC '), state);
+  const loopPanel = createVideoPanel({ media: R.c, left: leftW, values: [
+    { key: 'warmup', label: 'warmup', reserve: 5 },
+    { key: 'delay', label: 'delay', reserve: 5 },   // `90 ms`, `1.2 s`: 6 scrolled the row 2 px at 1280
+    { key: 'rate', label: 'kbit/s', reserve: 4 },
+  ] });
+  const V = loopPanel.values;
+  // The protocol's name is the footer's first word, not a plate over the picture, so it says
+  // WebRTC always, even stopped.
+  // See lessons/page-video.md#video-29
+
+  const pair = el('div', 'cc-pair');
+  pair.append(camera.panel.el, loopPanel.el);
+
+  // The routing follows the links: without camera -> original the left panel
+  // is the ground; without the leg's link the right one is. Both fade
+  // together as the press runs out.
+  function render() {
+    const a = fadeAt(endAt, FADE_MS);
+    camera.picture.paint(camera.src, camera.on && holds(CAM, SCREEN), a);
+    R.paint(back, camera.on && !!sub && holds(LIVE_OUT, LOOP), a);
+  }
+  render();
+
+  // ── what getStats() says, about once a second ───────────────────────────
+  // Two connections: the publish (bytes sent, which lights the WHIP wire) and
+  // the play (the footer, and frames decoded for the WHEP wire).
+  const stat = { pub: 'new', play: 'new', sent: 0, sending: false, bytes: 0, at: 0, decoded: 0, arriving: false };
+  async function readPub() {
+    const p = pub?.pc;
+    if (!p) return;
+    const stats = await p.getStats().catch(() => null);
+    if (!stats || p !== pub?.pc) return;
+    let sent = 0;
+    for (const s of stats.values()) if (s.type === 'outbound-rtp' && s.kind === 'video') sent += s.bytesSent || 0;
+    stat.sending = sent > stat.sent;
+    stat.sent = sent;
+  }
+  async function readPlay() {
+    const p = sub?.pc;
+    if (!p) return;
+    const stats = await p.getStats().catch(() => null);
+    // Stopped while the reading was in flight: nothing lands in emptied cells.
+    if (!stats || p !== sub?.pc) return;
+    let vin = null, rtt = null;
+    for (const s of stats.values()) {
+      if (s.type === 'inbound-rtp' && s.kind === 'video') vin = s;
+      if (s.type === 'candidate-pair' && s.state === 'succeeded' && s.nominated !== false
+        && Number.isFinite(s.currentRoundTripTime)) rtt = s.currentRoundTripTime * 1000;
+    }
+    if (!vin) { stat.arriving = false; return; }
+    const now = performance.now();
+    const bytes = vin.bytesReceived || 0;
+    if (stat.at) {
+      const kbps = ((bytes - stat.bytes) * 8) / (now - stat.at);
+      if (bytes > 0) V.set('rate', Math.round(kbps));
+    }
+    stat.bytes = bytes; stat.at = now;
+    const decoded = vin.framesDecoded || 0;
+    stat.arriving = decoded > stat.decoded;
+    stat.decoded = decoded;
+    const codec = vin.codecId && stats.get(vin.codecId);
+    const cname = codec?.mimeType ? codec.mimeType.replace(/^video\//i, '') : '';
+    if (cname && cname !== stat.cname) d.log(`the WHEP leg decodes ${cname}`);
+    stat.cname = cname;
+    const sz = vin.frameWidth && vin.frameHeight ? `${vin.frameWidth}x${vin.frameHeight}` : '';
+    const rttS = rtt != null ? `rtt ${rtt < 1 ? rtt.toFixed(1) : Math.round(rtt)} ms\n` : '';
+    const fpsS = Number.isFinite(vin.framesPerSecond) ? ` ${Math.round(vin.framesPerSecond)} fps` : '';
+    V.el.title = `${sz}${fpsS} ${cname}\n${rttS}${decoded} frames decoded\n${vin.framesDropped ?? 0} dropped`.trim();
+    Object.assign(stat, {
+      w: vin.frameWidth, h: vin.frameHeight, fps: vin.framesPerSecond, rtt,
+      codec: codec?.mimeType || null, dropped: vin.framesDropped,
+    });
+  }
+  const RTC = { askedAt: null, firstMs: null };
+  function readDelays() {
+    V.set('delay', delayText(median(rtc?.samples || [])));
+    warm(V, state, RTC, rtc, 'webrtc', log);
+  }
+  async function readStats() { await Promise.all([readPub(), readPlay()]); readDelays(); pb.refresh(); }
+  const clearStats = () => {
+    for (const k of V.keys()) V.set(k, '');
+    // The warmup stays after a stop: it is the one number a take leaves.
+    if (RTC.firstMs != null) V.set('warmup', `${(RTC.firstMs / 1000).toFixed(1)} s`);
+    V.el.title = '';
+    Object.assign(stat, { sent: 0, sending: false, bytes: 0, at: 0, decoded: 0, arriving: false, cname: '' });
+  };
+
+  // The HTTP status of the last request to a URL, from resource timing, so the
+  // log can say 201 rather than "ok". Empty where the browser does not say.
+  const statusOf = (prefix) => {
+    const e = performance.getEntriesByType('resource').filter((x) => x.name.startsWith(prefix)).pop();
+    return e?.responseStatus || '';
+  };
+
+  function armCap(mine, why) {
+    if (endAt || gen !== mine) return;
+    if (why) d.log(`the ${CAP_MS / 1000} s cap starts now: ${why}`);
+    endAt = performance.now() + CAP_MS;
+    capFrom = why || '';
+    clearTimeout(capTimer);
+    capTimer = setTimeout(() => {
+      if (gen !== mine) return;
+      d.log(`${CAP_MS / 1000} s is the most one press runs through Cloudflare`);
+      stop();
+    }, CAP_MS);
+  }
+
+  // ── the WebRTC round trip ───────────────────────────────────────────────
+  async function roundTrip(mine) {
+    if (!holds(CAM, LIVE_IN)) { d.log(`${CAM} -> ${LIVE_IN} is not held, so nothing is sent`); return; }
+    Object.assign(RTC, { askedAt: performance.now(), firstMs: null, live: true });
+    state.textContent = 'warming up';
+    ice = ice || await fetchIceServers({ log: (m) => d.log(`webrtc ${m}`) });
+    if (gen !== mine) return;
+    let p;
+    try {
+      p = await camWhipPublish(camera.send, { iceServers: ice.iceServers, log: (m, k) => d.log(`webrtc ${m}`, k) });
+    } catch (e) {
+      if (gen !== mine) return;
+      const busy = /\b409\b/.test(e.message);
+      d.log(busy ? 'webrtc publish 409: the input is busy, somebody else is using this WebRTC loopback, so nothing was sent'
+        : `the WebRTC publish did not start: ${e.message}`, 'bad');
+      state.textContent = busy ? 'somebody else is using it' : 'did not publish';
+      RTC.live = false; V.set('warmup', '');
+      stat.pub = 'refused';
+      return;
+    }
+    if (gen !== mine) { p.stop(); return; }
+    pub = p;
+    stat.pub = pub.pc.connectionState;
+    d.log(`WHIP publish answered ${statusOf(CAM_WHIP_PROXY) || 'ok'}: ${CAM} -> ${LIVE_IN}`, 'hi');
+    armCap(mine, 'the WebRTC publish was accepted');
+    pub.pc.addEventListener('connectionstatechange', () => {
+      stat.pub = pub?.pc.connectionState || 'closed';
+      if (stat.pub === 'failed') d.log('the publish could not reach Cloudflare: UDP blocked, or a VPN, are both possible', 'bad');
+      pb.refresh();
+    });
+    if (!holds(LIVE_OUT, LOOP)) { d.log(`${LIVE_OUT} -> ${LOOP} is not held, so nothing is played back`); state.textContent = 'on air'; RTC.live = false; V.set('warmup', ''); return; }
+    let s;
+    try {
+      s = await whepPlay(camWhep(), back, { iceServers: ice.iceServers, log: (m, k) => d.log(`webrtc ${m}`, k) });
+    } catch (e) {
+      if (gen !== mine) return;
+      d.log(`the play back did not start: ${e.message}`, 'bad');
+      state.textContent = 'did not play';
+      RTC.live = false; V.set('warmup', '');
+      return;
+    }
+    if (gen !== mine) { try { s.pc.close(); } catch { /* fine */ } return; }
+    sub = s;
+    stat.play = sub.pc.connectionState;
+    d.log(`WHEP play answered ${statusOf(camWhep()) || 'ok'}: ${LIVE_OUT} -> ${LOOP}`, 'hi');
+    camera.watchFrames(back);
+    rtc = meter(back);
+    sub.pc.addEventListener('connectionstatechange', () => {
+      stat.play = sub?.pc.connectionState || 'closed';
+      d.log(`WHEP leg ${stat.play}`, stat.play === 'connected' ? 'hi' : stat.play === 'failed' ? 'bad' : '');
+      pb.refresh();
+    });
+    // The handshake succeeded; if no frame is decoded within a while, say what
+    // that shape usually is, as a possibility and with the state it was read from.
+    noMedia = setTimeout(() => {
+      if (gen !== mine || !sub || stat.decoded > 0) return;
+      d.log(`no frame back after ${NO_MEDIA_MS / 1000} s with WHEP ${stat.play} and the publish ${stat.pub}. `
+        + 'A VPN passes the handshake and drops WebRTC media, so that is one possibility to check first', 'warn');
+      state.textContent = 'no media yet, a VPN?';
+    }, NO_MEDIA_MS);
+  }
+
+  const lit = (l) => {
+    if (l.from === CAM && l.to === SCREEN) return camera.on;
+    if (l.from === CAM && l.to === LIVE_IN) return stat.pub === 'connected' && stat.sending;
+    if (l.from === LIVE_OUT) return stat.play === 'connected' && stat.arriving;
+    return false;
+  };
+  // Each box's grey line: the label beside the title, and under it what the
+  // ports are carried by, so the leg is named on the picture of the patch.
+  const pb = createPatchbay(bay, { flowing: lit, detail: (n) => (
+    n.id === 'cf-stream:live' ? [n.label, 'WHIP in', 'WHEP out']
+      : n.id === `${S}:loopback` ? [n.label, 'WHEP in']
+      : n.id === `${S}:camera` ? [n.label, null, 'WHIP out']
+      : [n.label]) });
+
+  // ── start and stop ──────────────────────────────────────────────────────
+  async function start() {
+    const mine = ++gen;
+    const label = await camera.open(() => gen === mine);
+    if (!label) return;
+    camNode(label);
+    statsTimer = setInterval(readStats, 1000);
+    pb.refresh();
+    d.log('this costs Cloudflare Stream minutes: a WHIP publish and a WHEP play', 'warn');
+    capTimer = setTimeout(() => armCap(mine, `the publish did not start the count within ${BACKSTOP_MS / 1000} s`), BACKSTOP_MS);
+    try { await roundTrip(mine); } catch (e) { d.log(`the round trip did not start: ${e?.message || e}`, 'bad'); }
+    pb.refresh();
+    await camera.listCameras();
+  }
+
+  function stop() {
+    gen++;
+    clearInterval(statsTimer); clearTimeout(noMedia); clearTimeout(capTimer);
+    endAt = 0;
+    const p = pub, s = sub;
+    pub = sub = null;
+    try { s?.pc.close(); } catch { /* fine */ }
+    p?.stop();
+    if (rtc) rtc.live = false;
+    rtc = null;
+    stat.pub = 'closed'; stat.play = 'closed';
+    back.srcObject?.getTracks?.().forEach((t) => t.stop());
+    try { back.pause(); } catch { /* fine */ }
+    back.srcObject = null;
+    state.textContent = '';
+    clearStats();
+    camera.close();
+    pb.refresh();
+    d.log(p || s ? 'off air: the publish ended, the play closed, every track stopped' : 'camera off, every track stopped');
+  }
+
+  d.stack.add(camera.top, pair, pb.el);
+  window.__demo.loopback = {
+    stat,
+    delay: () => ({ webrtc: median(rtc?.samples || []), read: rtc?.read ?? 0 }),
+    values: () => Object.fromEntries(V.keys().map((k) => [k, V.cell(k).textContent])),
+    warmup: () => RTC.firstMs,
+    capFrom: () => capFrom,
+    state: () => state.textContent,
+    links: () => bay.links().map((l) => `${l.from} -> ${l.to}`),
+  };
+  d.ready();
+</script>

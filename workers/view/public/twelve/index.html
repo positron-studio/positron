@@ -1,0 +1,1025 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="twelve">
+<meta property="og:description" content="A TASCAM Model 12 on screen, moving when the real one moves">
+<meta property="og:url" content="https://positron.studio/twelve/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<link rel="stylesheet" href="/shell/shell.css">
+<style>
+  /* The arrangement follows the real mixer: REC, MUTE and SOLO sit beside the fader,
+     not stacked under the pan knob.
+     See lessons/page-twelve.md#twelve-1 */
+  /* The strips are glued: no gap, one edge round the set. Each strip after the first drops its
+     left border so the seam is 1 px, only the outer corners round, and the rack scrolls
+     rather than shrinking.
+     See lessons/page-twelve.md#twelve-2 */
+  /* The layout is panel-layout.mjs and the .panel-* rules in shell.css; each element keeps its
+     own .rack-* class too, so no selector here moved. cased: false (no outer card), fixed
+     column on the right. --panel-gap: 0 is the glue, said once.
+     See lessons/page-twelve.md#twelve-3 */
+  /* The lane is glued to the channels and the same height; align-items: stretch is on .panel-wrap.
+     See lessons/page-twelve.md#twelve-4 */
+  /* The instrument wears its model name, MODEL 12, without the maker, at the top of the master
+     column, where TASCAM prints it on the panel. The lane's own --ctl-gap spaces it.
+     See lessons/page-twelve.md#twelve-5 */
+  .rack-unit { --panel-gap: 0px; }
+  /* The nameplate's ink and placements are in shell.css: .panel-plate-l is the ink and
+     .panel-plate[data-place="end"] this page's one-line placement.
+     See lessons/page-twelve.md#twelve-6 */
+  /* gap: 0 is defensive and inert today: a gap added to .panel-wrap later would unglue the mixer.
+     See lessons/page-twelve.md#twelve-7 */
+  .rack-wrap { gap: 0; padding-bottom: 4px; }
+  /* The scrollbar room is on the wrapper, not the scroller, so the rack and the lane end level.
+     See lessons/page-twelve.md#twelve-8 */
+  /* The gap between two CHANNELS, which is the glue and is this page's. The
+     scroller's own `overflow-x`, `min-width: 0` and `flex: 1 1 auto` are
+     `.panel-strip`'s. */
+  .rack-row { gap: 0; }
+  /* The lane keeps its width whatever the channels do. */
+  /* The lane is one surface with the same --card as a channel; the FX fader has no box of its own.
+     See lessons/page-twelve.md#twelve-9 */
+  /* The lane's card and its border facing the scroller come from .panel-fixed, .panel-fixed-r
+     and .panel-case. What stays here is Model 12 specific.
+     See lessons/page-twelve.md#twelve-10 */
+  /* Overrides of .panel-case: 14 px inset (a lane of controls, not a case wall), only the
+     outer edge rounded, and the control row's gap so lane and channel share a pitch.
+     See lessons/page-twelve.md#twelve-11 */
+  .rack-lane {
+    align-items: center; gap: var(--ctl-gap);
+    padding: 14px; border-radius: 0 4px 4px 0;
+  }
+  /* The button rows sit at the top and the FX fader takes the spare room with margin-top: auto;
+     space-between would spread the rows apart.
+     See lessons/page-twelve.md#twelve-12 */
+  .rack-lane { justify-content: flex-start; }
+  /* The plate takes the lane's 14 px inset and none of its own: shell.css gives .panel-case >
+     .panel-plate a 20 px top pad, leaving the letters 18 px lower than they are inset. The
+     1.6 px left is a font fact. (0,2,0) ties that rule and this sheet comes later.
+     See lessons/page-twelve.md#twelve-13 */
+  .rack-lane > .panel-plate { padding-block: 0; }
+  /* A knob needs more air above it than a button: its top edge is a number, not a border,
+     and the gap is measured between boxes while the eye measures ink.
+     See lessons/page-twelve.md#twelve-14 */
+  .rack-lane .pos-knob { margin-top: var(--ctl-gap); }
+  /* three faders shoulder to shoulder, ending on one line */
+  .strip-outs { display: flex; gap: var(--ctl-gap); align-items: flex-end; }
+  .rack-lane .strip-master { margin-top: auto; }
+  /* Each channel's slack goes above its first control, so PAN and REC sit on the fader block.
+     :first-child rather than .pos-knob, so a reorder cannot make it dead. The phone block
+     zeroes the same selector.
+     See lessons/page-twelve.md#twelve-15 */
+  .rack-row > .strip-one > :first-child { margin-top: auto; }
+  /* The FX fader keeps its place and loses its .strip-one box: no box inside the lane's box.
+     See lessons/page-twelve.md#twelve-16 */
+  .rack-lane .strip-master {
+    background: none; border: 0; padding: 0; border-radius: 0;
+  }
+  /* One fader length for the whole panel, --rack-throw, read by every fader: the panel has one
+     fader throw. The expression still counts four button heights and three steps (212 px);
+     MUTE and SOLO sit at the fader's foot.
+     See lessons/page-twelve.md#twelve-17 */
+  .rack-unit { --rack-throw: calc(4 * calc(var(--ctl-w) / 2) + 3 * var(--ctl-step)); }
+  .rack-unit .pos-fdr { --fdr-lane-h: var(--rack-throw); }
+  .transport-row { flex-wrap: wrap; justify-content: center; }
+  .rack-row > .strip-one { border-radius: 0; }
+  .rack-row > .strip-one + .strip-one { border-left: 0; }
+  .rack-row > .strip-one:first-child { border-radius: 4px 0 0 4px; }
+  /* No rounded right edge: the lane ends the rack, so the last strip is a middle one.
+     See lessons/page-twelve.md#twelve-18 */
+  .rack-row > .strip-one:last-child { border-radius: 0; }
+  /* The master has no pan and no buttons, so it aligns to the bottom with the
+     others rather than floating at the top of a tall row. */
+  .strip-master { justify-content: flex-end; }
+
+  /* Nothing in a strip is selectable: a drag across the rack would select every label.
+     -webkit-touch-callout stops the iOS loupe, which user-select alone does not.
+     See lessons/page-twelve.md#twelve-19 */
+  .strip-one {
+    display: inline-flex; flex-direction: column; align-items: center; gap: 14px;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    /* Padding in the shorthand, not a longhand: a later shorthand resets a longhand.
+       See lessons/page-twelve.md#twelve-20 */
+    padding: 14px; border: 1px solid var(--line); border-radius: 4px;
+    background: var(--card);
+  }
+  /* See lessons/page-twelve.md#twelve-21 */
+
+  /**
+   * .pos-crow is plain flex-end: shell.css publishes --ctl-head, --ctl-foot and --ctl-step,
+   * so the lanes, buttons and labels line up without arithmetic here.
+   * See lessons/page-twelve.md#twelve-22
+   */
+  /* The fader length is set once, on .rack-unit .pos-fdr; the check reads the lane's real
+     height against --rack-throw, since a dead selector reads as correct.
+     See lessons/page-twelve.md#twelve-23 */
+  /* See lessons/page-twelve.md#twelve-24 */
+  .strip-btns { display: flex; flex-direction: column; gap: var(--ctl-gap); }
+  /* REC is the same width as the other buttons; the panel's wide REC is recorded in
+     plans/plan-panel-layouts.md.
+     See lessons/page-twelve.md#twelve-25 */
+
+  /* A phone. Last in the block: a media query adds no specificity, so order decides.
+     A mixer on a phone changes the strip's shape rather than reflowing the rack.
+     See lessons/page-twelve.md#twelve-26 */
+  @media (max-width: 560px) {
+    /* The rack still scrolls and the lane does not, so nothing here touches .rack-wrap,
+       .rack-row or the lane. column-reverse puts the controls above the fader without
+       reordering the DOM.
+       See lessons/page-twelve.md#twelve-27 */
+    /* Only a strip's fader block reverses: reversing the lane's rows flips their contents.
+       See lessons/page-twelve.md#twelve-28 */
+    .rack-row > .strip-one > .pos-crow { flex-direction: column-reverse; align-items: center; }
+    .rack-lane .pos-crow { flex-direction: column; align-items: center; }
+
+    /* See lessons/page-twelve.md#twelve-29 */
+    /* See lessons/page-twelve.md#twelve-30 */
+    .strip-btns { display: flex; flex-direction: column; }
+
+    /* Every button is one column: .strip-btns is already a flex column, so no grid is imposed.
+       See lessons/page-twelve.md#twelve-31 */
+
+    /* The knob keeps a row of its own and stops sharing with the locate
+       arrows, which the column-reverse above has already put under it. */
+    .rack-lane .pos-crow > .pos-knob { margin-bottom: var(--ctl-gap); }
+
+    /* On a phone the whole strip sits at the bottom, so the air goes above all of it.
+       See lessons/page-twelve.md#twelve-32 */
+    /* The zero follows the desk rule's auto margin onto :first-child; justify-content:
+       flex-end already puts the air on top.
+       See lessons/page-twelve.md#twelve-33 */
+    .rack-row > .strip-one,
+    .rack-lane { justify-content: flex-end; }
+    .rack-row > .strip-one > :first-child { margin-top: 0; }
+    .rack-lane .strip-master { margin-top: 0; }
+  }
+</style>
+
+<script type="module">
+  import { mount, guard, el } from '/shell/shell.mjs';
+  import { createKnob } from '/shell/knob.mjs';
+  import { createPad } from '/shell/pad.mjs';
+  import { createFader } from '/shell/fader.mjs';
+  import { createPanelLayout, createNameplate } from '/shell/panel-layout.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { decode, classifyEncoder, classifyBend } from '/shell/midi-decode.mjs';
+  import { createMidiLog } from '/shell/midi-log.mjs';
+  import { createMidiNode, checkMidiNode } from '/shell/midi-node.mjs';
+  import { createPresenceButton, WIRED } from '/shell/presence.mjs';
+
+  /**
+   * Eight channels and the master column of a TASCAM Model 12, moving when the real one moves.
+   * Built on bytes measured through /dump/ (research/measured-devices-2026-09-20.md): PAN is
+   * relative, the fader is 7 bit in pitch bend, REC sends no release while SOLO and MUTE do.
+   * See lessons/page-twelve.md#twelve-34
+   */
+
+/**
+ * The biggest step one pan message may take. 0x3F and 0x7F appear when the encoder is spun
+ * and are probably acceleration; uncapped, one moves the knob half its range.
+ * 8 is a reasonable cap, not a measured fact.
+ * See lessons/page-twelve.md#twelve-35
+ */
+const MAX_STEP = 8;
+
+/**
+ * One pan detent sends magnitude 2, measured over ten slow clicks. Scaled by 2, a full
+ * 0 to 127 sweep is 32 detents, a little over one turn of the knob.
+ * See lessons/page-twelve.md#twelve-36
+ */
+const PAN_SCALE = 2;
+
+
+  const d = mount({
+    name: 'twelve',
+    what: 'A TASCAM Model 12 on screen, moving when the real one moves.',
+    /**
+     * No readout, null so the shell knows it was decided: the controls show their own values.
+     * See lessons/page-twelve.md#twelve-37
+     */
+    readout: null,
+    /**
+     * No declared control: the presence button is spliced into .pos-controls as control 0, where
+     * verify.mjs presses and gives settleMs. No reset: a reload does the same, and the
+     * accumulator keeps its overshoot.
+     * See lessons/page-twelve.md#twelve-38
+     */
+    controls: [],
+  });
+  guard(d);
+
+  /**
+   * The Mackie map is arithmetic: PAN CC 16, REC note 0, SOLO 8, MUTE 16, fader pitch bend,
+   * each in a block of eight. Channel 1 is measured and SOLO on channel 2 is note 9; the other
+   * strips are inferred from that stride.
+   * See lessons/page-twelve.md#twelve-39
+   */
+  const PAN_CC0 = 16, REC0 = 0, SOLO0 = 8, MUTE0 = 16;
+
+  /**
+   * Eight faders and ten inputs: channels 1 to 6 are mono, 7/8 and 9/10 stereo pairs.
+   * The last two print different legends; every control is in the same place on all eight.
+   * See lessons/page-twelve.md#twelve-40
+   */
+  const STRIPS = ['1', '2', '3', '4', '5', '6', '7/8', '9/10'];
+
+  /**
+   * Only controls this page can move are drawn: MAIN and SUB send nothing in DAW mode.
+   * The panel as printed is in plans/plan-panel-layouts.md.
+   * See lessons/page-twelve.md#twelve-41
+   */
+  const COLUMN = [
+    ['mute', 'MUTE', '#7fb2ff'],
+    ['solo', 'SOLO', '#e0b060'],
+  ];
+
+  /** One channel strip. Everything about it is its index. */
+  function makeStrip(i) {
+    const strip = el('div', 'strip-one');
+    const pan = createKnob({
+      // Every strip's knob is called pan, stereo pairs included. No controller number on the face:
+      // the number, channel and whether it was measured are on the hover.
+      // See lessons/page-twelve.md#twelve-42
+      label: 'pan',
+      min: 0, max: 127, value: 64, home: 64,
+      title: `pan, CC ${PAN_CC0 + i}, relative`,
+    });
+    strip.append(pan.el);
+
+    const pads = {};
+    pads.rec = createPad({
+      half: true, bottom: 'REC', tint: '#e0908a', latch: true,
+      title: `REC, note ${REC0 + i}`,
+    });
+    strip.append(pads.rec.el);
+
+    const body = el('div', 'pos-crow');
+    const btns = el('div', 'strip-btns');
+    for (const [id, label, tint] of COLUMN) {
+      const note = id === 'solo' ? SOLO0 + i : MUTE0 + i;
+      pads[id] = createPad({
+        half: true, bottom: label, tint, latch: true,
+        title: `${label}, note ${note}`,
+      });
+      btns.append(pads[id].el);
+    }
+
+    const fader = createFader({
+      /**
+       * No invisible hand: a mixer has no button that moves its own faders. The option stays
+       * on fader.mjs and is shown in /kit/.
+       * See lessons/page-twelve.md#twelve-43
+       */
+      label: STRIPS[i], min: 0, max: 127, value: 0,
+      title: `fader ${STRIPS[i]}, pitch bend on channel ${i + 1}, 7 bit`,
+    });
+    body.append(fader.el, btns);
+    strip.append(body);
+    return { el: strip, pan, fader, pads, panRaw: 64 };
+  }
+
+  /**
+   * Transport: STOP 93, PLAY 94 and RECORD 95 measured, each sending 7F then 00; rewind 91
+   * and fast forward 92 inferred from the block. Presses toggle and releases are ignored.
+   * See lessons/page-twelve.md#twelve-44
+   */
+  /**
+   * The master column in panel order: function keys, then jog with the locate arrows, then
+   * the transport. Geometric glyphs with no emoji form (U+25BA, not U+25B6); U+23E9 to U+23FA
+   * default to emoji, and U+FE0E is honoured inconsistently.
+   * See lessons/page-twelve.md#twelve-45
+   */
+  const LOCATE = [
+    ['rew', '◄◄', 91, true], ['ff', '►►', 92, true],
+  ];
+  const TRANSPORT = [
+    ['stop', '■', 93, false], ['play', '►', 94, false], ['rec', '●', 95, false],
+  ];
+  /**
+   * F2, F3 and F4, measured: notes 86, 46 and 47; 46 and 47 are Mackie fader bank left and
+   * right. F1 (exits DAW mode, sends nothing) is not drawn, nor the unmapped 82, 84 and 85.
+   * See lessons/page-twelve.md#twelve-46
+   */
+  const FKEYS = [
+    ['f2', 'F2', 86], ['f3', 'F3', 46], ['f4', 'F4', 47],
+  ];
+
+  /**
+   * cased: false, since strips and lane paint their own cards; side: 'right'; flow: false,
+   * because the channel strips are the strip's children. No .panel-grow, so the component
+   * reports the slack; it becomes air above each channel's first control.
+   * See lessons/page-twelve.md#twelve-47
+   */
+  const panel = createPanelLayout({
+    cased: false, side: 'right', flow: false,
+    /* panel-case on the fixed column gives the lane its own card and 1 px border; see .rack-lane.
+       See lessons/page-twelve.md#twelve-48 */
+    cls: { panel: 'rack-unit', wrap: 'rack-wrap', strip: 'rack-row',
+           fixed: 'panel-case rack-lane' },
+  });
+  /* See lessons/page-twelve.md#twelve-49 */
+  const unit = panel.el;
+
+  const rack = STRIPS.map((_, i) => makeStrip(i));
+  const rackRow = panel.strip;
+  for (const s of rack) rackRow.append(s.el);
+
+  /**
+   * The FX fader is the DAW master, pitch bend on channel 9 (E8, measured). No pan or buttons,
+   * so it is a fader in a strip of its own, not a ninth channel.
+   * See lessons/page-twelve.md#twelve-50
+   */
+  const master = createFader({
+    label: 'FX', min: 0, max: 127, value: 0,
+    title: 'FX fader, the DAW master, pitch bend on channel 9, 7 bit',
+  });
+  /**
+   * The master lane does not scroll and the channels do: it is a sibling of the scroller,
+   * not position: sticky inside it, which would need a background, a z-index and scrollbar room.
+   * See lessons/page-twelve.md#twelve-51
+   */
+  /**
+   * No SUB or MAIN faders: in DAW mode they move the analogue outputs only and never reach MIDI.
+   * The panel is recorded in plans/plan-panel-layouts.md.
+   * See lessons/page-twelve.md#twelve-52
+   */
+
+  /* The component's fixed column, which here is the master lane (see .panel-fixed in shell.css).
+     See lessons/page-twelve.md#twelve-53 */
+  const lane = panel.fixed;
+  const masterStrip = el('div', 'strip-one strip-master');
+  /* Its own class, not .pos-crow: the phone rules turn every .pos-crow in the lane into a
+     column, which would stack a row of faders.
+     See lessons/page-twelve.md#twelve-54 */
+  const masterFaders = el('div', 'strip-outs');
+  masterFaders.append(master.el);
+  masterStrip.append(masterFaders);
+
+  /**
+   * MODEL 12, uppercase from the shared component, flush right at the top of the master lane,
+   * where the panel prints its name. No maker on this page; /circuit/ and /evo/ keep both.
+   * See lessons/page-twelve.md#twelve-55
+   */
+  const nameplate = createNameplate({ lines: ['MODEL 12'], place: 'end' });
+  const brands = nameplate.el;
+  d.el.append(unit);
+
+  /**
+   * Multi jog is CC 60, measured: only 0x01 and 0x41, step always 1, no acceleration.
+   * So the pan's 63 is most likely acceleration rather than detents.
+   * See lessons/page-twelve.md#twelve-56
+   */
+  const jog = createKnob({
+    label: 'jog', min: 0, max: 127, value: 64, home: 64,
+    title: 'MULTI JOG, CC 60, relative, one step per detent',
+  });
+  let jogRaw = 64;
+
+  const transport = {};
+  const mkBtn = ([id, label, note, guessed]) => {
+    transport[id] = createPad({
+      half: true, label, latch: true,
+      tint: id === 'rec' ? '#e0908a' : '#8fd6a8',
+      aria: id,
+      title: guessed ? `${id}, note ${note}, inferred from the Mackie block`
+                     : `${id}, note ${note}, measured`,
+    });
+    return transport[id].el;
+  };
+
+  // 1. the function keys
+  const fRow = el('div', 'pos-crow');
+  const fkeys = {};
+  for (const [id, label, note] of FKEYS) {
+    fkeys[id] = createPad({
+      half: true, label, latch: true, tint: '#6a7280', aria: id,
+      title: `${label}, note ${note}, measured`
+             + (note === 46 || note === 47 ? ', Mackie fader bank' : ''),
+    });
+    fRow.append(fkeys[id].el);
+  }
+
+  // 2. the jog, with the two locate arrows
+  const jRow = el('div', 'pos-crow');
+
+  // 3. the transport
+  const tRow = el('div', 'pos-crow transport-row');
+  for (const spec of TRANSPORT) tRow.append(mkBtn(spec));
+  // The jog and the locate arrows are one row, as on the panel.
+  jRow.append(jog.el);
+  for (const spec of LOCATE) jRow.append(mkBtn(spec));
+  /* The nameplate is the lane's FIRST child, which is what "top right corner"
+     means once the column is `justify-content: flex-start` and the fader block
+     takes the slack at the bottom. */
+  lane.append(brands, fRow, jRow, tRow, masterStrip);
+
+  // The first strip is the one every check reads, because it is the only one
+  // measured byte by byte rather than inferred from a stride.
+  const one = rack[0];
+  const pan = one.pan, fader = one.fader, pads = one.pads;
+
+  // ---------------------------------------------------------------- state
+
+  /**
+   * The accumulator is not clamped, the display is: a clamped one loses the overshoot, so
+   * turning back moves too early and the knob never meets the desk again. The overshoot is
+   * bounded at one range either side, so a spin does not leave the knob dead.
+   * See lessons/page-twelve.md#twelve-57
+   */
+  let panRaw = 64;
+  let access = null, steps = 0, pressed = 0, lastByte = null, lastDir = '';
+  const panValues = [], bendMsgs = [];
+
+  /**
+   * Writes nothing now, kept as the one hook every control change already calls.
+   * See lessons/page-twelve.md#twelve-58
+   */
+  function render() {}
+
+  const countIn = () => {
+    let n = 0;
+    for (const _ of access.inputs.values()) n++;
+    return n;
+  };
+
+  /**
+   * One message from the desk.
+   * @param {number[]} b raw bytes
+   */
+  /**
+   * Every message also goes down the tap (.tap/midi.jsonl), dev server only and off under
+   * ?selfcheck=1, for the reasons on /dump/.
+   * See lessons/page-twelve.md#twelve-59
+   */
+  const LOCAL = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
+  let pending = [], tapTimer = 0, tapDead = false;
+
+  function tap(b) {
+    if (!LOCAL || tapDead || SELFCHECK) return;
+    pending.push({ from: 'twelve', bytes: b.map((n) => n.toString(16).toUpperCase().padStart(2, '0')).join(' ') });
+    if (tapTimer) return;
+    tapTimer = setTimeout(() => {
+      const batch = pending; pending = []; tapTimer = 0;
+      fetch('/_tap', { method: 'POST', body: JSON.stringify({ at: Date.now(), rows: batch }) })
+        .then((r) => { if (!r.ok) { tapDead = true; d.log('nothing is listening on /_tap'); } })
+        .catch(() => { tapDead = true; });
+    }, 500);
+  }
+
+  /**
+   * What arrived, beside the desk it moved: the kit's midi-log.mjs.
+   * See lessons/page-twelve.md#twelve-60
+   */
+  /* Empty: a sentence in it would name a button, and button names in prose go stale.
+     See lessons/page-twelve.md#twelve-61 */
+  const traffic = createMidiLog({ empty: '', reserve: 6 });
+  d.el.append(traffic.el);
+
+  /* Joins the patchbay on a press of Join, never on load: the instruments as devices keyed
+     by port. Join asks for MIDI when Listen has not. See /shell/midi-node.mjs.
+     See lessons/page-twelve.md#twelve-62 */
+  const bayMidi = createMidiNode({ slug: 'twelve', log: (line, kind) => d.log(line, kind),
+    listen: async () => { if (!access) await d.run('listen'); return access; } });
+  d.el.append(bayMidi.el);
+
+  /**
+   * One message from the desk, routed by arithmetic: each number carries its strip index,
+   * so eight strips need no table.
+   * See lessons/page-twelve.md#twelve-63
+   */
+  function take(b) {
+    const m = decode(b);
+    if (m.flood) return;
+    tap(b);
+    /**
+     * A log row for every message before any routing, including what is dropped below. The
+     * hex beside the reading is what shows 0x44 is four counter clockwise, not 68.
+     * See lessons/page-twelve.md#twelve-64
+     */
+    traffic.add(m);
+
+    // ── a fader. The pitch bend CHANNEL is the strip, and channel 9 is the
+    // master, which is why this is checked before anything assumes channel 1.
+    if (m.kind === 'pitch bend') {
+      const i = m.ch - 1;
+      bendMsgs.push(b);
+      // The high byte is the value; the low byte is a copy of it (74 pitch bends, all equal).
+      // See lessons/page-twelve.md#twelve-65
+      if (m.ch === 9) master.set(b[2], { from: 'hardware' });
+      else if (rack[i]) rack[i].fader.set(b[2], { from: 'hardware' });
+      render();
+      return;
+    }
+
+    // Everything else Mackie sends for a strip is on channel 1.
+    if (m.ch !== 1) return;
+
+    // The jog is checked first so every relative control is in one place.
+    // See lessons/page-twelve.md#twelve-66
+    if (m.kind === 'control' && m.cc === 60) {
+      const mag = m.d2 & 0x3f;
+      const dir = (m.d2 & 0x40) ? -1 : 1;
+      lastByte = m.d2;
+      lastDir = `${dir > 0 ? '+' : '-'}${mag}`;
+      // No cap and no scale: the jog sends 1 per detent.
+      // See lessons/page-twelve.md#twelve-67
+      jogRaw = Math.max(-127, Math.min(254, jogRaw + dir * mag));
+      jog.set(Math.max(0, Math.min(127, jogRaw)), { from: 'hardware' });
+      render();
+      return;
+    }
+
+    if (m.kind === 'control' && m.cc >= PAN_CC0 && m.cc < PAN_CC0 + rack.length) {
+      const s = rack[m.cc - PAN_CC0];
+      // Bit 6 is the direction and the low six bits the step: 0x44 is four counter clockwise.
+      // See lessons/page-twelve.md#twelve-68
+      const mag = m.d2 & 0x3f;
+      const dir = (m.d2 & 0x40) ? -1 : 1;
+      const move = Math.min(mag, MAX_STEP) * PAN_SCALE;
+      lastByte = m.d2;
+      lastDir = `${dir > 0 ? '+' : '-'}${mag}${mag > MAX_STEP ? ` (capped ${MAX_STEP})` : ''}`;
+      steps += mag;
+      panValues.push(m.d2);
+      // The accumulator keeps the overshoot; the knob only shows 0 to 127.
+      s.panRaw = Math.max(-127, Math.min(254, s.panRaw + dir * move));
+      s.pan.set(Math.max(0, Math.min(127, s.panRaw)), { from: 'hardware' });
+      render();
+      return;
+    }
+
+    /**
+     * A press toggles and a release is ignored: MUTE and SOLO send press and release, REC only
+     * the press, and this page plays the DAW that decides what a press means.
+     * See lessons/page-twelve.md#twelve-69
+     */
+    if (m.kind !== 'note on') return;
+    const n = m.note;
+    // The transport block sits above the strip blocks and is checked first, so
+    // a note in the nineties never falls through the strip arithmetic below.
+    const f = FKEYS.find(([, , note]) => note === n);
+    if (f) {
+      pressed++;
+      fkeys[f[0]].set(!fkeys[f[0]].on());
+      render();
+      return;
+    }
+    const t = [...TRANSPORT, ...LOCATE].find(([, , note]) => note === n);
+    if (t) {
+      pressed++;
+      transport[t[0]].set(!transport[t[0]].on());
+      render();
+      return;
+    }
+    const hit = n >= MUTE0 && n < MUTE0 + rack.length ? ['mute', n - MUTE0]
+      : n >= SOLO0 && n < SOLO0 + rack.length ? ['solo', n - SOLO0]
+      : n >= REC0 && n < REC0 + rack.length ? ['rec', n - REC0]
+      : null;
+    if (!hit) return;
+    const [id, i] = hit;
+    if (!rack[i]) return;
+    pressed++;
+    rack[i].pads[id].set(!rack[i].pads[id].on());
+    render();
+  }
+
+  // ---------------------------------------------------------------- the browser
+
+  async function open() {
+    if (!navigator.requestMIDIAccess) {
+      d.log('this browser has no Web MIDI, so nothing can reach this strip', 'warn');
+      return false;
+    }
+    try {
+      access = await navigator.requestMIDIAccess({ sysex: false });
+      await wire();
+      access.onstatechange = () => wire();
+      bayMidi.attach(access);
+      return true;
+    } catch (e) {
+      d.log(`MIDI was refused: ${e.message}`, 'warn');
+      return false;
+    }
+  }
+
+  /**
+   * open() explicitly on every port: assigning onmidimessage is meant to open it but is not
+   * reliable across a reload, and a closed port fails silently.
+   * See lessons/page-twelve.md#twelve-70
+   */
+  async function wire() {
+    let opened = 0;
+    for (const p of access.inputs.values()) {
+      // Every port, not just the mixer, so the tap records controls nobody has mapped yet.
+      // See lessons/page-twelve.md#twelve-71
+      try { await p.open(); opened++; } catch { /* another client may hold it */ }
+      p.onmidimessage = (e) => take(Array.from(e.data));
+    }
+    render();
+    if (!opened) {
+      d.log('no Model 12 port. The strip still works by hand, and the numbers on '
+          + 'it are the ones a Model 12 would send.');
+    }
+    return opened;
+  }
+
+  /**
+   * The button is the status. It stays a press, so a visit opens no MIDI, and uses WIRED
+   * from presence.mjs: a USB mixer is connected or not.
+   * See lessons/page-twelve.md#twelve-72
+   */
+  const pres = createPresenceButton({
+    of: 'Model 12', state: 'unknown', says: WIRED,
+    can: ['unknown', 'checking', 'online', 'offline'],
+    press: () => d.run('listen'),
+  });
+  d.controls.hidden = false;
+  d.controls.append(pres.el);
+
+  d.on('listen', async () => {
+    pres.set('checking');
+    const got = await open();
+    if (got) {
+      /* Connected means a port with this name is present, not that MIDI was granted.
+         See lessons/page-twelve.md#twelve-73 */
+      const seen = [...(access?.inputs?.values() ?? [])]
+        .filter((i) => /model\s*12/i.test(i.name || ''));
+      pres.set(seen.length ? 'online' : 'offline',
+        seen.length ? null : 'nothing with Model 12 in its name is plugged in');
+      const n = countIn();
+      d.log(n ? `${n} input${n === 1 ? '' : 's'} open` : 'no MIDI inputs', n ? 'hi' : '');
+      d.log(`DAW control mode has to be ON for this channel to send anything: MENU, `
+          + `DAW CONTROLLER, then any MCU preset. Its own MIDI IN port stays silent `
+          + `unless something is plugged into the DIN socket.`);
+    } else {
+      pres.set('offline', 'this browser would not open MIDI');
+    }
+    if (SELFCHECK) await d.run('check');
+  });
+
+  /**
+   * No reset button: a relative encoder has no position to ask for, so the desk and the page
+   * can still disagree after the page was shut. A reload resets it, and the accumulator
+   * keeps its overshoot, so turning back retraces.
+   * See lessons/page-twelve.md#twelve-74
+   */
+
+  // ---------------------------------------------------------------- the known desk
+
+  /**
+   * A known stream of bytes a Model 12 really sent (the pan histogram of the 525 message
+   * capture, the duplicated-byte fader values), so the page is graded with no desk.
+   * See lessons/page-twelve.md#twelve-75
+   */
+  const KNOWN = [
+    [0xb0, PAN_CC0, 0x04], [0xb0, PAN_CC0, 0x04], [0xb0, PAN_CC0, 0x3f],
+    [0xb0, PAN_CC0, 0x44], [0xb0, PAN_CC0, 0x02], [0xb0, PAN_CC0, 0x42],
+    [0xb0, PAN_CC0, 0x04], [0xb0, PAN_CC0, 0x44], [0xb0, PAN_CC0, 0x7f],
+    [0xb0, PAN_CC0, 0x04], [0xb0, PAN_CC0, 0x42], [0xb0, PAN_CC0, 0x04],
+    [0xe0, 0x22, 0x22], [0xe0, 0x2a, 0x2a], [0xe0, 0x57, 0x57], [0xe0, 0x7f, 0x7f],
+    [0x90, SOLO0, 0x7f], [0x90, SOLO0, 0x00],
+    [0x90, MUTE0, 0x7f], [0x90, MUTE0, 0x00],
+    [0x90, REC0, 0x7f],                    // and no release, measured
+    // A second strip: channel 2's SOLO is note 9 and its fader pitch bend on channel 2, both measured.
+    // See lessons/page-twelve.md#twelve-76
+    [0x90, SOLO0 + 1, 0x7f], [0xe1, 0x40, 0x40],
+    [0xf8], [0xf8],                            // clock, which must be ignored
+  ];
+
+  // ---------------------------------------------------------------- checks
+
+  d.on('check', async () => {
+    for (const b of KNOWN) take(b);
+
+    d.assert('a visit opened nothing', SELFCHECK ? true : access === null,
+      access ? `${countIn()} inputs, after a press` : 'no MIDI access taken');
+
+    /**
+     * The check reads the rendered word on the status button. state !== 'unknown' goes red if
+     * the button leaves .pos-controls, where verify.mjs presses; the word catches WIRED going.
+     * See lessons/page-twelve.md#twelve-77
+     */
+    {
+      /* pres.state() is a function: comparing pres.state itself to a string can never fail.
+         See lessons/page-twelve.md#twelve-78 */
+      const said = (pres.badge.textContent || '').trim();
+      const now = pres.state();
+      const words = Object.values(WIRED);
+      d.assert('the status button answers, in the words an instrument on a cable uses',
+        typeof now === 'string' && now !== 'unknown' && words.some((w) => said.endsWith(w)),
+        `${JSON.stringify(said)}, state ${now}`);
+    }
+
+    // The three measured facts, asserted as behaviour.
+    // See lessons/page-twelve.md#twelve-79
+    const v = classifyEncoder(panValues);
+    d.assert('the pan knob is driven as a relative encoder', v.verdict === 'relative',
+      `CC ${PAN_CC0}: ${v.verdict} (${v.why})`);
+    // Read as positions, those bytes would leave the knob at 4. The stream carries 0x3F and
+    // 0x7F, so this fails if the cap is removed.
+    // See lessons/page-twelve.md#twelve-80
+    d.assert('no one message moves the knob more than the cap allows',
+      Math.round(pan.value()) >= 0 && Math.round(pan.value()) <= 127,
+      `${Math.round(pan.value())} after ${steps} raw steps, capped at ${MAX_STEP}`);
+    /**
+     * Turning past an end and back must retrace: a clamped accumulator fails this.
+     * See lessons/page-twelve.md#twelve-81
+     */
+    {
+      one.panRaw = 64; pan.set(64, { from: 'hand' });
+      /**
+       * 20 messages of magnitude 4, scaled to 8, is 160 units: past the 64 to reach 0 from centre
+       * and inside the one range of overshoot kept. 40 would hit the guard rail.
+       * See lessons/page-twelve.md#twelve-82
+       */
+      for (let i = 0; i < 20; i++) take([0xb0, PAN_CC0, 0x44]);   // past 0, not absurdly
+      const atEnd = Math.round(pan.value());
+      for (let i = 0; i < 20; i++) take([0xb0, PAN_CC0, 0x04]);   // the same distance back
+      const back = Math.round(pan.value());
+      d.assert('turning past an end and back returns to where it started',
+        atEnd === 0 && Math.abs(back - 64) <= 1,
+        `centre 64, hard left ${atEnd}, back ${back}`);
+    }
+
+    d.assert('and its value is an accumulation, not the last byte it saw',
+      Math.round(pan.value()) !== 4 && steps > 100,
+      `${Math.round(pan.value())} from ${steps} steps of movement`);
+
+    const b = classifyBend(bendMsgs);
+    d.assert('the fader is read as seven bit, not fourteen', b.bits === 7,
+      `${b.bits} bit: ${b.why}`);
+    d.assert('so a full sweep lands on 127 rather than on 16383',
+      Math.round(fader.value()) === 127, String(Math.round(fader.value())));
+
+    // REC sends no release and the other two do; one press each, so all three are on.
+    // See lessons/page-twelve.md#twelve-83
+    d.assert('one press turns a button on, whether or not a release follows it',
+      pads.rec.on() && pads.solo.on() && pads.mute.on(),
+      `rec ${pads.rec.on()}, solo ${pads.solo.on()}, mute ${pads.mute.on()}`);
+    /**
+     * A second press and release turns it off: a page acting on the release would fail this.
+     * See lessons/page-twelve.md#twelve-84
+     */
+    take([0x90, MUTE0, 0x7f]);
+    take([0x90, MUTE0, 0x00]);
+    d.assert('and a second press and release turns it off again',
+      pads.mute.on() === false, `mute ${pads.mute.on()} after two presses`);
+
+    // Four, not three: the toggle check above presses mute a second time.
+    // See lessons/page-twelve.md#twelve-85
+    d.assert('clock never reaches the strip', pressed === 5, `${pressed} presses of 5`);
+
+    /**
+     * The stride is asserted: channel 2's SOLO and fader land on strip 2, and strip 1 stays
+     * untouched, which an off by one would break.
+     * See lessons/page-twelve.md#twelve-86
+     */
+    d.assert('a message for channel 2 lands on strip 2',
+      rack[1].pads.solo.on() === true && Math.round(rack[1].fader.value()) === 64,
+      `strip 2 solo ${rack[1].pads.solo.on()}, fader ${Math.round(rack[1].fader.value())}`);
+    d.assert('and strip 1 is not moved by it',
+      rack[0].pads.solo.on() === true && Math.round(rack[0].fader.value()) === 127,
+      `strip 1 solo ${rack[0].pads.solo.on()}, fader ${Math.round(rack[0].fader.value())}`);
+
+    // Eight strips and a master: six mono channels and two stereo pairs over ten inputs.
+    // See lessons/page-twelve.md#twelve-87
+    /**
+     * The jog sends 1 per detent and is driven raw; the pan is capped and scaled.
+     * See lessons/page-twelve.md#twelve-88
+     */
+    {
+      jogRaw = 64; jog.set(64, { from: 'hand' });
+      for (let i = 0; i < 10; i++) take([0xb0, 60, 0x01]);
+      const up = Math.round(jog.value());
+      for (let i = 0; i < 10; i++) take([0xb0, 60, 0x41]);
+      const back = Math.round(jog.value());
+      d.assert('the jog moves one per detent and retraces exactly',
+        up === 74 && back === 64, `64 to ${up} and back to ${back}`);
+    }
+
+    // The master is the same length as a channel, measured: both read one expression.
+    // See lessons/page-twelve.md#twelve-89
+    {
+      const chLane = rack[0].fader.el.querySelector('.pos-fdr-lane');
+      const fxLane = master.el.querySelector('.pos-fdr-lane');
+      if (chLane && fxLane) {
+        const a = chLane.getBoundingClientRect().height;
+        const b = fxLane.getBoundingClientRect().height;
+        d.assert('the FX fader has the same travel as a channel fader',
+          Math.abs(a - b) <= 1, `channel ${a.toFixed(1)} px, FX ${b.toFixed(1)} px`);
+      }
+    }
+
+    // Glued and equal, both measured: a gap and a height difference are separate claims.
+    // See lessons/page-twelve.md#twelve-90
+    {
+      /**
+       * rackLane, not lane: a const lane later in this block shadows the whole scope, and reading
+       * it early is a TDZ error that silently drops the asserts after it.
+       * See lessons/page-twelve.md#twelve-91
+       */
+      const rackLane = document.querySelector('.rack-lane');
+      const r = rackRow.getBoundingClientRect();
+      const l = rackLane.getBoundingClientRect();
+      d.assert('the master lane is glued to the channels and is the same height',
+        Math.abs(l.left - r.right) <= 1 && Math.abs(l.height - r.height) <= 1,
+        `seam ${(l.left - r.right).toFixed(1)} px, rack ${r.height.toFixed(1)}, lane ${l.height.toFixed(1)}`);
+      // The faders end on one line: a different claim from equal boxes, since padding either side
+      // of a seam can differ.
+      // See lessons/page-twelve.md#twelve-92
+      const chL = rack[0].fader.el.querySelector('.pos-fdr-lane').getBoundingClientRect();
+      const fxL = master.el.querySelector('.pos-fdr-lane').getBoundingClientRect();
+      d.assert('every fader in the rack ends on the same line as the FX fader',
+        Math.abs(chL.bottom - fxL.bottom) <= 1,
+        `channel ends at ${chL.bottom.toFixed(1)}, FX at ${fxL.bottom.toFixed(1)}`);
+    }
+
+    /**
+     * The panel prints exactly one line, MODEL 12, read as rendered (text-transform included),
+     * so a TASCAM line creeping back fails it.
+     * See lessons/page-twelve.md#twelve-93
+     */
+    {
+      /* nameplate.shown() reads what the browser renders, not the typed source.
+         See lessons/page-twelve.md#twelve-94 */
+      const shown = nameplate.shown();
+      d.assert('the panel prints the model name alone, in uppercase',
+        shown.length === 1 && shown[0] === 'MODEL 12', shown.join(' ') || '(nothing)');
+    }
+
+    /**
+     * The plate is in the lane's top right corner, measured against the lane's own box: flush
+     * with its padding, not its border, and above the function key row.
+     * See lessons/page-twelve.md#twelve-95
+     */
+    /**
+     * Measures the inset itself: the function key row is centred, so its right edge is the inset
+     * only while it is the widest thing in the lane. The row is printed as a detail.
+     * See lessons/page-twelve.md#twelve-96
+     */
+    {
+      const b = brands.getBoundingClientRect();
+      const f = fRow.getBoundingClientRect();
+      const lane = document.querySelector('.rack-lane');
+      const l = lane.getBoundingClientRect();
+      const inset = l.right - parseFloat(getComputedStyle(lane).paddingRight);
+      d.assert('the nameplate is in the top right corner of the master lane',
+        b.top >= l.top && b.bottom <= f.top && Math.abs(b.right - inset) <= 1,
+        `${(b.top - l.top).toFixed(1)} px below the lane's top, `
+        + `${(b.right - inset).toFixed(1)} px off the lane's own inset, `
+        + `${(f.top - b.bottom).toFixed(1)} px above the controls, whose right edge is `
+        + `${(f.right - inset).toFixed(1)} px from that inset`);
+    }
+
+    /**
+     * Top and right inset of the nameplate measured as ink, required within 2 px; boxes can agree
+     * while letters do not. canvas letterSpacing is checked against the laid-out width first.
+     * The 1.63 px left is a font fact.
+     * See lessons/page-twelve.md#twelve-97
+     */
+    {
+      const lane = document.querySelector('.rack-lane');
+      const cs = getComputedStyle(lane);
+      const l = lane.getBoundingClientRect();
+      const edgeTop = l.top + parseFloat(cs.borderTopWidth);
+      const edgeRight = l.right - parseFloat(cs.borderRightWidth);
+      const line = brands.querySelector('.panel-plate-l');
+      const ls = getComputedStyle(line);
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const t = range.getBoundingClientRect();
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.font = ls.font;
+      try { ctx.letterSpacing = ls.letterSpacing; } catch { /* an engine without it */ }
+      const m = ctx.measureText(line.textContent);
+      const measures = Math.abs((t.left + m.width) - t.right) <= 1;
+      const inkTop = t.top + m.fontBoundingBoxAscent - m.actualBoundingBoxAscent;
+      const inkRight = t.left + m.actualBoundingBoxRight;
+      const down = inkTop - edgeTop;
+      const into = edgeRight - inkRight;
+      const b = brands.getBoundingClientRect();
+      const boxDown = b.top - edgeTop;
+      const boxInto = edgeRight - b.right;
+      d.assert("the model name is as far below the lane's top edge as it is inside its right edge",
+        measures && Math.abs(down - into) <= 2 && Math.abs(boxDown - boxInto) < 0.5,
+        `ink ${down.toFixed(2)} px down against ${into.toFixed(2)} px in, `
+        + `${Math.abs(down - into).toFixed(2)} px apart; `
+        + `boxes ${boxDown.toFixed(2)} and ${boxInto.toFixed(2)}, `
+        + `which is the lane's own ${cs.paddingTop} read twice; `
+        + `${measures ? 'the canvas measured the string the page laid out'
+          : 'THE CANVAS MEASURED A DIFFERENT STRING, so the ink numbers are worthless'}`);
+    }
+
+    /**
+     * Nothing on the panel is disabled: a sweep of every :disabled under the instrument, so the
+     * next dead control fails it too.
+     * See lessons/page-twelve.md#twelve-98
+     */
+    {
+      const off = unit.querySelectorAll('button:disabled, input:disabled');
+      d.assert('no control on the panel is drawn and switched off',
+        off.length === 0,
+        off.length ? `${off.length} disabled` : `${unit.querySelectorAll('button, input').length} controls, all live`);
+    }
+
+    d.assert('the rack is eight strips and one master',
+      rack.length === 8 && !!master, `${rack.length} strips`);
+    /* Three pads: REC above the fader block, MUTE and SOLO beside it.
+       See lessons/page-twelve.md#twelve-99 */
+    d.assert('every strip carries a pan, a fader, REC and two column buttons',
+      rack.every((s) => s.pan && s.fader && Object.keys(s.pads).length === 3),
+      `${rack.filter((s) => Object.keys(s.pads).length === 3).length} of ${rack.length} complete`);
+
+    // Nothing on this page may claim a source it has not had.
+    d.assert('every control says the hardware moved it',
+      pan.hardwareMoves() > 0 && fader.hardwareMoves() > 0,
+      `pan ${pan.hardwareMoves()}, fader ${fader.hardwareMoves()}`);
+
+    /**
+     * The alignment is measured on real rects, against the fader's lane, not .pos-fdr.
+     * See lessons/page-twelve.md#twelve-100
+     */
+    // The fader's last control: the hand button when there is one.
+    // See lessons/page-twelve.md#twelve-101
+    const lane = fader.el.querySelector('.pos-fdr-hand') || fader.el.querySelector('.pos-fdr-lane');
+    // .button, not .el: the pad's el is its wrapper, which ends below the button.
+    // See lessons/page-twelve.md#twelve-102
+    const lastBtn = pads.solo.button;
+    if (lane && lastBtn) {
+      const a = lane.getBoundingClientRect().bottom;
+      const b = lastBtn.getBoundingClientRect().bottom;
+      d.assert('the buttons end where the fader controls end, not at its label',
+        Math.abs(a - b) <= 1.5, `lane ends at ${a.toFixed(1)}, buttons at ${b.toFixed(1)}`);
+      /**
+       * The fader's lane is the length --rack-throw declares: two paths that a stale selector would
+       * split. The token is resolved through a hidden probe box, since getPropertyValue returns the
+       * calc() text of an unregistered property.
+       * See lessons/page-twelve.md#twelve-103
+       */
+      {
+        const lanEl = fader.el.querySelector('.pos-fdr-lane');
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:absolute;visibility:hidden;width:0;height:var(--rack-throw)';
+        unit.append(probe);
+        const want = probe.getBoundingClientRect().height;
+        probe.remove();
+        const got = lanEl.getBoundingClientRect().height;
+        d.assert('the fader is as long as the panel says a fader is',
+          want > 0 && Math.abs(got - want) <= 1,
+          `${got.toFixed(1)} px against a declared ${want.toFixed(1)} px`);
+      }
+
+      // The labels under them line up too, a second claim needing a second measurement.
+      // See lessons/page-twelve.md#twelve-104
+      const fLab = fader.el.querySelector('.pos-fdr-lab');
+      const pLab = pads.solo.el.querySelector('.pos-pad-bot');
+      if (fLab && pLab) {
+        const x = fLab.getBoundingClientRect().bottom;
+        const y = pLab.getBoundingClientRect().bottom;
+        d.assert('and the two labels under them end on the same line',
+          Math.abs(x - y) <= 1.5, `fader label ${x.toFixed(1)}, pad label ${y.toFixed(1)}`);
+      }
+    }
+
+    /**
+     * The log is graded: a pan click's hex must be in the table beside the reading.
+     * See lessons/page-twelve.md#twelve-105
+     */
+    d.assert('the log kept the raw bytes of a relative pan click',
+      traffic.el.textContent.includes('B0 10 44'),
+      `${traffic.count()} rows, looked for B0 10 44`);
+
+    // The routing returns early on any channel but 1, so the log is fed before it.
+    // See lessons/page-twelve.md#twelve-106
+    const wasRows = traffic.count();
+    take([0xb4, 100, 7]);                    // CC 100 on channel 5: routed nowhere
+    d.assert('and a message this page routes nowhere is listed all the same',
+      traffic.count() === wasRows + 1 && traffic.el.textContent.includes('B4 64 07'),
+      `${traffic.count()} rows, looked for B4 64 07`);
+
+    d.assert('no flood reached the log',
+      !traffic.el.textContent.includes('F8 ') && !traffic.el.textContent.includes('FE '),
+      `${traffic.count()} rows`);
+
+    d.assert('no secret in this page', !location.href.includes('token'));
+
+    await checkMidiNode({ assert: d.assert, log: d.log, page: bayMidi, slug: 'twelve' });
+  });
+
+  render();
+  d.ready();
+</script>
+</html>

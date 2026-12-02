@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Rack on Mac">
+<meta property="og:description" content="Four CVs from here play VCV Rack on the studio Mac. Its sound, gate, pitch and window come back.">
+<meta property="og:url" content="https://positron.studio/remote/vcv/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>Rack on Mac</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/concept.css">
+<style>
+  .cc-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .vcv-rack { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .vcv-why { padding: 8px 12px; text-wrap: balance; }
+</style>
+<script type="module">
+  // CV to VCV Rack on the studio Mac, site `m1` in room `m1-1` (rig/m1/studio-agent.mjs, rig/m1/cv-rack.mjs). Four CVs
+  // in volts, sampled at 1 kHz and sent 10 to a message; the Mac plays each 60 ms after its stamp into trowaSoft cvOSCcv
+  // over OSC, Rack's sound comes back through the Core Audio tap, and cvOSCcv sends the gate back so the page can time it.
+  // Opening Rack needs the studio key (?key= once, kept in this browser). Rack's window comes back as JPEG frames a
+  // few a second on the same path as the sound, while this page asks (rig/m1/screen-rack.mjs). why: plans/plan-cv-demo.md
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { createButtonGroup } from '/shell/button-group.mjs';
+  import { createSlider, createSliderGroup } from '/shell/slider.mjs';
+  import { createChoice } from '/shell/choice.mjs';
+  import { takeStudioKey, studioKey, signStudio } from '/shell/studio-key.mjs';
+  import { createWaveShape } from '/shell/synth-view.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { addNodes } from '/shell/nodes.mjs';
+  import { createBoard } from '/shell/board.mjs';
+  import { createVideoPanel } from '/shell/video-panel.mjs';
+  import { announceOn } from '/shell/announce.mjs';
+  import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
+  import { createCvFrame, createCvClock, cvMessage } from '/remote/cv-send.mjs';
+
+  const d = mount({ name: 'Rack on Mac', what: '', index: '/', indexLabel: 'positron',
+    // The lag cells under the title, the log alone at the foot, as /remote/live/.
+    joined: false,
+    readout: { 'cv round trip': 'ms', 'edge to sound': 'ms', late: '', path: '' } });
+  conceptNav('remote/vcv');
+
+  const q = new URLSearchParams(location.search);
+  const ROOM = q.get('room') || MAC_ROOM;
+  const MAY_PLAY = !SELFCHECK || q.get('board') === '1';
+  let mode = q.get('path') === 'direct' ? 'direct' : 'relay';
+  takeStudioKey();
+
+  // ── the bay: four CV sources, Rack as the Mac announces it (macGraph), the read back and the sound ──
+  const S = 'web';
+  const id = (n, p) => `${S}:${n}:${p}`;
+  const RACK = (p) => `${MAC_SITE}:rack:${p}`;
+  const CV = { of: 'cv' };
+  const SOURCES = [['pitch', 'pitch slider', 'person'], ['level', 'steps slider', 'person'], ['ramp', 'ramp', 'engine'], ['gate', 'gate 2 Hz', 'engine']];
+  const bay = createBay();
+  for (const [n, label, kind] of SOURCES) {
+    bay.addNode({ id: `${S}:${n}`, kind, label });
+    bay.addPort({ id: id(n, 'value-out'), label: `${n}:value-out`, dir: 'out', medium: 'value', shape: CV });
+  }
+  bay.addNode({ id: `${MAC_SITE}:rack`, kind: 'engine', label: 'VCV Rack on the Mac', place: ROOM });
+  bay.addNode({ id: `${S}:timing`, kind: 'screen', label: 'cv round trip' });
+
+  let board = null, armed = false, quiet = false;
+  // What reaches m1:rack:value-in is one frame of ten samples per source; a source with no link stays null.
+  const cvFrame = createCvFrame();
+  const toRack = (ev) => cvFrame.take(ev);
+  function flush() {
+    const rows = cvFrame.rows();
+    if (!rows || !board || !armed && !quiet) return;
+    board.send(cvMessage(rows));
+    sentBatches++;
+  }
+  // What reaches web:timing is cvOSCcv's echo: the gate after Rack, timed against the edge that made it.
+  const edges = [], rtts = [];
+  let lastRtt = null, late = null, sentBatches = 0;
+  function echoed(m) {
+    if (Number.isFinite(m.late)) late = m.late;
+    if (!m.edge) return;
+    const now = performance.now();
+    while (edges.length && now - edges[0].at > 1500) edges.shift();
+    const k = edges.findIndex((e) => e.dir === m.edge);
+    if (k < 0) return;
+    const e = edges.splice(0, k + 1).at(-1);
+    lastRtt = now - e.at; rtts.push(lastRtt); if (rtts.length > 20) rtts.shift();
+  }
+  const PORTS = [
+    { id: RACK('value-in'), dir: 'in', medium: 'value', shape: CV, deliver: toRack },
+    { id: RACK('value-out'), dir: 'out', medium: 'value', shape: CV },
+    { id: RACK('audio-out'), dir: 'out', medium: 'audio' },
+    { id: RACK('video-out'), dir: 'out', medium: 'video' },
+  ];
+  for (const p of PORTS) bay.addPort({ label: p.id.split(':').slice(1).join(':'), ...p });
+  bay.addPort({ id: id('timing', 'value-in'), label: 'timing:value-in', dir: 'in', medium: 'value', shape: CV, deliver: echoed });
+  addNodes(bay, S, ['scope', 'speaker', 'screen'], { portLabel: 'node:port' });
+  // The scope also draws the pitch as Rack sends it back, over the waveform.
+  bay.addPort({ id: id('scope', 'value-in'), label: 'scope:value-in', dir: 'in', medium: 'value', shape: CV,
+    deliver: (m) => { if (Number.isFinite(m.v?.['2'])) backPitch = m.v['2']; } });
+  for (const [from, to] of [
+    ...SOURCES.map(([n]) => [id(n, 'value-out'), RACK('value-in')]),
+    [RACK('value-out'), id('timing', 'value-in')],
+    [RACK('value-out'), id('scope', 'value-in')],
+    [RACK('audio-out'), id('scope', 'audio-in')],
+    [RACK('audio-out'), id('speaker', 'audio-in')],
+    [RACK('video-out'), id('screen', 'video-in')],
+  ]) {
+    const r = bay.link(from, to, [], from.startsWith(`${MAC_SITE}:`) ? { via: 'relay' } : {});
+    if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn');
+  }
+
+  // ── the sources: volts at 1 kHz on this page's clock, ten to a message, only while something moves ──
+  let pitchV = 0, levelV = 4, test = 'gate', t0 = performance.now(), movedAt = 0, gateWas = null;
+  const ramp = (t) => (test === 'ramp' || test === 'both' ? ((t - t0) % 2000) / 2000 : 0);
+  const gate = (t) => (quiet ? 0 : test === 'gate' || test === 'both' ? ((t - t0) % 500 < 250 ? 10 : 0) : 10);
+  const value = { pitch: () => pitchV, level: () => (quiet ? 0 : levelV), ramp, gate };
+  createCvClock({
+    active: () => !!board && ((armed && (test !== 'off' || performance.now() - movedAt < 300)) || quiet),
+    onBatch: (ts) => {
+      for (const ti of ts) {
+        const g = gate(ti);
+        if (gateWas != null && g !== gateWas) {
+          edges.push({ dir: g > gateWas ? 'up' : 'down', at: ti });
+          if (g > gateWas) pressed(ti);
+        }
+        gateWas = g;
+      }
+      SOURCES.forEach(([n], c) => bay.send(id(n, 'value-out'), { of: 'cv', ch: c + 1, t: ts, v: ts.map((ti) => value[n](ti)) }));
+      flush();
+    },
+    onTick: () => { if (quiet) quiet = false; },
+  });
+
+  const pitch = createSlider({ label: 'pitch', min: 0, max: 2, step: 0.01, value: pitchV, unit: 'V',
+    onInput: (v) => { pitchV = v; movedAt = performance.now(); }, onChange: (v) => { pitchV = v; movedAt = performance.now(); } });
+  const level = createSlider({ label: 'steps', min: 0, max: 10, step: 0.1, value: levelV, unit: 'V',
+    onInput: (v) => { levelV = v; movedAt = performance.now(); }, onChange: (v) => { levelV = v; movedAt = performance.now(); } });
+  const sliders = createSliderGroup([pitch, level]);
+  const testChoice = createChoice({ label: 'test', options: [['off', 'off'], ['gate', 'gate'], ['ramp', 'ramp'], ['both', 'both']],
+    at: 1, onPick: (v) => { test = v; t0 = performance.now(); gateWas = null; movedAt = performance.now(); } });
+
+  // ── Rack's window: the latest frame wins, one decode at a time, nothing opened before play ──
+  const rackCanvas = el('canvas', 'vcv-rack');
+  rackCanvas.width = 960; rackCanvas.height = 705;
+  const picture = createVideoPanel({ media: rackCanvas, of: 'VCV Rack on the Mac', aspect: '1024 / 752',
+    values: [{ key: 'fps', label: 'fps', reserve: 3 }, { key: 'kB', label: 'kB', reserve: 3 }] });
+  const why = el('div', 'vcv-why');
+  let lastN = 0, decoding = null, nextFrame = null, frameTimes = [], lastFrameAt = 0, frames = 0, screenWhy = null;
+  const toWords = (w) => (w === 'no permission'
+    ? 'The Mac may not record its screen: on the M1 open System Settings, Privacy and Security, Screen Recording, and turn on node (the studio agent), then restart the agent'
+    : `No picture of Rack: ${w}`);
+  function onScreenState(m) {
+    if (m.ok !== false || !m.why || !armed) return;
+    if (m.why !== screenWhy) { screenWhy = m.why; d.log(toWords(m.why), 'warn'); }
+    why.textContent = toWords(m.why);
+    if (!why.isConnected) picture.slots.caption.append(why);
+    picture.presence?.set('offline', m.why);
+  }
+  function onScreenFrame(m) {
+    if (!armed || !Number.isFinite(m.n) || typeof m.jpg !== 'string') return;
+    if (m.n <= lastN && lastN - m.n < 20) return;   // the same frame on a second path, or an old one
+    lastN = m.n;
+    if (decoding) { nextFrame = m; return; }
+    draw1(m);
+  }
+  async function draw1(m) {
+    decoding = m;
+    try {
+      const bin = Uint8Array.from(atob(m.jpg), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bin], { type: 'image/jpeg' }));
+      if (armed) {
+        if (rackCanvas.width !== bmp.width || rackCanvas.height !== bmp.height) {
+          rackCanvas.width = bmp.width; rackCanvas.height = bmp.height;
+          picture.stage.style.setProperty('--vp-aspect', `${bmp.width} / ${bmp.height}`);
+        }
+        rackCanvas.getContext('2d').drawImage(bmp, 0, 0);
+        const now = performance.now();
+        frameTimes.push(now); while (frameTimes.length > 8) frameTimes.shift();
+        lastFrameAt = now; frames++;
+        if (screenWhy) { screenWhy = null; why.remove(); }
+        picture.presence?.set('online', 'Rack on the Mac');
+        picture.values.set('kB', Math.round(m.bytes / 1000));
+      }
+      bmp.close?.();
+    } catch (e) { d.log(`a Rack frame did not decode: ${e.message}`, 'warn'); }
+    decoding = null;
+    if (nextFrame) { const n = nextFrame; nextFrame = null; draw1(n); }
+  }
+  const askScreen = () => board?.send({ type: 'screen.start', node: 'rack' });
+
+  // ── the pitch back, over the waveform: the last 4 s at 20 Hz, 0 to 2 V across the height ──
+  let backPitch = null;
+  const backTrace = Array(80).fill(-1);
+  setInterval(() => {
+    if (!armed) return;
+    backTrace.push(backPitch == null ? -1 : Math.max(-1, Math.min(1, backPitch - 1))); backTrace.shift();
+  }, 50);
+
+  // ── the scope, full width ────────────────────────────────────────────────
+  const WINDOW = 512, FULL = 0.25;
+  const wave = createWaveShape({ reason: null, colour: '--hi', height: 120, name: '' });
+  let analyser = null, buf = null, level0 = 0;
+  function draw() {
+    if (analyser) {
+      analyser.getFloatTimeDomainData(buf);
+      let i0 = 0, hi = 0;
+      for (let i = 1; i < buf.length - WINDOW; i++) if (buf[i - 1] < 0 && buf[i] >= 0) { i0 = i; break; }
+      for (const v of buf) { const a = v < 0 ? -v : v; if (a > hi) hi = a; }
+      level0 = hi;
+      wave.set({ points: Array.from(buf.subarray(i0, i0 + WINDOW), (v) => Math.max(-1, Math.min(1, v / FULL))), reason: '', name: 'sound',
+        over: { name: 'pitch back, 4 s', colour: '--mi-blue', points: backTrace } });
+    }
+    requestAnimationFrame(draw);
+  }
+
+  // Edge to sound per rising gate edge, on the speaker's clock as /remote/live/ times key to sound: the first 1 ms
+  // block over ONSET and three times the 30 ms before it.
+  const KEEP_MS = 200, ONSET = 0.02, WAIT_MS = 1500;
+  const env = [], pending = [], lags = [];
+  let lastLag = null, readUpTo = 0;
+  function pressed(at) { pending.push({ at }); while (pending.length > 8) pending.shift(); }
+  function listen() {
+    if (!analyser || !buf) return;
+    const ctx = board.ctx();
+    const ts = ctx.getOutputTimestamp?.();
+    if (!ts || !ts.performanceTime) return;
+    analyser.getFloatTimeDomainData(buf);
+    const sr = ctx.sampleRate, N = buf.length, blk = Math.round(sr / 1000);
+    const tEnd = ts.performanceTime + (ctx.currentTime - ts.contextTime) * 1000;
+    const tStart = tEnd - (N / sr) * 1000;
+    for (let i = 0; i + blk <= N; i += blk) {
+      const at = tStart + (i / sr) * 1000;
+      if (at <= readUpTo) continue;
+      let pk = 0;
+      for (let j = i; j < i + blk; j++) { const a = buf[j] < 0 ? -buf[j] : buf[j]; if (a > pk) pk = a; }
+      env.push({ at, peak: pk });
+      readUpTo = at;
+      let before = 0;
+      for (let k = env.length - 31; k < env.length - 1; k++) if (k >= 0 && env[k].peak > before) before = env[k].peak;
+      if (pk > ONSET && pk > before * 3) {
+        const p = pending.find((x) => x.at < at);
+        if (p) { pending.splice(0, pending.indexOf(p) + 1); lastLag = at - p.at; lags.push(lastLag); if (lags.length > 20) lags.shift(); }
+      }
+    }
+    const now = performance.now();
+    while (env.length && env[0].at < now - KEEP_MS) env.shift();
+    for (let k = pending.length - 1; k >= 0; k--) if (now - pending[k].at > WAIT_MS) pending.splice(k, 1);
+  }
+  function lagFrame() { listen(); requestAnimationFrame(lagFrame); }
+  setInterval(() => {
+    if (!board) return;
+    d.set('cv round trip', lastRtt == null ? '' : Math.round(lastRtt));
+    d.set('edge to sound', lastLag == null ? '' : Math.round(lastLag));
+    d.set('late', late == null ? '' : late);
+    d.set('path', board.stats()?.via ?? '');
+    const fps = frameTimes.length > 1 && performance.now() - lastFrameAt < 2000
+      ? (frameTimes.length - 1) * 1000 / (frameTimes.at(-1) - frameTimes[0]) : null;
+    picture.values.set('fps', fps == null ? '' : fps.toFixed(1));
+  }, 250);
+  // A page that stops asking for 20 s gets no more frames; this is the asking.
+  setInterval(() => { if (armed) askScreen(); }, 5000);
+  addEventListener('pagehide', () => { if (armed) board?.send({ type: 'screen.stop', node: 'rack' }); });
+  let wiredVia = null;
+  function rewire(path) {
+    const via = path === 'direct' || path === 'turn' ? 'datachannel' : 'relay';
+    if (via === wiredVia) return;
+    wiredVia = via;
+    for (const l of bay.links()) {
+      if (!l.from.startsWith(`${MAC_SITE}:`) && !l.to.startsWith(`${MAC_SITE}:`)) continue;
+      bay.unlink(l.id);
+      const r = bay.link(l.from, l.to, l.transforms || [], { via });
+      if (!r.ok) d.log(`${l.from} -> ${l.to} via ${via} refused: ${r.why}`, 'warn');
+    }
+    pb?.refresh?.();
+  }
+
+  // ── play: reach the Mac, open Rack if the key allows, ask for its sound, start the CVs ──
+  let saidLast = '';
+  const say = (text, kind) => { saidLast = text; d.log(text, kind); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let opened = null, starting = false, looping = false, cvState = null;
+  function makeBoard() {
+    let open;
+    opened = new Promise((r) => { open = r; });
+    const direct = mode === 'direct' ? { cushionMs: 80, maxCushionMs: 250, direct: true, directCushionMs: 40 } : { cushionMs: 160, maxCushionMs: 400 };
+    board = createBoard({ room: ROOM, of: 'studio Mac', showName: false, ...direct,
+      log: (line, kind) => d.log(line, kind), onOpen: () => open(true),
+      onMessage: (m) => {
+        if (m.type === 'cv.echo') bay.send(RACK('value-out'), { of: 'cv', ...m });
+        else if (m.type === 'screen.frame') onScreenFrame(m);
+        else if (m.type === 'screen.state') onScreenState(m);
+      } });
+    announceOn(board, bay, { label: 'Rack on Mac' });
+  }
+  async function start() {
+    if (starting) return;
+    starting = true;
+    try {
+      if (!board) makeBoard();
+      say(`Reaching ${ROOM}`);
+      if (!await Promise.race([opened, wait(8000).then(() => false)])) { say(`The relay did not open ${ROOM} within eight seconds`, 'warn'); return; }
+      await board.startAudio();
+      const pl = board.playout();
+      if (pl && !analyser) {
+        analyser = board.ctx().createAnalyser(); analyser.fftSize = 2048; buf = new Float32Array(analyser.fftSize);
+        pl.connect(analyser);
+        if (!looping) { looping = true; requestAnimationFrame(draw); requestAnimationFrame(lagFrame); }
+      }
+      if (!MAY_PLAY) { say('A check is running, so nothing was sent to the Mac. Add ?board=1 to let it through', 'warn'); return; }
+      let st = await board.ask({ type: 'cv.get' }, 'cv.state', 6000);
+      if (!st) { say('The studio Mac does not answer cv.get in m1-1: it is away, or its agent has no CV handler yet', 'warn'); return; }
+      if (!st.ok) { say('The studio Mac could not open its OSC port for Rack', 'bad'); return; }
+      if (!st.rack) {
+        if (!studioKey()) { say('VCV Rack is not open on the Mac, and opening it needs the studio key (?key= once)', 'warn'); return; }
+        say('Opening VCV Rack on the Mac with the CV patch');
+        await board.ask({ type: 'app.open', app: 'rack', ...(await signStudio('app.open', 'rack')) }, 'app.open', 6000);
+        for (let i = 0; i < 20 && !st?.rack; i++) { await wait(3000); st = await board.ask({ type: 'cv.get' }, 'cv.state', 4000); }
+        if (!st?.rack) { say('VCV Rack did not come up on the Mac', 'warn'); return; }
+      }
+      cvState = st;
+      const r = await board.ask({ type: 'audio.start', node: 'rack', source: 'rack' }, 'audio.started', 8000);
+      if (!r?.ok) { say(`The Mac could not send Rack's sound${r?.reason ? `: ${r.reason}` : ''}`, 'bad'); return; }
+      if (mode === 'direct') {
+        say('Opening a direct path to the Mac');
+        pathChoice.pending(1);
+        let path;
+        try { path = await board.goDirect({ frameMs: 10 }); } finally { pathChoice.pending(null); }
+        rewire(path);
+        if (path === 'relay') fellBack();
+        say(path === 'relay' ? 'No direct path, so the relay carries everything' : 'Direct to the Mac', path === 'relay' ? 'warn' : undefined);
+      } else rewire('relay');
+      armed = true; movedAt = performance.now(); t0 = performance.now(); gateWas = null;
+      lastN = 0; picture.presence?.set('checking', 'asking for Rack\'s window');
+      const sc = await board.ask({ type: 'screen.start', node: 'rack' }, 'screen.state', 6000);
+      if (!sc) d.log('The Mac did not answer screen.start: its agent has no screen handler yet', 'warn');
+      else onScreenState(sc);
+      board.watchRtt(2000);
+      transport.setIcon('play', 'stop', 'stop');
+      say('VCV Rack on the studio Mac, move the sliders');
+    } finally { starting = false; }
+  }
+  function stop() {
+    if (armed && board) { quiet = true; board.send({ type: 'screen.stop', node: 'rack' }); setTimeout(() => board?.send({ type: 'audio.stop', node: 'rack' }), 300); }
+    armed = false;
+    board?.watchRtt(0);
+    transport.setIcon('play', 'play', 'play');
+    say('Stopped: level and gate to 0 V, and the Mac stops sending Rack\'s sound');
+  }
+  const transport = createButtonGroup({ buttons: [{ id: 'play', icon: 'play', label: 'play', onPress: () => (armed ? stop() : start()) }] });
+  async function setMode(m) {
+    if (m === mode) return;
+    mode = m;
+    const u = new URL(location.href);
+    if (m === 'direct') u.searchParams.set('path', 'direct'); else u.searchParams.delete('path');
+    history.replaceState(null, '', u);
+    const was = armed;
+    if (armed) stop();
+    if (board) { board.close(); board = null; analyser = null; buf = null; }
+    if (was) await start();
+  }
+  function fellBack() {
+    mode = 'relay';
+    pathChoice.set(0, true);
+    const u = new URL(location.href);
+    u.searchParams.delete('path');
+    history.replaceState(null, '', u);
+  }
+  const pathChoice = createChoice({ label: 'path', options: [['relay', 'relay'], ['direct', 'direct']],
+    at: mode === 'direct' ? 1 : 0, onPick: (v) => setMode(v) });
+
+  // ── the patchbay ────────────────────────────────────────────────────────
+  const flowing = (l) => (l.from === RACK('audio-out') ? armed && level0 > 0.002
+    : l.from === RACK('video-out') ? armed && performance.now() - lastFrameAt < 1500 : armed);
+  const pb = createPatchbay(bay, { room: ROOM, flowing });
+  setInterval(() => {
+    if (board && armed) {
+      const via = board.stats().via;
+      rewire(via);
+      if (mode === 'direct' && via === 'relay') { d.log('the direct path dropped, the relay carries everything now', 'warn'); fellBack(); }
+    }
+    pb.refresh?.();
+  }, 500);
+
+  const top = el('div', 'cc-top');
+  top.append(transport.el, pathChoice.el, testChoice.el);
+  d.stack.add(top, picture.el, wave.el, sliders.el, pb.el);
+  window.__demo.bay = bay;
+  window.__demo.probe = () => ({ armed, mode, test, level: level0, said: saidLast, cv: cvState, sentBatches, late,
+    rtts: [...rtts], lags: [...lags], stats: board ? board.stats() : null,
+    screen: { frames, lastN, why: screenWhy, w: rackCanvas.width, h: rackCanvas.height } });
+  d.ready();
+</script>

@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="diagram">
+<meta property="og:description" content="Boxes and arrows drawn from plain data, down to a label that will not fit">
+<meta property="og:url" content="https://positron.studio/kit/diagram/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>POSITRON kit/diagram</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/kit-page.css">
+<script type="module">
+  import { el } from '/shell/shell.mjs';
+  import { createDiagram } from '/shell/diagram.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { createKitPage } from '/shell/kit-page.mjs';
+
+  /**
+   * Every block, holder and check is copied from the old one page /kit/, in that
+   * order, newest block first. Every check is behind ?selfcheck=1.
+   * See lessons/page-kit-diagram.md#kit-diagram-1
+   */
+  const { d, section, land, checkPage } = createKitPage({
+    part: 'diagram',
+    what: "Boxes and arrows drawn from plain data, down to a label that will not fit.",
+  });
+
+
+
+
+  // The flow diagram: four deliberately awkward cases, since wrapping is decided by
+  // strings nobody has typed yet. Each reports every label it cut and whether type
+  // was measured or estimated (getComputedTextLength answers 0 when hidden).
+  // See lessons/page-kit-diagram.md#kit-diagram-2
+  const drawn = new Map();
+  const drew = new Map();
+  function diagramCase(box, spec, { phone = false, id = null } = {}) {
+    box.classList.add('kit-wide');
+    const holder = el('div', phone ? 'kit-phone' : null);
+    const report = el('div', 'kit-cut');
+    box.append(holder, report);
+    const made = createDiagram(holder, spec, {
+      onRender: (i) => {
+        const tag = id || spec.__id;
+        if (tag) drawn.set(tag, i);
+        report.textContent =
+          `${i.mode === 'row' ? 'left to right' : 'one column'}, ${i.width} px wide` +
+          `, boxes ${i.boxW} by ${i.boxH} px, ` +
+          (i.measured ? 'type measured in the page' : 'TYPE ESTIMATED (nothing was measured)');
+        if (!i.cuts.length) { report.append(', nothing cut'); return; }
+        report.append(el('b', '', `, ${i.cuts.length} shortened to fit:`));
+        for (const c of i.cuts) {
+          report.append(`\n    ${c.id}, its ${c.where} at ${Math.round(c.width)} px` +
+                        `\n      ${c.full}\n      became  ${c.shown}`);
+        }
+      },
+    });
+    // Kept because onRender reports sizes and cuts but cannot say whether an arrow was
+    // drawn, and a link quietly not drawn is the defect this page catches.
+    // See lessons/page-kit-diagram.md#kit-diagram-3
+    if (id) drew.set(id, made);
+    return made;
+  }
+
+  section('DIAGRAM',
+    'Where the signal goes, laid out from a list of boxes and a list of arrows.',
+    `createDiagram(host, {
+  title: 'a key press, and what it costs',
+  caption: 'one line under the picture',
+  nodes: [{ id: 'you', label: 'your browser', sub: 'a key press', kind: 'here',
+            note: 'What this box does here. **Two asterisks** is the only mark it takes.' }, …],
+  links: [{ from: 'you', to: 'relay', label: 'note number' },
+          { from: 'relay', to: 'you', label: 'PCM', back: true,
+            note: 'What crosses this arrow, and what that costs.' }],
+})`,
+    (box) => diagramCase(box, {
+      title: 'a key press, and what it costs',
+      __id: 'fits',
+      caption: 'A key press leaves this browser, crosses a computer rented from ' +
+               'Cloudflare and arrives at a Raspberry Pi in the studio. The board ' +
+               'plays the note and the sound comes back the same way.',
+      nodes: [
+        { id: 'you', label: 'your browser', sub: 'a key press', kind: 'here',
+          note: 'The browser you are reading this in. It sends **one number** and '
+              + 'waits.' },
+        { id: 'relay', label: 'Cloudflare', sub: 'passes messages on', kind: 'cloud',
+          note: 'A computer rented by the hour, so the two ends never have to find '
+              + 'each other. It **changes nothing** on the way through.' },
+        { id: 'box', label: 'Raspberry Pi', sub: 'plays the note', kind: 'device',
+          note: 'A small board in the studio with **a speaker and a microphone** on '
+              + 'it, reached only through the rented computer.' },
+      ],
+      links: [
+        { from: 'you', to: 'relay', label: 'note number' },
+        { from: 'relay', to: 'box', label: 'note number' },
+        /**
+         * PCM is the name for sound coming back, H.264 for a picture coming back. The label
+         * is what travels and the note what it is; no numbers, since this studio is made up.
+         * See lessons/page-kit-diagram.md#kit-diagram-4
+         */
+        { from: 'box', to: 'relay', label: 'PCM', back: true },
+        { from: 'relay', to: 'you', label: 'PCM', back: true,
+          note: 'Raw samples, uncompressed, in slices of a few milliseconds each. Nothing '
+              + 'is encoded on the way out, so nothing has to be decoded at this end.' },
+      ],
+    }));
+
+  section('DIAGRAM, A LABEL THAT DOES NOT FIT',
+    'A word never runs past a border, and the line underneath names what was cut.',
+    '',
+    (box) => diagramCase(box, {
+      title: 'four boxes, three of them badly written',
+      __id: 'too-long',
+      caption: 'Three of these labels are too long and one of them has no spaces ' +
+               'in it at all. Nothing overflows; the report says what it cost.',
+      nodes: [
+        { id: 'mic', label: 'microphone on a stand in the corner of the studio',
+          sub: 'this line is much too long to fit as well', kind: 'device' },
+        { id: 'wifi', label: 'StudioBackRoom2GHz', sub: 'the studio Wi-Fi' },
+        { id: 'pi', label: 'Raspberry Pi', sub: 'plays the note', kind: 'device' },
+        { id: 'you', label: 'your browser', sub: 'listening', kind: 'here' },
+      ],
+      links: [
+        { from: 'mic', to: 'wifi', label: 'sound' },
+        { from: 'wifi', to: 'pi', label: 'name for this arrow that will never fit' },
+        { from: 'pi', to: 'you', label: 'sound' },
+      ],
+    }));
+
+  // The same spec at both widths: left to right an arrow reaches the box inside the
+  // container, stacked it would cross the container's name, so it stops at the machine.
+  // See lessons/page-kit-diagram.md#kit-diagram-5
+  section('DIAGRAM, CONTAINERS',
+    'A machine and the programs on it are not one thing, so a box holds boxes.',
+    `nodes: [{ id: 'pi', label: 'Raspberry Pi', kind: 'device', children: [
+            { id: 'synth', label: 'synthesiser', sub: 'plays the note' },
+            { id: 'rec',   label: 'recorder',    sub: 'keeps a minute' }] }]
+links: [{ from: 'you', to: 'synth', label: 'note number' },   // into a box INSIDE it
+        { from: 'rec', to: 'you',   label: 'last minute', back: true }]`,
+    (box) => {
+      const nested = {
+        title: 'one board, two programs on it',
+        caption: 'The board runs two programs and the picture says which one each ' +
+                 'arrow reaches: the note goes to the synthesiser, and it is the ' +
+                 'recorder that answers.',
+        nodes: [
+          { id: 'you', label: 'your browser', sub: 'a key press', kind: 'here',
+            note: 'The browser you are reading this in. It sends **one number** and '
+                + 'waits.' },
+          { id: 'pi', label: 'Raspberry Pi', kind: 'device',
+            note: 'One board, in a room, running **two programs at once**. That '
+                + 'is why it is drawn as a box with boxes in it.',
+            children: [
+              { id: 'synth', label: 'synthesiser', sub: 'plays the note',
+                note: 'Makes the sound. It is **this** box the note number reaches, '
+                    + 'not the board in general.' },
+              { id: 'rec', label: 'recorder', sub: 'keeps a minute',
+                note: 'Keeps **the last sixty seconds** of whatever the board is '
+                    + 'making, and sends it when it is asked.' },
+            ] },
+        ],
+        links: [
+          { from: 'you', to: 'synth', label: 'note number' },
+          { from: 'rec', to: 'you', label: 'last minute', back: true },
+        ],
+      };
+      diagramCase(box, nested);
+      diagramCase(box, nested, { phone: true });
+    });
+
+  // A tie (a bracket with no head) gives way to a declared arrow between two parts of
+  // one machine: one line down that gap, never two. The undeclared gap keeps its tie.
+  // See lessons/page-kit-diagram.md#kit-diagram-6
+  section('DIAGRAM, INNER ARROWS',
+    'A declared arrow between two boxes in one machine takes the tie\'s place rather than '
+    + 'being drawn over it.',
+    `children: [{ id: 'in',    label: 'capture' },
+           { id: 'synth', label: 'synthesiser' },
+           { id: 'rec',   label: 'recorder' }]
+links: [{ from: 'in', to: 'synth', note: 'What it heard...' },  // next to it
+        { from: 'in', to: 'rec',   note: 'The same sound...' }] // past a box`,
+    (box) => {
+      const sibs = {
+        title: 'one board, and what moves between the programs on it',
+        caption: 'The capture feeds the synthesiser next to it and the recorder past ' +
+                 'it, so one arrow runs in the gap and one runs in a lane. The line ' +
+                 'between the last two boxes is a tie: nothing was declared there. ' +
+                 'Hover an arrow for what travels along it.',
+        nodes: [
+          { id: 'you', label: 'your browser', sub: 'a key press', kind: 'here',
+            note: 'The browser you are reading this in. It sends **one number** and '
+                + 'waits.' },
+          { id: 'pi', label: 'Raspberry Pi', kind: 'device',
+            note: 'One board running **three programs at once**, with sound moving '
+                + 'between them and never leaving the machine.',
+            children: [
+              { id: 'in', label: 'capture', sub: 'the microphone',
+                note: 'Reads the room. What it hears goes **two ways at once**, which '
+                    + 'is why one arrow is in the gap and one is in a lane.' },
+              { id: 'synth', label: 'synthesiser', sub: 'plays the note',
+                note: 'Makes the sound. It is **this** box the note number reaches, '
+                    + 'not the board in general.' },
+              { id: 'rec', label: 'recorder', sub: 'keeps a minute',
+                note: 'Keeps **the last sixty seconds** of the room, and sends it when '
+                    + 'it is asked.' },
+            ] },
+        ],
+        links: [
+          { from: 'you', to: 'synth', label: 'note number' },
+          // A note and no label: a name in a 16 px gap runs under both boxes.
+          // See lessons/page-kit-diagram.md#kit-diagram-7
+          { from: 'in', to: 'synth',
+            note: 'The room, as the microphone hears it. It is **this** arrow the '
+                + 'synthesiser answers, and it never leaves the board.' },
+          { from: 'in', to: 'rec',
+            note: 'The same sound again, on its way past the synthesiser to be kept. '
+                + 'It runs in a lane because down the middle it would cross a box '
+                + 'it never visits.' },
+        ],
+      };
+      diagramCase(box, sibs, { id: 'siblings' });
+      diagramCase(box, sibs, { phone: true, id: 'siblings-phone' });
+    });
+
+  section('DIAGRAM, RETURN PATHS',
+    'A return path runs under the row, and two of them go at different depths.',
+    '',
+    (box) => diagramCase(box, {
+      title: 'sound out, and two things sent back',
+      caption: 'One return path covers the whole picture and one covers a single ' +
+               'step, so they would cross. They are drawn at two depths instead.',
+      nodes: [
+        { id: 'mic', label: 'microphone', sub: 'in the studio', kind: 'device' },
+        { id: 'pi', label: 'Raspberry Pi', sub: 'packs the sound', kind: 'device' },
+        { id: 'cf', label: 'Cloudflare', sub: 'passes it on', kind: 'cloud' },
+        { id: 'you', label: 'your browser', sub: 'plays it back', kind: 'here' },
+      ],
+      links: [
+        { from: 'mic', to: 'pi', label: 'what it heard' },
+        { from: 'pi', to: 'cf', label: 'small pieces' },
+        { from: 'cf', to: 'you', label: 'same pieces' },
+        { from: 'you', to: 'mic', label: 'how far behind', back: true },
+        { from: 'cf', to: 'pi', label: 'slow down', back: true },
+      ],
+    }));
+
+  // The fork, at both widths: one column must route the second branch around the box
+  // between its ends, and its name must not sit under that box.
+  // See lessons/page-kit-diagram.md#kit-diagram-8
+  section('DIAGRAM, ROUTING',
+    'An arrow that reaches past a box is routed round it, never through it.',
+    '',
+    (box) => {
+      const branch = {
+        title: 'the same settings, in two buildings',
+        caption: 'Two copies of one machine, fed the same four numbers. One arrow ' +
+                 'goes to the copy in this page and one reaches past it, out to the ' +
+                 'board, and the sound of the far one comes back.',
+        // Short subs: at 258 px, 17 to 19 characters were all cut. Nothing is cut from
+        // 258 px up.
+        // See lessons/page-kit-diagram.md#kit-diagram-9
+        nodes: [
+          { id: 'you', label: 'this page', sub: 'one copy here', kind: 'here' },
+          { id: 'near', label: 'copy here', sub: 'same settings' },
+          { id: 'cf', label: 'Cloudflare', sub: 'passes it on', kind: 'cloud' },
+          { id: 'pi', label: 'Raspberry Pi', sub: 'a copy there', kind: 'device' },
+        ],
+        links: [
+          { from: 'you', to: 'near', label: 'settings' },
+          { from: 'you', to: 'cf', label: 'and out' },
+          // `the same` is short because a gutter is sized by the widest name in it, and a
+          // longer one takes the width out of the boxes.
+          // See lessons/page-kit-diagram.md#kit-diagram-10
+          { from: 'cf', to: 'pi', label: 'four settings' },
+          // PCM on both halves, the name for sound coming back. /grains/ is the real page
+          // this sketches.
+          // See lessons/page-kit-diagram.md#kit-diagram-11
+          { from: 'pi', to: 'cf', label: 'PCM', back: true },
+          { from: 'cf', to: 'you', label: 'PCM', back: true,
+            note: 'Raw samples, uncompressed, in slices of a few milliseconds each. The far '
+                + 'copy is heard the moment it arrives; the near one was never sent anywhere.' },
+        ],
+      };
+      diagramCase(box, branch);
+      diagramCase(box, branch, { phone: true });
+    });
+
+  section('DIAGRAM ON A PHONE',
+    'Below 560 px it becomes one column, in the order the signal takes.',
+    '',
+    (box) => diagramCase(box, {
+      title: 'a key press, and what it costs',
+      caption: 'The same four links as the first block, at 320 px.',
+      nodes: [
+        { id: 'you', label: 'your browser', sub: 'a key press', kind: 'here',
+          note: 'The browser you are reading this in. It sends **one number** and '
+              + 'waits.' },
+        { id: 'relay', label: 'Cloudflare', sub: 'passes messages on', kind: 'cloud',
+          note: 'A computer rented by the hour. It **changes nothing** on the way '
+              + 'through.' },
+        { id: 'box', label: 'Raspberry Pi', sub: 'plays the note', kind: 'device',
+          note: 'A small board in the studio, reached **only through the rented '
+              + 'computer**.' },
+      ],
+      links: [
+        { from: 'you', to: 'relay', label: 'note number' },
+        { from: 'relay', to: 'box', label: 'note number' },
+        // The same four links as the first block, as the caption claims.
+        // See lessons/page-kit-diagram.md#kit-diagram-12
+        { from: 'box', to: 'relay', label: 'PCM', back: true },
+        { from: 'relay', to: 'you', label: 'PCM', back: true,
+          note: 'Raw samples, uncompressed, in slices of a few milliseconds each. Nothing '
+              + 'is encoded on the way out, so nothing has to be decoded at this end.' },
+      ],
+    }, { phone: true }));
+
+  // A link to a block lands on it. See `land()` in demo/shell/kit-page.mjs.
+  land();
+
+  /* Every check is behind ?selfcheck=1. They are copied from the old one page /kit/
+     and keep its indent. They run after two frames, because getBoundingClientRect
+     before the first paint answers about a page not yet arranged.
+     See lessons/page-kit-diagram.md#kit-diagram-13 */
+  if (SELFCHECK) {
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  checkPage();
+
+
+  // The diagram grades both directions: the picture built from unwritable labels must
+  // report cuts, and the one written properly must report none.
+  // See lessons/page-kit-diagram.md#kit-diagram-14
+  const fits = drawn.get('fits');
+  const tooLong = drawn.get('too-long');
+  d.assert('a diagram whose labels fit reports nothing shortened',
+    !!fits && fits.measured && fits.cuts.length === 0,
+    fits ? `${fits.width} px, type ${fits.measured ? 'measured' : 'ESTIMATED'}, ${fits.cuts.length} cut`
+         : 'that picture never rendered');
+  d.assert('NEGATIVE CONTROL: and one written too long reports every label it shortened',
+    !!tooLong && tooLong.cuts.length > 0,
+    tooLong ? `${tooLong.cuts.length} shortened: ${tooLong.cuts.map((c) => c.id).join(', ')}`
+            : 'that picture never rendered');
+
+  // A link declared and not drawn cannot be seen, so the lines are counted: three
+  // links declared must be three arrows, and the one undeclared gap keeps its tie.
+  // See lessons/page-kit-diagram.md#kit-diagram-15
+  const arrowsAndTies = (a) => a && {
+    arrows: a.svg.querySelectorAll('.pos-dg-link').length,
+    ties: a.svg.querySelectorAll('.pos-dg-tie').length,
+  };
+  const wide = arrowsAndTies(drew.get('siblings'));
+  const narrow = arrowsAndTies(drew.get('siblings-phone'));
+  const tally = (x) => (x ? `${x.arrows} arrows, ${x.ties} ties` : 'never rendered');
+  d.assert('an arrow between two boxes in one machine is drawn, and it replaces their tie',
+    !!wide && !!narrow && wide.arrows === 3 && wide.ties === 1
+    && narrow.arrows === 3 && narrow.ties === 1,
+    `left to right: ${tally(wide)} · one column: ${tally(narrow)}`);
+  } // if (SELFCHECK)
+
+  d.ready();
+</script>

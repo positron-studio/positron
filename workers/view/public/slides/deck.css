@@ -1,0 +1,203 @@
+/* The slide deck engine's stylesheet, linked by `/slides/` and `/talk/`. A
+   page carries no slide CSS of its own. plans/plan-slides.md has the research
+   behind every number. */
+/* why: lessons/css-deck.md#file-header */
+
+/* One face, JetBrains Mono, read from `/shell/vendor/` (Latin, 400 and 600,
+   SIL OFL 1.1). Nothing on a deck is fetched from another host. */
+/* why: lessons/css-deck.md#font-face */
+@font-face { font-family: 'SL JetBrains Mono'; font-weight: 400; font-style: normal; font-display: block;
+  src: url('/shell/vendor/jetbrains-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'SL JetBrains Mono'; font-weight: 600; font-style: normal; font-display: block;
+  src: url('/shell/vendor/jetbrains-mono-latin-600-normal.woff2') format('woff2'); }
+
+/* An inline size container, so the notes outside the slide can be set at its
+   step 1: 4 per cent of a 16:9 slide's height is 2.25 per cent of this box's
+   width. */
+/* why: lessons/css-deck.md#sl-deck */
+.sl-deck { container-type: inline-size; }
+
+/* The stage is the size container, so the slide is sized off the panel, never
+   the window. */
+/* why: lessons/css-deck.md#sl-panel-pos-vp-stage */
+.sl-panel .pos-vp-stage { container-type: size; }
+
+/* 16:9 and letterboxed. In the panel the stage is already 16:9 so the slide
+   fills it exactly; full screen on a screen of another shape centres a 16:9
+   slide in it rather than stretching the type to the screen's shape. */
+.sl-slide {
+  position: absolute; inset: 0; margin: auto;
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: min(100cqh, calc(100cqw * 9 / 16));
+  container-type: size;
+  overflow: hidden;
+  color: var(--fg);
+}
+.sl-slide[hidden] { display: none; }
+/* Used only by the self-check: every slide is laid out at once, unseen, so
+   seven faces at two widths are one synchronous layout each rather than a
+   frame per slide. Same weight as the rule above and after it. */
+.sl-measure .sl-slide[hidden] { display: block; visibility: hidden; }
+/* The inset is on a box inside the slide, because query units measure the
+   content box (LARGE came out at 7.7 per cent rather than 9 with padding on
+   the slide). */
+/* why: lessons/css-deck.md#sl-in */
+.sl-in {
+  height: 100%;
+  display: flex; flex-direction: column;
+  padding: 7cqh 6cqw;
+}
+
+/* Type scale: one base (4 per cent of height), ratio 1.5, six steps. Line
+   height opens and tracking closes as the size grows. The self-check derives
+   every step from these two numbers. */
+/* why: lessons/css-deck.md#sl-deck-2 */
+.sl-deck {
+  --sl-base: 4; --sl-ratio: 1.5;
+  --sl-1: calc(var(--sl-base) * 1cqh);
+  --sl-2: calc(var(--sl-1) * var(--sl-ratio));
+  --sl-3: calc(var(--sl-2) * var(--sl-ratio));
+  --sl-4: calc(var(--sl-3) * var(--sl-ratio));
+  --sl-5: calc(var(--sl-4) * var(--sl-ratio));
+  --sl-6: calc(var(--sl-5) * var(--sl-ratio));
+  --sl-1-lh: 1.45; --sl-2-lh: 1.3; --sl-3-lh: 1.2;
+  --sl-4-lh: 1.1; --sl-5-lh: 1.05; --sl-6-lh: 1;
+  --sl-1-ls: 0em; --sl-2-ls: -0.005em; --sl-3-ls: -0.01em;
+  --sl-4-ls: -0.02em; --sl-5-ls: -0.03em; --sl-6-ls: -0.04em;
+}
+/* The face is a custom property on the deck, so one declaration changes every
+   slide. A step's `cqh` resolves where it is used. */
+/* why: lessons/css-deck.md#sl-t */
+.sl-t { font-family: var(--sl-face, var(--mono)); margin: 0; }
+.sl-t1 { font-size: var(--sl-1); font-weight: 400; line-height: var(--sl-1-lh); letter-spacing: var(--sl-1-ls); }
+.sl-t2 { font-size: var(--sl-2); font-weight: 600; line-height: var(--sl-2-lh); letter-spacing: var(--sl-2-ls); }
+.sl-t3 { font-size: var(--sl-3); font-weight: 600; line-height: var(--sl-3-lh); letter-spacing: var(--sl-3-ls); }
+.sl-t4 { font-size: var(--sl-4); font-weight: 600; line-height: var(--sl-4-lh); letter-spacing: var(--sl-4-ls); }
+.sl-t5 { font-size: var(--sl-5); font-weight: 600; line-height: var(--sl-5-lh); letter-spacing: var(--sl-5-ls); }
+.sl-t6 { font-size: var(--sl-6); font-weight: 600; line-height: var(--sl-6-lh); letter-spacing: var(--sl-6-ls); }
+.sl-dim { color: var(--dim); font-weight: 400; }
+/* The accent: same face, size and advance, so a character column still lines
+   up. 12.8:1 measured on the slide ground, asserted at 7:1. */
+/* why: lessons/css-deck.md#sl-hi */
+.sl-hi { color: var(--hi); }
+/* A hue joins a word to a diagram box: diagram.mjs's `tint(hue, TEXT_TINT,
+   'var(--fg)')`, copied because it is not exported. The self-check compares
+   against the rendered word. */
+/* why: lessons/css-deck.md#sl-hue */
+.sl-hue { color: color-mix(in oklab, hsl(var(--sl-hue) 72% 62%) 62%, var(--fg)); }
+/* Two lines of a headline are kept even, so no word is left alone. */
+.sl-say { text-wrap: balance; }
+
+/* The headline is top left and read first. The evidence takes the rest of the
+   height and is centred on both axes. */
+/* why: lessons/css-deck.md#sl-ev */
+.sl-ev {
+  flex: 1 1 auto; min-height: 0;
+  margin-top: 4cqh;
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  text-align: center;
+}
+/* More air above a diagram, which has no ink at its top edge: one line of step
+   2, 7.8 per cent of the slide, derived from the scale. The self-check
+   measures it. */
+/* why: lessons/css-deck.md#sl-ev-sl-ev-dg */
+.sl-ev.sl-ev-dg { margin-top: calc(var(--sl-2) * var(--sl-2-lh)); }
+/* A statement slide's sentence is the slide, at step 5, left aligned. Three
+   lines fit only here: 3 x 20.25 x 1.05 is 63.8 per cent, inside the 86 the
+   inset leaves. */
+/* why: lessons/css-deck.md#sl-ev-sl-st */
+.sl-ev > .sl-st { align-self: stretch; text-align: left; }
+.sl-list { list-style: none; padding: 0; margin: 0; text-align: left; }
+.sl-list li { margin: 0; }
+
+/* The caption at step 1, pinned bottom left as the column's last child, so its
+   edges are the inset and nothing is positioned. */
+/* why: lessons/css-deck.md#sl-cap */
+.sl-cap { flex: 0 0 auto; margin-top: 3cqh; align-self: stretch; text-align: left; color: var(--dim); }
+.sl-cap a { color: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
+
+/* A table is space-padded lines, so a column is a character position in every
+   face. `white-space: pre` keeps the padding. */
+/* why: lessons/css-deck.md#sl-rows */
+.sl-rows { text-align: left; white-space: pre; }
+.sl-rows > div { margin: 0; }
+/* A stack of numbers: label left, figure right, the same count of decimals
+   in every row, so the decimal points fall in one column. `tabular-nums` is
+   the half that matters in a proportional face and is said anyway. */
+.sl-stack {
+  display: grid; grid-template-columns: auto auto auto; column-gap: 0.6em;
+  align-items: baseline; text-align: left;
+}
+.sl-stack .sl-num { text-align: right; font-variant-numeric: tabular-nums; white-space: pre; }
+.sl-stack .sl-unit { color: var(--dim); font-weight: 400; }
+
+/* A direct child canvas or scaled component takes the whole region. A canvas a
+   kit component sizes itself is inside `.sl-fit-in` and keeps its own px. */
+/* why: lessons/css-deck.md#sl-ev-canvas */
+.sl-ev > canvas { display: block; width: 100%; height: 100%; object-fit: contain; align-self: stretch; }
+
+/* A px-sized component is laid out at a fixed logical width and scaled. The
+   scale is a custom property the page writes, never the transform. */
+/* why: lessons/css-deck.md#sl-fit */
+.sl-fit { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; align-self: stretch; }
+.sl-fit-in {
+  position: absolute; left: 0; top: 0;
+  width: var(--fit-w, 640px);
+  transform-origin: 0 0;
+  transform: translate(var(--fit-x, 0px), var(--fit-y, 0px)) scale(var(--fit-k, 1));
+}
+.sl-fit-in > .pos-dg { margin: 0; }
+/* A picture over a stack on one slide: the picture takes what is left. */
+.sl-ev > .sl-stack + .sl-fit, .sl-ev > .sl-fit + .sl-stack { margin-top: 3cqh; }
+
+/* What a diagram box is, as slide text at step 1 under its column: the
+   diagram's own px sub text lands on no step. The x is a custom property per
+   line, from the box's rectangle. */
+/* why: lessons/css-deck.md#sl-fit-in-pos-dg-cap */
+/* The diagram's own caption line, where it writes a box's note on hover, is
+   the same small page text and is not shown on a slide either. (0,2,0)
+   against shell.css's `.pos-dg-cap` at (0,1,0), which sets no display. */
+.sl-fit-in .pos-dg-cap { display: none; }
+.sl-dgd { position: absolute; left: 0; right: 0; top: var(--dgd-y, 0px); height: 0; }
+.sl-dgd > span {
+  position: absolute; left: var(--dgd-x, 0px); top: 0;
+  width: var(--dgd-w, 10em);
+  transform: translateX(-50%);
+  text-align: center; text-wrap: balance;
+  color: var(--dim);
+}
+
+/* Blank, the way a clicker's blank button asks for: the slide goes away and
+   the panel stays. */
+.sl-panel .pos-vp-stage[data-blank] .sl-slide { visibility: hidden; }
+
+/* No leave button over a slide where a fine pointer can hover: Escape, f and
+   F5 leave there. On a phone it is the only way out. (0,2,0), matching
+   `.pos-fsx[data-on="1"]`. */
+/* why: lessons/css-deck.md#media-hover-hover-and-pointer-fine */
+@media (hover: hover) and (pointer: fine) {
+  .sl-panel .pos-fsx { display: none; }
+}
+
+/* Used only by the self-check, to lay the panel out at the width it has in
+   a 1280 page and in a 375 page (less the 16 px gutters), without either. */
+.sl-deck.sl-w686 { max-width: 686px; }
+.sl-deck.sl-narrow { max-width: 343px; }
+
+.sl-count {
+  font: 500 12px/1 var(--mono); color: var(--dim);
+  font-variant-numeric: tabular-nums; min-width: 7ch; text-align: center;
+}
+
+/* Speaker notes, shown only with `?notes=1`, else `hidden`. Set at step 1
+   (arithmetic on `.sl-deck`) and never inside the slide. */
+/* why: lessons/css-deck.md#sl-notes */
+.sl-notes {
+  margin-top: 12px;
+  font-family: var(--sl-face, var(--mono));
+  font-size: calc(var(--sl-base) * 9 / 16 * 1cqw);
+  line-height: var(--sl-1-lh); letter-spacing: var(--sl-1-ls);
+  color: var(--dim);
+}
+.sl-notes[hidden] { display: none; }
+.sl-notes p { margin: 0; }

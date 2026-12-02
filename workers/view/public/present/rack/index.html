@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="positron">
+<meta property="og:url" content="https://positron.studio/present/rack/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="/shell/shell.css">
+
+<script type="module">
+  // The roundtable's last stop: VCV Rack on the studio Mac, in words.
+  import { mount } from '/shell/shell.mjs';
+  import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
+
+  const d = mount({ name: 'VCV Rack under the organ', what: '', readout: null, showLog: false, chrome: false });
+
+  const lay = createPresentLayout({
+    title: 'VCV Rack plays the rhythm',
+    sub: "While a finger rests on a string, VCV Rack on the studio Mac plays it two octaves down, as a rhythm.",
+    desc: "Nine Erica Synths Black WaveTable VCOs, one per string, from Girts Ozolins' company in Riga. Each held string strikes its own Euclidean pattern on a shared 16th clock at 120 BPM. Finger height scans the wavetable and gathering the fingers crushes it, then an ADSR, a VCF and a Fusion Delay. The notes reach Rack as MIDI over the Mac's IAC bus, because the OSC route crashed Rack.",
+    main: null, pages: ROUNDTABLE,
+  });
+
+  window.__demo.how = lay.setHow;
+  window.__demo.raid = () => lay.keys.raid();
+  d.ready();
+</script>
+</html>

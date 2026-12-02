@@ -1,0 +1,121 @@
+{
+  "what": "Faust programs compiled ahead of time, so a page can play them with faustwasm.mjs alone and no compiler in the tab: the Organ from /fau/ and the five mono programs of the synths deck on the front page, a sine, the same sine with its volume on a slider, that with its pitch on a slider too, the same with a sawtooth, and the same with a choice of sine or saw.",
+  "howToRemake": "node demo/resources/build-faust-aot.mjs (and --check to compare without writing)",
+  "compiledOn": "2026-10-06",
+  "compiler": {
+    "version": "2.89.2",
+    "files": {
+      "demo/fau/vendor/libfaust-wasm.wasm": "1e5eae88655b428decf4500be2fd591b",
+      "demo/fau/vendor/libfaust-wasm.data.txt": "4c807cafe4e8d7ef421bc24cc9f28b96",
+      "demo/fau/vendor/libfaust-wasm.js": "b24ed04dcf1ef3038325624a0fa97e07",
+      "demo/fau/vendor/faustwasm.mjs": "ea756db87333dffe7cd3b025ed375e23"
+    }
+  },
+  "flags": "-ftz 2",
+  "sources": {
+    "demo/fau/presets.mjs#organ": "720cca5b14c4464b77bb8e5c9b82620a",
+    "demo/shell/synth-steps.mjs#sine": "2023a19b26c1da2ecd1348d8c7dde29a",
+    "demo/shell/synth-steps.mjs#volume": "0c1ea757a7257081d3c9f0fdfc9ae9bd",
+    "demo/shell/synth-steps.mjs#pitch": "f98c4f71b478c5c25578fa28d42338ad",
+    "demo/shell/synth-steps.mjs#saw": "4363260dd36bd919c8f80485cb6d793e",
+    "demo/shell/synth-steps.mjs#filter": "8703f0354f1616e5276c3a1d4fc2d45d",
+    "demo/shell/synth-steps.mjs#lfo": "a36be72645013c1bf308fc88832e8220",
+    "demo/shell/synth-steps.mjs#wave": "990c71285703ef862e85f576705ea674"
+  },
+  "artefacts": {
+    "mixer32.wasm": {
+      "md5": "33e66c0bf6e9207919e7ce2ee90878a5",
+      "bytes": 502
+    },
+    "organ.voice.wasm": {
+      "md5": "dcbc1d207be0ace0371f5b6a3681bef9",
+      "bytes": 5578
+    },
+    "organ.effect.wasm": {
+      "md5": "3a352cdd5686270b014848b7cdce557b",
+      "bytes": 2328
+    },
+    "organ.json": {
+      "md5": "523f19e6f6a618d2ea9d6d96ad176860",
+      "bytes": 5029
+    },
+    "sine.wasm": {
+      "md5": "55f9e3801a9a53f25d47d17b71fe1dab",
+      "bytes": 2345
+    },
+    "sine.json": {
+      "md5": "48d26ff145d7ccb988da8b6be4743f83",
+      "bytes": 1436
+    },
+    "volume.wasm": {
+      "md5": "0d9c08daa12face5492824fa7879abd6",
+      "bytes": 2550
+    },
+    "volume.json": {
+      "md5": "4a3162abb157a4c86f4e6d63965a89da",
+      "bytes": 1650
+    },
+    "pitch.wasm": {
+      "md5": "320e269ffbadbc6e9fa8b3670ff1ffa3",
+      "bytes": 2739
+    },
+    "pitch.json": {
+      "md5": "3853a9d5a634a3ee93986e78cf134b79",
+      "bytes": 1836
+    },
+    "saw.wasm": {
+      "md5": "56752046b8b299cd4a061e2fc07f1420",
+      "bytes": 2433
+    },
+    "saw.json": {
+      "md5": "3a6f05647d3fdc3b71b221ae525af993",
+      "bytes": 1805
+    },
+    "filter.wasm": {
+      "md5": "a6c8e1cd6db34bb74f204bea8f2e3740",
+      "bytes": 4419
+    },
+    "filter.json": {
+      "md5": "074de41f58495c6d97001a20c4f507ff",
+      "bytes": 3553
+    },
+    "lfo.wasm": {
+      "md5": "919e545507a4e0a9b93be6b4773a1ebc",
+      "bytes": 5490
+    },
+    "lfo.json": {
+      "md5": "71278d8d8ace99f8202fc51093934fa9",
+      "bytes": 4055
+    },
+    "wave.wasm": {
+      "md5": "5920c50a52565f93ffd2a9888e47fe38",
+      "bytes": 3391
+    },
+    "wave.json": {
+      "md5": "ac9f750fcf979345f193beca6cc3ffea",
+      "bytes": 2194
+    }
+  },
+  "rms": {
+    "values": {
+      "organ": 0.09420737746123786,
+      "sine": 0.353553492204339,
+      "volume": 0.353553492204339,
+      "pitch": 0.353553492204339,
+      "saw": 0.28605142609092316,
+      "filter": 0.26627529158442215,
+      "lfo": 0.2626555943428046,
+      "wave": 0.353553492204339
+    },
+    "render": {
+      "sampleRate": 48000,
+      "block": 128,
+      "voices": 8,
+      "note": 60,
+      "velocity": 100,
+      "samples": 24000
+    },
+    "how": "createOfflineProcessor in node, one keyOn for a polyphonic program and none for a mono one, channel 0. The ahead of time files and a live compile of the same source both gave each value, to every digit."
+  },
+  "guard": "workers/view/build.mjs (checkFaustAot) REFUSES the build when a source, the compiler files, the flags or any artefact disagrees with this record."
+}
