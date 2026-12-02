@@ -152,7 +152,7 @@ const CSS = `
  * while `moving()` says it moves; it keeps its last frame until `blank()` says to clear it. Answers `{ root, setHow, how, keys, go }`.
  */
 export function createPresentLayout({ title, sub = '', desc = '', main, line = null, patch = null, aspect = '4 / 3', extra = '0px',
-  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {}, pages = PAGES, gain = 1 }) {
+  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {}, pages = PAGES, gain = 1, leave = null }) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   const volTag = el('div', 'prl-vol');
   document.body.append(volTag);
@@ -210,7 +210,10 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   const at = location.pathname + location.search;
   const here = pages.includes(at) ? pages.indexOf(at) : pages.indexOf(location.pathname);
   // a page outside the deck (a stand-alone slide such as /seaside/) has no arrows and no arrow keys
-  const go = (by) => { if (here < 0) return; const to = pages[((here < 0 ? 0 : here) + by + pages.length) % pages.length]; if (to !== at) location.href = to; };
+  // leave: a page's own way out (a fade) that the arrows wait for, once
+  let going = false;
+  const go = async (by) => { if (here < 0 || going) return; const to = pages[(here + by + pages.length) % pages.length]; if (to === at) return; going = true; await leave?.(); location.href = to; };
+  addEventListener('pageshow', (e) => { if (e.persisted) going = false; });
   const arrows = createButtonGroup({ buttons: [
     { id: 'prev', icon: 'arrow-left', label: 'previous', onPress: () => go(-1) },
     { id: 'next', icon: 'arrow-right', label: 'next', onPress: () => go(1) },
