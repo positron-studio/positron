@@ -2,9 +2,9 @@
 
 - **Seaside granulator: 100 % is just ripples, go somewhere else; around 50 % is great. Pauses between chord changes** (2026-12-02). Asked *"100% granulator is just ripples. it should go to somewhere else. arund 50% is great"*, *"chord change should have pauses in between"*. DONE 2026-12-02, committed (past 50 % the players thin to 2, grains to 420 ms, pace halves, chaos calms, drums carry; the last beat of each chord's two bars rests, drums keep time; not heard).
 
-- **Landscape share cards: the address at the bottom, in yellow** (2026-12-02). Asked *"put link to bottom on landscape images (yellow)? show link to see on kit page"*. Page cards 1200x630 only; Instagram unchanged.
+- **Landscape share cards: the address at the bottom, in yellow** (2026-12-02). Asked *"put link to bottom on landscape images (yellow)? show link to see on kit page"*. Page cards 1200x630 only; Instagram unchanged. DONE 2026-12-02 (BUILD c2601219-150132-fbcf).
 
-- **Videoharp link card: a larger tube** (2026-12-02). Asked *"videoharp image should be larger"*. 600x450 from 520x390, 32 px from the right. Then *"videoharp social image screen landscape should be bigger"*: 720x540, 24 px from the right.
+- **Videoharp link card: a larger tube** (2026-12-02). Asked *"videoharp image should be larger"*. 600x450 from 520x390, 32 px from the right. Then *"videoharp social image screen landscape should be bigger"*: 720x540, 24 px from the right. DONE 2026-12-02 (BUILD c2601219-150132-fbcf).
 
 - **The site Worker renamed elektron-view to positron-studio** (2026-12-02). Asked *"that worker name should change"*, then *"positron-studio ?"*, *"go"*. Deploy as positron-studio, move positron.studio and www to it, delete elektron-view and the stale positron Worker, remove wrangler.positron.jsonc, update deploy script and notes. DONE 2026-12-02 except the deletes: BUILD 197ba8a9-144130-1e52 deployed positron-studio, Cloudflare lists positron.studio and www on it, notes updated, wrangler.positron.jsonc removed. elektron-view deleted by the owner 2026-12-02, the site still answering on positron-studio. The stale positron Worker deleted by the owner too. DONE.
 
