@@ -204,11 +204,14 @@
     anF.connect(an); mix.connect(anF);
     // the pads' space: a short feedback delay, no convolution
     wet = ctx.createGain(); wet.gain.value = 1;
-    const dly = ctx.createDelay(1), fb = ctx.createGain(), tone = ctx.createBiquadFilter(), send = ctx.createGain();
-    dly.delayTime.value = 0.23; fb.gain.value = 0.38; tone.type = 'lowpass'; tone.frequency.value = 3200; send.gain.value = 0.45;
+    // a ping-pong: the echo bounces from left to right through the same darkening, 230 ms each way
+    const dL = ctx.createDelay(1), dR = ctx.createDelay(1), fb = ctx.createGain(), fb2 = ctx.createGain(), tone = ctx.createBiquadFilter(), send = ctx.createGain(), lr = ctx.createChannelMerger(2);
+    dL.delayTime.value = dR.delayTime.value = 0.23; fb.gain.value = fb2.gain.value = 0.38; tone.type = 'lowpass'; tone.frequency.value = 3200; send.gain.value = 0.45;
     wet.connect(fxIn); wet.connect(anF);
-    wet.connect(send).connect(dly).connect(tone).connect(fb).connect(dly);
-    tone.connect(fxIn);
+    wet.connect(send).connect(tone).connect(dL);
+    dL.connect(lr, 0, 0); dL.connect(fb).connect(dR);
+    dR.connect(lr, 0, 1); dR.connect(fb2).connect(tone);
+    lr.connect(fxIn);
     fxSet();
     const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
     await ctx.audioWorklet.addModule(url);
@@ -260,7 +263,7 @@
     streams.set(id, st); pb.refresh(); drawMap();
     try {
       if (o.file) {
-        src = ctx.createMediaElementSource(el); src.connect(leveled(id)).connect(mix);
+        src = ctx.createMediaElementSource(el); measureSides(id, o.name, src); src.connect(leveled(id)).connect(mix);
         el.src = o.file; el.loop = true; await el.play();
         d.log(`playing ${o.name}, recorded`); return;
       }
@@ -268,7 +271,7 @@
       if (!r.ok) throw new Error(`latest.txt ${r.status}`);
       const url = `${ORCA}/${o.node}/hls/${(await r.text()).trim()}/live.m3u8`;
       if (streams.get(id) !== st) return;
-      src = ctx.createMediaElementSource(el); src.connect(leveled(id)).connect(mix);
+      src = ctx.createMediaElementSource(el); measureSides(id, o.name, src); src.connect(leveled(id)).connect(mix);
       if (window.ManagedMediaSource && el.canPlayType('application/vnd.apple.mpegurl')) el.src = url;
       else {
         const Hls = await loadHls();
@@ -291,8 +294,21 @@
     const a = ctx.createAnalyser(); a.fftSize = 2048; g.connect(a);
     levels.set(key, { g, a, buf: new Float32Array(a.fftSize) });
   }
-  function leveled(key) { const g = ctx.createGain(); watchLevel(key, g); return g; }
-  function unwatch(key) { for (const k of [...levels.keys()]) if (k === key || k.startsWith(key)) { try { levels.get(k).a.disconnect(); } catch { /* gone */ } levels.delete(k); } }
+  // summed to mono (one channel, the speakers' rule: half of left plus right), so a stream that carries one side only
+  // or one louder side sits in the middle; the levelling above makes up what the sum loses ("some sources are
+  // panned to single channel?", 2026-12-02)
+  function leveled(key) { const g = ctx.createGain(); g.channelCount = 1; g.channelCountMode = 'explicit'; g.channelInterpretation = 'speakers'; watchLevel(key, g); return g; }
+  // each hydrophone's left and right, measured before the sum: __demo.hydro.channels(), and a log line 5 s in
+  const sides = new Map();
+  const dbOf = (a, buf) => { a.getFloatTimeDomainData(buf); let e = 0; for (const v of buf) e += v * v; const r = Math.sqrt(e / buf.length); return r > 1e-6 ? +(20 * Math.log10(r)).toFixed(1) : -Infinity; };
+  function measureSides(key, name, src) {
+    const sp = ctx.createChannelSplitter(2), L = ctx.createAnalyser(), R = ctx.createAnalyser(); L.fftSize = R.fftSize = 2048;
+    src.connect(sp); sp.connect(L, 0); sp.connect(R, 1);
+    const buf = new Float32Array(2048), m = { name, read: () => ({ L: dbOf(L, buf), R: dbOf(R, buf) }) };
+    sides.set(key, m);
+    setTimeout(() => { if (!sides.has(key)) return; const { L: l, R: r } = m.read(); d.log(`${name}: left ${l} dB, right ${r} dB${Math.abs(l - r) > 10 ? ', one sided' : ''}`); }, 5000);
+  }
+  function unwatch(key) { sides.delete(key); for (const k of [...levels.keys()]) if (k === key || k.startsWith(key)) { try { levels.get(k).a.disconnect(); } catch { /* gone */ } levels.delete(k); } }
   setInterval(() => {
     if (!ctx) return;
     for (const { g, a, buf } of levels.values()) {
@@ -728,7 +744,8 @@
       const y = H * (0.88 - Math.min(1, Math.max(0, (m.semi + 24) / 60)) * 0.76) + m.pan * 18, x = W * (0.42 + 0.4 * Math.random());   // born across the middle of the screen, then carried left
       const r = 1.2 + Math.min(6, m.size / 90);
       g3.fillStyle = '#fff'; g3.strokeStyle = '#fff'; g3.lineWidth = 1.2;
-      if (m.glide) { g3.beginPath(); g3.moveTo(x - 14, y + m.glide * 3); g3.lineTo(x, y); g3.stroke(); }
+      // a slur: three small circles growing into the grain's own, where a line was ("keep the circly feel")
+      if (m.glide) for (let k = 0; k < 3; k++) { g3.beginPath(); g3.arc(x - 14 + 4.5 * k, y + m.glide * 3 * (1 - k / 3), r * (0.25 + 0.2 * k), 0, 2 * Math.PI); g3.fill(); }
       g3.beginPath(); g3.arc(x, y, r, 0, 2 * Math.PI);
       if (m.rev) g3.stroke(); else g3.fill();
     }
@@ -799,7 +816,7 @@
 
   Object.assign(window.__demo, {
     how: (on) => lay.setHow(on), view: () => document.body.dataset.view,
-    hydro: { playing: () => [...streams.keys()],
+    hydro: { playing: () => [...streams.keys()], channels: () => Object.fromEntries([...sides].map(([k, m]) => [m.name, m.read()])),
       morse: () => Object.fromEntries([...streams.values()].flatMap((st) => (st.voices || []).filter((v) => v.morse).map((v) => [v.khz, v.text()]))), filled: () => (ctx ? ringFilled / ctx.sampleRate : 0), heard: () => heardSignal,
       fired: () => fired, gran: () => gran.on, filter: () => (fxOn ? { hz: Math.round(fxHz()), q: +fxQ().toFixed(2) } : null), toggle, links: () => linkIds.length, fire, start, stop },
   });

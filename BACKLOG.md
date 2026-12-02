@@ -1,5 +1,7 @@
 ## Open
 
+- **Seaside: user feedback, some sources sound one sided; mono? stereo effect on the granulator? measure. Grains as growing circles, not line and circle** (2026-12-02, screenshot). Asked *"some sources are panned to single channel? convert all mono? granulator add stereo fx? measure. also replace line+circle to small circles growing to large to keep circly feel?"*. DONE 2026-12-02: every hydrophone summed to mono at its leveller; each measured left and right first (__demo.hydro.channels(), and a log line 5 s in); the granulator's echo a ping-pong, 230 ms each way; a slur drawn as three circles growing into the grain. Not heard; nothing opened on Orcasound to test it.
+
 - **/yleheli/: Processing and visualizing live festival radio** (2026-12-02). Asked *"Processing and visualizing / live festival radio"*. The page line, the cards (in those two rows), the front page card. DONE 2026-12-02.
 
 - **Videoharp card: the text in three rows** (2026-12-02, screenshot). Asked *"wrap to 3 row"*. Bringing back Erkki / Kurenniemi's legendary / synth DIMI-O. DONE 2026-12-02.
