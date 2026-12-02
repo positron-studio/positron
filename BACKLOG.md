@@ -1,5 +1,7 @@
 ## Open
 
+- **/radio1965/: How it works a bit too technical** (2026-12-02). Asked *"ho it works is biit too techncical"*. DONE 2026-12-02: the node names kept, the internals (playlist feed, MP3 128, /api/now, flux, scan field) out.
+
 - **/radio1965/: title and line** (2026-12-02). Asked *"at Yle Heli / festival in / Tallinn // 2026 experiment to process and visualize live radio"*. Title Soundscape at Üle Heli festival in Tallinn (Üle kept, the festival's spelling); the sentence the line under it, the live title while playing. Then *"lose year"*. DONE 2026-12-02: Experiment to process and visualize live radio.
 
 - **/radio1965/: How it works text a mess; technical, as the other pages** (2026-12-02). Asked *"its a mess. techincal expalantion. see others"*. Walk the patch in its node names, as Seaside and Videoharp do. DONE 2026-12-02.
