@@ -130,6 +130,7 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-mobile .pv-howword { display: none; }
 /* How it works is opened from the header; the panel at the foot shows only while open */
 .pv-how > summary { display: none; }
+.pv-how > .pv-how-h { margin: 0 0 10px; }
 .pv-how:not([open]) { display: none; }
 .pv-topr > .pv-arrows { margin-right: 12px; }
 .pv-topr .pv-arrows button.pos-lg { width: var(--ctl-lg); height: var(--ctl-lg); padding: 0; justify-content: center; }
@@ -229,7 +230,8 @@ function sourceList(page, ctx) {
 function howFold(page, ctx) {
   const d = el('details', 'pv-how');
   d.dataset.how = '1';
-  d.append(el('summary', '', 'How it works'), ...(page.words.desc ? [el('p', '', page.words.desc)] : []), ...(ctx.patch ? [ctx.patch] : []));
+  // the summary stays for the element's sake but is hidden (the header button opens it); the heading is the panel's title
+  d.append(el('summary', '', 'How it works'), el('h2', 'pv-sec pv-how-h', 'How it works'), ...(page.words.desc ? [el('p', '', page.words.desc)] : []), ...(ctx.patch ? [ctx.patch] : []));
   d.addEventListener('toggle', () => ctx.onHow?.(d.open));
   return d;
 }
