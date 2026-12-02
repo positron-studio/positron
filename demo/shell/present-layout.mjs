@@ -63,8 +63,8 @@ const CSS = `
   .prl-head, .prl-main { margin-top: var(--pr-m); }
   /* buttons under the words (a Play), one step under them */
   .prl-acts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
-  /* knobs under the words are the large ones: twice the kit's width, the dial and its hand both read --knob-w */
-  .prl-acts .pos-knob { --knob-w: calc(var(--ctl-w) * 2.2); --knob-num-h: 20px; }
+  /* knobs under the words are the large ones, 1.8 times the kit's width; the dial and its hand both read --knob-w */
+  .prl-acts .pos-knob { --knob-w: calc(var(--ctl-w) * 1.8); --knob-num-h: 20px; }
   /* and their words and hand grow with them: the number, the name, and the hand's button and glyph */
   .prl-acts .pos-knob-v { font-size: 15px; line-height: var(--knob-num-h); }
   .prl-acts .pos-knob-lab { font-size: 13px; }

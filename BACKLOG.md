@@ -1,5 +1,7 @@
 ## Open
 
+- **Views: buttons in a group, no random wrapping** (2026-12-02, screenshot). Asked *"buttons must be in group. do not leave random wrapping to controls"*. DONE 2026-12-02: actions are one createButtonGroup; knobs one block; a row never wraps inside a group (desk: one line, scrolls if too wide; slide: breaks only between groups); fits the slide words column at 768, 1280, 1920.
+
 - **/kit/views/: icon and label not aligned vertically in START, PING** (2026-12-02, screenshot). Asked *"buttons not aligner vertically"*. demo/shell/page-views.mjs actionButtons. DONE 2026-12-02 (icon and word centres 0.0 px apart, desk, phone, slide).
 
 - **/kit/views/: the JSON tree as a regular log box** (2026-12-02, screenshot). Asked *"use same font size as other mono. make it a regular log-like box, no overlay/butotn"*. demo/kit/views/index.html dbgBtn + tree; demo/shell/json-tree.mjs. DONE 2026-12-02 (14 px, in the page under How it works, no button).
@@ -8,7 +10,7 @@
 
 - **/present/hydro/ retired into /seaside/** (2026-12-02). Asked *"http://127.0.0.1:8890/present/hydro/ - not needed, copy of seaside?"*. 301 to /seaside/, ROUNDTABLE in present-layout.mjs points at /seaside/. DONE 2026-12-02.
 
-- **Views: knobs, uppercase buttons, fixed width toggles** (2026-12-02). Asked *"make large knobs bit smaller. Buttons are uppercase. Start button should have STOP state but button size should be same (longest label). same for how it workds etc)"*. demo/shell/page-views.mjs (knob size per view, actionButtons), demo/shell/present-layout.mjs (How it works / Close). Width = the longest of the labels a button can show.
+- **Views: knobs, uppercase buttons, fixed width toggles** (2026-12-02). Asked *"make large knobs bit smaller. Buttons are uppercase. Start button should have STOP state but button size should be same (longest label). same for how it workds etc)"*. demo/shell/page-views.mjs (knob size per view, actionButtons), demo/shell/present-layout.mjs (How it works / Close). Width = the longest of the labels a button can show. KNOBS DONE 2026-12-02 (slide large knob 2.2 to 1.8 times --ctl-w, 101 to 83 px); uppercase and fixed width toggles open.
 
 - **Seaside: FREQ and WIDTH into one filter macro?** (2026-12-02). Asked *"dows freq and width make sense this way. what about just a macro button contlling the pefromance of filter (multiple parameters change)"*. demo/seaside/index.html SETTERS freq/width; page data params. Answer the question first, then build.
 

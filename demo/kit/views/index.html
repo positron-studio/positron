@@ -151,7 +151,8 @@
     shown = view;
     current = renderView(view, PAGE, ctxFor());
     // at the foot of the desk and phone pages; a slide fills the screen and has no foot
-    (document.querySelector('.pv') ?? document.body).append(tree.el);
+    const foot = document.querySelector('.pv');
+    if (foot) foot.append(tree.el); else tree.el.remove();
     showTree();
   }
   const chooser = createViewChooser((v) => show(v));

@@ -14,6 +14,7 @@ import { createKnob } from './knob.mjs';
 import { createSlider } from './slider.mjs';
 import { createChoice } from './choice.mjs';
 import { createIconButton } from './icon-button.mjs';
+import { createButtonGroup } from './button-group.mjs';
 import { createPresentLayout } from './present-layout.mjs';
 import { icon } from './icons.mjs';
 import { showParam, LAYER_ROLES } from './page-data.mjs';
@@ -58,25 +59,37 @@ button.pv-act > svg { flex: none; display: block; }
 .pv-mobile .pv-src { max-width: none; }
 .pv-mobile .pv-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 /* one height for every button and segment in a view: the start button's 56 px on a phone */
-.pv.pv-mobile .pv-acts > button, .pv.pv-mobile .pos-choice .step, .pv.pv-mobile .pos-choice button { height: 56px; font-size: 15px; }
+.pv.pv-mobile .pv-acts button.pv-act, .pv.pv-mobile .pv-acts .pv-acts-g, .pv.pv-mobile .pos-choice .step, .pv.pv-mobile .pos-choice button { height: 56px; font-size: 15px; }
 .pv-mobile button { min-height: 44px; }
 .pv-mobile .pos-icobtn { width: 44px; height: 44px; }
-.pv-desktop .pv-row, .prl .pv-row { flex-wrap: wrap; overflow: visible; row-gap: 20px; }
+/* a row never wraps: its groups stay whole and a row too wide scrolls sideways */
+.pv-row { flex-wrap: nowrap; align-items: center; }
+.pv-row > * { flex: none; }
+.pv-knobs { display: flex; align-items: flex-end; gap: 16px; }
+.pv-row.pv-choices { margin-top: 0; }
+.prl .pv-rows .pv-row { margin: 0 0 20px; }
+/* the slide's words column is narrow: a row breaks between whole groups (the buttons, the knobs), never inside one */
+.prl .pv-rows .pv-row { flex-wrap: wrap; row-gap: 20px; overflow: visible; }
+.prl .pv-rows .pv-row:last-child { margin-bottom: 0; }
 /* the choice segments at the views' own sizes: 44 px on the desk and a phone, 56 px on a slide beside its large knobs */
 .pv .pos-choice, .prl .pv-row .pos-choice { height: auto; flex-wrap: wrap; row-gap: 8px; }
 .pv .pos-choice-l, .prl .pv-row .pos-choice-l { flex-basis: 100%; }
-.prl .pv-row > button { height: 56px; font-size: 17px; padding: 0 22px; }
+.prl .pv-row button.pv-act { width: auto; height: 56px; font-size: 17px; padding: 0 22px; }
+.prl .pv-row .pv-acts-g { height: 56px; }
 .pv .pos-choice .step, .pv .pos-choice button { height: var(--ctl-lg); }
 .pv .pos-choice button { font-size: 14px; padding: 0 16px; }
 .pv .pos-choice-l, .prl .pv-row .pos-choice-l { font-size: 11px; }
 .prl .pv-row .pos-choice { height: auto; }
 .prl .pv-row .pos-choice .step, .prl .pv-row .pos-choice button { height: 56px; }
-.prl .pv-row .pos-choice button { font-size: 17px; padding: 0 22px; }
+.prl .pv-row .pos-choice button { font-size: 17px; padding: 0 16px; }
+/* a narrow slide (an iPad upright in full view): the words column is under 300 px */
+@media (max-width: 900px) { .prl .pv-row .pos-choice button { font-size: 15px; padding: 0 12px; } }
 /* the desk: knobs at 1.6 times the kit's, buttons 44 px, so one row reads at the same size as the segments */
 .pv-desktop .pv-row .pos-knob { --knob-w: calc(var(--ctl-w) * 1.6); --knob-num-h: 18px; }
 .pv-desktop .pv-row .pos-knob-v { font-size: 13px; line-height: var(--knob-num-h); }
 .pv-desktop .pv-row .pos-knob-lab { font-size: 11px; overflow: visible; text-overflow: clip; }
-.pv-desktop .pv-row > button { height: var(--ctl-lg); font-size: 14px; padding: 0 18px; }
+.pv-desktop .pv-row button.pv-act { height: var(--ctl-lg); font-size: 14px; padding: 0 18px; }
+.pv-desktop .pv-row .pv-acts-g { height: var(--ctl-lg); }
 .pv-fullbtn.pos-lg { flex: none; width: var(--ctl-lg); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 `;
 let styled = false;
@@ -114,22 +127,28 @@ function paramControls(page, ctx, kind) {
     c.el.dataset.param = p.id;
     ctls.push({ p, el: c.el, set, ctl: c });
   }
-  return { els: ctls.map((c) => c.el), sync: () => { for (const c of ctls) c.set(ctx.state.params[c.p.id]); }, ctls };
+  const knobs = ctls.filter((c) => c.p.type !== 'enum').map((c) => c.el), choices = ctls.filter((c) => c.p.type === 'enum').map((c) => c.el);
+  return { els: ctls.map((c) => c.el), knobs, choices, sync: () => { for (const c of ctls) c.set(ctx.state.params[c.p.id]); }, ctls };
 }
 
 /** Action buttons: a latch shows its state, a momentary acts on press. */
 function actionButtons(page, ctx, { large = false } = {}) {
-  const btns = (page.actions ?? []).map((a) => {
-    const on = !!ctx.state.actions[a.id];
+  const acts = page.actions ?? [];
+  if (!acts.length) return { group: null, els: [], sync: () => {}, btns: [] };
+  // one joined group, the kit's; no aria-pressed (the group's rule): a latch says its state with its icon
+  const g = createButtonGroup({ buttons: acts.map((a) => ({ id: a.id, label: a.label, onPress: () => ctx.act(a.id) })) });
+  g.el.classList.add('pv-acts-g');
+  const btns = acts.map((a) => {
     const names = Array.isArray(a.icon) ? a.icon : [a.icon || 'play', a.icon || 'play'];
-    const b = el('button', large ? 'pos-lg pv-act' : 'pv-act', '', { type: 'button' });
+    const b = g.button(a.id);
+    // not pos-lg: present-layout squares a large button in a group, which is for an icon alone
+    b.classList.add('pv-act');
     b.dataset.action = a.id;
-    const draw = () => { const live = !!ctx.state.actions[a.id]; b.replaceChildren(icon(names[live ? 1 : 0] || names[0], { size: large ? 22 : 16 }), el('span', '', a.label)); if (a.kind === 'latch') b.setAttribute('aria-pressed', String(live)); };
-    draw(); void on;
-    b.addEventListener('click', () => ctx.act(a.id));
+    const draw = () => { const live = !!ctx.state.actions[a.id]; b.replaceChildren(icon(names[live ? 1 : 0] || names[0], { size: large ? 22 : 16 }), el('span', '', a.label)); };
+    draw();
     return { a, b, draw };
   });
-  return { els: btns.map((x) => x.b), sync: () => btns.forEach((x) => x.draw()), btns };
+  return { group: g.el, els: [g.el], sync: () => btns.forEach((x) => x.draw()), btns };
 }
 
 /** The sources as a list of switches; solo, where the page allows it, is a button on each row. */
@@ -167,14 +186,25 @@ function header(ctx, withFull) {
   return top;
 }
 
+/** The control rows: the actions' group and the knobs side by side, never wrapping inside either (a row too wide
+ * scrolls), and the choices on a row of their own under them. */
+function controlRows(acts, params) {
+  const top = el('div', 'pv-row');
+  if (acts.group) top.append(acts.group);
+  if (params.knobs.length) { const k = el('div', 'pv-knobs'); k.append(...params.knobs); top.append(k); }
+  const out = top.children.length ? [top] : [];
+  if (params.choices.length) { const c = el('div', 'pv-row pv-choices'); c.append(...params.choices); out.push(c); }
+  return out;
+}
+
 function renderDesktop(page, ctx) {
   const root = el('div', 'pv pv-desktop');
   const main = el('div', 'pv-main'); if (ctx.main) main.append(ctx.main);
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx);
-  const row = el('div', 'pv-row'); row.append(...acts.els, ...params.els);
+  const rows = controlRows(acts, params);
   const src = sourceList(page, ctx);
   root.append(header(ctx, true), el('h1', 'pv-h1', page.words.title), ...(page.words.sub ? [el('p', 'pv-sub', page.words.sub)] : []),
-    ...(page.words.hint ? [el('p', 'pv-hint', page.words.hint)] : []), main, row,
+    ...(page.words.hint ? [el('p', 'pv-hint', page.words.hint)] : []), main, ...rows,
     ...(src ? [el('div', 'pv-sec', 'sources'), src.el] : []), howFold(page, ctx));
   document.body.append(root);
   const how = root.querySelector('[data-how]');
@@ -183,7 +213,7 @@ function renderDesktop(page, ctx) {
 
 function renderSlide(page, ctx) {
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx, { large: true });
-  const row = el('div', 'pv-row'); row.style.margin = '0'; row.append(...acts.els, ...params.els);
+  const row = el('div', 'pv-rows'); row.append(...controlRows(acts, params));
   const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: ctx.main,
     actions: [row], patch: ctx.patch, pages: ctx.pages ?? [], onHow: ctx.onHow });
   if (page.words.hint) lay.root.querySelector('.prl-head > p')?.after(el('p', 'pv-hint', page.words.hint));
@@ -199,13 +229,14 @@ function renderMobile(page, ctx) {
   const primary = acts.btns.find((x) => x.a.primary);
   if (primary) primary.b.classList.add('pv-primary');
   const others = acts.btns.filter((x) => x !== primary).map((x) => x.b);
+  if (primary) primary.b.remove();
   const params = paramControls(page, ctx, 'slider');
   const box = el('div', 'pv-params'); box.append(...params.els);
   const src = sourceList(page, ctx);
   root.append(header(ctx, false), el('h1', 'pv-h1', page.words.title), ...(page.words.sub ? [el('p', 'pv-sub', page.words.sub)] : []),
     main, ...(primary ? [primary.b] : []), ...(others.length ? [Object.assign(el('div', 'pv-acts'), {}), ] : []), box,
     ...(src ? [el('div', 'pv-sec', 'sources'), src.el] : []), howFold(page, ctx));
-  if (others.length) root.querySelector('.pv-acts').append(...others);
+  if (others.length) root.querySelector('.pv-acts').append(acts.group);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
   return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: () => {}, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
