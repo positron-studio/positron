@@ -53,14 +53,14 @@
     {
       "page": "/videoharp/",
       "card": {
-        "path": "/og/videoharp-bf7fefcc.png",
+        "path": "/og/videoharp-59eab296.png",
         "width": 1200,
         "height": 630,
         "scrim": 0.4,
-        "contrast": 8.86
+        "contrast": 8.59
       },
       "ig": {
-        "path": "/og/videoharp-ig-42acc0ee.png",
+        "path": "/og/videoharp-ig-1f1d1f0f.png",
         "width": 1080,
         "height": 1350,
         "scrim": 0.4,
