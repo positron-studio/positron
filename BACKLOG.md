@@ -1,5 +1,7 @@
 ## Open
 
+- **Views: the How it works panel has no title** (2026-12-02, iPhone screenshot of /videoharp/). Asked *"How it works totle is missing"*. The summary was hidden when the header button came. DONE 2026-12-02 (an h2 HOW IT WORKS in the section heading style, 10 px above the text).
+
 - **Views, phone: the How it works (i) button broken and misaligned** (2026-12-02, iPhone screenshot of /videoharp/). Asked *"I button is broken and mislaigned"*. A lone button inside a kit group whose row stays 34 px. DONE 2026-12-02 (a plain button: phone 48x48 centred on the name, four borders; desk 165x44).
 
 - **Videoharp 1981: closed fingers do nothing, and it is still more boring than the Rack patch** (2026-12-02). Asked *"close fingers do nada for 1981. also sill more boring sound than our rack"*. Read rig/m1/vcv/make-erica-euro.mjs and copy what the patch does. DONE 2026-12-02 (Octasource sweep per voice, saws -12/-11.85 and sine -24, gathering Q 1 to 18 and drive 1.5 to 9x per voice, ADSR 25/600/0.9/1200, wobbling delay; not heard by me).
