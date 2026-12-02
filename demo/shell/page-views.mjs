@@ -19,6 +19,9 @@ import { icon } from './icons.mjs';
 import { showParam, LAYER_ROLES } from './page-data.mjs';
 
 const CSS = `
+/* icon and word centred on each other, not the icon on the word's baseline */
+button.pv-act { display: inline-flex; align-items: center; gap: 10px; }
+button.pv-act > svg { flex: none; display: block; }
 .pv-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; margin: 0; display: block; }
 .pv-layer[data-layer="ground"] { z-index: 1; pointer-events: none; }
 .pv-layer[data-layer="marks"] { z-index: 2; pointer-events: none; }
@@ -119,9 +122,9 @@ function actionButtons(page, ctx, { large = false } = {}) {
   const btns = (page.actions ?? []).map((a) => {
     const on = !!ctx.state.actions[a.id];
     const names = Array.isArray(a.icon) ? a.icon : [a.icon || 'play', a.icon || 'play'];
-    const b = el('button', large ? 'pos-lg' : '', '', { type: 'button' });
+    const b = el('button', large ? 'pos-lg pv-act' : 'pv-act', '', { type: 'button' });
     b.dataset.action = a.id;
-    const draw = () => { const live = !!ctx.state.actions[a.id]; b.replaceChildren(icon(names[live ? 1 : 0] || names[0], { size: large ? 22 : 16 }), document.createTextNode(` ${a.label}`)); if (a.kind === 'latch') b.setAttribute('aria-pressed', String(live)); };
+    const draw = () => { const live = !!ctx.state.actions[a.id]; b.replaceChildren(icon(names[live ? 1 : 0] || names[0], { size: large ? 22 : 16 }), el('span', '', a.label)); if (a.kind === 'latch') b.setAttribute('aria-pressed', String(live)); };
     draw(); void on;
     b.addEventListener('click', () => ctx.act(a.id));
     return { a, b, draw };

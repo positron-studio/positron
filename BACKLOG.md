@@ -1,5 +1,9 @@
 ## Open
 
+- **/kit/views/: icon and label not aligned vertically in START, PING** (2026-12-02, screenshot). Asked *"buttons not aligner vertically"*. demo/shell/page-views.mjs actionButtons. DONE 2026-12-02 (icon and word centres 0.0 px apart, desk, phone, slide).
+
+- **/kit/views/: the JSON tree as a regular log box** (2026-12-02, screenshot). Asked *"use same font size as other mono. make it a regular log-like box, no overlay/butotn"*. demo/kit/views/index.html dbgBtn + tree; demo/shell/json-tree.mjs. DONE 2026-12-02 (14 px, in the page under How it works, no button).
+
 - **Page data declares its layers** (2026-12-02). Asked *"make you have clear page data to work with such layered layouts"* after the Seaside map covered the slide exit. PAGE.layers by role (ground, marks, main), placed and stacked by page-views.mjs; demo/shell/page-data.mjs, page-views.mjs, demo/seaside/index.html. DONE 2026-12-02.
 
 - **/present/hydro/ retired into /seaside/** (2026-12-02). Asked *"http://127.0.0.1:8890/present/hydro/ - not needed, copy of seaside?"*. 301 to /seaside/, ROUNDTABLE in present-layout.mjs points at /seaside/. DONE 2026-12-02.

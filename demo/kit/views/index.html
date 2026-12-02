@@ -9,9 +9,8 @@
 <link rel="stylesheet" href="/shell/shell.css">
 <style>
   .kv-pic { display: block; }
-  .kv-dbg-btn { position: fixed; right: 12px; bottom: 12px; z-index: 60; font: 600 12px/1 var(--mono); }
-  .kv-dbg { position: fixed; right: 12px; bottom: 60px; z-index: 60; width: min(420px, calc(100vw - 24px)); --jt-h: 60vh; display: none; }
-  body.kv-dbg-on .kv-dbg { display: block; }
+  /* the page data and its state, a box at the foot of the page like a log, in the source rows' 14 px mono */
+  .pos-jt.kv-dbg { font-size: 14px; margin-top: 28px; --jt-h: 28em; }
 </style>
 <script type="module">
   import { mount } from '/shell/shell.mjs';
@@ -126,10 +125,8 @@
   })();
 
   // ── the debug tree: the page data and its live state ──
-  const dbgBtn = document.createElement('button'); dbgBtn.type = 'button'; dbgBtn.className = 'kv-dbg-btn'; dbgBtn.textContent = '{ } data';
   const tree = createJsonTree({ label: 'page', open: 1 });
   tree.el.classList.add('kv-dbg');
-  dbgBtn.onclick = () => { document.body.classList.toggle('kv-dbg-on'); dbgBtn.setAttribute('aria-pressed', String(document.body.classList.contains('kv-dbg-on'))); };
   const showTree = () => tree.set({ view: chooser.view(), full: chooser.full(), phone: matchMedia(PHONE).matches, state, data: PAGE });
 
   // ── the view: chosen, drawn, and drawn again when the full button or the screen changes it ──
@@ -153,7 +150,8 @@
     current?.destroy();
     shown = view;
     current = renderView(view, PAGE, ctxFor());
-    document.body.append(dbgBtn, tree.el);
+    // at the foot of the desk and phone pages; a slide fills the screen and has no foot
+    (document.querySelector('.pv') ?? document.body).append(tree.el);
     showTree();
   }
   const chooser = createViewChooser((v) => show(v));
