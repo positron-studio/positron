@@ -657,7 +657,7 @@
       desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a swarm, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live. The lighthouses blink in their charted rhythms, from OpenStreetMap, over Natural Earth land.',
     },
     sources: [...ORCAS.map((o, i) => ({ id: 'h' + i, label: o.name })), ...KIWIS.map((k, i) => ({ id: 'k' + i, label: k.name.replace(/ SDR$/, ' radio') }))],
-    layers: [{ role: 'ground', name: 'spectrogram' }, { role: 'marks', name: 'grains' }, { role: 'main', name: 'map' }],
+    layers: [{ role: 'ground', name: 'spectrogram' }, { role: 'marks', name: 'grains' }, { role: 'main', name: 'map', slide: 'fill' }],
     actions: [{ id: 'start', label: 'start', kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [
       { id: 'freq', label: 'freq', type: 'abs', min: 0, max: 100, step: 1, def: 100, format: freqText, title: 'where the band sits, 60 Hz to 8 kHz' },

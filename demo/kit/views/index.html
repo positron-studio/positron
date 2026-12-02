@@ -8,7 +8,7 @@
 <title>Views</title>
 <link rel="stylesheet" href="/shell/shell.css">
 <style>
-  .kv-pic { display: block; }
+  .kv-pic { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
   /* the page data and its state, a box at the foot of the page like a log, in the source rows' 14 px mono */
   .pos-jt.kv-dbg { font-size: 14px; margin-top: 28px; --jt-h: 28em; }
 </style>
@@ -21,9 +21,12 @@
   import { createViewChooser, PHONE } from '/shell/view.mjs';
   import { renderView } from '/shell/page-views.mjs';
   import { createJsonTree } from '/shell/json-tree.mjs';
+  import { createVideoPanel } from '/shell/video-panel.mjs';
+  import { createCamera } from '/shell/camera.mjs';
+  import { drawCamera, FRAME_W, FRAME_H } from '/shell/pattern.mjs';
 
   // kit/views: the kitchen sink for page data (page-data.mjs) drawn by its three views (page-views.mjs): every param
-  // type, a latch, a momentary, sources with solo. Regular or full is the full screen button at the right of the
+  // type, a latch, a momentary, sources with solo, and the local camera as the main picture, the background of the slide. Regular or full is the full screen button at the right of the
   // header (remembered); a phone always gets the mobile view. Nothing leaves this machine: the sounds are made here.
   const d = mount({ name: 'kit/views', what: '', readout: null, showLog: false, chrome: false });
 
@@ -32,8 +35,8 @@
     words: {
       title: 'Views',
       sub: 'One page data drawn three ways: a regular page, a full screen slide and a phone.',
-      hint: 'Press start, switch tones on and off, and press the full screen button at the top right.',
-      desc: 'web:controls turns the five tones in web:tones and sends them to the speaker. The page states its params, sources and actions once and each view builds its own controls from them.',
+      hint: 'Press start or camera, switch tones on and off, and press the full screen button at the top right.',
+      desc: 'web:controls turns the five tones in web:tones and sends them to the speaker, and web:camera fills the screen, the background of the slide. The page states its params, sources, actions and pictures once and each view builds its own controls from them.',
     },
     sources: [
       { id: 'a', label: 'Tone A, 220 Hz', on: true }, { id: 'b', label: 'Tone B, 277 Hz' }, { id: 'c', label: 'Tone C, 330 Hz' },
@@ -42,7 +45,9 @@
     actions: [
       { id: 'start', label: 'start', kind: 'latch', icon: ['play', 'stop'], primary: true },
       { id: 'ping', label: 'ping', kind: 'momentary', icon: 'music' },
+      { id: 'camera', label: 'camera', kind: 'latch', icon: ['video', 'stop'] },
     ],
+    layers: [{ role: 'main', name: 'camera', slide: 'fill' }],
     params: [
       { id: 'level', label: 'level', type: 'abs', min: 0, max: 100, step: 1, def: 40, unit: '%' },
       { id: 'detune', label: 'detune', type: 'abs', min: 0, max: 50, step: 1, def: 6, unit: 'ct' },
@@ -99,28 +104,41 @@
   bay.addPort({ id: 'web:speaker:audio-in', label: 'audio-in', dir: 'in', medium: 'audio' });
   bay.link('web:controls:value-out', 'web:tones:value-in', [], { site: 'web' });
   bay.link('web:tones:audio-out', 'web:speaker:audio-in', [], { site: 'web' });
-  const pb = createPatchbay(bay, { flowing: (l, medium) => !!state.actions.start && medium === 'audio' });
+  bay.addNode({ id: 'web:camera', kind: 'device', label: 'camera', place: 'browser' });
+  bay.addNode({ id: 'web:screen', kind: 'endpoint', label: 'screen', place: 'browser' });
+  bay.addPort({ id: 'web:camera:video-out', label: 'video-out', dir: 'out', medium: 'video' });
+  bay.addPort({ id: 'web:screen:video-in', label: 'video-in', dir: 'in', medium: 'video' });
+  bay.link('web:camera:video-out', 'web:screen:video-in', [], { site: 'web' });
+  const pb = createPatchbay(bay, { flowing: (l, medium) => (medium === 'audio' && !!state.actions.start) || (medium === 'video' && camera.flowing()) });
 
-  // ── the picture: the tones as rings, lit while sounding; the params as bars ──
+  // ── the camera: opens nothing until its button is pressed ──
+  const camName = document.createElement('span');
+  const camera = createCamera({
+    onOn: ({ label }) => { camName.textContent = label; state.actions.camera = true; current?.sync(); showTree(); pb.refresh(); },
+    onOff: () => { camName.textContent = ''; state.actions.camera = false; current?.sync(); showTree(); pb.refresh(); },
+  });
+
+  // ── the picture: the camera in the kit's video panel, the tones as rings over it, lit while sounding; the params as bars ──
   const pic = document.createElement('canvas'); pic.className = 'kv-pic';
+  pic.width = FRAME_W; pic.height = FRAME_H;
+  const panel = createVideoPanel({ media: pic, left: camName, right: false });
   (function draw() {
     requestAnimationFrame(draw);
-    const r = pic.getBoundingClientRect(), dpr = devicePixelRatio || 1;
-    if (!r.width) return;
-    if (pic.width !== Math.round(r.width * dpr)) { pic.width = Math.round(r.width * dpr); pic.height = Math.round(r.height * dpr); }
+    const px = 2;   // strokes on the fixed 1280x720 frame, which is shown at about half size
     const g = pic.getContext('2d'), W = pic.width, H = pic.height, t = performance.now() / 1000;
-    g.clearRect(0, 0, W, H);
+    if (camera.on()) drawCamera(g, camera.video, W, H, { scrim: 0 });
+    else { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); }
     PAGE.sources.forEach((s, i) => {
       const x = W * (i + 1) / (PAGE.sources.length + 1), y = H * 0.45, on = state.sources[s.id], live = on && state.actions.start;
       const rad = Math.min(W, H) * 0.06 * (live ? 1 + 0.08 * Math.sin(t * HZ[s.id] / 40) : 1);
       g.beginPath(); g.arc(x, y, rad, 0, 2 * Math.PI);
-      g.strokeStyle = on ? '#ffd23f' : 'rgb(200 215 255 / .35)'; g.lineWidth = 2 * dpr; g.stroke();
+      g.strokeStyle = on ? '#ffd23f' : 'rgb(200 215 255 / .35)'; g.lineWidth = 2 * px; g.stroke();
       if (live) { g.fillStyle = 'rgb(255 210 63 / .25)'; g.fill(); }
     });
     PAGE.params.filter((p) => p.type !== 'enum').forEach((p, i) => {
-      const v = (state.params[p.id] - p.min) / (p.max - p.min), y = H * 0.78 + i * 10 * dpr;
-      g.fillStyle = 'rgb(200 215 255 / .15)'; g.fillRect(W * 0.1, y, W * 0.8, 4 * dpr);
-      g.fillStyle = '#9ad16b'; g.fillRect(W * 0.1, y, W * 0.8 * v, 4 * dpr);
+      const v = (state.params[p.id] - p.min) / (p.max - p.min), y = H * 0.78 + i * 10 * px;
+      g.fillStyle = 'rgb(200 215 255 / .15)'; g.fillRect(W * 0.1, y, W * 0.8, 4 * px);
+      g.fillStyle = '#9ad16b'; g.fillRect(W * 0.1, y, W * 0.8 * v, 4 * px);
     });
   })();
 
@@ -132,10 +150,11 @@
   // ── the view: chosen, drawn, and drawn again when the full button or the screen changes it ──
   let current = null, shown = '';
   const ctxFor = () => ({
-    state, main: pic, patch: pb.el, chooser, onHow: (open) => { if (open) pb.refresh(); },
+    state, parts: { main: panel.el }, patch: pb.el, chooser, onHow: (open) => { if (open) pb.refresh(); },
     set(id, v) { state.params[id] = v; apply(); showTree(); },
     act(id) {
       if (id === 'ping') { ping(); showTree(); return; }
+      if (id === 'camera') return camera.on() ? camera.stop() : camera.start();
       state.actions[id] = !state.actions[id];
       if (state.actions[id]) { ensureAudio(); ctx.resume(); }
       apply(); current?.sync(); showTree();
@@ -171,6 +190,9 @@
       const acts = PAGE.actions.filter((a) => document.querySelectorAll(`[data-action="${a.id}"]`).length !== 1).map((a) => a.id);
       d.assert(`${v}: every action has exactly one button`, !acts.length, acts.join(', ') || `${PAGE.actions.length} actions`);
       d.assert(`${v}: the picture is placed`, pic.isConnected && pic.getBoundingClientRect().height > 50, `${Math.round(pic.getBoundingClientRect().height)} px tall`);
+      const fills = panel.el.classList.contains('pv-layer'), r = panel.el.getBoundingClientRect();
+      d.assert(`${v}: the camera panel is ${v === 'slide' ? 'the whole screen behind the slide' : 'in the picture box'}`,
+        v === 'slide' ? fills && Math.round(r.width) === innerWidth : !fills && !!panel.el.closest('.pv-main'), `${Math.round(r.width)}x${Math.round(r.height)}`);
       if (v === 'mobile') {
         const small = [...document.querySelectorAll('.pv-mobile button, .pv-mobile .pv-src-row')].filter((b) => b.offsetParent && b.getBoundingClientRect().height < 44);
         d.assert('mobile: every button and row is 44 px tall or more', !small.length, small.map((b) => b.className || b.tagName).join(', ') || 'all');

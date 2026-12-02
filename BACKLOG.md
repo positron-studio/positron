@@ -1,5 +1,7 @@
 ## Open
 
+- **/kit/views/: the local camera video panel as the main picture, the background in full view** (2026-12-02, screenshot). Asked *"use local camera videopanel that goes to bg video in fullscreen. note that sometimes we do not want put main elements to bacground in fullscreen"*. So the page data says per page whether main fills the screen on the slide or stays in the slide's picture box. demo/kit/views/index.html, demo/shell/page-data.mjs, page-views.mjs. DONE 2026-12-02: main layer takes slide: 'box' (default, the slide's picture box) or 'fill' (the background); /kit/views/ main is the camera panel with fill, Seaside's map fill. The camera itself not run here (headless has no camera).
+
 - **Views: buttons in a group, no random wrapping** (2026-12-02, screenshot). Asked *"buttons must be in group. do not leave random wrapping to controls"*. DONE 2026-12-02: actions are one createButtonGroup; knobs one block; a row never wraps inside a group (desk: one line, scrolls if too wide; slide: breaks only between groups); fits the slide words column at 768, 1280, 1920.
 
 - **/kit/views/: icon and label not aligned vertically in START, PING** (2026-12-02, screenshot). Asked *"buttons not aligner vertically"*. demo/shell/page-views.mjs actionButtons. DONE 2026-12-02 (icon and word centres 0.0 px apart, desk, phone, slide).

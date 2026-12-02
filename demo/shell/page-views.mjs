@@ -27,6 +27,14 @@ button.pv-act > svg { flex: none; display: block; }
 .pv-layer[data-layer="ground"] { z-index: 1; pointer-events: none; }
 .pv-layer[data-layer="marks"] { z-index: 2; pointer-events: none; }
 .pv-layer[data-layer="main"] { z-index: 3; }
+/* a kit video panel as main brings its own frame: the box gives up its shape; on a slide it is the bare picture, dimmed */
+.pv .pv-main:has(> .pos-vp) { aspect-ratio: auto; height: auto; max-height: none; border: 0; background: none; overflow: visible; }
+.pv .pv-main > .pos-vp { position: relative; inset: auto; height: auto; }
+.pos-vp.pv-layer { border: 0; border-radius: 0; background: #000; }
+.pos-vp.pv-layer .pos-vp-stage { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; filter: brightness(.5); transition: filter 1.2s; }
+body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
+.pos-vp.pv-layer .pos-vp-stage > canvas, .pos-vp.pv-layer .pos-vp-stage > video { width: 100%; height: 100%; object-fit: cover; }
+.pos-vp.pv-layer .pos-vp-foot { display: none; }
 .pv { position: relative; z-index: 20; --pv-m: clamp(16px, 4vw, 48px); min-height: 100vh; min-height: 100dvh; padding: var(--pv-m); box-sizing: border-box; }
 .pv-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
 .pv-eye { text-decoration: none; }
@@ -246,17 +254,17 @@ function layerParts(page, ctx) {
   const parts = (page.layers ?? []).map((l) => {
     const node = ctx.parts?.[l.role];
     if (!node) throw new Error(`page ${page.id}: layer ${l.role} (${l.name}) has no element in ctx.parts`);
-    return { role: l.role, node };
+    return { role: l.role, node, fill: l.slide === 'fill' };
   });
   return parts.sort((a, b) => LAYER_ROLES.indexOf(a.role) - LAYER_ROLES.indexOf(b.role));
 }
 
-/** Ground and marks always fill the screen behind the view; main does too on a slide, and sits in the picture box
- * (already placed by the view) otherwise. Inserted before the view's root, back to front. */
+/** Ground and marks always fill the screen behind the view; main does too on a slide when it says slide: 'fill', and
+ * sits in the picture box (already placed by the view) otherwise. Inserted before the view's root, back to front. */
 function placeLayers(view, parts, root) {
-  for (const { role, node } of parts) {
+  for (const { role, node, fill } of parts) {
     node.dataset.layer = role;
-    const full = role !== 'main' || view === 'slide';
+    const full = role !== 'main' || (view === 'slide' && fill);
     node.classList.toggle('pv-layer', full);
     if (full) document.body.insertBefore(node, root);
   }
@@ -267,8 +275,9 @@ export function renderView(view, page, ctx) {
   document.body.dataset.view = view;
   document.title = page.words.title;
   const parts = layerParts(page, ctx);
-  const main = parts.find((p) => p.role === 'main')?.node;
-  const v = ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, main ? { ...ctx, main: view === 'slide' ? null : main } : ctx);
+  const main = parts.find((p) => p.role === 'main');
+  const boxed = main && !(view === 'slide' && main.fill) ? main.node : null;
+  const v = ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, main ? { ...ctx, main: boxed } : ctx);
   placeLayers(view, parts, v.root);
   return v;
 }
