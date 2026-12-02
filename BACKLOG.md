@@ -1,6 +1,6 @@
 ## Open
 
-- **Seaside: FILTER is only intensity; make it rhythmic, varied, a story** (2026-12-02). Asked *"filter is boring. its just intensity. make it rtyhmic, varied, like a story"*.
+- **Seaside: FILTER is only intensity; make it rhythmic, varied, a story** (2026-12-02). Asked *"filter is boring. its just intensity. make it rtyhmic, varied, like a story"*. DONE 2026-12-02 (chapters of 8 bars on the 110 BPM clock, shuffled each round: breath, chop, walk, pings, rise; the knob sets home, narrowness and swing 0.4 to 1.6; not heard).
 
 - **Seaside: the map does not fade while the pointer is on it** (2026-12-02). Asked *"do not fade map when i am hovering"*. DONE 2026-12-02 (the idle fade skips the map and its lights while the pointer is on the map).
 
