@@ -23,6 +23,9 @@ const CSS = `
 /* icon and word centred on each other, not the icon on the word's baseline */
 button.pv-act { display: inline-flex; align-items: center; gap: 10px; text-transform: uppercase; }
 button.pv-act > svg { flex: none; display: block; }
+.pv-lw { display: inline-grid; }
+.pv-lw > span { grid-area: 1 / 1; }
+.pv-lw > .pv-lw-off { visibility: hidden; }
 .pv-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; margin: 0; display: block; }
 .pv-layer[data-layer="ground"] { z-index: 1; pointer-events: none; }
 .pv-layer[data-layer="marks"] { z-index: 2; pointer-events: none; }
@@ -178,7 +181,7 @@ function actionButtons(page, ctx, { large = false } = {}) {
   const acts = page.actions ?? [];
   if (!acts.length) return { group: null, els: [], sync: () => {}, btns: [] };
   // one joined group, the kit's; no aria-pressed (the group's rule): a latch says its state with its icon
-  const g = createButtonGroup({ buttons: acts.map((a) => ({ id: a.id, label: a.label, onPress: () => ctx.act(a.id) })) });
+  const g = createButtonGroup({ buttons: acts.map((a) => ({ id: a.id, label: [a.label].flat()[0], onPress: () => ctx.act(a.id) })) });
   g.el.classList.add('pv-acts-g');
   const btns = acts.map((a) => {
     const names = Array.isArray(a.icon) ? a.icon : [a.icon || 'play', a.icon || 'play'];
@@ -186,7 +189,13 @@ function actionButtons(page, ctx, { large = false } = {}) {
     // not pos-lg: present-layout squares a large button in a group, which is for an icon alone
     b.classList.add('pv-act');
     b.dataset.action = a.id;
-    const draw = () => { const live = !!ctx.state.actions[a.id]; b.replaceChildren(icon(names[live ? 1 : 0] || names[0], { size: large ? 22 : 16 }), el('span', '', a.label)); };
+    // a label pair (['start', 'stop']) is both words in one cell, the other one invisible, so the button never resizes
+    const words = Array.isArray(a.label) ? a.label : [a.label];
+    const draw = () => {
+      const live = !!ctx.state.actions[a.id], w = el('span', 'pv-lw');
+      w.append(...words.map((t, k) => el('span', k === (live && words.length > 1 ? 1 : 0) ? '' : 'pv-lw-off', t)));
+      b.replaceChildren(icon(names[live ? 1 : 0] || names[0], { size: large ? 22 : 16 }), w);
+    };
     draw();
     return { a, b, draw };
   });

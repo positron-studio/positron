@@ -5,7 +5,7 @@
 // PAGE = {
 //   id, words: { title, sub, hint, desc },
 //   sources: [{ id, label, on }],                       things a press opens, each a switch
-//   actions: [{ id, label, kind: 'latch' | 'momentary', icon, primary }],
+//   actions: [{ id, label, kind: 'latch' | 'momentary', icon, primary }],   label and icon may be [off, on] for a latch
 //   params:  [{ id, label, type: 'abs' | 'bi' | 'enum', min, max, step, def, unit, format, options }],
 //   picks:   { solo: true },                            sources can be heard alone
 //   layers:  [{ role: 'ground' | 'marks' | 'main', name, slide: 'box' | 'fill' }],   the page's own pictures, back to front
