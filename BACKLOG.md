@@ -1,5 +1,7 @@
 ## Open
 
+- **Videoharp: other players in different, fitting hues** (2026-12-02). Asked *"have diffeet (but still fitting) hues for other users (i am white?)"*. DONE 2026-12-02 (you white, others amber, mint, lilac, rose, aqua or lime on the string glow and pluck flash; two headless players in one room: A drew itself white and B mint).
+
 - **Videoharp: the room is called videoharp** (2026-12-02). Asked *"rename room to videoharp"*. DONE 2026-12-02: default room videoharp, relay room videoharp (a ?room=x is videoharp-x); was videoballet.
 
 - **CV: which format and relay for the hardware, and test it** (2026-12-02). Asked *"what to use? create our relay? we need to test it anyhow"*. Proposed in chat: v2in's binary frames as the one format, carried by the existing Cloudflare relay (it forwards binary), a PING/PONG clock added to it, v2in's cvtest pointed at it to measure; UDP stays on v2in's own relay. Waiting for a go.
