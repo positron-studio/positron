@@ -292,6 +292,7 @@ about 100 ms. `demo/verify.mjs` grants it to `wire` and `capture` only
 tunnel like this one with no microphone permission still meets the stall;
 the page-side cures are asking for the microphone or a TURN relay, and
 neither has been chosen.
+⚠️ **A BARE LINK PREVIEW IN MESSENGER IS THE VPN TOO** (2026-12-02): its encrypted chats make the preview on the sending Mac, so with the tunnel up it fetched positron.studio through it and showed only the domain, while Facebook's Sharing Debugger showed the full card. Check the VPN before touching the share tags.
 ⚠️ **AND IT EXPLAINS WHY WebRTC PAGES PASS ON SOME DAYS AND FAIL ON OTHERS.**
 A red on any page with a peer connection is a question about the tunnel
 before it is a question about the code.
