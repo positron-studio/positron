@@ -1,6 +1,6 @@
 ## Open
 
-- **Proper social images for the ported pages** (2026-12-02). Asked *"i need proper social images for them"*: Seaside, Videoharp, /radio1965/ (and /kit/views/). In progress: frames captured to demo/resources, PAGE_CARDS for seaside, videoharp, radio1965 rewritten.
+- **Proper social images for the ported pages** (2026-12-02). Asked *"i need proper social images for them"*: Seaside, Videoharp, /radio1965/ (and /kit/views/). DONE 2026-12-02: Seaside (the map, labels off) and Videoharp (the tube) over frames of their own pictures, card and Instagram; radio1965 with its new title and line.
 
 - **Seaside: the line under the title starts Realtime underwater** (2026-12-02). Asked *"Realtime underwater ..."*. DONE 2026-12-02: Realtime underwater microphones and a shortwave radio on the coast between Seattle and Vancouver. (The hydrophones run 30 s or more behind live.)
 
