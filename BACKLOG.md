@@ -1,5 +1,7 @@
 ## Open
 
+- **Slide top bar: the arrows left of How it works, with extra gap** (2026-12-02, screenshot). Asked *"<- -> are in the left from how it works and have extea h gap"*. demo/shell/present-layout.mjs top.append order. DONE 2026-12-02 (arrows, 24 px, How it works, 12 px, full screen).
+
 - **/kit/views/: detune and pan become one param** (2026-12-02). Asked *"replace detune and pan with something else (single one)"*. pitch, -12..+12 semitones, type bi (keeps every param type on the kitchen sink). DONE 2026-12-02.
 
 - **Views: vertical gaps from the standard rhythm** (2026-12-02, screenshot: phone, sub line 8 px above the picture). Asked *"more vert gap. we standardized it, no?"*. --pos-gap 40 between blocks, injected by the parent (positron-compose); page-views.mjs gave each child its own margin. DONE 2026-12-02 (.pv a stack, gap --pos-gap; 40 px between every block, desk and phone, both pages).

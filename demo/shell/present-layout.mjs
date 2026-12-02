@@ -75,6 +75,7 @@ const CSS = `
   .prl-head h1 { margin: 0; font: 600 clamp(34px, 4.4vw, 56px)/1.15 var(--mono); letter-spacing: 0; color: var(--fg); text-wrap: balance; text-box: trim-both cap alphabetic; white-space: pre-line; }
   .prl-head p { margin: 1em 0 0; font: 400 clamp(16px, 1.5vw, 20px)/1.45 var(--sans); color: var(--dim); text-wrap: balance; }
   .prl-top { grid-area: top; justify-self: end; display: flex; gap: 12px; align-items: center; }
+  .prl-top > .prl-arrows { margin-right: 12px; }
   .prl-top button, .prl-acts button, .prl-foot > .pos-bgroup button { color: var(--fg); }
   /* buttons that stand on the page's ground are see-through with a white outline, so a picture under them shows */
   .prl-top button, .prl-acts .pos-bgroup button, .prl-foot .pos-bgroup button {
@@ -217,7 +218,9 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   for (const b of arrows.el.querySelectorAll('button')) b.classList.add('pos-lg');
   const top = el('div', 'prl-top');
   // `tools`: a page's own buttons in the top bar, left of How it works (e.g. a camera mode)
-  top.append(...tools, howGroup.el, ...(here < 0 ? [] : [arrows.el]));
+  // the deck's arrows first, set apart: moving between slides, then this slide's own buttons
+  arrows.el.classList.add('prl-arrows');
+  top.append(...(here < 0 ? [] : [arrows.el]), ...tools, howGroup.el);
 
   const mainBox = el('div', 'prl-main');
   mainBox.style.setProperty('--prl-aspect', aspect);
