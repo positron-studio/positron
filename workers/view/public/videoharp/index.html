@@ -89,8 +89,10 @@
   const DEBUG = q.get('debug') === '1';          // ?debug=1: a ring and slot number on every pointer
   const ROOM = (q.get('room') || 'videoharp').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'videoharp';
   const me = randomId(8);
-  const TINTS = [[120, 200, 255], [160, 215, 255], [100, 180, 255], [185, 225, 255], [135, 205, 250], [150, 195, 255]];
-  const tintOf = (id) => TINTS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
+  // you are white; everybody else in the room one pale hue that sits with the film's blues: amber, mint, lilac, rose, aqua, lime
+  const WHITE = [255, 255, 255];
+  const TINTS = [[255, 214, 150], [160, 240, 210], [205, 180, 255], [255, 175, 200], [140, 225, 255], [210, 245, 160]];
+  const tintOf = (id) => (id === me ? WHITE : TINTS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length]);
 
   // ── the patch ──
   const S = 'web', RELAY = 'cf-relay:room', ERICA = `${S}:erica`;
@@ -802,6 +804,7 @@
   const pic = new OffscreenCanvas(TW * 2, TH * 2), pctx = pic.getContext('2d');
   pctx.scale(2, 2);
   const SEG = 48, glow = Array.from({ length: STRINGS }, () => new Float32Array(SEG));
+  const glowT = Array.from({ length: STRINGS }, () => new Array(SEG).fill(WHITE));   // whose finger lit each part last
   let glowAt = 0;
   const flash = Array.from({ length: STRINGS }, () => ({ at: -1e9, tint: [230, 240, 255] }));
   function draw() {
@@ -843,7 +846,7 @@
     glowAt = now;
     tctx.globalAlpha = lineA;
     for (let s = 0; s < NS; s++) {
-      const gs = glow[s], sx = strX(s);
+      const gs = glow[s], gt = glowT[s], sx = strX(s);
       for (let i = 0; i < SEG; i++) gs[i] *= fade;
       for (const p of pointers.values()) {
         if (!p.on) continue;
@@ -851,7 +854,8 @@
         if (near < 0.02) continue;
         for (let i = 0; i < SEG; i++) {
           const yy = (y0 + (y1 - y0) * (i + 0.5) / SEG) / TH;
-          gs[i] = Math.max(gs[i], near * Math.exp(-(((yy - p.y) * TH / 60) ** 2)));
+          const v = near * Math.exp(-(((yy - p.y) * TH / 60) ** 2));
+          if (v > gs[i]) { gs[i] = v; gt[i] = p.tint; }
         }
       }
       const x = sx * TW, k = Math.max(0, 1 - (now - flash[s].at) / 900);
@@ -861,11 +865,12 @@
       for (let i = 0; i <= N; i++) { const y = y0 + (y1 - y0) * i / N; (i ? path.lineTo : path.moveTo).call(path, x + wob(y) - wd(y) / 2, y); }
       for (let i = N; i >= 0; i--) { const y = y0 + (y1 - y0) * i / N; path.lineTo(x + wob(y) + wd(y) / 2, y); }
       path.closePath();
-      // semitransparent white; touched, the part near the finger goes full white
+      // semitransparent white; touched, the part near the finger goes full white, or the other player's hue
       const line = tctx.createLinearGradient(0, y0, 0, y1);
       for (let i = 0; i < SEG; i++) {
         const g = gs[i], a = Math.min(1, 0.4 + 0.45 * k);
-        line.addColorStop((i + 0.5) / SEG, `rgb(255 255 255 / ${a + (1 - a) * g})`);
+        const [r, gg, b] = gt[i].map((c) => Math.round(255 + (c - 255) * g));
+        line.addColorStop((i + 0.5) / SEG, `rgb(${r} ${gg} ${b} / ${a + (1 - a) * g})`);
       }
       tctx.lineCap = 'round'; tctx.lineJoin = 'round';
       tctx.strokeStyle = line;
@@ -1003,6 +1008,8 @@
     me, running: () => st.running, pointer: () => Array.from({ length: SLOTS }, (_, h) => { const p = pointer(`${me}${h}`); return { x: p.x, y: p.y, v: p.v, on: p.on }; }),
     // 1981's CV: messages sent, the socket open, and what came back over the relay (round trip, voices sounding)
     cv: () => ({ sent: rack.sent, open: rack.open, gatesUp: cvNow.gate.filter((g) => g > 2.5).length, ...(erica?.stats() ?? {}) }),
+    // each player's hue as this page draws it: you white, the others from TINTS
+    tints: () => [...pointers].filter(([, p]) => p.on).map(([id, p]) => ({ who: id.startsWith(me) ? 'me' : 'other', tint: p.tint.join(' ') })),
     people: () => pointers.size, plucks: () => takes.length, record: () => record(), stopRecording: () => stopRecording(),
     flashes: () => flash.map((f) => f.at), move: (x, y, on, h = 0) => move(`${me}${h}`, x, y, on, performance.now()) };
   d.ready();
