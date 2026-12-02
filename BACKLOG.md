@@ -1,5 +1,7 @@
 ## Open
 
+- **Videoharp 1981: noisy, clippy; measure** (2026-12-02). Asked *"1981 is noisy/clippy measure"*. DONE 2026-12-02: measured with a test hook (synthTest) at 1, 4, 9, 15 voices: clean until 15 voices fully gathered, peak 1.30 and 80 to 100 clipped samples a window. Fixed: drive to 6x (was 9x) with the curve oversampled 4x against folded noise, Q to 12 (was 18), a 2 ms limiter last, master 0.5 for its make-up gain. After: peak at most 0.86, 0 clipped, one voice -21.1 dB as before.
+
 - **Videoharp 1981: other chords, suited to its aesthetic** (2026-12-02). Asked *"another chords for 1981, more sutable to astetic?"*. DONE 2026-12-02: 1981 plays Am9 Fmaj7 Cmaj7 Em7, 16 s a chord on the shared clock, the nine strings re-voiced to each chord from E3; 1971 keeps the film. Not heard.
 
 - **Seaside: measure the hydrophones' sides myself** (2026-12-02). Asked *"just do it"* after the console instructions. One headless listen, all seven at once, about 15 s, then stop. DONE 2026-12-02: Port Townsend L -26.7 R -60.0, Beach Camp L -23.0 R -80.0, Orcasound Lab L -16.1 R -54.3 (stereo, left only); Andrews Bay L -38.8 R -33.0; Bush Point -17.0, North San Juan Channel -50.0, Point Robinson -56.4 mono. The mono sum deployed at 4162de21 centres the three. Quiet ones lifted by the leveller up to 6x.

@@ -60,10 +60,14 @@ export function createSynth1981(ctx, out) {
   const verb = hall(ctx), verbIn = ctx.createGain(), verbOut = ctx.createGain();
   verbIn.gain.value = 0.4; verbOut.gain.value = 0.3;
   post.connect(verbIn); wet.connect(verbIn); verbIn.connect(verb).connect(verbOut);
-  const master = ctx.createGain(); master.gain.value = 0.7;
+  const master = ctx.createGain(); master.gain.value = 0.5;   // 0.7 before the limiter, whose make-up gain adds about 3 dB
   post.connect(master); ens.connect(master); wet.connect(master); verbOut.connect(master);
+  // a fast limiter last: fifteen gathered voices peaked at 1.30 and clipped (measured 2026-12-02, "noisy/clippy")
+  const lim = ctx.createDynamicsCompressor();
+  lim.threshold.value = -6; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.15;
+  master.connect(lim);
   const meter = ctx.createAnalyser(); meter.fftSize = 1024;
-  master.connect(out); master.connect(meter);
+  lim.connect(out); lim.connect(meter);
   const mbuf = new Float32Array(meter.fftSize);
 
   const voices = [];
@@ -80,7 +84,8 @@ export function createSynth1981(ctx, out) {
     lfo.frequency.value = 0.07 + 0.16 * ((i * 0.618) % 1); la.gain.value = 0.2; lb.gain.value = -0.2;
     lfo.connect(la).connect(ga.gain); lfo.connect(lb).connect(gb.gain); lfo.start();
     // gathering drives each voice into saturation before its filter, as the VCF's drive input does
-    const drv = ctx.createGain(), sh = ctx.createWaveShaper(); drv.gain.value = 1.5; sh.curve = SHAPE;
+    // the curve at 4x the rate: driven saws fold their overtones back as noise otherwise
+    const drv = ctx.createGain(), sh = ctx.createWaveShaper(); drv.gain.value = 1.5; sh.curve = SHAPE; sh.oversample = '4x';
     // two low-passes in series: 24 dB an octave, the ladder's slope; the resonance on the first
     const lp = ctx.createBiquadFilter(), lp2 = ctx.createBiquadFilter(); lp.type = lp2.type = 'lowpass'; lp.frequency.value = lp2.frequency.value = 600; lp2.Q.value = 0.5;
     const env = ctx.createGain(); env.gain.value = 0;
@@ -114,8 +119,8 @@ export function createSynth1981(ctx, out) {
       if (slow && v.on) {
         const f = 120 * (5000 / 120) ** h;                                  // height: 120 Hz to 5 kHz
         v.lp.frequency.setTargetAtTime(f, at, 0.04); v.lp2.frequency.setTargetAtTime(f * 1.5, at, 0.04);
-        v.lp.Q.setTargetAtTime(1 + 17 * g, at, 0.06);                       // gathering: resonance, towards ringing
-        v.drv.gain.setTargetAtTime(1.5 + 7.5 * g, at, 0.06);                // and drive, towards growl
+        v.lp.Q.setTargetAtTime(1 + 11 * g, at, 0.06);                       // gathering: resonance, towards ringing (Q 12)
+        v.drv.gain.setTargetAtTime(1.5 + 4.5 * g, at, 0.06);                // and drive, towards growl (6x)
         v.ga.gain.setTargetAtTime(0.1 + 0.3 * h, at, 0.04); v.gb.gain.setTargetAtTime(0.4 - 0.3 * h, at, 0.04);   // height leans the sweep
       }
     }
@@ -135,6 +140,8 @@ export function createSynth1981(ctx, out) {
     },
     allOff() { const t = ctx.currentTime; for (const v of voices) if (v?.on) { v.env.gain.cancelScheduledValues(t); v.env.gain.setTargetAtTime(0, t, 0.3); v.on = false; } },
     level() { meter.getFloatTimeDomainData(mbuf); let e = 0; for (const x of mbuf) e += x * x; return Math.sqrt(e / mbuf.length); },
+    /** The output's peak and how many samples of the last window reached full scale, for a check. */
+    peak() { meter.getFloatTimeDomainData(mbuf); let p = 0, clip = 0; for (const x of mbuf) { const a = Math.abs(x); if (a > p) p = a; if (a >= 0.99) clip++; } return { peak: +p.toFixed(3), clip }; },
     /** The round trip to Cloudflare and back, ms: the newest and the median of the last 200 messages. */
     stats() { const s = [...rts].sort((a, b) => a - b); return { rows, late, rtMs: Math.round(lastRt), rtMedianMs: s.length ? Math.round(s[s.length >> 1]) : null, voices: voices.filter((v) => v?.on).length }; },
     close() { try { master.disconnect(); } catch { /* gone */ } },
