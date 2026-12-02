@@ -1,5 +1,7 @@
 ## Open
 
+- **Videoharp card: the text in three rows** (2026-12-02, screenshot). Asked *"wrap to 3 row"*. Bringing back Erkki / Kurenniemi's legendary / synth DIMI-O.
+
 - **Seaside: the spectrogram a little dimmer** (2026-12-02). Asked *"dim specre a liiitle"*. DONE 2026-12-02: brightness 0.5 to 0.42.
 
 - **Seaside: no filter knob; the filter follows the granulator** (2026-12-02). Asked *"should filter lfo shomehow? in sync woth gran?"*, *"do we need filter control?"*, *"yep"*. DONE 2026-12-02: the knob gone, always on at depth 45; chapters in whole bars; on each chord it opens 0.6 oct and settles, in the rest it dips 0.6 oct; drifts alone with the granulator off; the patch links web:granulator to web:filter. Not heard.
