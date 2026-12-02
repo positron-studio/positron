@@ -45,6 +45,7 @@ Rule, number, short why. The stories are in `HANDOFF.md` and `lessons/`.
 
 ## Deploying while agents write
 
+- **A deploy chain stops on the first failure** (`set -e`, and check the deploy printed CONFIRMED before committing public/): `node build.mjs | grep` hides the build's exit code, and on 2026-12-02 a failed build's half-written public/ was committed and fast-forwarded into main while the deploy itself refused. Repaired with a revert; the site was never touched.
 - **Deploy from a clean worktree**: `git worktree add --detach <scratch>/deploy-wt HEAD` once, then each time `git -C <scratch>/deploy-wt reset --hard $(git rev-parse HEAD)`, build and deploy there. `reset --hard`, not `checkout`. After an interrupted deploy, `git worktree prune` first. (sessions 53, 77; positron-streaming has the rest)
 - **A worktree has no cached Cloudflare account**: wrangler answers `More than one account available` and `deploy.mjs` prints only a log path. Name it: `CLOUDFLARE_ACCOUNT_ID=dc1ee8d72a1fb7da857c46479a8503b8` (the personal account, as `workers/view/.wrangler/cache/wrangler-account.json` holds it). (2026-11-29)
 - **The worktree's build output does not come back**: commit `public/` there and fast-forward, or `workers/view/public` here goes stale. (session 54)
