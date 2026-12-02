@@ -35,25 +35,32 @@ button.pv-act > svg { flex: none; display: block; }
 body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pos-vp.pv-layer .pos-vp-stage > canvas, .pos-vp.pv-layer .pos-vp-stage > video { width: 100%; height: 100%; object-fit: cover; }
 .pos-vp.pv-layer .pos-vp-foot { display: none; }
-.pv { position: relative; z-index: 20; --pv-m: clamp(16px, 4vw, 48px); min-height: 100vh; min-height: 100dvh; padding: var(--pv-m); box-sizing: border-box; }
-.pv-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
+/* the desk and the phone are a stack: --pos-gap between blocks, set here and on no block (positron-compose) */
+.pv { position: relative; z-index: 20; --pv-m: clamp(16px, 4vw, 48px); min-height: 100vh; min-height: 100dvh; padding: var(--pv-m); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: var(--pos-gap); }
+.pv > * { margin-top: 0; margin-bottom: 0; }
+/* inside a block, one tight gap: the title and its lines, the control rows, a heading and its list */
+.pv-words { display: flex; flex-direction: column; gap: 10px; }
+.pv-ctls { display: flex; flex-direction: column; gap: 20px; }
+.pv-srcs { display: flex; flex-direction: column; gap: 10px; }
+.pv-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pv-eye { text-decoration: none; }
-.pv-h1 { font: 600 clamp(28px, 5vw, 48px)/1.1 var(--mono); margin: 0 0 10px; text-wrap: balance; }
-.pv-sub { font: 400 17px/1.5 var(--sans); color: var(--dim); margin: 0 0 8px; max-width: 60ch; text-wrap: balance; }
-.pv-hint { font: 400 13px/1.5 var(--sans); color: var(--dim2); margin: 0 0 24px; }
+.pv-h1 { font: 600 clamp(28px, 5vw, 48px)/1.1 var(--mono); margin: 0; text-wrap: balance; }
+.pv-sub { font: 400 17px/1.5 var(--sans); color: var(--dim); margin: 0; max-width: 60ch; text-wrap: balance; }
+.pv-hint { font: 400 13px/1.5 var(--sans); color: var(--dim2); margin: 0; }
 .prl .prl-head p.pv-hint { margin: 1em 0 1.4em; color: var(--dim); font-size: .85em; }
 .pv-main { width: 100%; aspect-ratio: 16 / 9; max-height: 60vh; position: relative; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: var(--card); }
 .pv-main > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* a kit drawing (synth-view.mjs, the scope's wave) takes the whole picture box rather than its own --sv-h */
 .pv-main > .pos-sv .pos-sv-c, .prl-main > .pos-sv .pos-sv-c { height: 100%; }
 .prl-main > .pos-sv { height: 100%; }
-.pv-row { display: flex; align-items: center; gap: 16px; margin: 28px 0; overflow-x: auto; min-width: 0; }
-.pv-sec { font: 600 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 28px 0 10px; }
+.pv-row { display: flex; align-items: center; gap: 16px; margin: 0; overflow-x: auto; min-width: 0; }
+.pv-sec { font: 600 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin: 0; }
 .pv-src { display: flex; flex-direction: column; gap: 1px; max-width: 520px; background: var(--line); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 .pv-src-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px 0 12px; background: var(--card); }
 .pv-src-row label { flex: 1; display: flex; align-items: center; gap: 10px; font: 400 14px/1.3 var(--mono); cursor: pointer; min-height: 44px; }
 .pv-src-row input { width: 18px; height: 18px; accent-color: var(--hi); margin: 0; }
-.pv-how { margin-top: 28px; }
+.pv-how > summary { padding-top: 0; }
 .pv-how > summary { font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); cursor: pointer; padding: 14px 0; list-style: none; }
 .pv-how > summary::-webkit-details-marker { display: none; }
 .pv-how p { font: 400 15px/1.55 var(--sans); color: var(--dim); max-width: 62ch; }
@@ -61,7 +68,7 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-mobile { --pv-ctl: 48px; }
 .pv-mobile .pv-src-row, .pv-mobile .pv-src-row label { min-height: var(--pv-ctl); }
 .pv-mobile .pv-main { aspect-ratio: auto; height: 45svh; max-height: none; }
-.pv-mobile .pv-params { display: flex; flex-direction: column; gap: 18px; margin: 20px 0; }
+.pv-mobile .pv-params { display: flex; flex-direction: column; gap: 18px; margin: 0; }
 .pv-sl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
 .pv-sl-name { font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
 .pv-sl-val { font: 500 15px/1 var(--mono); font-variant-numeric: tabular-nums; }
@@ -69,9 +76,9 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-mobile .pv-params .sld-l, .pv-mobile .pv-params .sld-v { display: none; }
 .pv-mobile .pv-params .sld-lane { flex: 1; width: auto; height: var(--pv-ctl); }
 .pv-mobile .pv-params .sld-knob { height: var(--pv-ctl); }
-.pv-mobile .pv-primary { width: 100%; height: var(--pv-ctl); margin-top: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; font: 600 15px/1 var(--mono); }
+.pv-mobile .pv-primary { width: 100%; height: var(--pv-ctl); display: flex; align-items: center; justify-content: center; gap: 10px; font: 600 15px/1 var(--mono); }
 .pv-mobile .pv-src { max-width: none; }
-.pv-mobile .pv-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pv-mobile .pv-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 /* one height for every button and segment on a phone, --pv-ctl */
 .pv.pv-mobile .pv-acts button.pv-act, .pv.pv-mobile .pv-acts .pv-acts-g, .pv.pv-mobile .pos-choice .step, .pv.pv-mobile .pos-choice button { height: var(--pv-ctl); font-size: 15px; }
 .pv-mobile button { min-height: var(--pv-ctl); }
@@ -87,7 +94,6 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-row { flex-wrap: nowrap; align-items: center; }
 .pv-row > * { flex: none; }
 .pv-knobs { display: flex; align-items: flex-end; gap: 16px; }
-.pv-row.pv-choices { margin-top: 0; }
 .prl .pv-rows .pv-row { margin: 0 0 20px; }
 /* the slide's words column is narrow: a row breaks between whole groups (the buttons, the knobs), never inside one */
 .prl .pv-rows .pv-row { flex-wrap: wrap; row-gap: 20px; overflow: visible; }
@@ -218,15 +224,29 @@ function controlRows(acts, params) {
   return out;
 }
 
+/** The title and its lines, one block; the hint is about clicks, so a phone drops it. */
+function words(page, hint) {
+  const w = el('div', 'pv-words');
+  w.append(el('h1', 'pv-h1', page.words.title), ...(page.words.sub ? [el('p', 'pv-sub', page.words.sub)] : []),
+    ...(hint && page.words.hint ? [el('p', 'pv-hint', page.words.hint)] : []));
+  return w;
+}
+
+/** The sources heading and its list, one block. */
+function sources(src) {
+  const b = el('div', 'pv-srcs');
+  b.append(el('div', 'pv-sec', 'sources'), src.el);
+  return b;
+}
+
 function renderDesktop(page, ctx) {
   const root = el('div', 'pv pv-desktop');
   const main = el('div', 'pv-main'); if (ctx.main) main.append(ctx.main);
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx);
   const rows = controlRows(acts, params);
   const src = sourceList(page, ctx);
-  root.append(header(ctx, true), el('h1', 'pv-h1', page.words.title), ...(page.words.sub ? [el('p', 'pv-sub', page.words.sub)] : []),
-    ...(page.words.hint ? [el('p', 'pv-hint', page.words.hint)] : []), main, ...rows,
-    ...(src ? [el('div', 'pv-sec', 'sources'), src.el] : []), howFold(page, ctx));
+  const ctls = el('div', 'pv-ctls'); ctls.append(...rows);
+  root.append(header(ctx, true), words(page, true), main, ...(rows.length ? [ctls] : []), ...(src ? [sources(src)] : []), howFold(page, ctx));
   document.body.append(root);
   const how = root.querySelector('[data-how]');
   return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: () => {}, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
@@ -254,10 +274,11 @@ function renderMobile(page, ctx) {
   const params = paramControls(page, ctx, 'slider');
   const box = el('div', 'pv-params'); box.append(...params.els);
   const src = sourceList(page, ctx);
-  root.append(header(ctx, false), el('h1', 'pv-h1', page.words.title), ...(page.words.sub ? [el('p', 'pv-sub', page.words.sub)] : []),
-    main, ...(primary ? [primary.b] : []), ...(others.length ? [Object.assign(el('div', 'pv-acts'), {}), ] : []), box,
-    ...(src ? [el('div', 'pv-sec', 'sources'), src.el] : []), howFold(page, ctx));
-  if (others.length) root.querySelector('.pv-acts').append(acts.group);
+  const ctls = el('div', 'pv-ctls');
+  if (primary) ctls.append(primary.b);
+  if (others.length) { const a = el('div', 'pv-acts'); a.append(acts.group); ctls.append(a); }
+  if (params.els.length) ctls.append(box);
+  root.append(header(ctx, false), words(page, false), main, ...(ctls.children.length ? [ctls] : []), ...(src ? [sources(src)] : []), howFold(page, ctx));
   document.body.append(root);
   const how = root.querySelector('[data-how]');
   return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: () => {}, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
