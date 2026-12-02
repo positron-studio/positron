@@ -648,7 +648,6 @@
   function screenOn(on) {
     scr.on = on; scr.last = -1;
     // under the controls (the slide's left column), the tube staying where it is
-    state.actions.window = on; view?.sync();
     if (on) { (document.querySelector('.prl-acts, .pv-ctls') || tube).after(shot); rack.board?.send({ type: 'screen.start', node: 'rack' }); if (!rack.board) d.log('Rack screen: pick 1981 first, the frames come over Rack\'s board'); }
     else { shot.remove(); rack.board?.send({ type: 'screen.stop', node: 'rack' }); }
   }
@@ -715,6 +714,7 @@
     const land = TW > TH, pm = document.querySelector('.prl-main');
     pm?.style.setProperty('--prl-aspect', land ? '4 / 3' : '3 / 4'); pm?.classList.toggle('dn-port', !land);
     if (document.body.dataset.view === 'slide') sizeTube(land); else Object.assign(tube.style, { width: '', aspectRatio: '' });
+    tube.closest('.pv-main')?.style.setProperty('--pv-ar', land ? 4 / 3 : 3 / 4);
   }
   // portrait takes the slide's height (as tall as the window allows), landscape the layout's 4:3 box
   function sizeTube(land) {
@@ -992,26 +992,25 @@
     },
     actions: [
       { id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true },
-      { id: 'window', label: ['rack window', 'hide window'], kind: 'latch', icon: 'eye', needs: { engine: '1981' } },
     ],
     params: [
       { id: 'engine', label: 'engine', type: 'enum', options: ['1971', '1981'], def: '1971' },
-      { id: 'screen', label: 'screen', type: 'enum', options: ['landscape', 'portrait'], def: 'landscape' },
+      { id: 'screen', label: 'orientation', type: 'enum', options: ['landscape', 'portrait'], def: 'landscape' },
     ],
     layers: [{ role: 'main', name: 'tube', slide: 'box', aspect: '4 / 3' }],
     gain: 0.45,
   });
-  const state = { params: { engine: '1971', screen: 'landscape' }, sources: {}, actions: { start: false, window: false } };
+  const state = { params: { engine: '1971', screen: 'landscape' }, sources: {}, actions: { start: false } };
   const SETTERS = {
     // the engine as a year: 1971 the organ in this browser, 1981 VCV Rack on the studio Mac; Rack's window only with 1981
-    engine: (v) => { if (v !== '1981' && scr.on) screenOn(false); return v === '1981' ? rackOn() : rackOff(); },
+    engine: (v) => (v === '1981' ? rackOn() : rackOff()),
     screen: (v) => turn(v === 'landscape'),
   };
   let view = null;
   const viewCtx = () => ({
     state, patch: pb.el, chooser, parts: { main: tube }, onHow: (open) => { if (open) pb.refresh(); },
     set(id, v) { state.params[id] = v; view?.sync(); return SETTERS[id]?.(v); },
-    act(id) { if (id === 'start') return st.running ? stop() : start(); if (id === 'window') screenOn(!scr.on); },
+    act(id) { if (id === 'start') return st.running ? stop() : start(); },
     pick() {},
   });
   function show(v) {
@@ -1025,7 +1024,6 @@
       a.style.cssText = 'color:inherit;text-decoration:underline;text-underline-offset:.18em';
       subP.replaceChildren('From ', a, ' to the banks of Daugava.');
     }
-    if (scr.on) (document.querySelector('.prl-acts, .pv-ctls') || tube).after(shot);
   }
   const chooser = createViewChooser((v) => show(v));
   show(chooser.view());

@@ -1,5 +1,9 @@
 ## Open
 
+- **Videoharp: Erica modules in the browser?** (2026-12-02). Asked *"erica odules in browser?"*. Answered: not as they are (Cardinal has no Erica modules); the Web Audio rebuild of cv-erica-massive in plans/plan-seaside-videoballet.md section 2.1 is the route. Asked whether to build it; not answered yet.
+
+- **Videoharp: no rack window; screen reads orientation and does not work; the frame the tube's shape** (2026-12-02, screenshot: a 4:3 tube in a 16:9 box). Asked *"no rack window. screen: orientation. (does no work btw). ... frame should have same aspect ratio"*. DONE 2026-12-02 (the turn hit endless recursion: a choice set by a redraw fired its own onPick; fixed in page-views. Box 4:3 / 3:4 on desk and phone; Rack window gone).
+
 - **Seaside: the granulator crazier still** (2026-12-02). Asked *"more grrazier granul"* after the beatmaker shipped. DONE 2026-12-02 (from 45 %, beat repeats in 32nds, reversed snare, chord chops hard L/R, hat rolls doubled; not heard here).
 
 - **Videoharp: port the presented version onto page data and the views** (2026-12-02). Asked *"port my latest videoharp (the one i presented)"*. DONE 2026-12-02 (actions start, rack window needs engine 1981; params engine, screen; main tube 4:3 in the box; gain 0.45 on the slide). The harness cannot run it: WebGL, and the manifest row has no gl: true; looked at with the GPU on.
