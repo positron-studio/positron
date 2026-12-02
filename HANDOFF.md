@@ -1,3 +1,37 @@
+# Handoff, 2026-12-02, session 105: one Kiwi relay, Morse, lighthouses, and page data drawn as three views
+
+Last deploy BUILD 7cc25fbd-210208-a756, confirmed. Everything committed on main, 101 commits ahead of origin (not
+pushed: `gh auth switch --user kristjanjansen`, CLAUDE.md). No headless Chrome left. Deploys from
+<scratchpad>/deploy-wt with CLOUDFLARE_ACCOUNT_ID=dc1ee8d72a1fb7da857c46479a8503b8; commit the worktree's public/ and
+fast forward main after each.
+
+- **One KiwiSDR relay: the site's `/kiwi/` route** (`workers/view/src/kiwi.mjs`, raw TCP). It takes a kiwisdr.com proxy
+  receiver by number or name, a host:port listed in `demo/radio/world/sources.json`, and `/kiwi/mic?u=` for the listed
+  http microphones, and follows one 307 to another kiwisdr.com address. `positron-kiwi` (kiwi.positron.studio) is
+  DELETED from Cloudflare on the owner's yes: its `fetch()` passed 0 frames, so /radio/world/ had been silent.
+  `workers/kiwi/RETIRED.md`. /radio/world/ now plays through it (79 and 102 frames measured; Pallas silent).
+- **Seaside is at https://positron.studio/seaside/, Videoballet renamed Videoharp at /videoharp/** (manifest rows at the
+  top level, cards under Latest; 301 from /radio/seaside/ and /video/videoballet/). Videoharp's relay room stays
+  `videoballet`.
+- **Seaside's radio:** West Seattle dropped (its signals went off air by evening); Lynnwood only. Morse decoded in the
+  page (`demo/seaside/morse.mjs`, test 24/24): the beacon 381.9 kHz reads `AW`, 10 wpm, shown in a yellow line under
+  the hint. Alaska tried and refused: Fairbanks (`northernfrontier`) hears only CUN 257; not taken.
+- **Lighthouses on the map:** 18 named light stations from OpenStreetMap blinking in their charted patterns
+  (`demo/resources/build-salish-lights.mjs`), land filled from Natural Earth (`build-salish-land.mjs`) and cut out of
+  the glow, so the lights light only the sea. The Puget Sound lights have no pattern in OSM and are missing.
+- **Views (plans/plan-page-views.md):** one page data drawn as desk, slide or phone, nothing in the URL. A phone always
+  gets mobile; otherwise the full screen button at the right of the header toggles regular and full (the slide),
+  remembered site wide in localStorage `positron-full`. iPad portrait is a desk. Modules: `demo/shell/page-data.mjs`,
+  `view.mjs`, `page-views.mjs`, `json-tree.mjs` (a kit part). `createPresentLayout`/`createPresentKeys` gained
+  `destroy()`. Control heights: 56 px on the slide and the phone, 44 on the desk.
+  - Kitchen sink: https://positron.studio/kit/views/ (23/23, `{ } data` shows the JSON tree).
+  - Ported: /seaside/ (8/8) and /present/hydro/ (the same file with its name, map path and title "Experiment #1").
+  - Next: /remote/dance/ and /videoharp/ (owner picks the default room); phone map labels run off the right edge;
+    Seaside's dead knobs and toggles; the other /present/ copies.
+- **Phone layout fixes along the way:** Seaside's phone media rule sat above the plain rule and had never applied; the
+  knob row was 81 px too wide.
+- **Open questions in BACKLOG:** more underwater mics for /radio/world/ (not searched); the dance room choice.
+
 # Handoff, 2026-12-01, session 104: the roundtable deck, then Seaside and Videoballet as pages of their own
 
 Last deploy BUILD 61969c12-171314-b0e9. Everything committed on main, 70-odd commits ahead of origin (not pushed:

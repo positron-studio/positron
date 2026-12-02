@@ -1,16 +1,8 @@
 ## Open
 
-- **Views: build it, kitchen sink first** (2026-12-01). Answered *"The one i presented stays. Fullcreen button on right side oh header toggles slide mode. No remembering just remeber being in full /regular mode. Do it. Kitchen sink test page first"*. Read as: /present/hydro/ and /remote/dance/ keep answering; slide mode is a full screen button at the right of the header; only full or regular is remembered (no per-tab view); a kitchen sink page (every param type, sources, actions) in desktop, slide and mobile before Seaside moves. plans/plan-page-views.md. Also *"Have a debug json tree (do you have viewer for it) in kitchen page"*: the page data as a JSON tree on the kitchen sink. KITCHEN SINK DONE 2026-12-01: /kit/views/ (page-data.mjs, view.mjs, page-views.mjs, json-tree.mjs). NEXT: Seaside onto it. Then *"Porst some real pages"*: Seaside (and /present/hydro/ with it) first, then /remote/dance/ and /videoharp/.
+- **Views: build it, kitchen sink first** (2026-12-01). Answered *"The one i presented stays. Fullcreen button on right side oh header toggles slide mode. No remembering just remeber being in full /regular mode. Do it. Kitchen sink test page first"*. Read as: /present/hydro/ and /remote/dance/ keep answering; slide mode is a full screen button at the right of the header; only full or regular is remembered (no per-tab view); a kitchen sink page (every param type, sources, actions) in desktop, slide and mobile before Seaside moves. plans/plan-page-views.md. Also *"Have a debug json tree (do you have viewer for it) in kitchen page"*: the page data as a JSON tree on the kitchen sink. KITCHEN SINK DONE 2026-12-01: /kit/views/ (page-data.mjs, view.mjs, page-views.mjs, json-tree.mjs). NEXT: Seaside onto it. Then *"Porst some real pages"*: Seaside (and /present/hydro/ with it) first, then /remote/dance/ and /videoharp/. SEASIDE AND /present/hydro/ DONE 2026-12-01 (BUILD 7cc25fbd-210208-a756). OPEN: /remote/dance/ and /videoharp/ (the owner picks the default room, dance or videoballet); phone map labels run off the right edge; Seaside still builds 5 knobs and 2 toggles never shown; the other /present/ copies.
 
-- **One page data, three views: desktop, slide, mobile** (2026-12-01). Asked *"maybe we just have desktop view, a slide view and a mobile view, and all of them can have different control types and layouts, but they have some kind of page data which they can render differently. And also, how could we not expose it in the URL? ... There maybe should be just one mobile layout optimized to this page data structure, which is common on all."* A concept, answered in chat; a plan in plans/ if the owner wants it. The phone knob sizing waits on it.
-
-
-
-
-- **Seaside: where is the Morse; go to Alaska?** (2026-12-01). Asked *"where is the morse? go to alaksa?"*. The decoded text was drawn on the map, which hides while playing: now a line under the hint. West Seattle's data 4161 and carrier 10609.1 measured as noise at 19:00Z (signals found that morning on Lynnwood, gone); West Seattle hears WWV 10 MHz only. Alaska: its NDBs still key Morse; asked the owner whether to add an Alaska receiver.
-- **/radio/world/: more underwater mics?** (2026-12-01). Asked *"no more underwaer mics in world?"*. demo/radio/world/sources.json `orcas` and the Locus hydrophones; look for other open hydrophone streams.
-
-- **Seaside: decode the Morse** (2026-12-01). Asked *"can morse be decoded?"*. /seaside/ plays Lynnwood 381.9 kHz (an aviation beacon keying its name) and 9334.7 kHz (Morse bursts) as USB 1 kHz tones (`demo/seaside/kiwi.mjs`, the same in /present/hydro/). Answered in chat. Then *"decode in bg"*: a background agent builds it (2026-12-01).
+- **/radio/world/: more underwater mics?** (2026-12-01). Asked *"no more underwaer mics in world?"*. demo/radio/world/sources.json `orcas` and the Locus hydrophones; look for other open hydrophone streams. Point Robinson added 2026-12-01 (7 Orcasound); the search for other open hydrophone streams not done.
 
 - **/remote/dance/: the afternoon of 2026-12-01** (uncommitted, in dev). Asked in turn: *"sound stopping on fast movements"* (one voice per string, damped on repluck; debug logging and sound recording), *"whute hilights, semtransparent strings. bit thicker"*, *"i want lineup"* (4:3 landscape tube, tracking in the picture frame), *"can you keep that aspec ration?"* (object-fit contain), *"orientation flip buttn ... more padding top and bottom ... spread lines ... on portaint lose 1 line ... sliting up down on signle string should sweep sound"*. Then *"rack sound is super borign"* (per-string gate length, bend, brightness ch7 and lowness ch8 to Rack; rig/m1/vcv/make-erica.mjs uses them) and *"audoharp on portrait, filter on landscape? ... fix rack too"* (the hum bar every 4 s on the wall clock). All done in demo/remote/dance/index.html; deploy when the owner is happy.
 
@@ -1082,7 +1074,6 @@
 
 - ~~**Fix the code review issues in parallel**~~ (2026-10-14, DONE in code: 1baa67d8, 9265e3a7, a4105307, 5009ecd3, 9f77dead, fcdbb6c7; the workers are NOT deployed, waiting on the owner's go and three secrets). Asked: *"fix the review issues in parallel"*. From `plans/plan-code-review-2026-10-14.md` phases 0 to 4: kit bugs, harness, workers, untracking and deletions. Phase 5 (consolidation) and the `@layer` half of phase 6 are not in this pass. Nothing pushed while the public repo question is open.
 
-
 - ~~**Front page: contact info into the header, footer removed**~~ (2026-10-14, DONE: footer gone, BUILD 925a6189). Asked: *"Try to get contact info to frontpage header. Rm footer"*. `demo/index.html`: Email and Instagram links between the wordmark and Feedback; on a phone they take their own line under the wordmark.
 
 - ~~**Front page contacts: left of Feedback, buttons like it, try with and without labels**~~ (2026-10-14, DONE: icons only, chosen *"do icons only for contact, rm labels"*). Asked: *"Put contacts left from feedback, similar buttons. Try with labels and without"*. Supersedes the icons under the hero (deployed as BUILD 925a6189).
@@ -1734,7 +1725,6 @@
 
 - ~~**A scheduled cleanup of Stream recordings** (2026-10-08). Asked: *"yes to both"*, to a scheduled sweep after storage reached 75 per cent (764 of 1000 minutes; 158 test pattern recordings deleted by hand on 2026-10-07). A cron that deletes `positron-demo` and `positron-cam` recordings older than a day, never one in state `live-inprogress`.~~ DONE 2026-10-08, `workers/sweep` (`positron-sweep`, cron `41 * * * *`, `POST /sweep` with `SWEEP_TOKEN` from `.env`, `?dry=1` lists only). First run deleted 8 `positron-cam` recordings, 14.97 min; storage 2.46 of 1000
 
-
 - ~~**WebSockets on the new Containers runtime, then port `workers/pub` to it if they work** (2026-10-07). Asked: *"do it. and port if all ok"*, after `research/cf-containers-next-2026-10-07.md`. Step 1 in `rig/containers-next/`. Step 2 a NEW class beside `Pub` in the SAME worker `positron-pub`, because the stream keys and TURN token are wrangler secrets that cannot be read back, and the scheduling policy cannot change on an existing container application. Old class left in place for rollback. Background agent, reports, does not commit.~~ DONE 2026-10-08: cut over, `PUB_RT` `next`, pub version `dba1f624`. llhls + stage 47/47, two viewer starts RTMPS 0.95 s and 0.85 s, WHIP 1.25 s and 1.18 s
 
 - ~~**Measure the new Cloudflare Containers start time against the old one** (2026-10-07). Asked: *"in bg test the speed of new cf containers, see the plan on lates news on it"*. The news is `research/cloudflare-birthday-week-2026-10-06.md` section 1: the `ctx.container` runtime with `scheduling_policy: "durable_object"`, quoted at 648 ms median start against "just over four seconds", for agent sandboxes and not for our image. Test bed `rig/containers/` (legacy `Container` class, earlier figures in `research/cf-containers-2026-08.md`). Production `workers/pub` is NOT touched. Background agent, reports, does not commit.~~ DONE 2026-10-07, `research/cf-containers-next-2026-10-07.md`
@@ -2148,7 +2138,6 @@ patchbay, starting with `/partitur/`'s light lane driving the Pi's GPU or a
 phone's screen (Moholy's projection wall made real).
 DONE 2026-10-04: `/wall/` plus a wall choice on `/partitur/`, measured across two tabs.
 
-
 ### ~~`/rout/` and `/graph/` become one page, `/patchbay/`, asked 2026-10-04~~ DONE: e69d78c3 /patchbay/; /rout/ and /graph/ then archived (9e3ed76b) rather than unlisted.
 
 *"i am cofused over rout and graph demo. unify? better name?"*, then on the
@@ -2324,7 +2313,6 @@ through `/away/`'s direct path the floor then read -80 dBFS peak 17 and a C4
 peaked at -21.7 dBFS. A USB re-authorize (sysfs) did NOT restore little endian;
 a physical power cycle of the Fast Track Pro is untried, and the fix follows it
 back if it does.
-
 
 ### Done 2026-09-30: update the Pi's MIDI gate (VPN off)
 
@@ -2627,7 +2615,6 @@ prioritize it!"*. `demo/stage/index.html`, `workers/pub/container/server.mjs`,
 ### Done 2026-09-30: cam's LL-HLS leg, on its OWN container and input (the handover was dropped)
 
 DONE, and the design changed on the owner's word: *"A new input needs a CAM_STREAM_KEY secret ... do it"*. Input `157863305ec9583187dfbb1c66c031ea` from `src/provision-cam.sh`, container instance `cam`, pub `91f28914`. No handover, so /llhls/ never sees the camera. MEASURED: first camera frame back 14.3 s after recording, LL-HLS glass to glass 5.4 s and 6.1 s (two short spot readings), /llhls/'s main input recorded one unbroken video across a camera session. The /llhls/ stall in the owner's screenshot was the OLD handover's take-back: Stream answered 404 on the new video's parts for about 70 s, and why is not settled. The original entry follows.
-
 
 ASKED, VERBATIM: *"cam hls solution?"*. Build `plans/plan-cam-llhls.md` with ONE
 change: no new live input and no new secret (auto mode refuses `wrangler
@@ -5622,8 +5609,6 @@ before it. ⚠️ Confirm at fan-out.
 - The log lines beside it (`N MIDI inputs to listen to`, `no MIDI keyboard is
   plugged in yet`) are separate and were not asked about.
 
-
-
 ⚠️ **ASKED, VERBATIM 2026-09-28:** *"knobs: appluy instruiment panel"*. Slug
 `knobs`, file `demo/knobs/index.html` (2,186 lines). Not started.
 ⚠️ Known and non-obvious:
@@ -6854,7 +6839,6 @@ reserves its widest word in `ch`, hugs a bar's left edge by the bar's rule, and
 composites a translucent dot, and each of those is a fact a row would have to
 respect on purpose.
 
-
 ### Done 2026-09-26: a minimal eccm demo under `demo/eccm/`, for starters
 
 ✅ `https://positron.studio/eccm/`: one static page, `eccm.css` with `@layer` and the §D tokens, IBM Plex Sans as two variable files (latin 40 KB, latin-ext 26 KB, OFL beside them) listed by name in `build.mjs`, the ten events off the scanned front page in sentence case, the seven menu items and ET/EN as text, a text wordmark that scales, an events grid whose rows are subgrids, and eight asserts of its own (own origin only, no sideways drag, both subsets loaded, nothing under 14 px, every title on one x, 45 to 75 ch, header under a quarter of a phone, every link underlined). The two phone shots of eccm.ee that arrived meanwhile (*"Its not good looking"*, *"Logo does not scale"*) are what §B measured and what this page answers. Not built: an event page, EN, the logo redraw, `events.json` (the rows are static HTML, one source rather than two).
@@ -6972,7 +6956,6 @@ could deliver similar newsletter, any hints how rada7/ivo composes it?. go"*.
 Read-only: what the parser expects tells what the newsletter is made of. Lands as
 a section in `plans/plan-eccm-cms.md`.
 
-
 ### Done 2026-09-26: the instrument audit, `plans/plan-instrument-audit.md`, reported in full
 
 ✅ The pick is `/fau/`; two shared changes come first (the field reads the three tokens; the plate row takes a control at each end); every defect the five phone shots show is in a shared component. Proposed only, nothing changed.
@@ -6981,7 +6964,6 @@ a section in `plans/plan-eccm-cms.md`.
 instruments in bg to the new rules we make. pick one. do not do anything just
 assess and propose."* Read-only. Lands in `plans/plan-instrument-audit.md` and is
 reported here in full.
-
 
 ### ~~Open 2026-09-26: the presence badge's own inset, the justified-to-linear rule, full-width glue~~ DONE: 4d978e6a, grid rows share a label and control column (subgrid), a justified row goes linear below --row-min, createGlueRows full: true, Notes off is Panic.
 
@@ -7008,7 +6990,6 @@ content needs, decided by the container's width and never the viewport's; and
 `createGlueRows({ full: true })` for a surface that takes the width it is given,
 which is also where `between` is real.
 
-
 ### Done 2026-09-26: an alternative CMS for eccm.ee on the Cloudflare stack, `plans/plan-eccm-cms.md`
 
 ✅ **LANDED, 816 lines, reported in full in the session.** Verdict: an events system with a few pages attached, not a CMS; free plan yes for the site, no for the newsletter; three sessions to parity, five with mail; the first thing to ask ECCM for is the database dump and the images folder.
@@ -7025,7 +7006,6 @@ ideas (composer, mail rig)"*.
 The plan lands in `plans/plan-eccm-cms.md` and is reported here in full when it
 does, not as a filename. ⚠️ The scan is bounded: a handful of pages and the
 JSON API once, no crawling loop, because it is somebody else's server.
-
 
 ### Open 2026-09-26: quieten Safari's text scaling, selection and loupe on the phone
 
@@ -7060,7 +7040,6 @@ files, which is where a component is used and not where it is written):
 `-webkit-touch-callout`, `touch-action`, and whatever it does about `font-size`
 under a system text-size change. Nothing here is decided until that is read.
 
-
 ### ~~Open 2026-09-26: the keyboard's inset inside a glue, and more glued rows examples~~ DONE: f8e5743e (--kbd-pad: 0px inside a glue, an assert for row child insets) and 8cd91f5d (--edge/--r/--inset tokens, six glued surfaces, no loop button).
 
 🔴 **ASKED, WITH THREE CROPS:** *"keyboard padding is not consistent from the
@@ -7074,7 +7053,6 @@ glued rows"*.
 MEASURED before touching it: `div.kbd 600 x 146.5, padding 9px` inside a row
 that already pads 20, so the keys sat at 29 while `NOLA` and every knob sat at
 20. The glue rule stripped border, radius and margin and left the padding.
-
 
 ### Open 2026-09-26: what the composition research says to change in `shell.css`, in order
 
@@ -7137,7 +7115,6 @@ box. They do NOT fix a media query losing to a later plain rule; `@container`
 adds no specificity and is resolved by source order exactly like `@media`. That
 is `@layer`'s job, item 1.
 
-
 ### Open 2026-09-26: five phone defects, SEEN for the first time, across six instrument pages
 
 Now: A answered for glued rows (4d978e6a, linear below --row-min); D still rows by cell count (shell.mjs ceil(n / 6)); B, C, E not re-measured. (triaged 2026-10-12)
@@ -7192,7 +7169,6 @@ there for weeks. `positron-ui` recorded in three places that no harness here
 could enter a media query, as a fact about the harness rather than as a thing to
 fix. `demo/shot.mjs` is 200 lines and it took an afternoon of being told.
 
-
 ### Open 2026-09-26: `/kit/` reads 237/237 in the harness and shows ten FAILs in a real browser
 
 Now: /kit/ was split into /kit/<part>/ pages on 2026-10-06, so the 237 count no longer exists; the selfcheck=1 reading was never taken. (triaged 2026-10-12)
@@ -7227,7 +7203,6 @@ ones on the page.
 `__demo.asserts` again. If it is still red there, a page that is green headless
 and red in a browser is the worst shape this project knows, because the harness
 is the thing everybody trusts.
-
 
 ### Done 2026-09-28: a glued rows component, and an instrument panel built on it, no longer `/kit/` only
 
@@ -7940,7 +7915,6 @@ own border rather than eyeballed.
 ⚠️ `positron-ui` loads before a line of this is written. If a picker variant or
 the plate change lands in `demo/shell/`, it is SHARED, done once, `/kit/` re-run.
 
-
 ### ~~Open 2026-09-25: `/shape/` loses its left rail and the plate moves to the top right~~ DONE: 54a1d024 (left rail gone, plate top right); later moved by the instrument panel in d6cb031c.
 
 🔴 **ASKED, VERBATIM, WITH A SCREENSHOT:** *"rm left panel / section. use
@@ -7979,7 +7953,6 @@ before the column goes.**
 *"This page has no header, this plate is not on that row"*. So this either builds
 that header row or puts the plate in the rack's first row. `instrument.mjs:108`
 is the header and its right cell is the plate's home, at `end` and never `ends`.
-
 
 ### ~~Part done 2026-09-25: an edge to edge horizontal separator on every button group~~ DONE: kit half 8ea1b591; the remainder is covered by the glued instrument panel (040f437f) on fau, knobs, muta, shape and tom since 2026-09-28.
 
@@ -8059,7 +8032,6 @@ nobody wrote"*. Read that before drawing a third.
 🔴 **IT IS SHARED WORK.** If it lands in `panel-layout.mjs`, `button-group.mjs`
 or `shell.css` it is done ONCE, by one agent, before any page agent starts, and
 `/kit/` is re-run.
-
 
 ### Done 2026-09-25: `/knobs/` always enables MIDI, and the rail is gone
 
@@ -8273,7 +8245,6 @@ even though it is plugged in.** That is a false negative in the one direction
 that matters, and whatever ships says so in the log rather than silently lying in
 the picture.
 
-
 ### ~~Open 2026-09-25: a closed page leaves the show running, and it is billed~~ DONE: 8c20c579 gives /stage/ its own pub instance held by a socket (holdPublisher, about 60 s grace, then stop); HLS leg gone; hourly Stream sweep df0db930.
 
 🔴 **ASKED, VERBATIM, WITH A SCREENSHOT OF THE CONTROL ROOM ON AIR:** *"i see
@@ -8345,7 +8316,6 @@ by side.
 specimen on that page. `shell.css` gained `button[data-glyph="1"]` at 34 by 34 on
 2026-09-25 and the small variant belongs beside it, not in a page.
 
-
 ### ~~Open 2026-09-25: `PLAY RECORDING` is clipped to `PL RECOR`~~ DONE: 3f9a2304 removed the film bar under the control room; 65232cd3 made PLAY RECORDING the transport bar toggle.
 
 **ASKED, VERBATIM, WITH A CROP:** *"fix button, use regular button"*. The crop
@@ -8362,7 +8332,6 @@ page inventing a width.
 `/tom/` used on the same day to catch 64 clipped numbers in a zero width column:
 read the label's ink through `measureText` against its content box, and
 `scrollWidth > clientWidth`. A button that fits reads 0 clipped.
-
 
 ### Open 2026-09-25: the control room timeline does not move
 
@@ -8391,7 +8360,6 @@ family of defect and the same tab is involved.
 unless a check selects it, and the page's own strip assert had to start doing
 that explicitly. Any new assert here selects the control room, waits two frames,
 and reads the strip twice.
-
 
 ### ~~Open 2026-09-25: two more on `/stage/`, one of them a live defect~~ DONE: buttons sentence case, now one Start show (dcac6528); stopShow pauses showDeck first and an assert reads the cursor home on stop (65232cd3).
 
@@ -8422,7 +8390,6 @@ HALF**: `the show's clock does not start until it is on air` samples
 mirror and must not be able to pass vacuously**: press stop, then read that the
 position does not move across two samples.
 
-
 ### ~~Open 2026-09-25: the control room's time footer, ASKED THREE TIMES~~ DONE: 3f9a2304, soloFooter, the film bar with 22:11.850 is gone and the control room has one footer, asserted.
 
 🔴 **ASKED, VERBATIM, WITH A CROP, AND THE WORDS ARE A COMPLAINT ABOUT THIS
@@ -8444,7 +8411,6 @@ not start until it is on air`, and `demo/verify.mjs`'s shell drill seeks the
 published transport. **Deleting the display must not delete the quantity**,
 which is `positron-ui`'s rule about removing a block: rehome what it said. The
 clock stays, its picture goes.
-
 
 ### Open 2026-09-25: three asks on `/knobs/` and the shared keyboard, reported against a broken page
 
@@ -8526,7 +8492,6 @@ page's own comment already calls *"the only way in now"*.
 A keyboard that asks for MIDI the first time anybody touches it will prompt on
 `/fau/`, `/dump/`, `/evo/`, `/radio/` and five more. Whether every one of those
 should ask is worth one sentence from the owner before it is built.
-
 
 ### Open 2026-09-25: better sounding chords, and the session died before the research started
 
@@ -8617,7 +8582,6 @@ repository has already shipped a green page with zero coverage more than once.
 ⚠️ **`demo/shell/` IS SHARED, SO ANY CHANGE THERE IS DONE ONCE, BY ONE AGENT,
 WITH `/kit/` RE-RUN.**
 
-
 🔴 **REPORTED AGAIN 2026-09-30, WITH A SCREENSHOT OF `/nola/`:** *"still not a good sounding suggestion"*. The lanes read `Fmaj`, `Cmaj7`, and the hollow suggestion `C#dim7`. ⚠️ **READ WITH `CLASS_OF` BELOW**: `dim7` is one of the 14 qualities `suggest.mjs` files as major, so the suggester may be scoring a diminished seventh as a major chord. C to C#dim7 is a real passing move towards Dm in the corpus, and on its own after Cmaj7 it sounds wrong, which is the complaint. Not yet worked: the research this entry asks for has still not started.
 
 ✅ **WORKED 2026-09-30, UNCOMMITTED AT THE TIME OF WRITING. THE CLASS ERROR WAS NOT THE CAUSE OF `C#dim7`.** `Fmaj` and `Cmaj7` are both classed correctly, and name.mjs never returns `dim7` for a played chord. MEASURED instead, in F major the context is `0maj|7maj` and the jazz table holds `0maj 34%`, `9min 19%`, `8dim 15%`:
@@ -8647,7 +8611,6 @@ real constraint the next person to try will spend an hour on.
 button in column 1 with `justify-self: end` and two page media queries below
 700 px and 560 px, and asserted the rects. That page is fine; the component is
 not.
-
 
 ### Open 2026-09-25: a stream of per-demo requests, COLLECTED WHILE IT IS STILL ARRIVING
 
@@ -9722,7 +9685,6 @@ Faust, although the ask arrived inside the `fau` block:
 Not a repository-wide sweep and not a convention for new code. **It is a
 `/fau/` task and it belongs to that page's agent.**
 
-
 ### Open 2026-09-25: four reports on `/stage/` from looking at the working tree
 
 Now: 3f9a2304 did the picture per tab, nothing before air and no ghost lane; HLS leg gone 2026-09-30. Zooming the transport out was not found. (triaged 2026-10-12)
@@ -9772,7 +9734,6 @@ and four things a person can see are still wrong.
 
 ⚠️ **NOTHING HERE IS COMMITTED.** The `onClick` fix, the question fix
 and these four sit in one dirty working tree.
-
 
 ### ~~Open 2026-09-25: a stale question appears on `/stage/` while the page is OFF AIR~~ DONE: 3f9a2304, a private room per load (demo/stage/index.html:109).
 
@@ -9893,7 +9854,6 @@ transport or every button on the site, and those are very different jobs.
   leaves the file by being refused in writing rather than by going quiet, which
   is CLAUDE.md's rule about anything in here.
   **File: `demo/stage/index.html`, unchanged.**
-
 
 ### Done 2026-09-25: `/llhls/` was dark, and the key rotation is what did it
 
@@ -11327,7 +11287,6 @@ Transport `LOOP` is `Loop` on the bar and in both pages that assert on it.
   disconnected 1 does here?"*. Checked before changing it that `jam` and `kit`
   are the only other single-rate declarations and neither asserts on the row.
 
-
 - ✅ **`/seek/` IS RETIRED.** *"rm seek demo"*. `git mv` to
   `archive/demos/seek-index.html`, its row out of `DEMOS`, and 5 real slug
   references swept of 30 slug-shaped candidates: the manifest row, the manifest
@@ -11665,8 +11624,6 @@ ENGTHS ARE MEASURED AND THEY ARE IN THE CORPUS.** Asked as
 - ✅ `shout` carries Radio 1965's recordings at `/rec/<name>.mp3`.
 - ✅ `NOTES` emptied, both essays moved to `research/`, `/notes/` no longer built.
 - ✅ `LESSONS.md` renumbering, and the rule about it.
-
-
 
 ## Moved out of Open by the audit of 2026-09-18
 
