@@ -75,9 +75,11 @@
   const DEBUG = q.get('debug') === '1';          // ?debug=1: a ring and slot number on every pointer
   const ROOM = (q.get('room') || 'videoharp').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'videoharp';
   const me = randomId(8);
-  // you light the strings in the site's yellow (--hi, #ffd400), everybody else in the room white
-  const WHITE = [255, 255, 255], HI = [255, 212, 0];
-  const tintOf = (id) => (id === me ? HI : WHITE);
+  // you light the strings white; everybody else in the room in a neon of 1981, bright enough to read on the tube's blue:
+  // hot pink, cyan, violet, sunset orange, neon green, signal red
+  const WHITE = [255, 255, 255];
+  const TINTS = [[255, 110, 200], [90, 230, 255], [190, 145, 255], [255, 160, 80], [120, 255, 170], [255, 95, 95]];
+  const tintOf = (id) => (id === me ? WHITE : TINTS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length]);
 
   // ── the patch ──
   const S = 'web', RELAY = 'cf-relay:room', SYNTH = `${S}:synth-1981`;
@@ -852,7 +854,7 @@
       for (let i = 0; i <= N; i++) { const y = y0 + (y1 - y0) * i / N; (i ? path.lineTo : path.moveTo).call(path, x + wob(y) - wd(y) / 2, y); }
       for (let i = N; i >= 0; i--) { const y = y0 + (y1 - y0) * i / N; path.lineTo(x + wob(y) + wd(y) / 2, y); }
       path.closePath();
-      // semitransparent white; touched, the part near the finger goes full white, or yellow near your own finger
+      // semitransparent white; touched, the part near the finger goes full white, or another player's hue
       const line = tctx.createLinearGradient(0, y0, 0, y1);
       for (let i = 0; i < SEG; i++) {
         const g = gs[i], a = Math.min(1, 0.4 + 0.45 * k);
@@ -995,7 +997,7 @@
     me, running: () => st.running, pointer: () => Array.from({ length: SLOTS }, (_, h) => { const p = pointer(`${me}${h}`); return { x: p.x, y: p.y, v: p.v, on: p.on }; }),
     // 1981's CV: messages sent, the socket open, and what came back over the relay (round trip, voices sounding)
     cv: () => ({ sent: rack.sent, open: rack.open, gatesUp: cvNow.gate.filter((g) => g > 2.5).length, ...(synth?.stats() ?? {}) }),
-    // each player's hue as this page draws it: you yellow, the others white
+    // each player's hue as this page draws it: you white, the others from TINTS
     tints: () => [...pointers].filter(([, p]) => p.on).map(([id, p]) => ({ who: id.startsWith(me) ? 'me' : 'other', tint: p.tint.join(' ') })),
     people: () => pointers.size, plucks: () => takes.length, record: () => record(), stopRecording: () => stopRecording(),
     flashes: () => flash.map((f) => f.at), move: (x, y, on, h = 0) => move(`${me}${h}`, x, y, on, performance.now()) };

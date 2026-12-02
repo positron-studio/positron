@@ -1,5 +1,7 @@
 ## Open
 
+- **Videoharp: you white, others in 1981 hues, legible** (2026-12-02). Asked *"i am white. others are hues (use 1981 stuff but legible)"*, reversing the yellow. DONE 2026-12-02 (hot pink, cyan, violet, sunset orange, neon green, signal red; two players: A white, B violet).
+
 - **Videoharp: the line under the title** (2026-12-02). Asked *"Bringing back Erkki Kureniemi's DIMI-0 (last is link). check spelling"*. Spelled Erkki Kurenniemi, DIMI-O (letter O); DIMI-O links to the 1971 Yle film. DONE 2026-12-02.
 
 - **Videoharp 1981: too harsh, should sound Stranger Things like our Rack patch** (2026-12-02). Asked *"1981 is shyper hards. should be strager-thibks-like like our rack"*. demo/videoharp/erica.mjs. DONE 2026-12-02 (synth-1981.mjs: soft and hollow tables, saws plus a square sub, 24 dB low-pass 150 Hz to 2.2 kHz, Q at most 5, drive 1 to 2.2, 40 ms attack, 1.5 s release, slow chorus, 380 ms dark echoes, 2.5 s hall; not heard by me). Then *"jsust name synths by year"*: module synth-1981.mjs, the patch box 1981, no Erica in words.
