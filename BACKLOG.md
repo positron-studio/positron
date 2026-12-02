@@ -1,5 +1,7 @@
 ## Open
 
+- **Landscape share cards: the address at the bottom, in yellow** (2026-12-02). Asked *"put link to bottom on landscape images (yellow)? show link to see on kit page"*. Page cards 1200x630 only; Instagram unchanged.
+
 - **Videoharp link card: a larger tube** (2026-12-02). Asked *"videoharp image should be larger"*. 600x450 from 520x390, 32 px from the right. Then *"videoharp social image screen landscape should be bigger"*: 720x540, 24 px from the right.
 
 - **The site Worker renamed elektron-view to positron-studio** (2026-12-02). Asked *"that worker name should change"*, then *"positron-studio ?"*, *"go"*. Deploy as positron-studio, move positron.studio and www to it, delete elektron-view and the stale positron Worker, remove wrangler.positron.jsonc, update deploy script and notes. DONE 2026-12-02 except the deletes: BUILD 197ba8a9-144130-1e52 deployed positron-studio, Cloudflare lists positron.studio and www on it, notes updated, wrangler.positron.jsonc removed. elektron-view deleted by the owner 2026-12-02, the site still answering on positron-studio. The stale positron Worker deleted by the owner too. DONE.

@@ -117,7 +117,7 @@ function block(r, x, y0, k) {
  * why: lessons/kit-share-card.md#hero-card
  */
 const MARK_AIR = 40;
-function heroCard(w, h, pad, kind, lines = [2], bg = null, text = HERO, kMax = Infinity) {
+function heroCard(w, h, pad, kind, lines = [2], bg = null, text = HERO, kMax = Infinity, foot = null) {
   let best = null;
   // a page card names its own line breaks (`text.lines`); the hero's headline tries every break
   const heads = text.lines ? [text.lines] : lines.flatMap((n) => breaks(text.head, n));
@@ -135,6 +135,12 @@ function heroCard(w, h, pad, kind, lines = [2], bg = null, text = HERO, kMax = I
     regions.push(region(i ? 'line' : 'headline', r, x, y, k, i ? [r.t.fill] : [r.t.fill, INK.hi]));
     y += r.lines.length * r.t.lh * r.t.size * k;
   });
+  // a landscape page card's address at the bottom left, in the site's yellow, at the line's own size
+  if (foot) {
+    const r = { t: { ...TYPE.line, fill: INK.hi }, lines: [foot], gap: 0 }, fh = r.t.lh * r.t.size * k;
+    parts.push(block(r, x, h - pad - fh, k));
+    regions.push(region('address', r, x, h - pad - fh, k, [INK.hi]));
+  }
   // a page card may leave the wordmark off (`noMark`)
   if (!text.noMark) {
     parts.push(block(L.mark, x, h - pad - L.markH * k, k));
@@ -183,7 +189,9 @@ export const PAGE_CARDS = {
 // thing on the site ("use same font sizes", 2026-12-02); the Instagram cards share a size of their own
 const PAGE_K = Math.min(...Object.values(PAGE_CARDS).map((t) => heroCard(W, H, 72, t.kind, [3], null, t).scale));
 const PAGE_IG_K = Math.min(...Object.values(PAGE_CARDS).map((t) => heroCard(IG_W, IG_H, 96, `${t.kind}-ig`, [3], null, t).scale));
-export const pageCard = (text, bg) => heroCard(W, H, 72, text.kind, [3], bg, text, PAGE_K);
+// the landscape card takes the address (the last line, positron.studio/...) out of the text to the bottom left, in yellow
+const footOf = (text) => { const ls = text.lineLines || [], last = ls[ls.length - 1]; return last && last.startsWith(`${SITE_NAME}/`) ? { text: { ...text, lineLines: ls.slice(0, -1) }, foot: last } : { text, foot: null }; };
+export const pageCard = (text, bg) => { const f = footOf(text); return heroCard(W, H, 72, text.kind, [3], bg, f.text, PAGE_K, f.foot); };
 /** The same page card as an Instagram portrait, 1080 by 1350, posted by hand. */
 export const pageIgCard = (text, bg) => heroCard(IG_W, IG_H, 96, `${text.kind}-ig`, [3], bg, text, PAGE_IG_K);
 /** The Instagram portrait, 1080 by 1350, tagged on no page: posted by hand. */
