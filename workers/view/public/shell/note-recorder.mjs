@@ -4,7 +4,8 @@
 // why: lessons/kit-note-recorder.md#header
 
 import { createTable } from './table.mjs';
-import { createButtonGroup } from './button-group.mjs';
+import { createBar, barButton } from './bar.mjs';
+import { setIcon } from './icon-button.mjs';
 
 export function createNoteRecorder({ send = () => {}, onStop = () => {} } = {}) {
   const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -72,10 +73,13 @@ export function createNoteRecorder({ send = () => {}, onStop = () => {} } = {}) 
     notes.length = 0; open.clear(); t0 = performance.now(); armed = true;
     drawNotes(); face();
   }
-  const transport = createButtonGroup({ buttons: [
-    { id: 'rec', icon: 'record', label: 'record', onPress: () => (armed ? stop() : record()) },
-    { id: 'play', icon: 'play', label: 'play', onPress: () => (playing ? stop() : play()) },
-  ] });
+  // play, then record, apart in a bar: the order and spacing of /synth/timeline/'s transport
+  const btns = {
+    play: barButton({ icon: 'play', aria: 'play', title: 'play', onPress: () => (playing ? stop() : play()) }),
+    rec: barButton({ icon: 'record', aria: 'record', title: 'record', onPress: () => (armed ? stop() : record()) }),
+  };
+  const transport = { el: createBar({ start: [btns.play, btns.rec] }).el, button: (id) => btns[id],
+    setIcon: (id, icon, label) => setIcon(btns[id], icon, label) };
   transport.button('rec').classList.add('cc-rec');
   face();
 
