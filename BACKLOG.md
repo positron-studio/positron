@@ -1,5 +1,9 @@
 ## Open
 
+- **Views, phone: the How it works (i) button broken and misaligned** (2026-12-02, iPhone screenshot of /videoharp/). Asked *"I button is broken and mislaigned"*. A lone button inside a kit group whose row stays 34 px. DONE 2026-12-02 (a plain button: phone 48x48 centred on the name, four borders; desk 165x44).
+
+- **Videoharp 1981: closed fingers do nothing, and it is still more boring than the Rack patch** (2026-12-02). Asked *"close fingers do nada for 1981. also sill more boring sound than our rack"*. Read rig/m1/vcv/make-erica-euro.mjs and copy what the patch does. DONE 2026-12-02 (Octasource sweep per voice, saws -12/-11.85 and sine -24, gathering Q 1 to 18 and drive 1.5 to 9x per voice, ADSR 25/600/0.9/1200, wobbling delay; not heard by me).
+
 - **Videoharp: you white, others in 1981 hues, legible** (2026-12-02). Asked *"i am white. others are hues (use 1981 stuff but legible)"*, reversing the yellow. DONE 2026-12-02 (hot pink, cyan, violet, sunset orange, neon green, signal red; two players: A white, B violet).
 
 - **Videoharp: the line under the title** (2026-12-02). Asked *"Bringing back Erkki Kureniemi's DIMI-0 (last is link). check spelling"*. Spelled Erkki Kurenniemi, DIMI-O (letter O); DIMI-O links to the 1971 Yle film. DONE 2026-12-02.

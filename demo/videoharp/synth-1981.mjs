@@ -1,21 +1,22 @@
 // 1981: the synth Rack played (rig/m1/vcv/make-erica-euro.mjs), rebuilt in Web Audio and played only from CV that came
 // back over the relay (cv-send.mjs's rows: [t, pitch[], gate[], height, gathering]). It stands in for the hardware that
 // will take the same stream. why: plans/plan-seaside-videoballet.md section 2.1
-// Warm and dark, as Rack was (asked: "should be stranger-things-like like our rack"): detuned saws and a square sub
-// into a 24 dB low-pass that height opens no further than 2.2 kHz, a gentle drive, a slow chorus, dark echoes, a hall.
+// As cv-erica-massive.vcv does it: a wavetable voice per string whose wave a slow LFO keeps sweeping (the Octasource),
+// under it two saws an octave down and a sine two below (the drone); height opens the 24 dB filter, gathering raises its
+// resonance towards ringing and drives it into growl; Rack's ADSR; a delay whose time wobbles (the Fusion Delay).
 
 // 0 V is middle C, 1 V an octave; a gate is high above 2.5 V, and from 3 to 5 V it carries the velocity
 const C4 = 440 * 2 ** (-9 / 12);
 const DELAY = 0.1;    // the playout cushion, seconds after the sender's own time: round trips measured 38 to 55 ms median, 1 in 10 over 80 at the slow end
 
-/** A soft table and a hollow one, the two ends of the wavetable sweep, matched by ear. */
+/** Two ends of the wavetable sweep, matched by ear: a vocal one with a bump near the 5th to 8th harmonics, and a hollow one. */
 function tables(ctx) {
-  const N = 32, re = new Float32Array(N), soft = new Float32Array(N), hollow = new Float32Array(N);
+  const N = 40, re = new Float32Array(N), vocal = new Float32Array(N), hollow = new Float32Array(N);
   for (let n = 1; n < N; n++) {
-    soft[n] = 1 / n ** 1.6;
-    hollow[n] = n % 2 ? 1 / n ** 1.8 : 0;
+    vocal[n] = 1 / n ** 1.2 * (1 + 1.5 * Math.exp(-(((n - 6.5) / 2) ** 2)));
+    hollow[n] = n % 2 ? 1 / n ** 1.5 : 0;
   }
-  return [ctx.createPeriodicWave(re, soft), ctx.createPeriodicWave(re, hollow)];
+  return [ctx.createPeriodicWave(re, vocal), ctx.createPeriodicWave(re, hollow)];
 }
 
 const curve = (k) => { const c = new Float32Array(1024); for (let i = 0; i < c.length; i++) { const x = (i / 511.5) - 1; c[i] = Math.tanh(k * x) / Math.tanh(k); } return c; };
@@ -36,11 +37,12 @@ function hall(ctx, secs = 2.5) {
  * @returns {{ receive(msg: object): void, allOff(): void, level(): number, stats(): object, close(): void }}
  */
 export function createSynth1981(ctx, out) {
-  const [SOFT, HOLLOW] = tables(ctx);
-  // after the voices: a gentle drive (gathering), a slow chorus, dark echoes and a hall
-  const bus = ctx.createGain(), drive = ctx.createGain(), shaper = ctx.createWaveShaper(), post = ctx.createGain();
-  shaper.curve = curve(1.2); post.gain.value = 0.7;
-  bus.connect(drive).connect(shaper).connect(post);
+  const [SOFT, HOLLOW] = tables(ctx);   // SOFT is the vocal end
+  // after the voices: a slow chorus, the wobbling delay and a hall (the drive is in each voice, before its filter)
+  const bus = ctx.createGain(), post = ctx.createGain();
+  post.gain.value = 0.8;
+  bus.connect(post);
+  const SHAPE = curve(1);
   const ens = ctx.createGain(); ens.gain.value = 0.5;
   for (const [ms, hz] of [[14, 0.23], [21, 0.31]]) {
     const dl = ctx.createDelay(0.06), lfo = ctx.createOscillator(), dep = ctx.createGain();
@@ -48,12 +50,15 @@ export function createSynth1981(ctx, out) {
     lfo.connect(dep).connect(dl.delayTime); lfo.start();
     post.connect(dl).connect(ens);
   }
-  const echo = ctx.createDelay(1), fb = ctx.createGain(), dark = ctx.createBiquadFilter(), wet = ctx.createGain();
-  echo.delayTime.value = 0.38; fb.gain.value = 0.42; dark.type = 'lowpass'; dark.frequency.value = 2000; wet.gain.value = 0.32;
-  ens.connect(echo).connect(dark).connect(fb).connect(echo);
-  dark.connect(wet);
+  // the Fusion Delay: its time wobbles like tape (8 ms at 0.4 Hz), its repeats saturate and darken
+  const echo = ctx.createDelay(1), fb = ctx.createGain(), dark = ctx.createBiquadFilter(), fsat = ctx.createWaveShaper(), wet = ctx.createGain();
+  echo.delayTime.value = 0.33; fb.gain.value = 0.5; dark.type = 'lowpass'; dark.frequency.value = 3000; fsat.curve = curve(1.6); wet.gain.value = 0.38;
+  const wob = ctx.createOscillator(), wobD = ctx.createGain(); wob.frequency.value = 0.4; wobD.gain.value = 0.008; wob.connect(wobD).connect(echo.delayTime); wob.start();
+  ens.connect(echo).connect(dark).connect(fsat).connect(fb).connect(echo);
+  post.connect(echo);
+  fsat.connect(wet);
   const verb = hall(ctx), verbIn = ctx.createGain(), verbOut = ctx.createGain();
-  verbIn.gain.value = 0.5; verbOut.gain.value = 0.42;
+  verbIn.gain.value = 0.4; verbOut.gain.value = 0.3;
   post.connect(verbIn); wet.connect(verbIn); verbIn.connect(verb).connect(verbOut);
   const master = ctx.createGain(); master.gain.value = 0.7;
   post.connect(master); ens.connect(master); wet.connect(master); verbOut.connect(master);
@@ -65,16 +70,23 @@ export function createSynth1981(ctx, out) {
   function voice(i) {
     if (voices[i]) return voices[i];
     const mk = (type, wave) => { const o = ctx.createOscillator(); if (wave) o.setPeriodicWave(wave); else o.type = type; o.start(); return o; };
-    const a = mk(null, SOFT), b = mk(null, HOLLOW), s1 = mk('sawtooth'), s2 = mk('sawtooth'), sub = mk('square');
-    s1.detune.value = 7; s2.detune.value = -7;
+    // the wavetable pair at pitch; the drone under it: saws an octave down (-12 and -11.85 semitones), a sine two down
+    const a = mk(null, SOFT), b = mk(null, HOLLOW), s1 = mk('sawtooth'), s2 = mk('sawtooth'), sub = mk('sine');
+    s1.detune.value = -1200; s2.detune.value = -1185; sub.detune.value = -2400;
     const ga = ctx.createGain(), gb = ctx.createGain(), gs = ctx.createGain(), gsub = ctx.createGain();
-    gs.gain.value = 0.3; gsub.gain.value = 0.16;
-    // two low-passes in series: 24 dB an octave, the classic synth filter
+    ga.gain.value = gb.gain.value = 0.25; gs.gain.value = 0.22; gsub.gain.value = 0.3;
+    // the Octasource: a slow LFO of the voice's own (0.07 to 0.23 Hz) sweeping one table into the other
+    const lfo = ctx.createOscillator(), la = ctx.createGain(), lb = ctx.createGain();
+    lfo.frequency.value = 0.07 + 0.16 * ((i * 0.618) % 1); la.gain.value = 0.2; lb.gain.value = -0.2;
+    lfo.connect(la).connect(ga.gain); lfo.connect(lb).connect(gb.gain); lfo.start();
+    // gathering drives each voice into saturation before its filter, as the VCF's drive input does
+    const drv = ctx.createGain(), sh = ctx.createWaveShaper(); drv.gain.value = 1.5; sh.curve = SHAPE;
+    // two low-passes in series: 24 dB an octave, the ladder's slope; the resonance on the first
     const lp = ctx.createBiquadFilter(), lp2 = ctx.createBiquadFilter(); lp.type = lp2.type = 'lowpass'; lp.frequency.value = lp2.frequency.value = 600; lp2.Q.value = 0.5;
     const env = ctx.createGain(); env.gain.value = 0;
-    a.connect(ga).connect(lp); b.connect(gb).connect(lp); s1.connect(gs); s2.connect(gs); gs.connect(lp); sub.connect(gsub).connect(lp);
-    lp.connect(lp2).connect(env).connect(bus);
-    return (voices[i] = { osc: [a, b, s1, s2], sub, ga, gb, lp, lp2, env, on: false });
+    a.connect(ga).connect(drv); b.connect(gb).connect(drv); s1.connect(gs); s2.connect(gs); gs.connect(drv); sub.connect(gsub).connect(drv);
+    drv.connect(sh).connect(lp).connect(lp2).connect(env).connect(bus);
+    return (voices[i] = { osc: [a, b, s1, s2, sub], ga, gb, drv, lp, lp2, env, on: false });
   }
 
   let shaped = 0, late = 0, rows = 0, lastRt = 0;
@@ -92,22 +104,21 @@ export function createSynth1981(ctx, out) {
       if (on) {
         const hz = C4 * 2 ** pitch[i];
         for (const o of v.osc) o.frequency.setTargetAtTime(hz, at, 0.004);
-        v.sub.frequency.setTargetAtTime(hz / 2, at, 0.004);
         if (!v.on) {
-          // 40 ms up, a slow fall to 0.85, held while the gate is
-          const top = 0.15 * (0.4 + 0.6 * Math.max(0, Math.min(1, (gv - 3) / 2)));
-          v.env.gain.cancelScheduledValues(at); v.env.gain.setTargetAtTime(top, at, 0.013); v.env.gain.setTargetAtTime(top * 0.85, at + 0.04, 0.4);
+          // Rack's ADSR: 25 ms up, 600 ms down to 0.9, held while the gate is
+          const top = 0.12 * (0.4 + 0.6 * Math.max(0, Math.min(1, (gv - 3) / 2)));
+          v.env.gain.cancelScheduledValues(at); v.env.gain.setTargetAtTime(top, at, 0.008); v.env.gain.setTargetAtTime(top * 0.9, at + 0.025, 0.2);
           v.on = true;
         }
-      } else if (v.on) { v.env.gain.cancelScheduledValues(at); v.env.gain.setTargetAtTime(0, at, 0.5); v.on = false; }   // 1.5 s release
+      } else if (v.on) { v.env.gain.cancelScheduledValues(at); v.env.gain.setTargetAtTime(0, at, 0.4); v.on = false; }   // 1.2 s release
       if (slow && v.on) {
-        const f = 150 * (2200 / 150) ** h;                                  // height: 150 Hz to 2.2 kHz
-        v.lp.frequency.setTargetAtTime(f, at, 0.04); v.lp2.frequency.setTargetAtTime(f, at, 0.04);
-        v.lp.Q.setTargetAtTime(0.7 + 4.3 * g, at, 0.06);                    // gathering: resonance up to Q 5
-        v.ga.gain.setTargetAtTime(0.22 * h, at, 0.04); v.gb.gain.setTargetAtTime(0.22 * (1 - h), at, 0.04);   // the wavetable sweep
+        const f = 120 * (5000 / 120) ** h;                                  // height: 120 Hz to 5 kHz
+        v.lp.frequency.setTargetAtTime(f, at, 0.04); v.lp2.frequency.setTargetAtTime(f * 1.5, at, 0.04);
+        v.lp.Q.setTargetAtTime(1 + 17 * g, at, 0.06);                       // gathering: resonance, towards ringing
+        v.drv.gain.setTargetAtTime(1.5 + 7.5 * g, at, 0.06);                // and drive, towards growl
+        v.ga.gain.setTargetAtTime(0.1 + 0.3 * h, at, 0.04); v.gb.gain.setTargetAtTime(0.4 - 0.3 * h, at, 0.04);   // height leans the sweep
       }
     }
-    if (slow) drive.gain.setTargetAtTime(1 + 1.2 * g, at, 0.08);
   }
 
   return {
