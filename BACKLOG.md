@@ -1,5 +1,11 @@
 ## Open
 
+- **Front page: wish at the bottom, above kit** (2026-12-02). Asked *"move wish to bottom, above kit"*. demo/index.html group order. DONE 2026-12-02.
+
+- **Front page: no Powered by line, no patchbay** (2026-12-02). Asked *"Powered by Cloudflare services. Delivered as agentic skills. -- rm from frompage and the patchbay too"*. createHero({ small: false, bay: false }) on demo/index.html; /kit/frontpage/ keeps both. DONE 2026-12-02.
+
+- **Videoharp share card full bleed like Seaside and Üle Heli** (2026-12-02). Asked *"how come videoharp does not follow template?!"*, picked full bleed. demo/resources/videoharp-card.png and videoharp-ig.png; the tube box replaced by the strings over the whole frame. DONE 2026-12-02: the gradient over the whole frame, the strings off the top and bottom edges at the right of the link card; on the Instagram card they fade in below the words.
+
 - **Next pages to convert to the new page layout structure** (2026-12-02). Asked *"bg: next pages to covert to new page layout structure?"*. Background survey of which pages still mount the old shell vs checkPage/renderView (demo/shell/page-views.mjs).
 
 - **Front page card: Üle Heli soundscape** (2026-12-02). Asked *"souncscape should have same style for desc as others"* and *"Ule Heli soundscape shoudl be card title in index"*. demo/shell/concept-list.mjs DEMO_CARDS.yleheli. DONE: title Üle Heli soundscape, say in the seaside/videoharp shape.
