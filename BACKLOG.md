@@ -1,5 +1,7 @@
 ## Open
 
+- **/radio1965/: title and line** (2026-12-02). Asked *"at Yle Heli / festival in / Tallinn // 2026 experiment to process and visualize live radio"*. Title Soundscape at Üle Heli festival in Tallinn (Üle kept, the festival's spelling); the sentence the line under it, the live title while playing. Then *"lose year"*. DONE 2026-12-02: Experiment to process and visualize live radio.
+
 - **/radio1965/: How it works text a mess; technical, as the other pages** (2026-12-02). Asked *"its a mess. techincal expalantion. see others"*. Walk the patch in its node names, as Seaside and Videoharp do. DONE 2026-12-02.
 
 - **/radio1965/: at Üle Heli is part of the title; How it works said twice** (2026-12-02). Asked *"at yle heli is part of title."*, then a screenshot of HOW IT WORKS over HOW IT WORKS, *"wat"*. DONE 2026-12-02 (title Soundscape at Üle Heli festival; the patch heading back to PATCHBAY under HOW IT WORKS).
