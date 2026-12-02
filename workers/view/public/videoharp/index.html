@@ -79,8 +79,16 @@
   const near = (x) => ((x % 12) + 18) % 12 - 6;
   const CHORDS = FILM_CHORDS.map(([name, t]) => [name, near(t - 5)]);
   const chord = { mode: 'film' };
-  const chordNow = () => (chord.mode === 'film' ? CHORDS[Math.floor(Date.now() / 16000) % CHORDS.length] : ['F', 0]);
-  const pitchOf = (s) => BASE[s] + chordNow()[1];
+  // 1981 has its own harmony, in the dark dreamy synth colour of its patch: Am9 Fmaj7 Cmaj7 Em7, a chord every 16 s on
+  // the same wall clock, and the nine strings re-voiced to each chord's own tones from E3 up rather than the shape
+  // sliding; 1971 keeps the film's progression ("another chords for 1981, more suitable to aesthetic", 2026-12-02)
+  const CHORDS_1981 = [['Am9', [9, 0, 4, 7, 11]], ['Fmaj7', [5, 9, 0, 4]], ['Cmaj7', [0, 4, 7, 11]], ['Em7', [4, 7, 11, 2]]];
+  const voice = (pcs) => { const out = []; for (let m = 52; out.length < STRINGS; m++) if (pcs.includes(m % 12)) out.push(m); return out; };
+  const VOICED_1981 = CHORDS_1981.map(([name, pcs]) => [name, voice(pcs)]);
+  let engine1981 = false;
+  const chordNow = () => (engine1981 ? VOICED_1981[Math.floor(Date.now() / 16000) % VOICED_1981.length]
+    : chord.mode === 'film' ? CHORDS[Math.floor(Date.now() / 16000) % CHORDS.length] : ['F', 0]);
+  const pitchOf = (s) => (engine1981 ? chordNow()[1][s] : BASE[s] + chordNow()[1]);
 
   const q = new URLSearchParams(location.search);
   const DEBUG = q.get('debug') === '1';          // ?debug=1: a ring and slot number on every pointer
@@ -971,7 +979,7 @@
   const state = { params: { engine: '1971', screen: 'landscape' }, sources: {}, actions: { start: false } };
   const SETTERS = {
     // the engine as a year: 1971 the organ, 1981 played from CV that went over the relay
-    engine: (v) => (v === '1981' ? rackOn() : rackOff()),
+    engine: (v) => { engine1981 = v === '1981'; return v === '1981' ? rackOn() : rackOff(); },
     screen: (v) => turn(v === 'landscape'),
   };
   let view = null;
