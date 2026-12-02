@@ -1,5 +1,7 @@
 ## Open
 
+- **/radio1965/: How it works text a mess; technical, as the other pages** (2026-12-02). Asked *"its a mess. techincal expalantion. see others"*. Walk the patch in its node names, as Seaside and Videoharp do. DONE 2026-12-02.
+
 - **/radio1965/: at Üle Heli is part of the title; How it works said twice** (2026-12-02). Asked *"at yle heli is part of title."*, then a screenshot of HOW IT WORKS over HOW IT WORKS, *"wat"*. DONE 2026-12-02 (title Soundscape at Üle Heli festival; the patch heading back to PATCHBAY under HOW IT WORKS).
 
 - **/radio1965/: How it works has no text** (2026-12-02). Asked *"how it works is missing desc"*. Written from the page code. DONE 2026-12-02.
