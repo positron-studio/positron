@@ -1,5 +1,7 @@
 ## Open
 
+- **Seaside phone: both boxes square, the map cropped a bit** (2026-12-02, iPhone screenshot). Asked *"In mobile make bith squares. Clip map a bit"*. DONE 2026-12-02: on a phone the map and the spectrogram are each a square the column wide (311x311 at 375 px); the map shows lon -124.2 to -121.0, lat 47 to 49, names at 12 px, and Sunset Bay and North San Juan in short so every name fits.
+
 - **Videoharp 1981: noisy, clippy; measure** (2026-12-02). Asked *"1981 is noisy/clippy measure"*. DONE 2026-12-02: measured with a test hook (synthTest) at 1, 4, 9, 15 voices: clean until 15 voices fully gathered, peak 1.30 and 80 to 100 clipped samples a window. Fixed: drive to 6x (was 9x) with the curve oversampled 4x against folded noise, Q to 12 (was 18), a 2 ms limiter last, master 0.5 for its make-up gain. After: peak at most 0.86, 0 clipped, one voice -21.1 dB as before.
 
 - **Videoharp 1981: other chords, suited to its aesthetic** (2026-12-02). Asked *"another chords for 1981, more sutable to astetic?"*. DONE 2026-12-02: 1981 plays Am9 Fmaj7 Cmaj7 Em7, 16 s a chord on the shared clock, the nine strings re-voiced to each chord from E3; 1971 keeps the film. Not heard.
