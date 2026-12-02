@@ -1,5 +1,7 @@
 ## Open
 
+- **Videoharp: the many-finger effect comes too easily** (2026-12-02). Asked *"too easy to get \"many finger\" fx"*. DONE 2026-12-02 (gathering (0.55 - spread) / 0.35: open hand 0, loosely closed 0.29, pinch 1; was (0.75 - spread) / 0.4, an open hand 0.38).
+
 - **Videoharp: other players in different, fitting hues** (2026-12-02). Asked *"have diffeet (but still fitting) hues for other users (i am white?)"*. DONE 2026-12-02 (you white, others amber, mint, lilac, rose, aqua or lime on the string glow and pluck flash; two headless players in one room: A drew itself white and B mint).
 
 - **Videoharp: the room is called videoharp** (2026-12-02). Asked *"rename room to videoharp"*. DONE 2026-12-02: default room videoharp, relay room videoharp (a ?room=x is videoharp-x); was videoballet.
