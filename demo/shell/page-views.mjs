@@ -68,6 +68,9 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-mobile { --pv-ctl: 48px; }
 .pv-mobile .pv-src-row, .pv-mobile .pv-src-row label { min-height: var(--pv-ctl); }
 .pv-mobile .pv-main { aspect-ratio: auto; height: 45svh; max-height: none; }
+/* the ground's box is a wide strip on the desk and a short one on a phone */
+.pv .pv-main.pv-ground { aspect-ratio: 32 / 9; }
+.pv-mobile .pv-main.pv-ground { aspect-ratio: auto; height: 25svh; }
 .pv-mobile .pv-params { display: flex; flex-direction: column; gap: 18px; margin: 0; }
 .pv-sl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
 .pv-sl-name { font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
@@ -111,13 +114,20 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .prl .pv-row .pos-choice button { font-size: 17px; padding: 0 16px; }
 /* a narrow slide (an iPad upright in full view): the words column is under 300 px */
 @media (max-width: 900px) { .prl .pv-row .pos-choice button { font-size: 15px; padding: 0 12px; } }
-/* the desk: knobs at 1.6 times the kit's, buttons 44 px, so one row reads at the same size as the segments */
-.pv-desktop .pv-row .pos-knob { --knob-w: calc(var(--ctl-w) * 1.6); --knob-num-h: 18px; }
-.pv-desktop .pv-row .pos-knob-v { font-size: 13px; line-height: var(--knob-num-h); }
-.pv-desktop .pv-row .pos-knob-lab { font-size: 11px; overflow: visible; text-overflow: clip; }
+/* the desk: the kit's standard knob; a long name is not cut */
+.pv-desktop .pv-row .pos-knob-lab { overflow: visible; text-overflow: clip; width: max-content; max-width: none; }
+.pv-desktop .pv-knobs { gap: 24px; }
 .pv-desktop .pv-row button.pv-act { height: var(--ctl-lg); font-size: 14px; padding: 0 18px; }
 .pv-desktop .pv-row .pv-acts-g { height: var(--ctl-lg); }
 .pv-topr { display: flex; align-items: center; gap: 12px; }
+.pv-topr .pv-howbtn { height: var(--ctl-lg); font-size: 14px; padding: 0 18px; }
+.pv-topr .pos-bgroup:has(.pv-howbtn) { height: var(--ctl-lg); }
+.pv-mobile .pv-topr .pv-howbtn { width: var(--pv-ctl); height: var(--pv-ctl); padding: 0; justify-content: center; }
+.pv-mobile .pv-topr .pos-bgroup:has(.pv-howbtn) { height: var(--pv-ctl); }
+.pv-mobile .pv-howword { display: none; }
+/* How it works is opened from the header; the panel at the foot shows only while open */
+.pv-how > summary { display: none; }
+.pv-how:not([open]) { display: none; }
 .pv-topr > .pv-arrows { margin-right: 12px; }
 .pv-topr .pv-arrows button.pos-lg { width: var(--ctl-lg); height: var(--ctl-lg); padding: 0; justify-content: center; }
 .pv-mobile .pv-topr .pv-arrows button.pos-lg { width: var(--pv-ctl); height: var(--pv-ctl); }
@@ -218,8 +228,9 @@ function deckGo(pages = []) {
   return { here, go };
 }
 
-/** The header: the name, then at the right the deck's arrows (when the page is in one), set apart, and the full button. */
-function header(ctx, withFull) {
+/** The header: the name, then at the right the deck's arrows (when the page is in one), set apart, How it works (opens
+ * the panel at the foot and goes there; the icon alone on a phone, as on the slide) and the full button. */
+function header(ctx, withFull, fold) {
   const top = el('div', 'pv-top');
   const eye = el('a', 'pos-hero-eye pv-eye'); eye.href = '/';
   eye.append('POSITRON', el('b', '', '.'), 'STUDIO');
@@ -233,6 +244,13 @@ function header(ctx, withFull) {
     arrows.el.classList.add('pv-arrows');
     for (const b of arrows.el.querySelectorAll('button')) b.classList.add('pos-lg');
     right.append(arrows.el);
+  }
+  if (fold) {
+    const g = createButtonGroup({ buttons: [{ id: 'how', label: 'How it works', onPress: () => { fold.open = !fold.open; if (fold.open) fold.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }] });
+    const b = g.button('how');
+    b.classList.add('pv-act', 'pv-howbtn');
+    b.replaceChildren(icon('info', { size: 16 }), el('span', 'pv-howword', 'How it works'));
+    right.append(g.el);
   }
   if (withFull) right.append(fullButton(ctx.chooser));
   top.append(eye, ...(right.children.length ? [right] : []));
@@ -265,6 +283,13 @@ function sources(src) {
   return b;
 }
 
+/** The ground and marks of a page on the desk and the phone: a picture box of their own, marks over the ground. */
+function groundBox(ctx) {
+  if (!ctx.under?.length) return [];
+  const b = el('div', 'pv-main pv-ground'); b.append(...ctx.under);
+  return [b];
+}
+
 function renderDesktop(page, ctx) {
   const root = el('div', 'pv pv-desktop');
   const main = el('div', 'pv-main'); if (ctx.main) main.append(ctx.main);
@@ -272,7 +297,8 @@ function renderDesktop(page, ctx) {
   const rows = controlRows(acts, params);
   const src = sourceList(page, ctx);
   const ctls = el('div', 'pv-ctls'); ctls.append(...rows);
-  root.append(header(ctx, true), words(page, true), main, ...(rows.length ? [ctls] : []), ...(src ? [sources(src)] : []), howFold(page, ctx));
+  const fold = howFold(page, ctx);
+  root.append(header(ctx, true, fold), words(page, true), main, ...groundBox(ctx), ...(rows.length ? [ctls] : []), ...(src ? [sources(src)] : []), fold);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
   return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: (by) => deckGo(ctx.pages).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
@@ -304,7 +330,8 @@ function renderMobile(page, ctx) {
   if (primary) ctls.append(primary.b);
   if (others.length) { const a = el('div', 'pv-acts'); a.append(acts.group); ctls.append(a); }
   if (params.els.length) ctls.append(box);
-  root.append(header(ctx, false), words(page, false), main, ...(ctls.children.length ? [ctls] : []), ...(src ? [sources(src)] : []), howFold(page, ctx));
+  const fold = howFold(page, ctx);
+  root.append(header(ctx, false, fold), words(page, false), main, ...groundBox(ctx), ...(ctls.children.length ? [ctls] : []), ...(src ? [sources(src)] : []), fold);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
   return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: (by) => deckGo(ctx.pages).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
@@ -319,12 +346,13 @@ function layerParts(page, ctx) {
   return parts.sort((a, b) => LAYER_ROLES.indexOf(a.role) - LAYER_ROLES.indexOf(b.role));
 }
 
-/** Ground and marks always fill the screen behind the view; main does too on a slide when it says slide: 'fill', and
- * sits in the picture box (already placed by the view) otherwise. Inserted before the view's root, back to front. */
+/** Only the slide has a background: there ground and marks fill the screen behind the words, and main does too when it
+ * says slide: 'fill'. On the desk and the phone every layer is already in a picture box (main in its own, ground and
+ * marks together in a second). Full screen ones are inserted before the view's root, back to front. */
 function placeLayers(view, parts, root) {
   for (const { role, node, fill } of parts) {
     node.dataset.layer = role;
-    const full = role !== 'main' || (view === 'slide' && fill);
+    const full = view === 'slide' && (role !== 'main' || fill);
     node.classList.toggle('pv-layer', full);
     if (full) document.body.insertBefore(node, root);
   }
@@ -337,7 +365,8 @@ export function renderView(view, page, ctx) {
   const parts = layerParts(page, ctx);
   const main = parts.find((p) => p.role === 'main');
   const boxed = main && !(view === 'slide' && main.fill) ? main.node : null;
-  const v = ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, main ? { ...ctx, main: boxed } : ctx);
+  const under = view === 'slide' ? [] : parts.filter((p) => p.role !== 'main').map((p) => p.node);
+  const v = ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, { ...ctx, ...(main ? { main: boxed } : {}), under });
   placeLayers(view, parts, v.root);
   return v;
 }

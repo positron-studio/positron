@@ -1,6 +1,14 @@
 ## Open
 
-- **Seaside: How it works missing on the desk and the phone** (2026-12-02). Asked *"seaside \"how it works\" is missig on desktop/mobile"*.
+- **Seaside: lighthouses blink way slower; are they still coloured?** (2026-12-02). Asked *"make lighthouse rate waay slower. they are still colored?"*. demo/seaside/index.html lights drawing (LIGHT_RGB, the s pattern timing). DONE 2026-12-02 (LIGHT_SLOW 5; colours are the charted ones from OSM, unchanged, asked back).
+
+- **Views: the slide in the URL after all** (2026-12-02). Asked *"i am afraid we still need a slidemode in url. hard so share withot it. somehing superminimal? /slide suffix? /# ? dunno"*. Reverses plan-page-views.md "nothing in the URL". Proposed #slide (no worker route, relative fetches unchanged), kept in step by the full button. DONE 2026-12-02 (#slide opens the slide, the button adds and removes it (replaceState), a phone ignores it, hashchange followed).
+
+- **Seaside: the spectrogram is not the background on the desk view** (2026-12-02). Asked *"in desktop videw specrtal is not in backfround"*. Then *"it has its own area (like scrope in kit examples)"* and *"no bg stuff on desktop view as in mobile"*: on the desk and the phone ground and marks go in a picture box of their own; only the slide has a background. DONE 2026-12-02 (ground box 32:9 on the desk, 25svh on a phone; canvases follow their box by ResizeObserver).
+
+- **Views: the desk view's knobs are the standard kit knob** (2026-12-02). Asked *"regular desltop vie are thse large or standard knobs?"*, answered *"standard"*. Were 1.6 times --ctl-w (74 px). DONE 2026-12-02 (51 px; labels as wide as their text, centred, 0 px off; knobs 24 px apart).
+
+- **Seaside: How it works missing on the desk and the phone** (2026-12-02). Asked *"seaside \"how it works\" is missig on desktop/mobile"*. Then *"how it works still missing?"*: it was only a fold at the foot. A How it works button in the desk and phone header, as on the slide (icon alone on a phone), opening the panel and scrolling to it. DONE 2026-12-02 (desk 165x44, phone 48 icon; the panel shows only while open).
 
 - **Seaside: no deck arrows for now; a deck's arrows in every view when set** (2026-12-02). Asked *"rm <- -> for now from there"*, then *"these buttons should be there on all views if set"*. Seaside pages: []; page-views.mjs header draws the arrows on the desk and the phone when ctx.pages holds this page. DONE 2026-12-02 (measured with a page in a deck: desk 44 px, phone 48 px, 24 px before the full button; none when not in a deck).
 
