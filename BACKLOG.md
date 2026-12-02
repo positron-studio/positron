@@ -1,5 +1,7 @@
 ## Open
 
+- **/yleheli/: Processing and visualizing live festival radio** (2026-12-02). Asked *"Processing and visualizing / live festival radio"*. The page line, the cards (in those two rows), the front page card.
+
 - **Videoharp card: the text in three rows** (2026-12-02, screenshot). Asked *"wrap to 3 row"*. Bringing back Erkki / Kurenniemi's legendary / synth DIMI-O. DONE 2026-12-02.
 
 - **Seaside: the spectrogram a little dimmer** (2026-12-02). Asked *"dim specre a liiitle"*. DONE 2026-12-02: brightness 0.5 to 0.42.

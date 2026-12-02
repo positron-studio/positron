@@ -297,7 +297,7 @@
     if (e.key === 'Escape' && kyiv.raid().on) { raidOff = true; kyiv.set(null); }
     if (e.key === 'r' || e.key === 'R') { raidOff = false; kyiv.set(kyiv.raid().on ? null : { on: true, since: new Date(Date.now() - 36e5).toISOString() }); }
   });
-  const ABOUT = 'Experiment to process and visualize live radio.';
+  const ABOUT = 'Processing and visualizing live festival radio.';
   // the line under the title: at rest what this is; while playing, the channel's title in bold and who made it
   function drawLine() {
     const line = document.querySelector('.pv-sub, .prl-head > p');
