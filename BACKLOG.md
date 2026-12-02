@@ -1,5 +1,7 @@
 ## Open
 
+- **/kit/views/: detune and pan become one param** (2026-12-02). Asked *"replace detune and pan with something else (single one)"*. pitch, -12..+12 semitones, type bi (keeps every param type on the kitchen sink). DONE 2026-12-02.
+
 - **Views: vertical gaps from the standard rhythm** (2026-12-02, screenshot: phone, sub line 8 px above the picture). Asked *"more vert gap. we standardized it, no?"*. --pos-gap 40 between blocks, injected by the parent (positron-compose); page-views.mjs gave each child its own margin. DONE 2026-12-02 (.pv a stack, gap --pos-gap; 40 px between every block, desk and phone, both pages).
 
 - **Seaside: decoded Morse replaces the station's map label** (2026-12-02). Asked *"seaside. decoded morse will replase map label. no extra block in desc area"*. demo/seaside/index.html morseLine/morseShow and the map label drawing. DONE 2026-12-02 (the label is the decoded text while there is any, the name otherwise; the paragraph gone).

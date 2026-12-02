@@ -45,8 +45,7 @@
     layers: [{ role: 'main', name: 'scope', slide: 'box' }],
     params: [
       { id: 'level', label: 'level', type: 'abs', min: 0, max: 100, step: 1, def: 40, unit: '%' },
-      { id: 'detune', label: 'detune', type: 'abs', min: 0, max: 50, step: 1, def: 6, unit: 'ct' },
-      { id: 'pan', label: 'pan', type: 'bi', min: -1, max: 1, step: 0.01, def: 0 },
+      { id: 'pitch', label: 'pitch', type: 'bi', min: -12, max: 12, step: 1, def: 0, unit: 'st' },
       { id: 'wave', label: 'wave', type: 'enum', options: ['sine', 'triangle', 'square'], def: 'sine' },
     ],
     picks: { solo: true },
@@ -54,28 +53,27 @@
   const HZ = { a: 220, b: 277.18, c: 329.63, d: 415.3, e: 493.88 };
   const state = initialState(PAGE);
 
-  // ── the engine: one oscillator per tone that is on, through one gain and a panner ──
-  let ctx = null, out = null, pan = null;
+  // ── the engine: one oscillator per tone that is on, all moved by pitch, through one gain ──
+  let ctx = null, out = null;
   const voices = new Map();
   function ensureAudio() {
     if (ctx) return;
     ctx = new AudioContext();
-    pan = new StereoPannerNode(ctx); out = ctx.createGain();
-    out.connect(pan).connect(ctx.destination);
-    scope.start(ctx); pan.connect(scope.audio.in());
+    out = ctx.createGain();
+    out.connect(ctx.destination);
+    scope.start(ctx); out.connect(scope.audio.in());
     apply();
   }
   function apply() {
     if (!ctx) return;
     const t = ctx.currentTime, p = state.params;
     out.gain.setTargetAtTime(state.actions.start ? (p.level / 100) * 0.25 : 0, t, 0.05);
-    pan.pan.setTargetAtTime(p.pan, t, 0.05);
     for (const s of PAGE.sources) {
       const want = state.actions.start && state.sources[s.id];
       let v = voices.get(s.id);
       if (want && !v) { v = new OscillatorNode(ctx, { frequency: HZ[s.id] }); v.connect(out); v.start(); voices.set(s.id, v); }
       if (!want && v) { v.stop(t + 0.06); voices.delete(s.id); }
-      if (v) { v.type = p.wave; v.detune.setTargetAtTime((PAGE.sources.indexOf(s) % 2 ? 1 : -1) * p.detune, t, 0.05); }
+      if (v) { v.type = p.wave; v.detune.setTargetAtTime(p.pitch * 100, t, 0.05); }
     }
     pb.refresh();
   }
@@ -83,7 +81,7 @@
   // ── the patch: controls into the tones, the tones to the speaker ──
   useMediumColours();
   const bay = createBay();
-  bay.addNode({ id: 'web:controls', kind: 'device', label: 'level, detune, pan, wave, start', place: 'browser' });
+  bay.addNode({ id: 'web:controls', kind: 'device', label: 'level, pitch, wave, start', place: 'browser' });
   bay.addNode({ id: 'web:tones', kind: 'engine', label: 'five tones', place: 'browser' });
   bay.addNode({ id: 'web:speaker', kind: 'endpoint', label: 'speaker', place: 'browser' });
   bay.addPort({ id: 'web:controls:value-out', label: 'value-out', dir: 'out', medium: 'value' });
@@ -98,7 +96,7 @@
   const pb = createPatchbay(bay, { flowing: (l, medium) => !!state.actions.start && medium === 'audio' });
 
 
-  // ── the picture: the kit's scope (rt-scope.mjs, /connect/'s scope node) on the tones after the panner ──
+  // ── the picture: the kit's scope (rt-scope.mjs, /connect/'s scope node) on the tones after the gain ──
   const scope = makeScope();
   const pic = scope.face;
 
