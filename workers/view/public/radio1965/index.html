@@ -28,7 +28,7 @@
   /* How it works on the slide: the landscape dims to 12% over 2.5 s (brightness, not opacity: the page would show through) */
   body.prl-open .r65 { filter: brightness(.12); }
   /* the live line: the title in bold on its own line */
-  .pv-hint b { display: block; font-weight: 600; color: var(--fg); }
+  .pv-sub b, .prl-head > p b { display: block; font-weight: 600; color: var(--fg); }
   /* During an air raid in Kyiv the hours of the war cover the picture; only the hours show, no words, no buttons */
   .prl, .pv { transition: opacity 1s, visibility 0s; }
   body.raid .prl, body.raid .pv { opacity: 0; visibility: hidden; transition: opacity 1s, visibility 0s 1s; }
@@ -309,10 +309,10 @@
     if (e.key === 'Escape' && kyiv.raid().on) { raidOff = true; kyiv.set(null); }
     if (e.key === 'r' || e.key === 'R') { raidOff = false; kyiv.set(kyiv.raid().on ? null : { on: true, since: new Date(Date.now() - 36e5).toISOString() }); }
   });
-  const ABOUT = 'Sound archives were processed, mixed and visualized in Oct 2026.';
-  // the live line, as the hint: at rest the closing line; while playing, the channel's title in bold and who made it
+  const ABOUT = 'Experiment to process and visualize live radio.';
+  // the line under the title: at rest what this is; while playing, the channel's title in bold and who made it
   function drawLine() {
-    const line = document.querySelector('.pv-hint, .prl .pv-hint');
+    const line = document.querySelector('.pv-sub, .prl-head > p');
     if (!line) return;
     if (kyiv.raid().on) { const t = kyiv.raid().since ? kyivClock(Date.parse(kyiv.raid().since)) : ''; line.replaceChildren(el('b', '', `Air raid in Kyiv${t ? ` since ${t}` : ''}`), 'v2in is silent until the all clear.'); return; }
     if (!playing) { line.replaceChildren(ABOUT); return; }
@@ -338,7 +338,7 @@
   const PAGE = checkPage({
     id: 'radio1965',
     words: {
-      title: 'Soundscape at Üle Heli festival', hint: ABOUT,
+      title: 'Soundscape at Üle Heli festival in Tallinn', sub: ABOUT,
       desc: 'v2in:files feeds v2in:waves and the v2in:liquidsoap playlist; the live v2in:show or waves goes into Liquidsoap, which v2in:gate silences during an air raid in Kyiv, out as MP3 128 to v2in:icecast. web:audio takes /stream/radio1965 over HTTPS to web:speaker and web:picture, which turns its level, low end, flux and tone into the scan field\'s height, swell, counts and heave; /api/now from v2in:gate gives the title line and the listener count, the number of rows.',
     },
     actions: [{ id: 'play', label: ['play', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
