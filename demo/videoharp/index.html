@@ -937,7 +937,7 @@
     id: 'videoharp',
     words: {
       title: 'Videoharp',
-      sub: 'From video synth ballet to the banks of Daugava.',
+      sub: 'Bringing back Erkki Kurenniemi\'s DIMI-O.',
       desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string as CV (pitch and gate per voice, height, gathering, 1 kHz) sent to the Cloudflare relay and back, where 1981, rebuilt in this browser, plays it, standing in for the hardware that will take the same stream.',
     },
     actions: [
@@ -967,12 +967,12 @@
     view?.destroy();
     view = renderView(v, PAGE, viewCtx());
     fitView();
-    // the ballet is the 1971 Yle film (Erkki Kurenniemi's DIMI-O), linked where it is named
+    // DIMI-O links to the 1971 Yle film of it
     const subP = document.querySelector('.pv-sub, .prl-head p');
     if (subP) {
-      const a = Object.assign(document.createElement('a'), { href: 'https://www.youtube.com/watch?v=d-yHULQ2V5c', target: '_blank', rel: 'noopener', textContent: 'video synth ballet' });
+      const a = Object.assign(document.createElement('a'), { href: 'https://www.youtube.com/watch?v=d-yHULQ2V5c', target: '_blank', rel: 'noopener', textContent: 'DIMI-O' });
       a.style.cssText = 'color:inherit;text-decoration:underline;text-underline-offset:.18em';
-      subP.replaceChildren('From ', a, ' to the banks of Daugava.');
+      subP.replaceChildren('Bringing back Erkki Kurenniemi\'s ', a, '.');
     }
   }
   const chooser = createViewChooser((v) => show(v));
