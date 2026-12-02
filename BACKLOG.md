@@ -1,5 +1,7 @@
 ## Open
 
+- **Seaside: no filter knob; the filter follows the granulator** (2026-12-02). Asked *"should filter lfo shomehow? in sync woth gran?"*, *"do we need filter control?"*, *"yep"*. DONE 2026-12-02: the knob gone, always on at depth 45; chapters in whole bars; on each chord it opens 0.6 oct and settles, in the rest it dips 0.6 oct; drifts alone with the granulator off; the patch links web:granulator to web:filter. Not heard.
+
 - **Seaside granulator: 100 % is just ripples, go somewhere else; around 50 % is great. Pauses between chord changes** (2026-12-02). Asked *"100% granulator is just ripples. it should go to somewhere else. arund 50% is great"*, *"chord change should have pauses in between"*. DONE 2026-12-02, committed (past 50 % the players thin to 2, grains to 420 ms, pace halves, chaos calms, drums carry; the last beat of each chord's two bars rests, drums keep time; not heard).
 
 - **Landscape share cards: the address at the bottom, in yellow** (2026-12-02). Asked *"put link to bottom on landscape images (yellow)? show link to see on kit page"*. Page cards 1200x630 only; Instagram unchanged. DONE 2026-12-02 (BUILD c2601219-150132-fbcf).
