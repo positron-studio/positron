@@ -1,5 +1,7 @@
 ## Open
 
+- **Videoharp share card: a horizontal tube** (2026-12-02). Asked *"can videoharp hve horiz sceren tube"*. Landscape, at the right of the link card.
+
 - **Videoharp: Erkki in the first row; legendary synth DIMI-O** (2026-12-02). Asked *"erkki can be in 1st row. i's legendary synth DIMI-O"*. The card and the page's line under the title alike. DONE 2026-12-02.
 
 - **Seaside share card: the map further right in the landscape card** (2026-12-02). Asked *"for seaside move map mre to right in landscape"*. DONE 2026-12-02 (the map 26 % of the width to the right on the link card).
