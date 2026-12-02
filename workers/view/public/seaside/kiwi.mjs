@@ -14,9 +14,11 @@ import { createMorse } from './morse.mjs';
  * @param {(text:string)=>void} [o.onText]   given, the raw samples are also decoded as Morse and the text so far handed here
  */
 export function kiwiVoice(ctx, out, { id, khz, mode = 'am', log = () => {}, onText = null }) {
-  const host = `${id}.proxy2.kiwisdr.com:8073`;
-  // the receivers speak plain ws on :8073 only: an http page goes direct, an https one through the site's relay
-  const ws = new WebSocket(location.protocol === 'https:' ? `wss://${location.host}/kiwi/${id}/${Date.now()}/SND` : `ws://${host}/kiwi/${Date.now()}/SND`);
+  // the receivers speak plain ws on :8073 only, so every page goes through the site's relay; a local page uses the
+  // deployed one, so the two take the same path (a direct ws from this desk was refused, 2026-12-02)
+  const host = `${id}.proxy2.kiwisdr.com:8073`;   // named in the log lines
+  const relay = location.protocol === 'https:' ? location.host : 'positron.studio';
+  const ws = new WebSocket(`wss://${relay}/kiwi/${id}/${Date.now()}/SND`);
   ws.binaryType = 'arraybuffer';
   const gain = ctx.createGain(); gain.gain.value = 1; gain.connect(out);
   let rate = 12000, morse = null, acked = false, at = 0, alive = 0, closed = false, frames = 0, tuned = khz;

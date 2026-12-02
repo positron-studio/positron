@@ -58,6 +58,8 @@
   /* the filled land would end in a hard edge where the canvas starts: fade it in instead */
   @media (min-width: 761px) { body[data-view="slide"] .hy-map { -webkit-mask-image: linear-gradient(to right, transparent, #000 14%); mask-image: linear-gradient(to right, transparent, #000 14%); } }
   body[data-view="slide"].hy-playing .hy-lights { opacity: .8; }
+  /* while it plays and nobody moves the pointer for 3 s, the map and its lights fade fully out; a move brings them back */
+  body[data-view="slide"].hy-playing.hy-idle .hy-map, body[data-view="slide"].hy-playing.hy-idle .hy-map:hover + .hy-lights { opacity: 0; }
   /* on a phone the map starts under the knob row (it ends about 420 px down), never over it; after the plain rule, which a media query cannot outweigh */
   @media (max-width: 760px) { body[data-view="slide"] .hy-mapbox { top: max(42vh, 440px); width: 100vw; height: calc(100dvh - max(42vh, 440px)); } }
   body.prl-open .hy-map { filter: brightness(.12); }
@@ -378,6 +380,10 @@
   mapCv.after(lightCv);
   // the charted rhythms played five times slower, flash and fade alike: at the charted rate the coast flickered
   const LIGHT_SLOW = 5;
+  let idleT = 0;
+  const woke = () => { document.body.classList.remove('hy-idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('hy-idle'), 3000); };
+  for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(e, woke, { passive: true });
+  woke();
   const LIGHT_RGB = { white: '255 248 225', red: '255 95 85', green: '95 230 140', yellow: '255 214 90' };
   let lights = [], land = null;
   fetch('land.json').then((r) => r.json()).then((j) => { land = j.polys; drawMap(); }).catch(() => {});
@@ -478,12 +484,14 @@
     const steps = Math.round(up * gran.pitch * PENTA.length), o = Math.floor(steps / PENTA.length), i = ((steps % PENTA.length) + PENTA.length) % PENTA.length;
     return 12 * o + PENTA[i];
   }
-  function grain(at = Math.random(), semi = 0, place = Math.random() * 1.6 - 0.8, band = 0, size = gran.size, { rev = false, glide = 0, level = 1 } = {}) {
+  function grain(at = Math.random(), semi = 0, place = Math.random() * 1.6 - 0.8, band = 0, size = gran.size, { rev = false, glide = 0, level = 1, perc = false, filt = null } = {}) {
     const sr = ctx.sampleRate, n = Math.max(64, Math.round(sr * size / 1000));
     const back = Math.round(at * Math.min(ringFilled - n, gran.reach * sr)) + n;
     const from = (ringAt - back + ring.length * 2) % ring.length;
     const buf = ctx.createBuffer(1, n, sr), out = buf.getChannelData(0);
-    for (let k = 0; k < n; k++) out[rev ? n - 1 - k : k] = ring[(from + k) % ring.length] * 0.5 * (1 - Math.cos((2 * Math.PI * k) / (n - 1)));
+    // a Hann window, or for a drum a 2 ms attack and an exponential fall
+    const att = sr * 0.002;
+    for (let k = 0; k < n; k++) out[rev ? n - 1 - k : k] = ring[(from + k) % ring.length] * (perc ? Math.min(1, k / att) * Math.exp(-4 * k / n) : 0.5 * (1 - Math.cos((2 * Math.PI * k) / (n - 1))));
     const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 2 ** ((semi + glide) / 12);
     if (glide) src.playbackRate.linearRampToValueAtTime(2 ** (semi / 12), ctx.currentTime + n / sr * 0.7);   // a tape slur onto the note
     const pan = ctx.createStereoPanner(); pan.pan.value = place;
@@ -491,6 +499,7 @@
     let head = src;
     g.gain.value *= level;
     if (band) { const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = band; bp.Q.value = 1.4; src.connect(bp); head = bp; g.gain.value = 1.1 * level; }
+    if (filt) { const f = ctx.createBiquadFilter(); f.type = filt.type; f.frequency.value = filt.f; f.Q.value = filt.q ?? 0.7; head.connect(f); head = f; }
     head.connect(g).connect(pan).connect(wet); src.start();
     if (marks.length < 24) marks.push({ semi, size, rev, glide, pan: place });
   }
@@ -522,9 +531,35 @@
     moodEnd = now + 15000 + Math.random() * 10000;
     d.log(`granulator: ${mood.name}, ${mood.players} players`);
   }
+  // the beatmaker: past 60 % of the knob a drum kit cut from the same last seconds comes in, all of it by 100 %. The
+  // kick is a grain two octaves down through a low-pass, the snare a short band-passed one on 2 and 4, the hats tiny
+  // high-passed ones on the 16ths. The kick pattern changes every bar; ghost snares, hat rolls in threes, a snare roll
+  // filling every fourth bar and a tape stop ending every eighth. It holds the real tempo while the players race.
+  const KICKS = [[0, 6, 10], [0, 3, 8, 10], [0, 7, 9, 14], [0, 2, 6, 11, 13]];
+  let lastDrum = -1, kicks = KICKS[0];
+  function drums(b) {
+    const ms = 60000 / gran.bpm / 4, step = Math.floor(Date.now() / ms);
+    if (step === lastDrum) return;
+    lastDrum = step;
+    const i = step % 16, bar = Math.floor(step / 16), r = () => Math.random();
+    if (i === 0) kicks = KICKS[Math.floor(r() * KICKS.length)];
+    const kick = (lv = 1) => grain(r(), -24, (r() - 0.5) * 0.3, 0, 45, { perc: true, level: 2.4 * b * lv, filt: { type: 'lowpass', f: 140, q: 1.2 } });
+    const snare = (lv = 1) => grain(r(), 0, (r() - 0.5) * 0.6, 0, 70, { perc: true, level: 1.6 * b * lv, filt: { type: 'bandpass', f: 1900, q: 0.8 } });
+    const hat = (lv = 1) => grain(r(), 12, (r() - 0.5) * 1.8, 0, 22, { perc: true, level: 0.6 * b * lv, filt: { type: 'highpass', f: 6500 } });
+    // a fill: the last beat of every fourth bar is a snare roll, getting louder
+    if (bar % 4 === 3 && i >= 12) { for (let k = 0; k < 3; k++) setTimeout(() => snare(0.5 + 0.2 * (i - 12) + 0.1 * k), k * ms / 3); return; }
+    // a tape stop: the end of every eighth bar falls two octaves
+    if (bar % 8 === 7 && i === 0 && r() < 0.6 * b) grain(r(), -24, 0, 0, 900, { glide: 24, level: 1.5 * b });
+    if (kicks.includes(i)) kick(i === 0 ? 1.15 : 1);
+    if (i === 4 || i === 12) snare();
+    else if (i % 2 && r() < 0.3 * b) snare(0.35);
+    if (r() < 0.18 * b) for (let k = 0; k < 3; k++) setTimeout(() => hat(0.6 + 0.2 * k), k * ms / 3);
+    else hat(i % 4 === 2 ? 1.2 : 0.7);
+  }
   setInterval(() => {
     if (!gran.on || !ctx || !playing || ringFilled < ctx.sampleRate) return;
     const now = performance.now();
+    if (gran.rhythm && mood.beat > 0) drums(mood.beat);
     if (gran.rhythm) {
       const step = Math.floor(Date.now() / STEP_MS());
       if (step === lastStep) return;
@@ -578,8 +613,8 @@
   const stage = document.createElement('div'); stage.className = 'hy-stage';
   // the granulator is one macro knob: 0 is off, turning up goes from a slow sparse drone (two players, long grains,
   // half pace) to a swarm (four players, short grains, double pace); past half, c grows to 1: off-grid hits, ratchets
-  // of two to four grains, octave and fifth leaps, flung across the stereo field
-  const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, m, c: Math.max(0, (m - 0.25) / 0.75) });
+  // of two to four grains, octave and fifth leaps, flung across the stereo field; past 60 % the beatmaker comes in
+  const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, m, c: Math.max(0, (m - 0.25) / 0.75), beat: Math.max(0, (m - 0.6) / 0.4) });
   const setGran = (v) => { gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); };
   // with the granulator on, the live hydrophone drops to a trace under the grains
   const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); radioSet(); };
@@ -663,10 +698,10 @@
     },
     sources: [...ORCAS.map((o, i) => ({ id: 'h' + i, label: o.name })), ...KIWIS.map((k, i) => ({ id: 'k' + i, label: k.name.replace(/ SDR$/, ' radio') }))],
     layers: [{ role: 'ground', name: 'spectrogram' }, { role: 'marks', name: 'grains' }, { role: 'main', name: 'map', slide: 'fill' }],
-    actions: [{ id: 'start', label: 'start', kind: 'latch', icon: ['play', 'stop'], primary: true }],
+    actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [
       { id: 'filter', label: 'filter', type: 'abs', min: 0, max: 100, step: 1, def: 0, format: filterText, title: 'off at 0, a band that narrows and sinks as it turns up' },
-      { id: 'granulator', label: 'granulator', type: 'abs', min: 0, max: 100, step: 1, def: 0, unit: '%', title: 'off at 0, sparse and slow up to a fast swarm' },
+      { id: 'granulator', label: 'granulator', type: 'abs', min: 0, max: 100, step: 1, def: 0, unit: '%', title: 'off at 0, sparse and slow up to a fast swarm, a beatmaker at the top' },
     ],
     picks: { solo: true },
   });
