@@ -1,5 +1,7 @@
 ## Open
 
+- **/radio1965/ moves to /yleheli/** (2026-12-02). Asked *"rename /radio1965 to /yheheli"*, picked /yleheli/. v2in's channel and stream keep the name radio1965; only the page moves, /radio1965/ answers 301. DONE 2026-12-02 (git mv; manifest, share card, page id, front page card, huddersfield and palm arrows, the worker redirect).
+
 - **Videoharp: portrait on a portrait screen** (2026-12-02). Asked *"portrait screen on videoharp"*. Clarified *"i mean in social image"*: the link card shows the tube in portrait at the right; the title running into it is fine (*"run into it is fine"*). DONE 2026-12-02. A stopped command had already shipped a smaller tube; *"bigger one back"*: recaptured, the tube from x 708. Then *"8px bigger"*: 590 px tall, 20 px from top and bottom.
 
 - **Proper social images for the ported pages** (2026-12-02). Asked *"i need proper social images for them"*: Seaside, Videoharp, /radio1965/ (and /kit/views/). DONE 2026-12-02: Seaside (the map, labels off) and Videoharp (the tube) over frames of their own pictures, card and Instagram; radio1965 with its new title and line.

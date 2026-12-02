@@ -133,7 +133,7 @@ export const DEMO_CARDS = {
   // why: lessons/kit-concept-list.md#archived-rows
   seaside: { group: 'latest', plain: true, title: 'Seaside', say: 'Seven underwater microphones and a shortwave radio between Seattle and Vancouver. Granulate them.' },
   videoharp: { group: 'latest', plain: true, title: 'Videoharp', say: 'Your fingertips pluck strings across your camera picture, after Kurenniemi\'s 1971 video ballet.' },
-  radio1965: { group: 'latest', plain: true, title: 'Radio1965', say: 'Sound archives processed, mixed and visualized in Oct 2026.' },
+  yleheli: { group: 'latest', plain: true, title: 'Soundscape', say: 'At Üle Heli festival in Tallinn. Experiment to process and visualize live radio.' },
   'lonely-software': { group: 'about', plain: true, title: 'Lonely Software', say: 'When everyone can create anything, what makes someone else care?' },
   held: { group: 'performances', say: 'Held in Human, a 2024 mixed reality piece, played back from its own score across its eight scenes.' },
   // why: lessons/kit-concept-list.md#archived-cases

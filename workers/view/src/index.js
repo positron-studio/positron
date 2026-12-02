@@ -196,6 +196,8 @@ const routes = {
     // Seaside and Videoharp left their groups on 2026-12-01, a day after shipping: 301 to the new address.
     if (p === '/radio/seaside' || p.startsWith('/radio/seaside/')) return Response.redirect(`${url.origin}/seaside${p.slice(14) || '/'}${url.search}`, 301);
     if (p === '/video/videoballet' || p.startsWith('/video/videoballet/')) return Response.redirect(`${url.origin}/videoharp${p.slice(18) || '/'}${url.search}`, 301);
+    // /radio1965/ moved to /yleheli/ on 2026-12-02 (v2in's channel keeps the name radio1965): 301, the query kept.
+    if (p === '/radio1965' || p.startsWith('/radio1965/')) return Response.redirect(`${url.origin}/yleheli${p.slice(10) || '/'}${url.search}`, 301);
     // /present/hydro/ was a copy of Seaside for the 2026-12-01 roundtable deck, retired 2026-12-02.
     if (p === '/present/hydro' || p.startsWith('/present/hydro/')) return Response.redirect(`${url.origin}/seaside/${url.search}`, 301);
 
