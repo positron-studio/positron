@@ -35,10 +35,6 @@
   .prl-main.dn-port:has(> .dn-tube) { align-items: start; }
   /* on a desk screen portrait runs from just above the title to near the bottom edge */
   @media (min-width: 761px) { .prl-main.dn-port.dn-port > .dn-tube { margin-top: -76px; width: calc((100dvh - 96px) * 3 / 4); height: calc(100dvh - 96px); max-height: none; } }
-  /* Rack's window, under the slide's controls */
-  .dn-rackshot { display: block; width: 125%; max-width: calc(100vw - 32px); margin-top: 56px; object-fit: contain; background: #000; border-radius: 4px; }
-  .dn-rackshot { cursor: zoom-in; }
-  .dn-rackshot.dn-full { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; margin: 0; border-radius: 0; z-index: 100; cursor: zoom-out; }
   /* the slide's title is the experiment's number, dim */
   .prl .prl-head h1 { color: var(--dim2); }
 </style>
@@ -61,8 +57,8 @@
   import { createCamera } from '/shell/camera.mjs';
   import { mtof, FILM_CHORDS } from '/devices/dimi/dimi.mjs';
   import { SELFCHECK } from '/shell/selfcheck.mjs';
-  import { createBoard } from '/shell/board.mjs';
-  import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
+  import { createCvFrame, createCvClock, cvMessage } from '/remote/cv-send.mjs';
+  import { createErica } from './erica.mjs';
 
   import { openWire, randomId } from '/shell/wire.mjs';
   import { createBar, barButton } from '/shell/bar.mjs';
@@ -97,19 +93,17 @@
   const tintOf = (id) => TINTS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
 
   // ── the patch ──
-  const S = 'web', VCV = `${MAC_SITE}-vcv`;
+  const S = 'web', RELAY = 'cf-relay:room', ERICA = `${S}:erica`;
   const P = { CAM: `${S}:camera:video-out`, PTR_IN: `${S}:pointer:video-in`, PTR_OUT: `${S}:pointer:value-out`,
     HARP_IN: `${S}:harp:value-in`, HARP_OUT: `${S}:harp:audio-out`, HARP_CV: `${S}:harp:value-out`, SPK: `${S}:speaker:audio-in`,
-    RACK_IN: `${VCV}:voice:value-in`, RACK_OUT: `${VCV}:out:audio-out` };
+    RACK_IN: `${RELAY}:value-in`, RELAY_OUT: `${RELAY}:value-out`, ERICA_IN: `${ERICA}:value-in`, RACK_OUT: `${ERICA}:audio-out` };
   const bay = createBay();
   for (const [n, kind, label] of [['camera', 'device', 'your camera'], ['pointer', 'engine', 'moving centre'], ['harp', 'engine', 'harp, nine strings'],
     ['speaker', 'screen', 'speakers']]) bay.addNode({ id: `${S}:${n}`, kind, label, place: 'browser' });
-  bay.addNode({ id: `${VCV}:voice`, kind: 'engine', label: 'VCV Rack on the Mac', place: MAC_ROOM });
-  // inside Rack, described: cv-erica-massive.vcv as rig/m1/vcv/make-erica-euro.mjs writes it, not read from Rack
-  const RACK_CHAIN = [['midicv', 'MIDI-CV, nine voices'], ['midicc', 'MIDI-CC, height and gathering'], ['erica', '9 Erica Black WaveTable VCOs'],
-    ['octa', 'Erica Black Octasource'], ['saws', 'two detuned saws and a sub'], ['mixer', 'Mixer'],
-    ['filter', 'VCF, height on cutoff, gathering on drive'], ['env', 'ADSR and VCA'], ['delay', 'Erica Fusion Delay'], ['out', 'audio out']];
-  for (const [n, label] of RACK_CHAIN) bay.addNode({ id: `${VCV}:${n}`, kind: 'engine', label, place: MAC_ROOM, described: true });
+  // 1981: the harp's CV (pitch and gate per voice, height, gathering) goes out to the relay and comes back to the Erica
+  // patch rebuilt in this browser, which stands in for the hardware that will take the same stream
+  bay.addNode({ id: RELAY, kind: 'external', label: 'Cloudflare', place: 'cloudflare' });
+  bay.addNode({ id: ERICA, kind: 'engine', label: '1981, the Erica patch', place: 'browser' });
   const CV = { of: 'cv' };
   bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
   bay.addPort({ id: P.PTR_IN, dir: 'in', medium: 'video' });
@@ -119,18 +113,10 @@
   bay.addPort({ id: P.HARP_CV, dir: 'out', medium: 'value', shape: CV });
   bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
   bay.addPort({ id: P.RACK_IN, dir: 'in', medium: 'value', shape: CV, deliver: () => {} });
-  bay.addPort({ id: `${VCV}:voice:value-out`, dir: 'out', medium: 'value', shape: CV });
-  const rp = (n, dir, medium) => bay.addPort({ id: `${VCV}:${n}:${medium}-${dir}`, dir, medium });
-  for (const n of ['midicv', 'midicc', 'erica', 'saws', 'filter', 'delay']) rp(n, 'in', 'value');
-  for (const n of ['midicv', 'midicc', 'octa']) rp(n, 'out', 'value');
-  for (const n of ['erica', 'saws', 'mixer', 'filter', 'env', 'delay']) rp(n, 'out', 'audio');
-  for (const n of ['mixer', 'filter', 'env', 'delay', 'out']) rp(n, 'in', 'audio');
+  bay.addPort({ id: P.RELAY_OUT, dir: 'out', medium: 'value', shape: CV });
+  bay.addPort({ id: P.ERICA_IN, dir: 'in', medium: 'value', shape: CV, deliver: () => {} });
   bay.addPort({ id: P.RACK_OUT, dir: 'out', medium: 'audio' });
-  for (const [a, b] of [['voice:value-out', 'midicv:value-in'], ['voice:value-out', 'midicc:value-in'], ['midicv:value-out', 'erica:value-in'],
-    ['midicv:value-out', 'saws:value-in'], ['erica:audio-out', 'mixer:audio-in'], ['saws:audio-out', 'mixer:audio-in'], ['mixer:audio-out', 'filter:audio-in'],
-    ['midicc:value-out', 'filter:value-in'], ['filter:audio-out', 'env:audio-in'], ['env:audio-out', 'delay:audio-in'], ['octa:value-out', 'delay:value-in'],
-    ['delay:audio-out', 'out:audio-in']])
-    bay.link(`${VCV}:${a}`, `${VCV}:${b}`, [], { site: VCV });
+  bay.link(P.RELAY_OUT, P.ERICA_IN, [], { via: 'wss' });
 
   // ?layout=present: the page as a slide of the roundtable deck (present-layout.mjs), the tube as its picture
   const PRESENT = true;   // Videoharp is a slide, always
@@ -573,9 +559,8 @@
   }
   function face() { setIcon(recBtn, takeArmed ? 'stop' : 'record', takeArmed ? 'stop and loop' : 'record a take'); }
 
-  // ── VCV Rack: a pluck is a short gate on its string's voice (ch5 a pitch per string, ch6 the gates), for whoever
-  // switches it on ──
-  const rack = { on: false, board: null, open: false, sound: null, link: null, sent: 0, poly: false };
+  // ── 1981: the harp as CV over the relay, played back by the browser's Erica patch ──
+  const rack = { on: false, open: false, sound: null, link: null, sent: 0 };
   const gateUntil = new Float64Array(STRINGS);
   // what the browser organ hears goes to Rack too, per string: the gate held longer low on the picture (as the organ's
   // hold), the magnet's bend on the pitch (decaying over about 150 ms), brightness on ch7 (from how high it was plucked,
@@ -586,119 +571,77 @@
     gateUntil[s] = now + 90 + 1600 * y * y;
     rs[s] = { bright: 1 - y, low: y, vel, bend: 90 * Math.min(1, p0(mag, gat)) * (1 + gat) * both.k, at: now };
   }
-  const MAY_SEND = !SELFCHECK || q.get('board') === '1';
 
   const st = { running: false };
-  // ── Rack over MIDI: notes on IAC channel 16 (15 from 0) and CC 20 with 52 (14 bit), only on a change. Rack is the other engine (on, the organ is silent): a note sounds while a
-  // finger rests on its string, at its pitch, its velocity the finger's height (the wavetable), CC 20 the gathering
-  // (the crush). A few messages a second, never a stream. ──
-  const rht = { v: -1, at: 0 }, RCH = 15, CRUSH = 20, rstut = new Float64Array(STRINGS), rnote = new Array(STRINGS).fill(null), rext = Array.from({ length: STRINGS }, () => []), rcc = { v: -1, at: 0 };
-  const rsend = (m) => { if (rack.board && rack.open && MAY_SEND) rack.board.send({ ...m, ch: RCH }); };
-  // CC 21 opens the Eurorack signature in cv-erica-euro.vcv (the random burble and the noise): on 127, off 0
-  const EURO = 21, euro = { on: false, at: 0 };
-  // as a 14 bit pair (21 with 53): MIDI-CC in lsbMode applies a CC under 32 only once its fine half arrives (measured)
-  const sendEuro = () => { const v = euro.on ? 127 : 0; rsend({ type: 'cc', ctrl: EURO, value: v }); rsend({ type: 'cc', ctrl: EURO + 32, value: v }); };
-  function midiAllOff() {
-    rnote.forEach((n, s) => { if (n != null) rsend({ type: 'note.off', note: n }); rnote[s] = null; });
-    rext.forEach((ns, s) => { for (const n of ns) rsend({ type: 'note.off', note: n }); rext[s] = []; });
-    rcc.v = -1;
-  }
-  function midiTick(now) {
-    if (!rack.on || !rack.open) return;
-    // the euro switch is restated every 2 s, so a connect that missed it or a reloaded patch catches up
-    if (now - euro.at > 2000) { euro.at = now; sendEuro(); }
-    if (!st.running) return;
+  // ── CV, four channels at 1 kHz (cv-send.mjs): ch1 pitch in volts an octave from middle C, ch2 the gates (3 V plus 2 V
+  // times velocity, so a held note is always above a 2.5 V gate threshold), each fifteen voices (the nine strings, then two bloom notes for each of the three highest held), ch3
+  // height and ch4 gathering, 0 to 10 V. The decisions are the ones Rack had over MIDI: a note while a finger rests on
+  // its string, restruck faster as the room charges, the bloom past a third and two thirds gathered. ──
+  const VOICES = STRINGS + 6, rstut = new Float64Array(STRINGS), rnote = new Array(STRINGS).fill(null), retrig = new Float64Array(VOICES);
+  const cvNow = { pitch: new Array(VOICES).fill(0), gate: new Array(VOICES).fill(0), h: 0, g: 0 };
+  function cvTick(now) {
+    if (!rack.on || !st.running) return;
     for (let s = 0; s < STRINGS; s++) {
       const held = s < NS ? resting[s] : null;
       const want = held ? Math.max(0, Math.min(127, pitchOf(s))) : null;
-      if (rnote[s] != null && rnote[s] !== want) { rsend({ type: 'note.off', note: rnote[s] }); rnote[s] = null; }
-      if (want != null && rnote[s] == null) { rsend({ type: 'note.on', note: want, vel: Math.max(1, Math.round(127 * (1 - held.y))) }); rnote[s] = want; rstut[s] = now; }
-      else if (want != null && past() > 0.15 && rnote.filter((x) => x != null).indexOf(want) < 4 && now - rstut[s] > 1000 / (3 + 13 * past())) {
-        rstut[s] = now; rsend({ type: 'note.off', note: want }); rsend({ type: 'note.on', note: want, vel: Math.max(1, Math.round(127 * (1 - held.y))) });
+      if (want != null && rnote[s] !== want) rstut[s] = now;
+      else if (want != null && past() > 0.15 && rnote.filter((x) => x != null).indexOf(want) < 4 && now - rstut[s] > 1000 / (3 + 13 * past())) { rstut[s] = now; retrig[s] = now; }
+      rnote[s] = want;
+      cvNow.pitch[s] = want == null ? cvNow.pitch[s] : +((want - 60) / 12).toFixed(4);
+      cvNow.gate[s] = want == null ? 0 : +(3 + 2 * Math.max(0, 1 - held.y)).toFixed(2);
+    }
+    const g = Math.max(0, ...[...pointers.values()].map((p) => (p.on ? p.gat || 0 : 0)));
+    const bloom = [...Array(STRINGS).keys()].filter((s) => rnote[s] != null).slice(-3);
+    for (let k = 0; k < 3; k++) {
+      const s = bloom[k], n = s == null ? null : rnote[s];
+      for (const [slot, up, past3] of [[STRINGS + 2 * k, 12, 0.3], [STRINGS + 2 * k + 1, 19, 0.6]]) {
+        const on = n != null && g > past3 && n + up <= 127;
+        if (on) cvNow.pitch[slot] = +((n + up - 60) / 12).toFixed(4);
+        cvNow.gate[slot] = on ? 3 + 2 * 0.85 : 0;
       }
     }
-    // gathered fingers bloom the three highest held strings into chords: past half gathered the octave above joins,
-    // fully gathered the twelfth too (MIDI-CV has nine voices, so at most three strings bloom)
-    const g = Math.max(0, ...[...pointers.values()].map((p) => (p.on ? p.gat || 0 : 0)));
-    const bloom = new Set([...Array(STRINGS).keys()].filter((s) => rnote[s] != null).slice(-3));
-    for (let s = 0; s < STRINGS; s++) {
-      const want = rnote[s] != null && bloom.has(s) ? [g > 0.3 && rnote[s] + 12, g > 0.6 && rnote[s] + 19].filter((n) => n && n <= 127) : [];
-      for (const n of rext[s]) if (!want.includes(n)) rsend({ type: 'note.off', note: n });
-      for (const n of want) if (!rext[s].includes(n)) rsend({ type: 'note.on', note: n, vel: 110 });
-      rext[s] = want;
-    }
-    // height (the highest resting finger) on CC 22 with 54, 14 bit: Rack's filter cutoff
-    const top = Math.max(0, ...resting.map((h) => (h ? 1 - h.y : 0))), hv = Math.round(16383 * top);
-    if (Math.abs(hv - rht.v) >= 128 && now - rht.at > 50) { rht.v = hv; rht.at = now; rsend({ type: 'cc', ctrl: 22, value: hv >> 7 }); rsend({ type: 'cc', ctrl: 54, value: hv & 127 }); }
-    // gathering: any on-screen hand's, not only a resting finger's
-    const gat = Math.max(0, ...[...pointers.values()].map((p) => (p.on ? p.gat || 0 : 0)));
-    // 14 bit: CC 20 the coarse 7 bits, CC 52 the fine 7 (MIDI-CC in lsbMode reads the pair)
-    const v = Math.round(16383 * Math.min(1, gat * both.k * (0.6 + 0.8 * charge.v)));
-    if (Math.abs(v - rcc.v) >= 128 && now - rcc.at > 50) {
-      rcc.v = v; rcc.at = now;
-      rsend({ type: 'cc', ctrl: CRUSH, value: v >> 7 }); rsend({ type: 'cc', ctrl: CRUSH + 32, value: v & 127 });
-    }
+    cvNow.h = +(10 * Math.max(0, ...resting.map((h) => (h ? 1 - h.y : 0)))).toFixed(3);
+    cvNow.g = +(10 * Math.min(1, g * both.k * (0.6 + 0.8 * charge.v))).toFixed(3);
   }
-  // leaving the page (a slide change) releases Rack's held notes, so none stay stuck
-  addEventListener('pagehide', () => midiAllOff());
-  // ── Rack's window, as /remote/vcv/ shows it: JPEG frames from the studio agent while asked (every 5 s), on a panel
-  // over the corner of the slide; only while 1981 is playing, since the frames come over Rack's board ──
-  const shot = Object.assign(document.createElement('canvas'), { className: 'dn-rackshot', title: 'full screen' });
-  // a click fills the screen with Rack's window, another click (or Escape) puts it back under the controls
-  shot.onclick = () => shot.classList.toggle('dn-full');
-  addEventListener('keydown', (e) => { if (e.key === 'Escape') shot.classList.remove('dn-full'); });
-  const scr = { on: false, last: -1, busy: false };
-  async function rackFrame(m) {
-    if (!scr.on || scr.busy || !Number.isFinite(m.n) || typeof m.jpg !== 'string' || m.n <= scr.last) return;
-    scr.last = m.n; scr.busy = true;
-    try {
-      const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(m.jpg), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }));
-      if (shot.width !== bmp.width || shot.height !== bmp.height) { shot.width = bmp.width; shot.height = bmp.height; }
-      shot.getContext('2d').drawImage(bmp, 0, 0); bmp.close?.();
-    } catch { /* a frame that did not decode is skipped */ }
-    scr.busy = false;
+  // out: one socket sends, a second one in this page hears that sender only, after the relay, and plays it
+  let cvOut = null, cvIn = null, erica = null;
+  const cvFrame = createCvFrame();
+  createCvClock({
+    active: () => rack.on && st.running && !!cvOut,
+    onBatch: (ts) => {
+      // a restruck note drops its gate for 4 ms, so the far end hears a new edge
+      const gates = ts.map((t) => cvNow.gate.map((v, i) => (t - retrig[i] < 4 && t >= retrig[i] ? 0 : v)));
+      cvFrame.take({ ch: 1, t: ts, v: ts.map(() => cvNow.pitch) });
+      cvFrame.take({ ch: 2, t: ts, v: gates });
+      cvFrame.take({ ch: 3, t: ts, v: ts.map(() => cvNow.h) });
+      cvFrame.take({ ch: 4, t: ts, v: ts.map(() => cvNow.g) });
+      const rows = cvFrame.rows();
+      if (rows) { cvOut.send({ ...cvMessage(rows), node: 'erica' }); rack.sent++; }
+    },
+  });
+  function cvAllOff() { cvNow.gate.fill(0); rnote.fill(null); erica?.allOff(); }
+  addEventListener('pagehide', () => cvAllOff());
+  function cvOpen() {
+    if (cvOut || !ctx) return;
+    if (!erica) erica = createErica(ctx, dbg.comp || ctx.destination);
+    const room = `videoharp-cv-${ROOM}`;
+    cvOut = openWire(room, { onOpen: () => { rack.open = true; d.log(`CV out to the relay, room ${room}`); pb.refresh(); } });
+    cvIn = openWire(room, { onMessage: (got) => { if (got.kind === 'json' && got.msg?.type === 'cv' && got.msg.from === cvOut?.stats().from) erica.receive(got.msg); } });
   }
-  setInterval(() => { if (scr.on && rack.board && rack.open) rack.board.send({ type: 'screen.start', node: 'rack' }); }, 5000);
-  function screenOn(on) {
-    scr.on = on; scr.last = -1;
-    // under the controls (the slide's left column), the tube staying where it is
-    if (on) { (document.querySelector('.prl-acts, .pv-ctls') || tube).after(shot); rack.board?.send({ type: 'screen.start', node: 'rack' }); if (!rack.board) d.log('Rack screen: pick 1981 first, the frames come over Rack\'s board'); }
-    else { shot.remove(); rack.board?.send({ type: 'screen.stop', node: 'rack' }); }
-  }
-  async function rackOn() {
+  function cvClose() { cvAllOff(); cvOut?.close(); cvIn?.close(); cvOut = cvIn = null; rack.open = false; }
+  function rackOn() {
     rack.on = true;
-    const r = bay.link(P.HARP_CV, P.RACK_IN, [], {}); if (r.ok) rack.link = r.id;
-    pb.refresh();
-    if (!MAY_SEND) { d.log('A check is running, so nothing goes to the Mac', 'warn'); return; }
-    let open; const opened = new Promise((res) => { open = res; });
-    // into the page's own audio when the rates match, so Rack's sound reaches the compressor and the tube's meters
-    const shared = false;   // into the page's own audio silenced Rack (recorded at -91 dB, 2026-12-01): its own context, as before
-    rack.board = createBoard({ room: MAC_ROOM, of: 'studio Mac', showName: false, log: (l, k) => d.log(l, k), onOpen: () => open(true),
-      onMessage: (m) => { if (m.type === 'screen.frame') rackFrame(m); },
-      ...(shared ? { audioContext: ctx, toDestination: false } : {}) });
-    rack.shared = shared;
-    if (!await Promise.race([opened, new Promise((res) => setTimeout(() => res(false), 8000))]) || !rack.on) { d.log('The studio Mac did not answer', 'warn'); return; }
-    rack.open = true;
-    const s = await rack.board.ask({ type: 'cv.get' }, 'cv.state', 6000);
-    rack.poly = (s?.channels ?? 4) >= 8;
-    rack.poly = false;   // MIDI, not CV: the CV clock stays off (trowaSoft's OSC module crashed Rack, 2026-12-01)
-    if (!s?.rack) { d.log('VCV Rack is not open on the Mac', 'warn'); return; }
-    await rack.board.startAudio();
-    if (rack.shared) rack.board.playout()?.connect(dbg.comp);
-    const a = await rack.board.ask({ type: 'audio.start', node: 'rack', source: 'rack' }, 'audio.started', 8000);
-    if (a?.ok && rack.on) {
-      const l = bay.link(P.RACK_OUT, P.SPK, [], { site: S, via: 'relay' }); if (l.ok) rack.sound = l.id;
-      d.log('Rack plays the harp; its sound comes back here'); sendEuro();
-    }
+    const r = bay.link(P.HARP_CV, P.RACK_IN, [], { site: S, via: 'wss' }); if (r.ok) rack.link = r.id;
+    const l = bay.link(P.RACK_OUT, P.SPK, [], { site: S }); if (l.ok) rack.sound = l.id;
+    if (st.running) cvOpen();
     pb.refresh();
   }
   function rackOff() {
-    midiAllOff();
+    cvClose();
     rack.on = false;
     if (rack.link) { bay.unlink(rack.link); rack.link = null; }
     if (rack.sound) { bay.unlink(rack.sound); rack.sound = null; }
-    if (rack.board) { const b = rack.board; b.send({ type: 'audio.stop', node: 'rack' }); setTimeout(() => b.close(), 300); rack.board = null; }
-    rack.open = false; pb.refresh();
+    pb.refresh();
   }
 
   // ── the tube: your camera in the film's blues (as /devices/ballet/), the strings, each pointer's path, a slight bulge ──
@@ -833,7 +776,7 @@
     look.rk += ((rack.sound || LOOK_RACK ? 1 : 0) - look.rk) * (1 - Math.exp(-dt / 180));
     gl.uniform1f(U.rk, look.rk);
     // the split follows the sound as well: Rack's returning level when it plays, the organ's meter when it does
-    const lvl = rack.sound ? (rack.board?.outLevel?.() ?? 0) : meter.sag;
+    const lvl = rack.sound ? (erica?.level() ?? 0) * 4 : meter.sag;
     look.lvl += (Math.min(1, lvl * 2) - look.lvl) * (1 - Math.exp(-dt / (lvl * 2 > look.lvl ? 30 : 250)));
     gl.uniform1f(U.ab, 0.003 + 0.01 * Math.max(0, ...[...pointers.values()].map((p) => (p.on ? p.gat || 0 : 0))) + 0.006 * look.lvl);   // the sound widens it a little, not a lot
     gl.uniform1f(U.sag, meter.sag * both.k); gl.uniform4fv(U.mag, magv);
@@ -876,7 +819,7 @@
         wire?.send({ type: 'harp', who: me, hands: Array.from({ length: hands.length > 2 ? SLOTS : 2 }, (_, h) => { const p = pointer(`${me}${h}`); return { x: +p.x.toFixed(3), y: +p.y.toFixed(3), on: p.on, m: +(p.base || 0).toFixed(2), g: +(p.gat || 0).toFixed(2) }; }) });
       }
     }
-    induce(); drones(now); midiTick(now); chargeFx(now);
+    induce(); drones(now); cvTick(now); chargeFx(now);
     for (const [id, p] of pointers) if (!id.startsWith(me) && now - p.at > 4000) { const v = tones.get(id); if (v) v.g.gain.value = 0; pointers.delete(id); }
     if (takeLen && !takeArmed && pos() >= takeLen - 20) deck.seek(0);
 
@@ -948,11 +891,12 @@
     if (follow.mode === 'hands') loadHands();
     if (!wire) join();
     for (const [a, b] of [[P.CAM, P.PTR_IN], [P.PTR_OUT, P.HARP_IN], [P.HARP_OUT, P.SPK]]) { const r = bay.link(a, b, [], { site: S }); if (r.ok) held.push(r.id); }
+    if (rack.on) cvOpen();
     pb.refresh();
     state.actions.start = true; view?.sync(); d.log('move your hand across the strings');
   }
   function stop() {
-    midiAllOff();
+    cvAllOff();
     st.running = false;
     for (const v of tones.values()) v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
     camera.stop();
@@ -992,17 +936,17 @@
     onPick: (v) => { follow.mode = v; if (v === 'hands' && st.running) loadHands(); } });
   const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el);
   // with 1971 the patchbay leaves Rack out: its nodes, ports and wires show only while 1981 plays
-  const rackPart = (id) => String(id).startsWith(`${VCV}:`);
+  const rackPart = (id) => String(id).startsWith(RELAY) || String(id).startsWith(ERICA);
   const bayView = { nodes: () => bay.nodes().filter((n) => rack.on || !rackPart(n.id)), ports: () => bay.ports().filter((p) => rack.on || !rackPart(p.id)),
     links: () => bay.links().filter((l) => rack.on || (!rackPart(l.from) && !rackPart(l.to))) };
-  const pb = createPatchbay(bayView, { flowing: (l) => st.running && (!l.to.startsWith(`${VCV}:`) || rack.sent > 0) });
+  const pb = createPatchbay(bayView, { flowing: (l) => st.running && (!rackPart(l.to) || rack.sent > 0) });
   // ── the page as data, drawn by the view the device and the full screen button choose (page-views.mjs) ──
   const PAGE = checkPage({
     id: 'videoharp',
     words: {
       title: 'Videoharp',
       sub: 'From video synth ballet to the banks of Daugava.',
-      desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string in VCV Rack, sent as MIDI over the Mac\'s IAC bus, its sound coming back over the relay.',
+      desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string as CV (pitch and gate per voice, height, gathering, 1 kHz) sent to the Cloudflare relay and back, where the Erica patch rebuilt in this browser plays it, standing in for the hardware that will take the same stream.',
     },
     actions: [
       { id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true },
@@ -1016,7 +960,7 @@
   });
   const state = { params: { engine: '1971', screen: 'landscape' }, sources: {}, actions: { start: false } };
   const SETTERS = {
-    // the engine as a year: 1971 the organ in this browser, 1981 VCV Rack on the studio Mac; Rack's window only with 1981
+    // the engine as a year: 1971 the organ in this browser, 1981 the Erica patch, played from CV that went over the relay
     engine: (v) => (v === '1981' ? rackOn() : rackOff()),
     screen: (v) => turn(v === 'landscape'),
   };
@@ -1057,6 +1001,8 @@
       return (res.landmarks || []).map((lm) => ({ x: +lm[8].x.toFixed(3), y: +lm[8].y.toFixed(3) }));
     },
     me, running: () => st.running, pointer: () => Array.from({ length: SLOTS }, (_, h) => { const p = pointer(`${me}${h}`); return { x: p.x, y: p.y, v: p.v, on: p.on }; }),
+    // 1981's CV: messages sent, the socket open, and what came back over the relay (round trip, voices sounding)
+    cv: () => ({ sent: rack.sent, open: rack.open, gatesUp: cvNow.gate.filter((g) => g > 2.5).length, ...(erica?.stats() ?? {}) }),
     people: () => pointers.size, plucks: () => takes.length, record: () => record(), stopRecording: () => stopRecording(),
     flashes: () => flash.map((f) => f.at), move: (x, y, on, h = 0) => move(`${me}${h}`, x, y, on, performance.now()) };
   d.ready();
