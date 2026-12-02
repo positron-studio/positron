@@ -102,7 +102,7 @@
   // shortwave from a public KiwiSDR receiver by the water (rx.linkfanel.net, 2026-12-01): each voice is one of its
   // listener slots, opened only while it is on and the page plays; West Seattle left when its signals went off air
   const KIWIS = [
-    { short: 'lynnwood', name: 'Lynnwood SDR', id: '21762', lat: 47.85, lon: -122.31 },
+    { short: 'lynnwood', name: 'Lynnwood SDR', label: 'AM radio Morse signal', id: '21762', lat: 47.85, lon: -122.31 },
   ];
   // signals, not programmes, found on Lynnwood 2026-12-01 morning there by a waterfall scan and 5 s of each (rig: the
   // survey scripts): an aviation beacon keying its Morse name, keyed bursts, three steady data carriers, the WWV time
@@ -436,7 +436,7 @@
       c.fillStyle = lit ? 'rgb(255 214 90)' : 'rgb(255 214 90 / .5)';
       c.beginPath(); c.arc(x, y, (lit ? 6 : 4) * dpr, 0, 2 * Math.PI); c.fill();
       const said = (st?.voices || []).filter((v) => v.morse && v.text().trim());
-      const label = said.length ? said.map((v) => v.text().trim().slice(-16)).join('  ') : `${k.name.replace(' SDR', '')} radio${st ? '  ' + st.calls.join(' ') : ''}`;
+      const label = said.length ? said.map((v) => v.text().trim().slice(-16)).join('  ') : k.label;
       c.fillStyle = lit ? 'rgb(255 214 90)' : 'rgb(255 214 90 / .5)'; c.textAlign = 'right';
       const tx = x - 12 * dpr, tw = c.measureText(label).width;
       c.fillText(label, tx, y); c.textAlign = 'left';
@@ -732,11 +732,11 @@
     id: 'seaside',
     words: {
       title: 'Seaside',
-      sub: 'Underwater microphones and a shortwave radio on the coast between Seattle and Vancouver.',
+      sub: 'Realtime underwater microphones and a shortwave radio on the coast between Seattle and Vancouver.',
       hint: 'Click stations on the map to add them together, shift+click to hear one alone.',
       desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a swarm, an arpeggio of it on the beat. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live. The lighthouses blink in their charted rhythms, from OpenStreetMap, over Natural Earth land.',
     },
-    sources: [...ORCAS.map((o, i) => ({ id: 'h' + i, label: o.name })), ...KIWIS.map((k, i) => ({ id: 'k' + i, label: k.name.replace(/ SDR$/, ' radio') }))],
+    sources: [...ORCAS.map((o, i) => ({ id: 'h' + i, label: o.name })), ...KIWIS.map((k, i) => ({ id: 'k' + i, label: k.label }))],
     layers: [{ role: 'ground', name: 'spectrogram' }, { role: 'marks', name: 'grains' }, { role: 'main', name: 'map', slide: 'fill' }],
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [
