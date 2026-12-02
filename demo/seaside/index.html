@@ -517,10 +517,11 @@
     moodEnd = now + 15000 + Math.random() * 10000;
     d.log(`granulator: ${mood.name}, ${mood.players} players`);
   }
-  // the beatmaker: past 60 % of the knob a drum kit cut from the same last seconds comes in, all of it by 100 %. The
+  // the beatmaker: past 45 % of the knob a drum kit cut from the same last seconds comes in, all of it by 100 %. The
   // kick is a grain two octaves down through a low-pass, the snare a short band-passed one on 2 and 4, the hats tiny
   // high-passed ones on the 16ths. The kick pattern changes every bar; ghost snares, hat rolls in threes, a snare roll
-  // filling every fourth bar and a tape stop ending every eighth. It holds the real tempo while the players race.
+  // filling every fourth bar and a tape stop ending every eighth; beat repeats rising in 32nds, a reversed snare into
+  // the backbeat, pitched chops on the chord flung hard left and right. It holds the real tempo while the players race.
   const KICKS = [[0, 6, 10], [0, 3, 8, 10], [0, 7, 9, 14], [0, 2, 6, 11, 13]];
   let lastDrum = -1, kicks = KICKS[0];
   function drums(b) {
@@ -536,11 +537,17 @@
     if (bar % 4 === 3 && i >= 12) { for (let k = 0; k < 3; k++) setTimeout(() => snare(0.5 + 0.2 * (i - 12) + 0.1 * k), k * ms / 3); return; }
     // a tape stop: the end of every eighth bar falls two octaves
     if (bar % 8 === 7 && i === 0 && r() < 0.6 * b) grain(r(), -24, 0, 0, 900, { glide: 24, level: 1.5 * b });
+    // a beat repeat: the kick and snare again in 32nds, a semitone higher each time
+    if (r() < 0.1 * b) { for (let k = 1; k <= 4; k++) setTimeout(() => { grain(r(), -24 + k, r() * 2 - 1, 0, 40, { perc: true, level: 1.6 * b, filt: { type: 'lowpass', f: 180 + 60 * k } }); if (k % 2) snare(0.6); }, k * ms / 2); return; }
+    // a reversed snare swelling into the backbeat
+    if ((i === 3 || i === 11) && r() < 0.5 * b) grain(r(), 0, (r() - 0.5) * 0.4, 0, Math.round(ms * 0.9), { rev: true, level: 1.1 * b, filt: { type: 'bandpass', f: 1600, q: 0.7 } });
     if (kicks.includes(i)) kick(i === 0 ? 1.15 : 1);
     if (i === 4 || i === 12) snare();
     else if (i % 2 && r() < 0.3 * b) snare(0.35);
-    if (r() < 0.18 * b) for (let k = 0; k < 3; k++) setTimeout(() => hat(0.6 + 0.2 * k), k * ms / 3);
+    if (r() < 0.36 * b) for (let k = 0; k < 3; k++) setTimeout(() => hat(0.6 + 0.2 * k), k * ms / 3);
     else hat(i % 4 === 2 ? 1.2 : 0.7);
+    // pitched chops on the chord, hard left or right
+    if (i % 2 && r() < 0.5 * b) { const ch = CHORDS[Math.floor(step / 32) % CHORDS.length]; grain(r(), ch[Math.floor(r() * ch.length)] + (r() < 0.5 ? 12 : 0), r() < 0.5 ? -1 : 1, 0, 50, { perc: true, level: 0.9 * b }); }
   }
   setInterval(() => {
     if (!gran.on || !ctx || !playing || ringFilled < ctx.sampleRate) return;
@@ -599,8 +606,8 @@
   const stage = document.createElement('div'); stage.className = 'hy-stage';
   // the granulator is one macro knob: 0 is off, turning up goes from a slow sparse drone (two players, long grains,
   // half pace) to a swarm (four players, short grains, double pace); past half, c grows to 1: off-grid hits, ratchets
-  // of two to four grains, octave and fifth leaps, flung across the stereo field; past 60 % the beatmaker comes in
-  const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, m, c: Math.max(0, (m - 0.25) / 0.75), beat: Math.max(0, (m - 0.6) / 0.4) });
+  // of two to four grains, octave and fifth leaps, flung across the stereo field; past 45 % the beatmaker comes in
+  const macro = (m) => ({ name: m.toFixed(2), players: 1 + Math.round(3 * m), size: Math.round(500 * (90 / 500) ** m), pace: 0.5 * 4 ** m, m, c: Math.max(0, (m - 0.25) / 0.75), beat: Math.max(0, (m - 0.45) / 0.55) });
   const setGran = (v) => { gran.on = v > 0; if (gran.on) mood = macro(v / 100); duck(); };
   // with the granulator on, the live hydrophone drops to a trace under the grains
   const duck = () => { if (monitor && ctx) monitor.gain.setTargetAtTime(gran.on ? 0.08 : 0.6, ctx.currentTime, 0.15); radioSet(); };
