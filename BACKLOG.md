@@ -1,5 +1,7 @@
 ## Open
 
+- **/kit/share/ previews every page card** (2026-12-02). Asked *"all 3 social images in social kit page for preview?"*: Seaside, Videoharp, /yleheli/, link and Instagram. DONE 2026-12-02 (cards.json gains pages; a PAGE CARDS section at the top of /kit/share/).
+
 - **/radio1965/ moves to /yleheli/** (2026-12-02). Asked *"rename /radio1965 to /yheheli"*, picked /yleheli/. v2in's channel and stream keep the name radio1965; only the page moves, /radio1965/ answers 301. DONE 2026-12-02 (git mv; manifest, share card, page id, front page card, huddersfield and palm arrows, the worker redirect).
 
 - **Videoharp: portrait on a portrait screen** (2026-12-02). Asked *"portrait screen on videoharp"*. Clarified *"i mean in social image"*: the link card shows the tube in portrait at the right; the title running into it is fine (*"run into it is fine"*). DONE 2026-12-02. A stopped command had already shipped a smaller tube; *"bigger one back"*: recaptured, the tube from x 708. Then *"8px bigger"*: 590 px tall, 20 px from top and bottom.

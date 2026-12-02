@@ -203,6 +203,26 @@
   // For a check or a shot: the picker's own path, with no file dialog.
   window.__share = { open: (files) => drop.open(files), cards: () => backedCards };
 
+  // newest at the top, as the kit's rule is
+  section('PAGE CARDS', 'The pages with a card of their own, each over a frame of its own picture: the 1200 by 630 card the page names, and its 1080 by 1350 Instagram post.', null, (box) => {
+    if (!built?.pages?.length) { box.append(el('p', 'kit-n', 'This copy of the page is not built, so there are no page cards beside it.')); return; }
+    for (const pg of built.pages) {
+      const head = el('p', 'kit-n');
+      head.append(Object.assign(el('a', '', pg.page), { href: pg.page }));
+      const row = el('div', 'share-row');
+      for (const [c, name] of [[pg.card, 'link card'], [pg.ig, 'Instagram']]) {
+        if (!c) continue;
+        const img = Object.assign(el('img', 'share-pic'), { src: c.path, alt: `${pg.page} ${name}`, width: c.width, height: c.height, loading: 'lazy' });
+        const file = c.path.split('/').pop();
+        const f = figure(c, name, img);
+        if (c.scrim != null) f.querySelector('figcaption').append(`, scrim ${c.scrim.toFixed(2)}${c.contrast != null ? `, text ${c.contrast.toFixed(2)}:1` : ''}`);
+        f.querySelector('figcaption').append(' ', Object.assign(el('a', 'pos-linkbtn', `download ${file}`), { href: c.path, download: file }));
+        row.append(f);
+      }
+      box.append(head, row);
+    }
+  });
+
   section('BACKGROUND', 'A picture of your own behind the three cards, under a scrim of the site’s ground as dark as the text needs to read at 4.5:1, each saved as a PNG at its real size.', null, (box) => {
     const wrap = el('div', 'share-bg');
     wrap.append(drop.el, tools, bgRow);

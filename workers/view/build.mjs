@@ -588,7 +588,7 @@ for (const [what, c] of [['share card', CARD], ['instagram card', SHARE_CARDS.ig
 }
 // A page with its own card (share-card.mjs PAGE_CARDS) is tagged with it instead of the site card.
 // why: lessons/kit-share-card.md#page-cards
-const OWN_CARDS = {};
+const OWN_CARDS = {}, OWN_IG = {};
 for (const [dst, text] of Object.entries(PAGE_CARDS)) {
   const c = await backedCard((b) => pageCard(text, b), text.bg ? await pictureAt(text.bg) : SHARE_BG, text.scrimMax);
   await writeFile(join(OUT, c.path.slice(1)), await renderPng(c.svg, c.width));
@@ -597,6 +597,7 @@ for (const [dst, text] of Object.entries(PAGE_CARDS)) {
   if (text.igBg) {
     const ig = await backedCard((b) => pageIgCard(text, b), await pictureAt(text.igBg), text.scrimMax);
     await writeFile(join(OUT, ig.path.slice(1)), await renderPng(ig.svg, ig.width));
+    OWN_IG[dst] = ig;
     console.log(`  page instagram card ${dst} ${ig.path}: ${ig.width}x${ig.height}, scrim ${ig.scrim}${ig.capped ? ` (4.5:1 wanted ${ig.capped})` : ''}`);
   }
 }
@@ -606,6 +607,11 @@ await mkdir(join(OUT, 'kit/share'), { recursive: true });
 await writeFile(join(OUT, 'kit/share/cards.json'), JSON.stringify({
   site: cardEntry(CARD), ig: cardEntry(SHARE_CARDS.ig), hello: cardEntry(SHARE_CARDS.hello),
   bg: SHARE_BG ? { file: SHARE_BG.file, width: SHARE_BG.width, height: SHARE_BG.height, focus: [SHARE_BG.fx, SHARE_BG.fy] } : null,
+  // each page with a card of its own (PAGE_CARDS), for /kit/share/'s preview
+  pages: Object.entries(OWN_CARDS).map(([dst, c]) => {
+    const e = (x) => ({ path: x.path, width: x.width, height: x.height, ...(x.scrim != null ? { scrim: x.scrim } : {}), ...(x.contrast != null ? { contrast: +x.contrast.toFixed(2) } : {}) });
+    return { page: '/' + dst.replace(/index\.html$/, ''), card: e(c), ...(OWN_IG[dst] ? { ig: e(OWN_IG[dst]) } : {}) };
+  }),
 }, null, 2) + '\n');
 
 // Profile images (Instagram 320, GitHub 460, YouTube 800): p.s in the mono at 600, centred on
