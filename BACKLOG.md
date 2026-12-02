@@ -1,5 +1,15 @@
 ## Open
 
+- **Next pages to convert to the new page layout structure** (2026-12-02). Asked *"bg: next pages to covert to new page layout structure?"*. Background survey of which pages still mount the old shell vs checkPage/renderView (demo/shell/page-views.mjs).
+
+- **Front page card: Üle Heli soundscape** (2026-12-02). Asked *"souncscape should have same style for desc as others"* and *"Ule Heli soundscape shoudl be card title in index"*. demo/shell/concept-list.mjs DEMO_CARDS.yleheli. DONE: title Üle Heli soundscape, say in the seaside/videoharp shape.
+
+- **Front page card: Üle Heli soundscape** (2026-12-02). Asked *"souncscape should have same style for desc as others"* and *"Ule Heli soundscape shoudl be card title in index"*. demo/shell/concept-list.mjs DEMO_CARDS.yleheli. DONE: title Üle Heli soundscape, say in the seaside/videoharp shape (what it is, no venue preamble).
+
+- **POSITRON.STUDIO links to the home page on every view** (2026-12-02). Asked *"postiron stuio should ne linkable to homepage"*. Already an <a href="/"> on desktop and phone for seaside, yleheli, kit/views; Videoharp draws no name at all; slide view to check. FIXED 2026-12-02 in the slide view: .prl-under turned pointer-events off for the whole layout and the eye sits directly in .prl, so it is now on the auto list (present-layout.mjs). Measured with elementFromPoint: seaside and yleheli slide hit the link.
+
+- **Seaside: How it works too complex** (2026-12-02). Asked about the node-name walk ("orca:hydrophone comes in as HLS over HTTPS into web:ring..."): *"too complex"*. demo/seaside/index.html desc.
+
 - **Seaside phone: both boxes square, the map cropped a bit** (2026-12-02, iPhone screenshot). Asked *"In mobile make bith squares. Clip map a bit"*. DONE 2026-12-02: on a phone the map and the spectrogram are each a square the column wide (311x311 at 375 px); the map shows lon -124.2 to -121.0, lat 47 to 49, names at 12 px, and Sunset Bay and North San Juan in short so every name fits.
 
 - **Videoharp 1981: noisy, clippy; measure** (2026-12-02). Asked *"1981 is noisy/clippy measure"*. DONE 2026-12-02: measured with a test hook (synthTest) at 1, 4, 9, 15 voices: clean until 15 voices fully gathered, peak 1.30 and 80 to 100 clipped samples a window. Fixed: drive to 6x (was 9x) with the curve oversampled 4x against folded noise, Q to 12 (was 18), a 2 ms limiter last, master 0.5 for its make-up gain. After: peak at most 0.86, 0 clipped, one voice -21.1 dB as before.

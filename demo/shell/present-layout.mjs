@@ -122,7 +122,7 @@ const CSS = `
   .prl-how .pb-head:not(:has(> :not(.pos-sec-h))) { display: none; }
   /* no picture of its own: the page draws under the whole layout (the floor), and presses on the empty parts reach it */
   .prl.prl-under, .prl-under .prl-head, .prl-under .prl-main { pointer-events: none; }
-  .prl-under .prl-top, .prl-under .prl-foot, .prl-under .prl-acts, .prl-under .prl-how { pointer-events: auto; }
+  .prl-under .prl-eye, .prl-under .prl-top, .prl-under .prl-foot, .prl-under .prl-acts, .prl-under .prl-how { pointer-events: auto; }
   /* a readable measure: about 60 characters a line, however wide the screen */
   /* the heading and the words start where the patch's boxes start (--prl-inset, measured), one margin above the patch */
   .prl-how .prl-how-h, .prl-how .prl-desc { margin-left: var(--prl-inset, 0px); }
