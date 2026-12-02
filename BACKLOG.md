@@ -1,6 +1,6 @@
 ## Open
 
-- **Videoharp share card: a horizontal tube** (2026-12-02). Asked *"can videoharp hve horiz sceren tube"*. Landscape, at the right of the link card.
+- **Videoharp share card: a horizontal tube** (2026-12-02). Asked *"can videoharp hve horiz sceren tube"*. Landscape, at the right of the link card. DONE 2026-12-02 (520x390, 56 px from the right).
 
 - **Videoharp: Erkki in the first row; legendary synth DIMI-O** (2026-12-02). Asked *"erkki can be in 1st row. i's legendary synth DIMI-O"*. The card and the page's line under the title alike. DONE 2026-12-02.
 
