@@ -19,7 +19,7 @@
     {
       "page": "/yleheli/",
       "card": {
-        "path": "/og/yleheli-cc055c76.png",
+        "path": "/og/yleheli-8ae4e591.png",
         "width": 1200,
         "height": 630,
         "scrim": 0.51,
@@ -36,7 +36,7 @@
     {
       "page": "/seaside/",
       "card": {
-        "path": "/og/seaside-32819f5c.png",
+        "path": "/og/seaside-c2464908.png",
         "width": 1200,
         "height": 630,
         "scrim": 0.4,
@@ -53,11 +53,11 @@
     {
       "page": "/videoharp/",
       "card": {
-        "path": "/og/videoharp-7b2637e4.png",
+        "path": "/og/videoharp-98097af7.png",
         "width": 1200,
         "height": 630,
         "scrim": 0.4,
-        "contrast": 13.89
+        "contrast": 5.27
       },
       "ig": {
         "path": "/og/videoharp-ig-791c4ac5.png",
