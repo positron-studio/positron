@@ -1,5 +1,10 @@
 ## Open
 
+- **Videoharp: the room is called videoharp** (2026-12-02). Asked *"rename room to videoharp"*. DONE 2026-12-02: default room videoharp, relay room videoharp (a ?room=x is videoharp-x); was videoballet.
+
+- **CV: which format and relay for the hardware, and test it** (2026-12-02). Asked *"what to use? create our relay? we need to test it anyhow"*. Proposed in chat: v2in's binary frames as the one format, carried by the existing Cloudflare relay (it forwards binary), a PING/PONG clock added to it, v2in's cvtest pointed at it to measure; UDP stays on v2in's own relay. Waiting for a go.
+- **Videoharp: multiuser, how it works** (2026-12-02). Asked *"do we have multiuser suport on videoharp? how it works"*. Answered in chat. DONE 2026-12-02: no room link needed, the plain page is one shared room (videoballet); ?room= only for a separate group.
+
 - **Videoharp: Erica modules in the browser?** (2026-12-02). Asked *"erica odules in browser?"*. Answered: not as they are (Cardinal has no Erica modules); the Web Audio rebuild of cv-erica-massive in plans/plan-seaside-videoballet.md section 2.1 is the route. Answered *"no rack. go"*: the browser engine replaces Rack as 1981, Rack leaves Videoharp. Then *"i need to show off our vc-over-cf"*, clarified: *"our cv protocol work (mostly for ../v2in). 1971/81 is just an emulator of hw we want to use"*. So the engine is driven over the CV protocol across Cloudflare, standing in for hardware. DONE 2026-12-02: demo/videoharp/erica.mjs, CV 4 channels at 1 kHz out to relay room videoharp-cv-<room> and back; measured 38 ms median round trip, 0.2 % rows late at an 80 ms cushion, voices sounding from returned gates (fake camera, pointer held). Not heard by a person yet.
 
 - **Videoharp: no rack window; screen reads orientation and does not work; the frame the tube's shape** (2026-12-02, screenshot: a 4:3 tube in a 16:9 box). Asked *"no rack window. screen: orientation. (does no work btw). ... frame should have same aspect ratio"*. DONE 2026-12-02 (the turn hit endless recursion: a choice set by a redraw fired its own onPick; fixed in page-views. Box 4:3 / 3:4 on desk and phone; Rack window gone).

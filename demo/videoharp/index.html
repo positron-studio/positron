@@ -73,7 +73,7 @@
 
   const q = new URLSearchParams(location.search);
   const DEBUG = q.get('debug') === '1';          // ?debug=1: a ring and slot number on every pointer
-  const ROOM = (q.get('room') || 'videoballet').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'videoballet';
+  const ROOM = (q.get('room') || 'videoharp').replace(/[^a-z0-9-]/gi, '').slice(0, 24) || 'videoharp';
   const me = randomId(8);
   const TINTS = [[120, 200, 255], [160, 215, 255], [100, 180, 255], [185, 225, 255], [135, 205, 250], [150, 195, 255]];
   const tintOf = (id) => TINTS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
@@ -504,7 +504,7 @@
   // ── the room: each pointer sent 20 times a second; the others' plucks are worked out here from their pointers ──
   let wire = null, lastSent = 0;
   function join() {
-    wire = openWire(`videoballet-${ROOM}`, {
+    wire = openWire(ROOM === 'videoharp' ? 'videoharp' : `videoharp-${ROOM}`, {
       onMessage: (got) => {
         const m = got.msg;
         if (got.kind !== 'json' || m?.type !== 'harp' || m.who === me) return;
