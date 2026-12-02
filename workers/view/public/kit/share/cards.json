@@ -26,24 +26,24 @@
         "contrast": 4.57
       },
       "ig": {
-        "path": "/og/yleheli-ig-439934de.png",
+        "path": "/og/yleheli-ig-6a94f940.png",
         "width": 1080,
         "height": 1350,
-        "scrim": 0.51,
-        "contrast": 4.61
+        "scrim": 0.47,
+        "contrast": 4.51
       }
     },
     {
       "page": "/seaside/",
       "card": {
-        "path": "/og/seaside-e091a680.png",
+        "path": "/og/seaside-32819f5c.png",
         "width": 1200,
         "height": 630,
-        "scrim": 0.56,
-        "contrast": 4.52
+        "scrim": 0.4,
+        "contrast": 13.27
       },
       "ig": {
-        "path": "/og/seaside-ig-7dbfa9ac.png",
+        "path": "/og/seaside-ig-fd261028.png",
         "width": 1080,
         "height": 1350,
         "scrim": 0.56,
@@ -53,24 +53,24 @@
     {
       "page": "/videoharp/",
       "card": {
-        "path": "/og/videoharp-1ac256d8.png",
+        "path": "/og/videoharp-bfa2ac80.png",
         "width": 1200,
         "height": 630,
-        "scrim": 0.49,
-        "contrast": 4.57
+        "scrim": 0.4,
+        "contrast": 13.89
       },
       "ig": {
-        "path": "/og/videoharp-ig-e4f5ec3d.png",
+        "path": "/og/videoharp-ig-cbcf060c.png",
         "width": 1080,
         "height": 1350,
         "scrim": 0.4,
-        "contrast": 5.2
+        "contrast": 5.34
       }
     },
     {
       "page": "/lonely-software/",
       "card": {
-        "path": "/og/lonely-software-87f4fc9d.png",
+        "path": "/og/lonely-software-50af11d3.png",
         "width": 1200,
         "height": 630
       }
