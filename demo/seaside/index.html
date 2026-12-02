@@ -623,18 +623,17 @@
     for (const f of [fx, anF]) { f.type = fxOn ? 'bandpass' : 'allpass'; f.frequency.setTargetAtTime(fxHz(), t, 0.08); f.Q.setTargetAtTime(fxOn ? fxQ() : 0.7, t, 0.08); }
   }
   const setFilter = (v) => { const m = v / 100; fxOn = m > 0; fxW = m; fxF = 1 - 0.75 * m; fxSet(); };
-  // the filter tells a story: chapters of 8 bars on the granulator's clock, each moving the band its own way around the
-  // home the knob sets, shuffled every round. The knob is also how far they swing. Each gives octaves from home and a Q
-  // multiplier for step st (16ths) at pos (0 to 1 through the chapter).
+  // the filter is the mood, the granulator the rhythm: chapters of 8 bars on the granulator's clock, each moving the
+  // band slowly its own way around the home the knob sets, gliding into the next, shuffled every round. The knob is also
+  // how far they swing. Each gives octaves from home and a Q multiplier at step st (16ths), pos 0 to 1 through it.
   const pent = () => Array.from({ length: 8 }, () => [0, 0.25, 0.42, 0.58, 0.83, 1, -0.42, -0.58][Math.floor(Math.random() * 8)]);
-  const CHOP = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0];
-  let walk = pent(), pings = pent();
+  let walk = pent();
   const CHAPTERS = [
-    { name: 'breath', at: (st) => ({ oct: 1.2 * Math.sin(2 * Math.PI * st / 32), q: 1 }) },
-    { name: 'chop', fast: true, at: (st) => ({ oct: CHOP[st % 16] ? 1.1 : -1.4, q: 1.3 }) },
-    { name: 'walk', fast: true, at: (st) => ({ oct: 1.6 * walk[Math.floor(st / 2) % walk.length], q: 1.5 }) },
-    { name: 'pings', fast: true, at: (st) => ({ oct: 1.8 * pings[Math.floor(st / 4) % pings.length], q: 3 }) },
-    { name: 'rise', at: (st, pos) => ({ oct: -2 + 4 * pos, q: 1 + 1.5 * pos }) },
+    { name: 'breath', at: (st) => ({ oct: 1.2 * Math.sin(2 * Math.PI * st / 64), q: 1 }) },
+    { name: 'drift', at: (st) => ({ oct: 1.4 * walk[Math.floor(st / 16) % walk.length], q: 1.4 }) },
+    { name: 'rise', at: (st, pos) => ({ oct: pos < 0.8 ? -1.6 + 3.2 * pos / 0.8 : 1.6 - 3.2 * (pos - 0.8) / 0.2, q: 1 + pos }) },
+    { name: 'dark', at: (st) => ({ oct: -1.6 + 0.2 * Math.sin(2 * Math.PI * st / 48), q: 2.2 }) },
+    { name: 'open', at: (st) => ({ oct: 1.5 + 0.2 * Math.sin(2 * Math.PI * st / 40), q: 0.6 }) },
   ];
   let order = [], chapterAt = -1, chapter = CHAPTERS[0];
   setInterval(() => {
@@ -643,11 +642,11 @@
     if (n !== chapterAt) {
       chapterAt = n;
       if (!order.length) order = [...CHAPTERS].sort(() => Math.random() - 0.5);
-      chapter = order.shift(); walk = pent(); pings = pent();
+      chapter = order.shift(); walk = pent();
       d.log(`filter: ${chapter.name}`);
     }
     const { oct, q } = chapter.at(st % 128, (st % 128) / 128), depth = 0.4 + 1.2 * fxW;
-    const hz = Math.max(50, Math.min(12000, fxHz() * 2 ** (oct * depth))), t = ctx.currentTime, tc = chapter.fast ? 0.012 : 0.08;
+    const hz = Math.max(50, Math.min(12000, fxHz() * 2 ** (oct * depth))), t = ctx.currentTime, tc = 0.6;   // glides, never jumps
     for (const f of [fx, anF]) { f.frequency.setTargetAtTime(hz, t, tc); f.Q.setTargetAtTime(Math.min(30, fxQ() * q), t, tc); }
   }, 20);
   const filterText = (v) => { if (!v) return 'off'; const h = 60 * (8000 / 60) ** (1 - 0.75 * v / 100); return h >= 1000 ? (h / 1000).toFixed(1) + ' kHz' : Math.round(h) + ' Hz'; };
@@ -722,7 +721,7 @@
     layers: [{ role: 'ground', name: 'spectrogram' }, { role: 'marks', name: 'grains' }, { role: 'main', name: 'map', slide: 'fill' }],
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [
-      { id: 'filter', label: 'filter', type: 'abs', min: 0, max: 100, step: 1, def: 0, format: filterText, title: 'off at 0; up, a band that moves in rhythm, chapter by chapter, narrower and further' },
+      { id: 'filter', label: 'filter', type: 'abs', min: 0, max: 100, step: 1, def: 0, format: filterText, title: 'off at 0; up, a band that drifts through moods, chapter by chapter, narrower and further' },
       { id: 'granulator', label: 'granulator', type: 'abs', min: 0, max: 100, step: 1, def: 0, unit: '%', title: 'off at 0, sparse and slow up to a fast swarm, a beatmaker at the top' },
     ],
     picks: { solo: true },

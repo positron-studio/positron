@@ -1,5 +1,7 @@
 ## Open
 
+- **Seaside: something rhythmic while the filter is texture and mood** (2026-12-02). Asked *"can we not use granulator for looping?"*, then *"i dunno. just moething ryhmic when filter is texture/mood"*. Decided: the granulator is the rhythm, FILTER the mood (slow chapters, no chop or pings). DONE 2026-12-02 (breath, drift, rise, dark, open; every move glides with a 0.6 s time constant; not heard).
+
 - **Seaside: FILTER is only intensity; make it rhythmic, varied, a story** (2026-12-02). Asked *"filter is boring. its just intensity. make it rtyhmic, varied, like a story"*. DONE 2026-12-02 (chapters of 8 bars on the 110 BPM clock, shuffled each round: breath, chop, walk, pings, rise; the knob sets home, narrowness and swing 0.4 to 1.6; not heard).
 
 - **Seaside: the map does not fade while the pointer is on it** (2026-12-02). Asked *"do not fade map when i am hovering"*. DONE 2026-12-02 (the idle fade skips the map and its lights while the pointer is on the map).
