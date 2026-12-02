@@ -162,9 +162,9 @@ export const siteCard = (bg) => heroCard(W, H, 72, 'site', [2], bg);
  * The build tags that page with it instead of the site card. why: lessons/kit-share-card.md#page-cards
  */
 export const PAGE_CARDS = {
-  'yleheli/index.html': { kind: 'yleheli', lines: ['Soundscape', 'at Üle Heli', 'festival in', 'Tallinn'], line: 'Processing and visualizing live festival radio positron.studio/yleheli',
+  'yleheli/index.html': { kind: 'yleheli', lines: ['Üle Heli', 'soundscape'], line: 'Live festival radio from Tallinn, processed and drawn as a landscape that moves with the sound positron.studio/yleheli',
     // the line broken as the page breaks it
-    lineLines: ['Processing and visualizing', 'live festival radio', 'positron.studio/yleheli'],
+    lineLines: ['Live festival radio from Tallinn,', 'processed and drawn as a landscape', 'that moves with the sound', 'positron.studio/yleheli'],
     // frames of the page's own landscape, captured live, behind the card and the Instagram card
     bg: 'radio1965-card.png', igBg: 'radio1965-ig.png',
     // stronger waves than 4.5:1 small text allows, asked for: "stronger waves on social" (2026-10-23)
