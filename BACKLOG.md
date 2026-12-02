@@ -1,5 +1,7 @@
 ## Open
 
+- **Videoharp: Erkki in the first row; legendary synth DIMI-O** (2026-12-02). Asked *"erkki can be in 1st row. i's legendary synth DIMI-O"*. The card and the page's line under the title alike.
+
 - **Seaside share card: the map further right in the landscape card** (2026-12-02). Asked *"for seaside move map mre to right in landscape"*. DONE 2026-12-02 (the map 26 % of the width to the right on the link card).
 
 - **Share cards: the same font sizes on every page card** (2026-12-02). Asked *"use same font sizes"*. heroCard scales each block to fill the frame, so one word titles came out huge. DONE 2026-12-02 (one scale for all page cards: 1.344 link, 2.439 Instagram, the fullest card's fit).
