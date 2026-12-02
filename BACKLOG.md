@@ -1,5 +1,9 @@
 ## Open
 
+- **Videoharp 1981: too harsh, should sound Stranger Things like our Rack patch** (2026-12-02). Asked *"1981 is shyper hards. should be strager-thibks-like like our rack"*. demo/videoharp/erica.mjs. DONE 2026-12-02 (synth-1981.mjs: soft and hollow tables, saws plus a square sub, 24 dB low-pass 150 Hz to 2.2 kHz, Q at most 5, drive 1 to 2.2, 40 ms attack, 1.5 s release, slow chorus, 380 ms dark echoes, 2.5 s hall; not heard by me). Then *"jsust name synths by year"*: module synth-1981.mjs, the patch box 1981, no Erica in words.
+
+- **Views: the shaped picture box full width on the desk and the phone** (2026-12-02). Asked *"full w on desltop mobile mode"*. DONE 2026-12-02 (width 100%: phone 311x233 / 311x415, desk 592x444 / 592x789).
+
 - **Videoharp: you in brand yellow, everybody else white** (2026-12-02). Asked *"othes white. i am brand yellow"*, replacing the hues per player. DONE 2026-12-02 (two players in one room: A yellow 255 212 0, B white).
 
 - **Videoharp: the many-finger effect comes too easily** (2026-12-02). Asked *"too easy to get \"many finger\" fx"*. DONE 2026-12-02 (gathering (0.55 - spread) / 0.35: open hand 0, loosely closed 0.29, pinch 1; was (0.75 - spread) / 0.4, an open hand 0.38).
