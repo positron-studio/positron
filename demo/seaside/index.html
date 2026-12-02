@@ -66,7 +66,6 @@
   import { icon } from '/shell/icons.mjs';
   import { kiwiVoice } from './kiwi.mjs';
   import { mount } from '/shell/shell.mjs';
-  import { ROUNDTABLE } from '/shell/present-layout.mjs';
   import { checkPage } from '/shell/page-data.mjs';
   import { createViewChooser } from '/shell/view.mjs';
   import { renderView } from '/shell/page-views.mjs';
@@ -659,7 +658,7 @@
   let view = null, lay = { how: () => false, setHow: () => {}, go: () => {} };
   function viewSync() { if (!view) return; readState(); view.sync(); }
   const viewCtx = () => ({
-    state, patch: pb.el, chooser, pages: ROUNDTABLE, onHow: (open) => { if (open) pb.refresh(); },
+    state, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
     parts: { ground: cv, marks: mk, main: mapBox },
     set(id, v) { state.params[id] = v; SETTERS[id](v); },
     act(id) { if (id === 'start') (playing ? stop() : start()); },

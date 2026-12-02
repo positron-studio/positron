@@ -117,6 +117,11 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-desktop .pv-row .pos-knob-lab { font-size: 11px; overflow: visible; text-overflow: clip; }
 .pv-desktop .pv-row button.pv-act { height: var(--ctl-lg); font-size: 14px; padding: 0 18px; }
 .pv-desktop .pv-row .pv-acts-g { height: var(--ctl-lg); }
+.pv-topr { display: flex; align-items: center; gap: 12px; }
+.pv-topr > .pv-arrows { margin-right: 12px; }
+.pv-topr .pv-arrows button.pos-lg { width: var(--ctl-lg); height: var(--ctl-lg); padding: 0; justify-content: center; }
+.pv-mobile .pv-topr .pv-arrows button.pos-lg { width: var(--pv-ctl); height: var(--pv-ctl); }
+.pv-mobile .pv-topr .pv-arrows, .pv-mobile .pv-topr .pv-arrows .pos-bgroup-row { height: var(--pv-ctl); }
 .pv-fullbtn.pos-lg { flex: none; width: var(--ctl-lg); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 `;
 let styled = false;
@@ -205,11 +210,32 @@ function howFold(page, ctx) {
   return d;
 }
 
+/** Where this page is in ctx.pages (a deck), matched with its query first, as present-layout.mjs does; -1 if not in one. */
+function deckGo(pages = []) {
+  const at = location.pathname + location.search;
+  const here = pages.includes(at) ? pages.indexOf(at) : pages.indexOf(location.pathname);
+  const go = (by) => { if (here < 0) return; const to = pages[(here + by + pages.length) % pages.length]; if (to !== at) location.href = to; };
+  return { here, go };
+}
+
+/** The header: the name, then at the right the deck's arrows (when the page is in one), set apart, and the full button. */
 function header(ctx, withFull) {
   const top = el('div', 'pv-top');
   const eye = el('a', 'pos-hero-eye pv-eye'); eye.href = '/';
   eye.append('POSITRON', el('b', '', '.'), 'STUDIO');
-  top.append(eye, ...(withFull ? [fullButton(ctx.chooser)] : []));
+  const right = el('div', 'pv-topr');
+  const deck = deckGo(ctx.pages);
+  if (deck.here >= 0) {
+    const arrows = createButtonGroup({ buttons: [
+      { id: 'prev', icon: 'arrow-left', label: 'previous', onPress: () => deck.go(-1) },
+      { id: 'next', icon: 'arrow-right', label: 'next', onPress: () => deck.go(1) },
+    ] });
+    arrows.el.classList.add('pv-arrows');
+    for (const b of arrows.el.querySelectorAll('button')) b.classList.add('pos-lg');
+    right.append(arrows.el);
+  }
+  if (withFull) right.append(fullButton(ctx.chooser));
+  top.append(eye, ...(right.children.length ? [right] : []));
   return top;
 }
 
@@ -249,7 +275,7 @@ function renderDesktop(page, ctx) {
   root.append(header(ctx, true), words(page, true), main, ...(rows.length ? [ctls] : []), ...(src ? [sources(src)] : []), howFold(page, ctx));
   document.body.append(root);
   const how = root.querySelector('[data-how]');
-  return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: () => {}, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+  return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: (by) => deckGo(ctx.pages).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
 }
 
 function renderSlide(page, ctx) {
@@ -281,7 +307,7 @@ function renderMobile(page, ctx) {
   root.append(header(ctx, false), words(page, false), main, ...(ctls.children.length ? [ctls] : []), ...(src ? [sources(src)] : []), howFold(page, ctx));
   document.body.append(root);
   const how = root.querySelector('[data-how]');
-  return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: () => {}, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+  return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: (by) => deckGo(ctx.pages).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
 }
 
 function layerParts(page, ctx) {

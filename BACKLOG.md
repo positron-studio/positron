@@ -1,5 +1,9 @@
 ## Open
 
+- **Seaside: How it works missing on the desk and the phone** (2026-12-02). Asked *"seaside \"how it works\" is missig on desktop/mobile"*.
+
+- **Seaside: no deck arrows for now; a deck's arrows in every view when set** (2026-12-02). Asked *"rm <- -> for now from there"*, then *"these buttons should be there on all views if set"*. Seaside pages: []; page-views.mjs header draws the arrows on the desk and the phone when ctx.pages holds this page. DONE 2026-12-02 (measured with a page in a deck: desk 44 px, phone 48 px, 24 px before the full button; none when not in a deck).
+
 - **Slide top bar: the arrows left of How it works, with extra gap** (2026-12-02, screenshot). Asked *"<- -> are in the left from how it works and have extea h gap"*. demo/shell/present-layout.mjs top.append order. DONE 2026-12-02 (arrows, 24 px, How it works, 12 px, full screen).
 
 - **/kit/views/: detune and pan become one param** (2026-12-02). Asked *"replace detune and pan with something else (single one)"*. pitch, -12..+12 semitones, type bi (keeps every param type on the kitchen sink). DONE 2026-12-02.
