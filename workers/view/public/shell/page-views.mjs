@@ -71,6 +71,9 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-mobile { --pv-ctl: 48px; }
 .pv-mobile .pv-src-row, .pv-mobile .pv-src-row label { min-height: var(--pv-ctl); }
 .pv-mobile .pv-main { aspect-ratio: auto; height: 45svh; max-height: none; }
+/* a box in its picture's shape, as tall as the screen allows */
+.pv .pv-main.pv-shaped { aspect-ratio: var(--pv-ar); width: min(100%, calc(65vh * var(--pv-ar))); height: auto; max-height: none; }
+.pv.pv-mobile .pv-main.pv-shaped { width: min(100%, calc(55svh * var(--pv-ar))); }
 /* the ground's box is a wide strip on the desk and a short one on a phone */
 .pv .pv-main.pv-ground { aspect-ratio: 32 / 9; }
 .pv-mobile .pv-main.pv-ground { aspect-ratio: auto; height: 25svh; }
@@ -155,8 +158,10 @@ function paramControls(page, ctx, kind) {
     const v = ctx.state.params[p.id];
     let c, set;
     if (p.type === 'enum') {
-      c = createChoice({ label: p.label, options: p.options.map((o) => [String(o), o]), at: p.options.indexOf(v), onPick: (val) => ctx.set(p.id, val) });
-      set = (x) => c.set(p.options.indexOf(x));
+      // a redraw sets the choice quietly: createChoice's set() calls onPick, which would set and redraw again, for ever
+      let quiet = false;
+      c = createChoice({ label: p.label, options: p.options.map((o) => [String(o), o]), at: p.options.indexOf(v), onPick: (val) => { if (!quiet) return ctx.set(p.id, val); } });
+      set = (x) => { quiet = true; try { c.set(p.options.indexOf(x)); } finally { quiet = false; } };
     } else if (kind === 'slider') {
       // a phone: the name and the value (in the param's own words) on a line above a lane the full width
       const head = el('div', 'pv-sl-head'), name = el('span', 'pv-sl-name', p.label), val = el('span', 'pv-sl-val', showParam(p, v));
@@ -295,6 +300,14 @@ function sources(src) {
   return b;
 }
 
+/** The picture box; a main layer with an aspect gets a box of its shape (--pv-ar, a number a page may change). */
+function mainBox(ctx) {
+  const main = el('div', 'pv-main'); if (ctx.main) main.append(ctx.main);
+  const m = /^(\d+(?:\.\d+)?) \/ (\d+(?:\.\d+)?)$/.exec(ctx.aspect || '');
+  if (m) { main.classList.add('pv-shaped'); main.style.setProperty('--pv-ar', String(+m[1] / +m[2])); }
+  return main;
+}
+
 /** The ground and marks of a page on the desk and the phone: a picture box of their own, marks over the ground. */
 function groundBox(ctx) {
   if (!ctx.under?.length) return [];
@@ -304,7 +317,7 @@ function groundBox(ctx) {
 
 function renderDesktop(page, ctx) {
   const root = el('div', 'pv pv-desktop');
-  const main = el('div', 'pv-main'); if (ctx.main) main.append(ctx.main);
+  const main = mainBox(ctx);
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx);
   const rows = controlRows(acts, params);
   const src = sourceList(page, ctx);
@@ -330,7 +343,7 @@ function renderSlide(page, ctx) {
 
 function renderMobile(page, ctx) {
   const root = el('div', 'pv pv-mobile');
-  const main = el('div', 'pv-main'); if (ctx.main) main.append(ctx.main);
+  const main = mainBox(ctx);
   const acts = actionButtons(page, ctx);
   const primary = acts.btns.find((x) => x.a.primary);
   if (primary) primary.b.classList.add('pv-primary');
