@@ -126,9 +126,7 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-desktop .pv-row .pv-acts-g { height: var(--ctl-lg); }
 .pv-topr { display: flex; align-items: center; gap: 12px; }
 .pv-topr .pv-howbtn { height: var(--ctl-lg); font-size: 14px; padding: 0 18px; }
-.pv-topr .pos-bgroup:has(.pv-howbtn) { height: var(--ctl-lg); }
 .pv-mobile .pv-topr .pv-howbtn { width: var(--pv-ctl); height: var(--pv-ctl); padding: 0; justify-content: center; }
-.pv-mobile .pv-topr .pos-bgroup:has(.pv-howbtn) { height: var(--pv-ctl); }
 .pv-mobile .pv-howword { display: none; }
 /* How it works is opened from the header; the panel at the foot shows only while open */
 .pv-how > summary { display: none; }
@@ -262,11 +260,11 @@ function header(ctx, withFull, fold) {
     right.append(arrows.el);
   }
   if (fold) {
-    const g = createButtonGroup({ buttons: [{ id: 'how', label: 'How it works', onPress: () => { fold.open = !fold.open; if (fold.open) fold.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }] });
-    const b = g.button('how');
-    b.classList.add('pv-act', 'pv-howbtn');
-    b.replaceChildren(icon('info', { size: 16 }), el('span', 'pv-howword', 'How it works'));
-    right.append(g.el);
+    // one button, so no group: a group's row keeps the kit's 34 px and its join takes an edge of the border
+    const b = el('button', 'pv-act pv-howbtn', '', { type: 'button', 'aria-label': 'How it works' });
+    b.append(icon('info', { size: 16 }), el('span', 'pv-howword', 'How it works'));
+    b.addEventListener('click', () => { fold.open = !fold.open; if (fold.open) fold.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    right.append(b);
   }
   if (withFull) right.append(fullButton(ctx.chooser));
   top.append(eye, ...(right.children.length ? [right] : []));
