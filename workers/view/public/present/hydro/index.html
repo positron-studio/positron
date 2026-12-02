@@ -699,7 +699,7 @@
     readState();
     view = renderView(v, PAGE, { ...viewCtx(), main: v === 'slide' ? null : mapBox });
     lay = view;
-    if (v === 'slide') document.body.append(mapBox);
+    if (v === 'slide') document.body.prepend(mapBox); // before the layout: same z-index, so DOM order keeps the top bar over the map
     // the decoded Morse under the hint, or under the line below the title on a phone
     if (!morseLine) { morseLine = document.createElement('p'); morseLine.className = 'hy-morse'; }
     document.querySelector('.pv-hint, .pv-sub, .prl-head > p')?.after(morseLine);
