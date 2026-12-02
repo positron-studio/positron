@@ -8,10 +8,16 @@
 //   actions: [{ id, label, kind: 'latch' | 'momentary', icon, primary }],
 //   params:  [{ id, label, type: 'abs' | 'bi' | 'enum', min, max, step, def, unit, format, options }],
 //   picks:   { solo: true },                            sources can be heard alone
+//   layers:  [{ role: 'ground' | 'marks' | 'main', name }],   the page's own pictures, back to front by role
 // }
+// A layer is an element the page draws and hands over as ctx.parts[role]; page-views.mjs decides where it sits.
+// ground: the whole screen behind everything, never takes a press. marks: the whole screen over the ground, never
+// takes a press. main: the picture, in the picture box on the desk and the phone, and a full screen layer under the
+// slide's words, where a press on the slide's empty parts reaches it.
 
 const PARAM_TYPES = new Set(['abs', 'bi', 'enum']);
 const ACTION_KINDS = new Set(['latch', 'momentary']);
+export const LAYER_ROLES = ['ground', 'marks', 'main'];
 
 /** Throws on the first thing wrong, naming it; returns the page. */
 export function checkPage(page) {
@@ -36,6 +42,13 @@ export function checkPage(page) {
     }
   }
   if ((page.actions ?? []).filter((a) => a.primary).length > 1) bad('one primary action at most');
+  const roles = new Set();
+  for (const l of page.layers ?? []) {
+    if (!LAYER_ROLES.includes(l.role)) bad(`layer ${l.name ?? '?'}: role is ${LAYER_ROLES.join(', ')}, got ${l.role}`);
+    if (roles.has(l.role)) bad(`two layers with role ${l.role}`);
+    if (!l.name) bad(`layer ${l.role} has no name`);
+    roles.add(l.role);
+  }
   return page;
 }
 

@@ -196,6 +196,8 @@ const routes = {
     // Seaside and Videoharp left their groups on 2026-12-01, a day after shipping: 301 to the new address.
     if (p === '/radio/seaside' || p.startsWith('/radio/seaside/')) return Response.redirect(`${url.origin}/seaside${p.slice(14) || '/'}${url.search}`, 301);
     if (p === '/video/videoballet' || p.startsWith('/video/videoballet/')) return Response.redirect(`${url.origin}/videoharp${p.slice(18) || '/'}${url.search}`, 301);
+    // /present/hydro/ was a copy of Seaside for the 2026-12-01 roundtable deck, retired 2026-12-02.
+    if (p === '/present/hydro' || p.startsWith('/present/hydro/')) return Response.redirect(`${url.origin}/seaside/${url.search}`, 301);
 
     // /eccm/* moved to https://eccm.positron.studio/, same path and query, 301.
     // why: lessons/workers-view.md#eccm

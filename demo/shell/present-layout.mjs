@@ -38,7 +38,7 @@ function setVolume(v) {
   for (const m of masters) m.gain.setTargetAtTime(VOLUMES[v] * pageGain, m.context.currentTime, 0.08);
 }
 
-export const ROUNDTABLE = ['/present/positron/', '/present/hydro/', '/remote/dance/?layout=present'];
+export const ROUNDTABLE = ['/present/positron/', '/seaside/', '/remote/dance/?layout=present'];
 
 const CSS = `
   :root { --pr-m: clamp(16px, 4vw, 48px); }

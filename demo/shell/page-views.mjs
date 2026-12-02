@@ -3,7 +3,10 @@
 // own pictures; it never draws them and never touches the sound. why: plans/plan-page-views.md section 2
 //
 // renderView(view, page, ctx) -> { destroy(), sync() }
-//   ctx: { state, set(id, v), act(id), pick(id, on, solo), main: Element|null, patch: Element|null, chooser, onHow, pages }
+//   ctx: { state, set(id, v), act(id), pick(id, on, solo), main: Element|null, patch: Element|null, chooser, onHow, pages,
+//          parts: { [role]: Element } for page.layers }
+// Layers are stacked here and nowhere else: ground, marks, main, then the view's own UI (z 10 and up), in that DOM
+// order too, so a page never appends a picture to body and never sets a z-index on one.
 // Every view returns how(), setHow(on) and go(by) as well, so a page's keys and its How it works work in any of them.
 
 import { el } from './shell.mjs';
@@ -13,9 +16,13 @@ import { createChoice } from './choice.mjs';
 import { createIconButton } from './icon-button.mjs';
 import { createPresentLayout } from './present-layout.mjs';
 import { icon } from './icons.mjs';
-import { showParam } from './page-data.mjs';
+import { showParam, LAYER_ROLES } from './page-data.mjs';
 
 const CSS = `
+.pv-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; margin: 0; display: block; }
+.pv-layer[data-layer="ground"] { z-index: 1; pointer-events: none; }
+.pv-layer[data-layer="marks"] { z-index: 2; pointer-events: none; }
+.pv-layer[data-layer="main"] { z-index: 3; }
 .pv { position: relative; z-index: 20; --pv-m: clamp(16px, 4vw, 48px); min-height: 100vh; min-height: 100dvh; padding: var(--pv-m); box-sizing: border-box; }
 .pv-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
 .pv-eye { text-decoration: none; }
@@ -168,7 +175,7 @@ function renderDesktop(page, ctx) {
     ...(src ? [el('div', 'pv-sec', 'sources'), src.el] : []), howFold(page, ctx));
   document.body.append(root);
   const how = root.querySelector('[data-how]');
-  return { params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: () => {}, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+  return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: () => {}, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
 }
 
 function renderSlide(page, ctx) {
@@ -179,7 +186,7 @@ function renderSlide(page, ctx) {
   if (page.words.hint) lay.root.querySelector('.prl-head > p')?.after(el('p', 'pv-hint', page.words.hint));
   // the full screen button at the right end of the top bar, after How it works
   lay.root.querySelector('.prl-top').append(fullButton(ctx.chooser));
-  return { params, how: lay.how, setHow: lay.setHow, go: lay.go, destroy: () => lay.destroy(), sync: () => { params.sync(); acts.sync(); } };
+  return { root: lay.root, params, how: lay.how, setHow: lay.setHow, go: lay.go, destroy: () => lay.destroy(), sync: () => { params.sync(); acts.sync(); } };
 }
 
 function renderMobile(page, ctx) {
@@ -198,12 +205,36 @@ function renderMobile(page, ctx) {
   if (others.length) root.querySelector('.pv-acts').append(...others);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
-  return { params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: () => {}, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+  return { root, params, how: () => how.open, setHow: (on) => { how.open = !!on; }, go: () => {}, destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
+}
+
+function layerParts(page, ctx) {
+  const parts = (page.layers ?? []).map((l) => {
+    const node = ctx.parts?.[l.role];
+    if (!node) throw new Error(`page ${page.id}: layer ${l.role} (${l.name}) has no element in ctx.parts`);
+    return { role: l.role, node };
+  });
+  return parts.sort((a, b) => LAYER_ROLES.indexOf(a.role) - LAYER_ROLES.indexOf(b.role));
+}
+
+/** Ground and marks always fill the screen behind the view; main does too on a slide, and sits in the picture box
+ * (already placed by the view) otherwise. Inserted before the view's root, back to front. */
+function placeLayers(view, parts, root) {
+  for (const { role, node } of parts) {
+    node.dataset.layer = role;
+    const full = role !== 'main' || view === 'slide';
+    node.classList.toggle('pv-layer', full);
+    if (full) document.body.insertBefore(node, root);
+  }
 }
 
 export function renderView(view, page, ctx) {
   style();
   document.body.dataset.view = view;
   document.title = page.words.title;
-  return ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, ctx);
+  const parts = layerParts(page, ctx);
+  const main = parts.find((p) => p.role === 'main')?.node;
+  const v = ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, main ? { ...ctx, main: view === 'slide' ? null : main } : ctx);
+  placeLayers(view, parts, v.root);
+  return v;
 }
