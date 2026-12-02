@@ -1,13 +1,15 @@
 ## Open
 
-- **START reads STOP while playing, one width** (2026-12-02, asked again: *"when playing, button label is STOP"*, *"i laready asked for this"*). Label pairs in page data, both words in one grid cell. DONE 2026-12-02 (phone 311, desk 106, slide 125, the same in both states).
+- **Videoharp: port the presented version onto page data and the views** (2026-12-02). Asked *"port my latest videoharp (the one i presented)"*.
 
-- **Seaside: the full granulator way crazier, a beatmaker** (2026-12-02). Asked *"make full grauulator way crazier"*, then *"beatmaker"*. demo/seaside/index.html macro(), grain(), the scheduler. DONE 2026-12-02 (beat from 60 % to 100 %: kick, snare, hats cut from the ring; not heard here).
+- **START reads STOP while playing, one width** (2026-12-02, asked again: *"when playing, button label is STOP"*, *"i laready asked for this"*). Label pairs in page data, both words in one grid cell. DONE 2026-12-02 (phone 311, desk 106, slide 125, the same in both states). DONE 2026-12-02 (phone 311, desk 106, slide 125, the same in both states).
+
+- **Seaside: the full granulator way crazier, a beatmaker** (2026-12-02). Asked *"make full grauulator way crazier"*, then *"beatmaker"*. demo/seaside/index.html macro(), grain(), the scheduler. DONE 2026-12-02 (beat from 60 % to 100 %: kick, snare, hats cut from the ring; not heard here). DONE 2026-12-02 (beat from 60 % to 100 %: kick, snare, hats cut from the ring; not heard here).
 
 - **Seaside: a station's map dot animates while it is loading or getting data** (2026-12-02). Asked *"animate station dot when loading/gettin data"*.
 
-- **Seaside: the radio's WebSocket fails** (2026-12-02, screenshot of the console: ws://21762.proxy2.kiwisdr.com:8073/kiwi/<ts>/SND failed, kiwi.mjs:19). demo/seaside/kiwi.mjs. DONE 2026-12-02 (a local page went direct over ws; every page now uses the deployed relay).
-- **Seaside: with no pointer activity the map fades fully out** (2026-12-02). Asked *"when no pointer acticity, map fades 100% out"*. DONE 2026-12-02 (on the slide while playing, 3 s without pointer, key or wheel: map and lights to 0).
+- **Seaside: the radio's WebSocket fails** (2026-12-02, screenshot of the console: ws://21762.proxy2.kiwisdr.com:8073/kiwi/<ts>/SND failed, kiwi.mjs:19). demo/seaside/kiwi.mjs. DONE 2026-12-02 (a local page went direct over ws; every page now uses the deployed relay). DONE 2026-12-02 (a local page went direct over ws; every page now uses the deployed relay).
+- **Seaside: with no pointer activity the map fades fully out** (2026-12-02). Asked *"when no pointer acticity, map fades 100% out"*. DONE 2026-12-02 (on the slide while playing, 3 s without pointer, key or wheel: map and lights to 0). DONE 2026-12-02 (on the slide while playing, 3 s without pointer, key or wheel: map and lights to 0).
 
 - **Seaside: the map fades out faster on start** (2026-12-02). Asked *"when starting fadeout should be faster (map)"*. .hy-map opacity transition was 10 s. DONE 2026-12-02 (2.5 s).
 
