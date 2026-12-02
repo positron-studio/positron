@@ -1,5 +1,9 @@
 ## Open
 
+- **/radio1965/: Play threw ReferenceError btn is not defined** (2026-12-02, console screenshot, *"cmpon"*). The port left play() pointing at the removed button. DONE 2026-12-02: playBtn() finds the view's Play; pressed against a dead local stream (?v2in=http://127.0.0.1:9), no errors, nothing sent to v2in.
+
+- **/radio1965/: a reload shows the Ukrainian background first** (2026-12-02). Asked *"when i reload i see ukrainian bg first"*.
+
 - **/radio1965/: How it works a bit too technical** (2026-12-02). Asked *"ho it works is biit too techncical"*. DONE 2026-12-02: the node names kept, the internals (playlist feed, MP3 128, /api/now, flux, scan field) out.
 
 - **/radio1965/: title and line** (2026-12-02). Asked *"at Yle Heli / festival in / Tallinn // 2026 experiment to process and visualize live radio"*. Title Soundscape at Üle Heli festival in Tallinn (Üle kept, the festival's spelling); the sentence the line under it, the live title while playing. Then *"lose year"*. DONE 2026-12-02: Experiment to process and visualize live radio.

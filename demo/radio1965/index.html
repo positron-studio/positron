@@ -145,6 +145,8 @@
   const FADE = 1.5;
   let fade = null, stopT = 0;
   function fadeTo(v) { const t = ctx.currentTime; fade.gain.cancelScheduledValues(t); fade.gain.setValueAtTime(fade.gain.value, t); fade.gain.linearRampToValueAtTime(v, t + FADE); }
+  // the view draws Play; its busy sweep shows while the stream connects
+  const playBtn = () => document.querySelector('[data-action="play"]');
   async function play() {
     ctx ??= new AudioContext();
     // pressed again while fading out: the stream is still open, so only the fade turns round
@@ -158,16 +160,16 @@
       vol = ctx.createGain(); vol.gain.value = how ? QUIET : 1;
       fade = ctx.createGain(); fade.gain.value = 0;
       an.connect(vol).connect(fade).connect(ctx.destination);
-      audio.addEventListener('playing', () => { delete btn.dataset.busy; });
+      audio.addEventListener('playing', () => { delete playBtn()?.dataset.busy; });
       // the stream ends when the channel restarts: while we are playing it comes back by itself
       audio.addEventListener('error', () => { if (playing) setTimeout(() => { if (playing) { audio.src = `${V2IN}/stream/${STATION}?t=${Date.now()}`; audio.play().catch(() => {}); } }, 2000); });
     }
     ctx.resume().catch(() => {});
     if (!warm) {
-      btn.dataset.busy = '';
+      { const b = playBtn(); if (b) b.dataset.busy = ''; }
       fade.gain.cancelScheduledValues(ctx.currentTime); fade.gain.setValueAtTime(0, ctx.currentTime);
       audio.src = `${V2IN}/stream/${STATION}?t=${Date.now()}`;
-      try { await audio.play(); } catch (e) { delete btn.dataset.busy; d.log(`the stream did not start: ${e.message}`, 'warn'); return; }
+      try { await audio.play(); } catch (e) { delete playBtn()?.dataset.busy; d.log(`the stream did not start: ${e.message}`, 'warn'); return; }
     }
     fadeTo(1);
     playing = true; face(); readNow();
@@ -175,7 +177,7 @@
   function stop() {
     playing = false; clearTimeout(pollT); state = null;
     if (!FORCE_RAID) kyiv.set(null);
-    delete btn.dataset.busy;
+    delete playBtn()?.dataset.busy;
     face();
     if (!audio || !fade) return;
     fadeTo(0);
