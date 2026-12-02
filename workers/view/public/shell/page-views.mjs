@@ -71,9 +71,8 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-mobile { --pv-ctl: 48px; }
 .pv-mobile .pv-src-row, .pv-mobile .pv-src-row label { min-height: var(--pv-ctl); }
 .pv-mobile .pv-main { aspect-ratio: auto; height: 45svh; max-height: none; }
-/* a box in its picture's shape, as tall as the screen allows */
-.pv .pv-main.pv-shaped { aspect-ratio: var(--pv-ar); width: min(100%, calc(65vh * var(--pv-ar))); height: auto; max-height: none; }
-.pv.pv-mobile .pv-main.pv-shaped { width: min(100%, calc(55svh * var(--pv-ar))); }
+/* a box in its picture's shape, the full width of the column; a portrait picture runs as tall as that makes it */
+.pv .pv-main.pv-shaped { aspect-ratio: var(--pv-ar); width: 100%; height: auto; max-height: none; }
 /* the ground's box is a wide strip on the desk and a short one on a phone */
 .pv .pv-main.pv-ground { aspect-ratio: 32 / 9; }
 .pv-mobile .pv-main.pv-ground { aspect-ratio: auto; height: 25svh; }

@@ -58,7 +58,7 @@
   import { mtof, FILM_CHORDS } from '/devices/dimi/dimi.mjs';
   import { SELFCHECK } from '/shell/selfcheck.mjs';
   import { createCvFrame, createCvClock, cvMessage } from '/remote/cv-send.mjs';
-  import { createErica } from './erica.mjs';
+  import { createSynth1981 } from './synth-1981.mjs';
 
   import { openWire, randomId } from '/shell/wire.mjs';
   import { createBar, barButton } from '/shell/bar.mjs';
@@ -94,17 +94,17 @@
   const tintOf = (id) => (id === me ? HI : WHITE);
 
   // ── the patch ──
-  const S = 'web', RELAY = 'cf-relay:room', ERICA = `${S}:erica`;
+  const S = 'web', RELAY = 'cf-relay:room', SYNTH = `${S}:synth-1981`;
   const P = { CAM: `${S}:camera:video-out`, PTR_IN: `${S}:pointer:video-in`, PTR_OUT: `${S}:pointer:value-out`,
     HARP_IN: `${S}:harp:value-in`, HARP_OUT: `${S}:harp:audio-out`, HARP_CV: `${S}:harp:value-out`, SPK: `${S}:speaker:audio-in`,
-    RACK_IN: `${RELAY}:value-in`, RELAY_OUT: `${RELAY}:value-out`, ERICA_IN: `${ERICA}:value-in`, RACK_OUT: `${ERICA}:audio-out` };
+    RACK_IN: `${RELAY}:value-in`, RELAY_OUT: `${RELAY}:value-out`, SYNTH_IN: `${SYNTH}:value-in`, RACK_OUT: `${SYNTH}:audio-out` };
   const bay = createBay();
   for (const [n, kind, label] of [['camera', 'device', 'your camera'], ['pointer', 'engine', 'moving centre'], ['harp', 'engine', 'harp, nine strings'],
     ['speaker', 'screen', 'speakers']]) bay.addNode({ id: `${S}:${n}`, kind, label, place: 'browser' });
-  // 1981: the harp's CV (pitch and gate per voice, height, gathering) goes out to the relay and comes back to the Erica
-  // patch rebuilt in this browser, which stands in for the hardware that will take the same stream
+  // 1981: the harp's CV (pitch and gate per voice, height, gathering) goes out to the relay and comes back to 1981,
+  // rebuilt in this browser, which stands in for the hardware that will take the same stream
   bay.addNode({ id: RELAY, kind: 'external', label: 'Cloudflare', place: 'cloudflare' });
-  bay.addNode({ id: ERICA, kind: 'engine', label: '1981, the Erica patch', place: 'browser' });
+  bay.addNode({ id: SYNTH, kind: 'engine', label: '1981', place: 'browser' });
   const CV = { of: 'cv' };
   bay.addPort({ id: P.CAM, dir: 'out', medium: 'video' });
   bay.addPort({ id: P.PTR_IN, dir: 'in', medium: 'video' });
@@ -115,9 +115,9 @@
   bay.addPort({ id: P.SPK, dir: 'in', medium: 'audio' });
   bay.addPort({ id: P.RACK_IN, dir: 'in', medium: 'value', shape: CV, deliver: () => {} });
   bay.addPort({ id: P.RELAY_OUT, dir: 'out', medium: 'value', shape: CV });
-  bay.addPort({ id: P.ERICA_IN, dir: 'in', medium: 'value', shape: CV, deliver: () => {} });
+  bay.addPort({ id: P.SYNTH_IN, dir: 'in', medium: 'value', shape: CV, deliver: () => {} });
   bay.addPort({ id: P.RACK_OUT, dir: 'out', medium: 'audio' });
-  bay.link(P.RELAY_OUT, P.ERICA_IN, [], { via: 'wss' });
+  bay.link(P.RELAY_OUT, P.SYNTH_IN, [], { via: 'wss' });
 
   // ?layout=present: the page as a slide of the roundtable deck (present-layout.mjs), the tube as its picture
   const PRESENT = true;   // Videoharp is a slide, always
@@ -562,7 +562,7 @@
   }
   function face() { setIcon(recBtn, takeArmed ? 'stop' : 'record', takeArmed ? 'stop and loop' : 'record a take'); }
 
-  // ── 1981: the harp as CV over the relay, played back by the browser's Erica patch ──
+  // ── 1981: the harp as CV over the relay, played back by 1981 in this browser ──
   const rack = { on: false, open: false, sound: null, link: null, sent: 0 };
   const gateUntil = new Float64Array(STRINGS);
   // what the browser organ hears goes to Rack too, per string: the gate held longer low on the picture (as the organ's
@@ -607,7 +607,7 @@
     cvNow.g = +(10 * Math.min(1, g * both.k * (0.6 + 0.8 * charge.v))).toFixed(3);
   }
   // out: one socket sends, a second one in this page hears that sender only, after the relay, and plays it
-  let cvOut = null, cvIn = null, erica = null;
+  let cvOut = null, cvIn = null, synth = null;
   const cvFrame = createCvFrame();
   createCvClock({
     active: () => rack.on && st.running && !!cvOut,
@@ -619,17 +619,17 @@
       cvFrame.take({ ch: 3, t: ts, v: ts.map(() => cvNow.h) });
       cvFrame.take({ ch: 4, t: ts, v: ts.map(() => cvNow.g) });
       const rows = cvFrame.rows();
-      if (rows) { cvOut.send({ ...cvMessage(rows), node: 'erica' }); rack.sent++; }
+      if (rows) { cvOut.send({ ...cvMessage(rows), node: '1981' }); rack.sent++; }
     },
   });
-  function cvAllOff() { cvNow.gate.fill(0); rnote.fill(null); erica?.allOff(); }
+  function cvAllOff() { cvNow.gate.fill(0); rnote.fill(null); synth?.allOff(); }
   addEventListener('pagehide', () => cvAllOff());
   function cvOpen() {
     if (cvOut || !ctx) return;
-    if (!erica) erica = createErica(ctx, dbg.comp || ctx.destination);
+    if (!synth) synth = createSynth1981(ctx, dbg.comp || ctx.destination);
     const room = `videoharp-cv-${ROOM}`;
     cvOut = openWire(room, { onOpen: () => { rack.open = true; d.log(`CV out to the relay, room ${room}`); pb.refresh(); } });
-    cvIn = openWire(room, { onMessage: (got) => { if (got.kind === 'json' && got.msg?.type === 'cv' && got.msg.from === cvOut?.stats().from) erica.receive(got.msg); } });
+    cvIn = openWire(room, { onMessage: (got) => { if (got.kind === 'json' && got.msg?.type === 'cv' && got.msg.from === cvOut?.stats().from) synth.receive(got.msg); } });
   }
   function cvClose() { cvAllOff(); cvOut?.close(); cvIn?.close(); cvOut = cvIn = null; rack.open = false; }
   function rackOn() {
@@ -779,7 +779,7 @@
     look.rk += ((rack.sound || LOOK_RACK ? 1 : 0) - look.rk) * (1 - Math.exp(-dt / 180));
     gl.uniform1f(U.rk, look.rk);
     // the split follows the sound as well: Rack's returning level when it plays, the organ's meter when it does
-    const lvl = rack.sound ? (erica?.level() ?? 0) * 4 : meter.sag;
+    const lvl = rack.sound ? (synth?.level() ?? 0) * 4 : meter.sag;
     look.lvl += (Math.min(1, lvl * 2) - look.lvl) * (1 - Math.exp(-dt / (lvl * 2 > look.lvl ? 30 : 250)));
     gl.uniform1f(U.ab, 0.003 + 0.01 * Math.max(0, ...[...pointers.values()].map((p) => (p.on ? p.gat || 0 : 0))) + 0.006 * look.lvl);   // the sound widens it a little, not a lot
     gl.uniform1f(U.sag, meter.sag * both.k); gl.uniform4fv(U.mag, magv);
@@ -942,7 +942,7 @@
     onPick: (v) => { follow.mode = v; if (v === 'hands' && st.running) loadHands(); } });
   const row = el('div', 'dn-row'); row.append(followChoice.el, kSens.el, chordChoice.el);
   // with 1971 the patchbay leaves Rack out: its nodes, ports and wires show only while 1981 plays
-  const rackPart = (id) => String(id).startsWith(RELAY) || String(id).startsWith(ERICA);
+  const rackPart = (id) => String(id).startsWith(RELAY) || String(id).startsWith(SYNTH);
   const bayView = { nodes: () => bay.nodes().filter((n) => rack.on || !rackPart(n.id)), ports: () => bay.ports().filter((p) => rack.on || !rackPart(p.id)),
     links: () => bay.links().filter((l) => rack.on || (!rackPart(l.from) && !rackPart(l.to))) };
   const pb = createPatchbay(bayView, { flowing: (l) => st.running && (!rackPart(l.to) || rack.sent > 0) });
@@ -952,7 +952,7 @@
     words: {
       title: 'Videoharp',
       sub: 'From video synth ballet to the banks of Daugava.',
-      desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string as CV (pitch and gate per voice, height, gathering, 1 kHz) sent to the Cloudflare relay and back, where the Erica patch rebuilt in this browser plays it, standing in for the hardware that will take the same stream.',
+      desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string as CV (pitch and gate per voice, height, gathering, 1 kHz) sent to the Cloudflare relay and back, where 1981, rebuilt in this browser, plays it, standing in for the hardware that will take the same stream.',
     },
     actions: [
       { id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true },
@@ -966,7 +966,7 @@
   });
   const state = { params: { engine: '1971', screen: 'landscape' }, sources: {}, actions: { start: false } };
   const SETTERS = {
-    // the engine as a year: 1971 the organ in this browser, 1981 the Erica patch, played from CV that went over the relay
+    // the engine as a year: 1971 the organ, 1981 played from CV that went over the relay
     engine: (v) => (v === '1981' ? rackOn() : rackOff()),
     screen: (v) => turn(v === 'landscape'),
   };
@@ -1008,7 +1008,7 @@
     },
     me, running: () => st.running, pointer: () => Array.from({ length: SLOTS }, (_, h) => { const p = pointer(`${me}${h}`); return { x: p.x, y: p.y, v: p.v, on: p.on }; }),
     // 1981's CV: messages sent, the socket open, and what came back over the relay (round trip, voices sounding)
-    cv: () => ({ sent: rack.sent, open: rack.open, gatesUp: cvNow.gate.filter((g) => g > 2.5).length, ...(erica?.stats() ?? {}) }),
+    cv: () => ({ sent: rack.sent, open: rack.open, gatesUp: cvNow.gate.filter((g) => g > 2.5).length, ...(synth?.stats() ?? {}) }),
     // each player's hue as this page draws it: you yellow, the others white
     tints: () => [...pointers].filter(([, p]) => p.on).map(([id, p]) => ({ who: id.startsWith(me) ? 'me' : 'other', tint: p.tint.join(' ') })),
     people: () => pointers.size, plucks: () => takes.length, record: () => record(), stopRecording: () => stopRecording(),
