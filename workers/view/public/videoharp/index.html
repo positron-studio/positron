@@ -151,10 +151,13 @@
     }
   }
   const tones = new Map();
+  let outFade = null;
   function audio() {
     if (ctx) return;
     ctx = new AudioContext();
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6; comp.connect(ctx.destination);
+    // everything ends in one fade: STOP takes it to 0 in about a second, START brings it back
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6;
+    outFade = ctx.createGain(); comp.connect(outFade).connect(ctx.destination);
     dbg.comp = comp; if (DEBUG) dbgRecord(comp);
     bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(comp);
     const dl = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain(), dlp = ctx.createBiquadFilter();
@@ -894,6 +897,7 @@
   const held = [];
   async function start() {
     audio(); await ctx.resume();
+    outFade.gain.cancelScheduledValues(ctx.currentTime); outFade.gain.setTargetAtTime(1, ctx.currentTime, 0.05);
     await camera.start();
     framesIn = 0; st.running = true;
     if (follow.mode === 'hands') loadHands();
@@ -905,6 +909,7 @@
   }
   function stop() {
     cvAllOff();
+    if (ctx) { outFade.gain.cancelScheduledValues(ctx.currentTime); outFade.gain.setTargetAtTime(0, ctx.currentTime, 0.3); }
     st.running = false;
     for (const v of tones.values()) v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
     camera.stop();
