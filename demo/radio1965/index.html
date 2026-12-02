@@ -331,7 +331,6 @@
   let view = null;
   const viewCtx = () => ({
     state: vstate, patch: pb.el, chooser, parts: { main: canvas }, onHow,
-    pages: ['/present/floor/', '/radio1965/', '/huddersfield/'], leave: () => window.soundscapeLeave?.(),
     set() {}, act(id) { if (id === 'play') return playing ? stop() : play(); }, pick() {},
   });
   function show(v) {

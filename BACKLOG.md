@@ -1,5 +1,7 @@
 ## Open
 
+- **/radio1965/: no deck arrows** (2026-12-02). Asked *"no < >"*. DONE 2026-12-02: pages [] and no leave hook.
+
 - **Port /radio1965/ to the new layout (page data and views)** (2026-12-02). Asked *"port https://positron.studio/radio1965/ to new layout"*. DONE 2026-12-02 (page data: play latch, landscape main slide fill, the live line as hint, deck floor <-> huddersfield with a leave hook for the fade; How ducks only on the slide; checked by screenshots before Play, no harness run by the standing rule).
 
 - **Seaside: something rhythmic while the filter is texture and mood** (2026-12-02). Asked *"can we not use granulator for looping?"*, then *"i dunno. just moething ryhmic when filter is texture/mood"*. Decided: the granulator is the rhythm, FILTER the mood (slow chapters, no chop or pings). DONE 2026-12-02 (breath, drift, rise, dark, open; every move glides with a 0.6 s time constant; not heard).
