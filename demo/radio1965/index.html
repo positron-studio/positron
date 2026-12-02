@@ -308,7 +308,7 @@
   // How it works on the slide: the sound ramped down to QUIET over 2.5 s and back, as the picture dims; on the desk and
   // the phone it is a part of the page and never ducks
   const QUIET = 0.08, RAMP = 2.5;
-  const pb = createPatchbay(bay, { title: 'how it works', flowing: (l) => playing || STAGE.get(`${l.from} -> ${l.to}`) === wave });
+  const pb = createPatchbay(bay, { flowing: (l) => playing || STAGE.get(`${l.from} -> ${l.to}`) === wave });
   // At rest a slow wave walks the chain one stage at a time, so the patch reads as alive; while playing every link flows.
   const STAGES = Math.max(...STAGE.values()) + 2;
   let wave = -1, waveT = 0;
@@ -323,7 +323,10 @@
   // ── the page as data, drawn by the view the device and the full screen button choose (page-views.mjs) ──
   const PAGE = checkPage({
     id: 'radio1965',
-    words: { title: 'Soundscape', sub: 'at Üle Heli festival', hint: ABOUT },
+    words: {
+      title: 'Soundscape at Üle Heli festival', hint: ABOUT,
+      desc: 'v2in\'s radio1965 channel comes from its Icecast over HTTPS into an audio element here, and an analyser listens to it. Its level makes the hills of the landscape taller, the low end swells it, changes in the sound shake loose its counts, and how tonal it is makes it heave; the number of listeners, read from v2in every 15 s while playing, sets how many rows it has.',
+    },
     actions: [{ id: 'play', label: ['play', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     layers: [{ role: 'main', name: 'landscape', slide: 'fill' }],
   });

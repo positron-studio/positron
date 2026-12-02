@@ -1,5 +1,9 @@
 ## Open
 
+- **/radio1965/: at Üle Heli is part of the title; How it works said twice** (2026-12-02). Asked *"at yle heli is part of title."*, then a screenshot of HOW IT WORKS over HOW IT WORKS, *"wat"*. DONE 2026-12-02 (title Soundscape at Üle Heli festival; the patch heading back to PATCHBAY under HOW IT WORKS).
+
+- **/radio1965/: How it works has no text** (2026-12-02). Asked *"how it works is missing desc"*. Written from the page code. DONE 2026-12-02.
+
 - **/radio1965/: no deck arrows** (2026-12-02). Asked *"no < >"*. DONE 2026-12-02: pages [] and no leave hook.
 
 - **Port /radio1965/ to the new layout (page data and views)** (2026-12-02). Asked *"port https://positron.studio/radio1965/ to new layout"*. DONE 2026-12-02 (page data: play latch, landscape main slide fill, the live line as hint, deck floor <-> huddersfield with a leave hook for the fade; How ducks only on the slide; checked by screenshots before Play, no harness run by the standing rule).
