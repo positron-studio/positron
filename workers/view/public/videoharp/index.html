@@ -156,13 +156,14 @@
     }
   }
   const tones = new Map();
-  let outFade = null;
+  let outFade = null, outMeter = null;
   function audio() {
     if (ctx) return;
     ctx = new AudioContext();
     // everything ends in one fade: STOP takes it to 0 in about a second, START brings it back
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6;
     outFade = ctx.createGain(); comp.connect(outFade).connect(ctx.destination);
+    outMeter = ctx.createAnalyser(); outMeter.fftSize = 2048; outFade.connect(outMeter);
     dbg.comp = comp; if (DEBUG) dbgRecord(comp);
     bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(comp);
     const dl = ctx.createDelay(1), fb = ctx.createGain(), wet = ctx.createGain(), dlp = ctx.createBiquadFilter();
@@ -619,8 +620,9 @@
   // out: one socket sends, a second one in this page hears that sender only, after the relay, and plays it
   let cvOut = null, cvIn = null, synth = null;
   const cvFrame = createCvFrame();
+  let cvPausedUntil = 0;   // a check (synthTest) holds the live CV off while it plays its own voices
   createCvClock({
-    active: () => rack.on && st.running && !!cvOut,
+    active: () => rack.on && st.running && !!cvOut && performance.now() > cvPausedUntil,
     onBatch: (ts) => {
       // a restruck note drops its gate for 4 ms, so the far end hears a new edge
       const gates = ts.map((t) => cvNow.gate.map((v, i) => (t - retrig[i] < 4 && t >= retrig[i] ? 0 : v)));
@@ -1020,6 +1022,10 @@
     },
     me, running: () => st.running, pointer: () => Array.from({ length: SLOTS }, (_, h) => { const p = pointer(`${me}${h}`); return { x: p.x, y: p.y, v: p.v, on: p.on }; }),
     // 1981's CV: messages sent, the socket open, and what came back over the relay (round trip, voices sounding)
+    // the page's final output after the compressor: peak, samples at full scale, RMS in dB, for a check
+    out: () => { if (!outMeter) return null; const b = new Float32Array(outMeter.fftSize); outMeter.getFloatTimeDomainData(b); let p = 0, e = 0, clip = 0; for (const x of b) { const a = Math.abs(x); p = Math.max(p, a); e += x * x; if (a >= 0.99) clip++; } return { peak: +p.toFixed(3), clip, rmsDb: +(20 * Math.log10(Math.sqrt(e / b.length) || 1e-9)).toFixed(1), synth: synth?.peak() ?? null }; },
+    // a check: n voices held for ms on 1981 (no camera, no relay), gathering g 0 to 10 V, to measure what it does dense
+    synthTest: (n, g = 0, ms = 2000) => { if (!synth) return null; cvPausedUntil = performance.now() + ms + 300; const t0 = performance.now(), rows = []; for (let t = 0; t < ms; t++) rows.push([t0 + t, Array.from({ length: 15 }, (_, i) => (i - 4) / 12), Array.from({ length: 15 }, (_, i) => (i < n ? 4.4 : 0)), 6, g]); synth.receive({ cv: rows }); return rows.length; },
     cv: () => ({ sent: rack.sent, open: rack.open, gatesUp: cvNow.gate.filter((g) => g > 2.5).length, ...(synth?.stats() ?? {}) }),
     // each player's hue as this page draws it: you white, the others from TINTS
     tints: () => [...pointers].filter(([, p]) => p.on).map(([id, p]) => ({ who: id.startsWith(me) ? 'me' : 'other', tint: p.tint.join(' ') })),
