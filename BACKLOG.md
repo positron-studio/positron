@@ -10,7 +10,7 @@
 
 - **Collide: pitch bend and the mod wheel** (2026-12-03). Asked *"how to assign collide to pitchbend and modulation wheels?"*. Answer first, then build if asked.
 
-- **Wave band: a click flips it to a spectrum** (2026-12-03). Asked *"on click to scope it turns to spectometer"*, as the kit scope does. wave-band.mjs, remembered per site; the slide's band takes the click.
+- **Wave band: a click flips it to a spectrum** (2026-12-03). Asked *"on click to scope it turns to spectometer"*, as the kit scope does. DONE 2026-12-03: wave-band.mjs flips to a spectrum (30 Hz to 16 kHz log, -100 to -20 dB) on a click, remembered per page; on the slide the layout passes clicks through its empty parts to the band (start, How it works, knobs, code and keys measured still taking theirs).
 
 - **Code pages: more padding in the code box** (2026-12-03). Asked *"add more padding to code win. they are done."*. page-views.mjs: 18 x 22 px (bottom keeps 58 for the compile note). DONE 2026-12-03.
 
