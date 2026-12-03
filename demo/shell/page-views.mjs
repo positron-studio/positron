@@ -34,7 +34,7 @@ button.pv-act > svg { flex: none; display: block; }
 .pv .pv-main:has(> .pos-vp) { aspect-ratio: auto; height: auto; max-height: none; border: 0; background: none; overflow: visible; }
 .pv .pv-main > .pos-vp { position: relative; inset: auto; height: auto; }
 .pos-vp.pv-layer { border: 0; border-radius: 0; background: #000; }
-.pos-vp.pv-layer .pos-vp-stage { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; filter: brightness(.5); transition: filter 1.2s; }
+.pos-vp.pv-layer .pos-vp-stage { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; filter: brightness(.5); transition: filter .35s; }
 body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pos-vp.pv-layer .pos-vp-stage > canvas, .pos-vp.pv-layer .pos-vp-stage > video { width: 100%; height: 100%; object-fit: cover; }
 .pos-vp.pv-layer .pos-vp-foot { display: none; }
@@ -132,6 +132,8 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 /* one height for every button and segment on a phone, --pv-ctl */
 .pv.pv-mobile .pv-acts button.pv-act, .pv.pv-mobile .pv-acts .pv-acts-g, .pv.pv-mobile .pos-choice .step, .pv.pv-mobile .pos-choice button { height: var(--pv-ctl); font-size: 15px; }
 .pv-mobile button { min-height: var(--pv-ctl); }
+/* a step grid's pads are buttons sized by the grid, square, never the phone's 48 px control height */
+.pv-mobile .pos-pg-pad { min-height: 0; }
 .pv-mobile .pos-icobtn { width: var(--pv-ctl); height: var(--pv-ctl); }
 /* a group on a phone fills the row, its inner row and every cell at the phone height, so no border is cut */
 .pv.pv-mobile .pv-acts { flex-wrap: nowrap; }

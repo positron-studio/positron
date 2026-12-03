@@ -1,5 +1,11 @@
 ## Open
 
+- **Drums 16 high; play to the top on the desk; no patchbay heading; How it works greyer** (2026-12-03). Asked *"extend grid to 16 h"*, *"move play to top on desktop"*, *"no need fro patchbay header"*, *"grayer text. can not distinguish node names"*. DONE 2026-12-03.
+
+- **Drums full screen: pointless scrolling at 16 rows** (2026-12-03, screenshot). Asked *"pointless scrolling"*. DONE 2026-12-03 with *"wtf with drumpad padding"*, *"shoudl be square"*, *"clean up drum grid component!"*: step-grid gains fit: 'both' (the pad from the strip's width and height, whichever is tighter) and ruler: false; .pos-pg never stretches to its strip (that was 22 px under the rows); .pos-pg-centred centres it; the phone's 48 px button floor no longer reaches pads; the drum box is square on the desk and phone. Measured even: desk 24 px all round, phone 28, slide 21 by 37, no scroll. The page-side fitting script is gone.
+
+- **How it works fades in too slowly** (2026-12-03). Asked *"how it works fadein is too slow"*. DONE 2026-12-03: the words leave in .15 s and How it works is in by .4 s (was 1.6 s); the veil and the dimming .35 s.
+
 - **Drums 16 high; play to the top on the desk; no patchbay heading; How it works greyer** (2026-12-03). Asked *"extend grid to 16 h"*, *"move play to top on desktop"*, *"no need fro patchbay header"*, *"grayer text. can not distinguish node names"*. DONE 2026-12-03: /drums/machine/ 16 x 16 (the first sixteen of voices more), its line and card say sixteen; the desk puts the controls under the words, above the picture; the fold hides the patchbay heading as the slide does; --how-ink is --dim against white node names.
 
 - **Larger knobs on the full screen panels; one column until the height is full** (2026-12-03). Asked *"larger knobs? on faust / collidr too?"*, *"go 1 col until h is full"*. DONE 2026-12-03: 1.6 x the kit knob (74 px), the block measures its panel and adds a column only when the rows run out: Collide 1, drums 1, Faust 4 x 2.

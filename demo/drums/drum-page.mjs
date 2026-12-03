@@ -13,8 +13,10 @@ const BPM = { min: 60, max: 180, step: 5, def: 120 };
 export function mountDrumPage(m, { id, words }) {
   const api = m.api;
   const knobSpecs = api.ALL.flatMap((v) => (v.params ?? (v.param ? [v.param] : [])).map((p) => ({ v, p })));
-  // the pads scroll down inside the picture box when the rows outgrow it (a sample kit can have 64)
+  // the pads scroll inside the box only when even the smallest pad cannot fit them (a sample kit can have 64)
   m.grid.style.overflowY = 'auto';
+  // the grid sits in the middle of its box, the same room on every side
+  m.grid.classList.add('pos-pg-centred');
   const PAGE = checkPage({
     id,
     words,
@@ -26,7 +28,8 @@ export function mountDrumPage(m, { id, words }) {
       ...knobSpecs.map(({ v, p }) => ({ id: p.name, label: p.label ?? p.name, type: 'abs', min: p.min, max: p.max,
         ...(p.step ? { step: p.step } : {}), def: p.value, unit: p.unit ?? '' })),
     ],
-    layers: [{ role: 'main', name: 'pads', aspect: '16 / 9' }],
+    // square: sixteen steps by sixteen rows
+    layers: [{ role: 'main', name: 'pads', aspect: '1 / 1' }],
     // full screen: the words, the knobs, the pads to the bottom margin
     knobsBeside: true,
   });

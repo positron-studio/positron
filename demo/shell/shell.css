@@ -1399,10 +1399,16 @@ video[hidden] { display: none; }
 }
 /* The steps. `width: max-content` so the caller's own scroller is what moves,
    which is one scrolling region and a page that never drags sideways. */
+/* align-self: in a strip that is a flex row the grid keeps its own height, never stretched to the strip's */
 .pos-pg {
-  position: relative; width: max-content;
+  position: relative; width: max-content; align-self: flex-start;
   display: flex; flex-direction: column; gap: var(--pg-gap);
 }
+.pos-pg-ruler[hidden] { display: none; }
+/* a grid in a box of fixed size (fit: 'both') sits in its middle, the same room on every side; safe, so a grid that
+   outgrows the box still scrolls from its start */
+.pos-pg-centred .panel-strip { justify-content: safe center; }
+.pos-pg-centred .pos-pg { align-self: safe center; }
 .pos-pg-ruler { display: flex; gap: var(--pg-gap); height: var(--pg-ruler); cursor: pointer; }
 .pos-pg-tick {
   width: var(--pg-cell); flex: 0 0 auto; height: var(--pg-ruler);
