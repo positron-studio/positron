@@ -1,5 +1,17 @@
 ## Open
 
+- **Wave band: a click flips it to a spectrum** (2026-12-03). Asked *"on click to scope it turns to spectometer"*, as the kit scope does. wave-band.mjs, remembered per site; the slide's band takes the click.
+
+- **Code pages: more padding in the code box** (2026-12-03). Asked *"add more padding to code win. they are done."*. page-views.mjs: 18 x 22 px (bottom keeps 58 for the compile note). DONE 2026-12-03.
+
+- **MIDI on /code/faust/ and /code/collide/** (2026-12-03). Asked *"where is their midi support?"*. They never had it; createMidiDevices as /synth/keyboard/ does, a plugged keyboard a device node into the engine's midi-in and the keys' lights.
+
+- **Faust: eight knobs** (2026-12-03). Asked *"for faust keep 8 knobs"*. Ten today.
+
+- **Local dev links** (2026-12-03). Asked *"local dev links"*.
+
+- **Drums: no beat numbers, no scope, no clear, the pads as main, one page** (2026-12-03). Asked *"remove 1 2 3 4 from drup pads everywhere. scope for drums is not useful, rm. id go to drum pad to main area. (scrollable vert vhen more rows). rm clear. pick one only that would possiblyt also support sample upload we have made in future and pi drums as next iteration"*. DONE 2026-12-03 (*"fix drums. keep one for now"*): drum-machine.mjs grids have no beat numbers; drum-page.mjs has no band and no clear, the grid is the main picture and scrolls down; /drums/machine/ has the knobs and /drums/knobs/ is /archive/drum-knobs/.
+
 - **Drums on the new layout; the per-drum scopes go** (2026-12-03). Asked *"Some drums. Not sure of ui?"*, *"Not syre thise scopes were good idea"*, picked the grid at the foot. DONE 2026-12-03: /drums/machine/ and /drums/knobs/ on drum-page.mjs, the mix as the wave band, play and clear under the words, tempo and the drum knobs as params (in the slide's right box when a page has no picture and no code), the step grid at the foot (pads from the screen height on the slide). Drum knobs' card and line lose the waveforms. /drums/samples/, /drums/camera/, /drums/remote/ still on the old frame.
 
 - **Shared wave band and live params, then /code/faust/** (2026-12-03). Asked *"1 and faust"* (plan-instrument-page.md section 5). DONE 2026-12-03: demo/shell/wave-band.mjs (peak scaled, a dim line while silent), collide on it; Faust on the views with its knobs as params rebuilt from the compiled program (the views redraw only when the names change, so a held key keeps its press), three octaves, knobs in the program's hues; a code panel's knob row scrolls sideways inside it.

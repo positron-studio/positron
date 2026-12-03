@@ -98,6 +98,8 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .prl-main > .pv-codepanel .pos-knob { --knob-w: calc(var(--ctl-w) * 1.8); --knob-num-h: 20px; }
 /* a step grid at the slide's foot: the pad from the screen's height, since its width alone would make it tall */
 .prl-foot > .pv-keys .pos-pg { --pg-cell: clamp(28px, 5.4dvh, 64px) !important; }
+/* the code reads as a page of its own: room round the text (the bottom keeps the compile note's 58 px) */
+.pv .pos-code textarea, .prl .pos-code textarea, .pv-code-fold .pos-code textarea { padding: 18px 22px 58px; }
 .pv-code-fold > summary { cursor: pointer; list-style: none; padding: 12px 0; }
 .pv-mobile .pv-params { display: flex; flex-direction: column; gap: 18px; margin: 0; }
 .pv-sl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
