@@ -5,7 +5,7 @@ set -e
 H=${1:-mbp}
 cd "$(dirname "$0")/../.."
 ssh "$H" 'mkdir -p ~/positron-studio/rig/m1/vcv ~/positron-studio/rig/board ~/positron-studio/demo/shell ~/.positron && chmod 700 ~/.positron'
-scp -q rig/m1/studio-agent.mjs rig/m1/cv-rack.mjs rig/m1/screen-rack.mjs "$H":positron-studio/rig/m1/
+scp -q rig/m1/studio-agent.mjs rig/m1/cv-rack.mjs rig/m1/screen-rack.mjs rig/m1/app-state.mjs "$H":positron-studio/rig/m1/
 scp -q rig/m1/vcv/cv-demo.vcv rig/m1/vcv/cv-music.vcv "$H":positron-studio/rig/m1/vcv/
 scp -q demo/shell/wire.mjs demo/shell/graph-registry.mjs "$H":positron-studio/demo/shell/
 scp -q rig/m1/studio.positron.studio-agent.plist "$H":positron-studio/rig/m1/
