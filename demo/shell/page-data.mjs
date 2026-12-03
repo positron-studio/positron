@@ -11,13 +11,16 @@
 //   picks:   { solo: true },                            sources can be heard alone
 //   layers:  [{ role: 'ground' | 'marks' | 'main', name, slide: 'box' | 'fill', aspect }],   the page's own pictures, back
 //            to front; aspect ('4 / 3') is the shape of the slide's picture box for main
+//   keys:    { from, count }, an on-screen keyboard the page hands over as ctx.parts.keys; the views put it at the foot
+//   code:    { language }, a code box the page hands over as ctx.parts.code; the slide's picture box when there is no main
 //   gain:    the slide's own level, 0 to 1 (present-layout.mjs), for a page louder than its neighbours
 // }
 // A layer is an element the page draws and hands over as ctx.parts[role]; page-views.mjs decides where it sits.
 // ground: the whole screen behind everything, never takes a press. marks: the whole screen over the ground, never
 // takes a press. main: the picture, in the picture box on the desk and the phone. On the slide, slide: 'box' (the
 // default) keeps it in the slide's picture box and slide: 'fill' makes it the background under the words, where a
-// press on the slide's empty parts reaches it.
+// press on the slide's empty parts reaches it. ground may say slide: 'band': a strip across the top on every view
+// (the slide's top 28 %), the words under it.
 
 const PARAM_TYPES = new Set(['abs', 'bi', 'enum']);
 const ACTION_KINDS = new Set(['latch', 'momentary']);
@@ -52,10 +55,12 @@ export function checkPage(page) {
     if (!LAYER_ROLES.includes(l.role)) bad(`layer ${l.name ?? '?'}: role is ${LAYER_ROLES.join(', ')}, got ${l.role}`);
     if (roles.has(l.role)) bad(`two layers with role ${l.role}`);
     if (!l.name) bad(`layer ${l.role} has no name`);
-    if (l.slide !== undefined && !(l.role === 'main' && ['box', 'fill'].includes(l.slide))) bad(`layer ${l.name}: slide is 'box' or 'fill', on main only`);
+    if (l.slide !== undefined && !((l.role === 'main' && ['box', 'fill'].includes(l.slide)) || (l.role === 'ground' && l.slide === 'band'))) bad(`layer ${l.name}: slide is 'box' or 'fill' on main, or 'band' on ground`);
     if (l.aspect !== undefined && !(l.role === 'main' && /^\d+(\.\d+)? \/ \d+(\.\d+)?$/.test(l.aspect))) bad(`layer ${l.name}: aspect is a ratio like '4 / 3', on main only`);
     roles.add(l.role);
   }
+  if (page.keys !== undefined && typeof page.keys !== 'object') bad('keys is { from, count }');
+  if (page.code !== undefined && !page.code?.language) bad('code needs a language');
   return page;
 }
 
