@@ -101,10 +101,14 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .prl-main > .pv-codepanel > .pos-code { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .prl-main > .pv-codepanel .pos-code-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
 /* full screen: three columns, the words, the knobs as a block two wide, the code the full height */
-.prl-main > .pv-codepanel:has(> .pos-code) { flex-direction: row; gap: var(--pr-m); }
-.prl-main > .pv-codepanel:has(> .pos-code) > .pv-knobs { display: grid; grid-template-columns: repeat(var(--pv-kcols, 2), auto); align-content: start;
+.prl-main > .pv-codepanel.pv-side { flex-direction: row; gap: var(--pr-m); }
+.prl-main > .pv-codepanel.pv-side > .pv-knobs { display: grid; grid-template-columns: repeat(var(--pv-kcols, 2), auto); align-content: start;
   gap: 18px 16px; overflow-x: visible; overflow-y: auto; max-height: 100%; }
-.prl-main > .pv-codepanel:has(> .pos-code) > .pos-code { flex: 1 1 0; min-width: 0; }
+.prl-main > .pv-codepanel.pv-side > :last-child { flex: 1 1 0; min-width: 0; min-height: 0; }
+/* a picture beside the knobs (knobsBeside) runs to the bottom margin and scrolls down inside itself */
+.prl-main > .pv-codepanel.pv-side > .pv-beside { height: 100%; overflow-y: auto; }
+/* with nothing in the foot row, the picture beside the knobs reaches the page's bottom margin */
+.prl.pv-tall .prl-foot { margin-top: 0; }
 .prl-main > .pv-codepanel .pos-knob { --knob-w: calc(var(--ctl-w) * 1.25); --knob-num-h: 18px; }
 /* a step grid at the slide's foot: the pad from the screen's height, since its width alone would make it tall */
 .prl-foot > .pv-keys .pos-pg { --pg-cell: clamp(28px, 5.4dvh, 64px) !important; }
@@ -354,7 +358,7 @@ function codeBlock(page, ctx, folded = false, knobs = []) {
 
 /** The code and the knobs that set its controls, one panel: knobs on top. */
 function codePanel(code, knobs) {
-  const b = el('div', 'pv-codepanel');
+  const b = el('div', `pv-codepanel${code ? ' pv-side' : ''}`);
   // on the slide the knobs stand three high at most, so a program's eight make three columns rather than a scroll
   if (knobs.length) { const k = el('div', 'pv-knobs'); k.style.setProperty('--pv-kcols', String(Math.ceil(knobs.length / 3))); k.append(...knobs); b.append(k); }
   if (code) b.append(code);
@@ -390,15 +394,19 @@ function renderSlide(page, ctx) {
   const withCode = !!(page.code && ctx.parts?.code);
   // no picture and no code: the knobs take the picture box rather than crowd the words' column
   const knobsRight = !withCode && !ctx.main && params.knobs.length > 0;
-  const row = el('div', 'pv-rows'); row.append(...controlRows(acts, withCode || knobsRight ? { ...params, knobs: [] } : params));
-  const code = withCode ? codePanel(ctx.parts.code, params.knobs) : knobsRight ? codePanel(null, params.knobs) : null;
-  const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: ctx.main ?? code,
+  // page.knobsBeside: the knob block between the words and the picture, the picture the full height (the drum pads)
+  const beside = !withCode && !!ctx.main && !!page.knobsBeside && params.knobs.length > 0;
+  if (beside) ctx.main.classList.add('pv-beside');
+  const row = el('div', 'pv-rows'); row.append(...controlRows(acts, withCode || knobsRight || beside ? { ...params, knobs: [] } : params));
+  const code = withCode ? codePanel(ctx.parts.code, params.knobs) : beside ? codePanel(ctx.main, params.knobs) : knobsRight ? codePanel(null, params.knobs) : null;
+  const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: beside ? code : ctx.main ?? code,
     ...(ctx.aspect ? { aspect: ctx.aspect, extra: '0px' } : {}), ...(page.gain ? { gain: page.gain } : {}),
     actions: [row], patch: ctx.patch, pages: ctx.pages ?? [], onHow: ctx.onHow, leave: ctx.leave });
   if (page.words.hint) lay.root.querySelector('.prl-head > p')?.after(el('p', 'pv-hint', page.words.hint));
   // the full screen button at the right end of the top bar, after How it works
   lay.root.querySelector('.prl-top').append(fullButton(ctx.chooser));
   if (ctx.bandSlide) lay.root.classList.add('pv-banded');
+  if (beside) lay.root.classList.add('pv-tall');
   const keys = keysBlock(page, ctx);
   if (keys.length) lay.root.querySelector('.prl-foot').prepend(...keys);
   return { root: lay.root, params, how: lay.how, setHow: lay.setHow, go: lay.go, destroy: () => lay.destroy(), sync: () => { params.sync(); acts.sync(); } };
