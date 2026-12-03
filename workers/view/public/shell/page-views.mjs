@@ -77,6 +77,10 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-band { position: relative; width: 100%; height: 120px; overflow: hidden; }
 .pv-mobile .pv-band { height: 96px; }
 .pv-band > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* the band takes a click (wave or spectrum): on the slide the layout lets clicks through its empty parts to it */
+.pv-layer.pv-layer-band[data-layer] { pointer-events: auto; }
+.prl.pv-banded { pointer-events: none; }
+.prl.pv-banded > * { pointer-events: auto; }
 /* under the top bar, not behind it, so the band's middle sits between the bar and the title */
 .pv-layer.pv-layer-band { top: calc(max(var(--pr-m), env(safe-area-inset-top)) + var(--ctl-lg)); height: calc(28dvh - var(--ctl-lg) - var(--pr-m) / 2); bottom: auto; }
 .prl.pv-banded .prl-head, .prl.pv-banded .prl-main { margin-top: calc(28dvh - var(--ctl-lg) - var(--pr-m) / 2); }
