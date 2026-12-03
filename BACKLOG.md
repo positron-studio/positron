@@ -1,5 +1,7 @@
 ## Open
 
+- **Plaits on the new layout** (2026-12-03). Asked *"Ports plaits to new layout?"*. DONE 2026-12-03: /code/plaits/ on the views: the voice's scope as the wave band, ten knobs as params (the CV amounts bipolar), the patch as an enum the views draw as the kit picker since it has more than four options, three octaves of keys, MIDI through keys-midi, a start latch. On the slide the knobs take the right box in as many columns as the height needs.
+
 - **Research: Video Research Unit (software.is-lost.org)** (2026-12-03, phone screenshot). Asked *"Research"*. DONE 2026-12-03: research/video-research-unit-2026-12-03.md.
 
 - **A stable M1 rig for our use cases (Live, VCV); the rig was a crashfest; a Tauri app like ../visualia?** (2026-12-03). Asked *"In bg. Also figure outbstable m1 rig suppoting our use cases (live, vcv). Our rig was crashfest, what to do? Do we need tauri app like ../visualia?"*. Background plan, plans/plan-m1-rig.md.
