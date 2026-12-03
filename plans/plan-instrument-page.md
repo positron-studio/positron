@@ -103,3 +103,38 @@ Later, because each needs a Pi, the relay or the Mac to be up for anything but a
 - Near-duplicates seen on the way, not proposed for anything yet: /devices/split/, /devices/control/,
   /devices/knobs/ (three Pi screen layouts); /devices/drums/ and /devices/beat/ (one 25 line shell over
   `pi-seq.mjs`); /room/obs/, /room/replay/, /room/stage/.
+
+## 5. Next, after /code/collide/ (written 2026-12-03, after it shipped)
+
+Read from the four pages' code today; nothing below is built.
+
+### 5.1 Two shared pieces first, because every next page needs them
+
+| piece | why | where |
+| --- | --- | --- |
+| a wave band module: the canvas scope scaled to its own peak, fed by any AnalyserNode | /code/collide/ has it inline; Faust, Plaits and Sound design would each copy it | `demo/shell/wave-band.mjs`, collide moves onto it |
+| params that change after load: `view.setParams(list)` re-renders the knobs | Faust rebuilds its knobs on every compile (a new `nentry` in the code is a new knob); collide's knob set is fixed at load today, so a renamed `\bright` silently drives nothing | page-views.mjs, page-data.mjs |
+
+### 5.2 The ports, in order
+
+| page | what it has | what it needs from the views | size |
+| --- | --- | --- | --- |
+| /code/faust/ (325 lines) | keys, scope, knobs rebuilt per compile, Faust code | the two pieces above; otherwise collide's template exactly | small |
+| /code/plaits/ (157 + plaits-voice.mjs) | keys, scope inside the voice module, ten knobs, a patch picker, no code | the voice exposing its analyser; ten knobs with no code: on the slide they go in the right box where the code sits (a knobs panel), the patch picker as an enum param | medium |
+| /synth/sound/ (89 + module-page.mjs, rt-scope) | keys, scope, filter, envelope and LFO knobs | the module-page frame ported once; it may carry other pages with it | medium, check who else uses module-page.mjs |
+| /code/wish/ (301) | keys, collide's code box, a wish bar (type or say a sentence), no knobs | a new control kind: a prompt (text field plus a button, the mic optional) | medium, and its check is lighter since it calls the model |
+
+### 5.3 Then the keys-only pages
+
+/synth/keyboard/, /synth/recorder/, /synth/timeline/: no wave, so no band; the keys at the foot, the recorder's
+table or the timeline as main. /synth/timeline/ already has a transport bar, so a bar kind in page data may be
+needed there.
+
+### 5.4 Open
+
+- On the slide, the left column under the words is empty on a code page now that the knobs moved to the code; a
+  short line of what to try (the `hint`) or a readout (the note playing, the compile time) could stand there.
+- The band before the first note is a flat line. Options: hold the last wave played, or make the band shorter
+  until something sounds. Nothing invented.
+- The concept pages have no harness rows. Each port is checked by shot and an `--eval` that presses a key and reads
+  `notesIn` and the level; worth turning into a small reusable script with the first port after this one.
