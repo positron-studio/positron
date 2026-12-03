@@ -12,6 +12,7 @@
 //   layers:  [{ role: 'ground' | 'marks' | 'main', name, slide: 'box' | 'fill', aspect }],   the page's own pictures, back
 //            to front; aspect ('4 / 3') is the shape of the slide's picture box for main
 //   keys:    { from, count }, an on-screen keyboard the page hands over as ctx.parts.keys; the views put it at the foot
+//   grid:    { rows, steps }, a step grid the page hands over as ctx.parts.grid; at the foot, where keys go
 //   code:    { language }, a code box the page hands over as ctx.parts.code; the slide's picture box when there is no main
 //   gain:    the slide's own level, 0 to 1 (present-layout.mjs), for a page louder than its neighbours
 // }
@@ -61,6 +62,7 @@ export function checkPage(page) {
   }
   if (page.keys !== undefined && typeof page.keys !== 'object') bad('keys is { from, count }');
   if (page.code !== undefined && !page.code?.language) bad('code needs a language');
+  if (page.keys && page.grid) bad('keys or grid at the foot, not both');
   return page;
 }
 

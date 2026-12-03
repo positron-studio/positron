@@ -96,6 +96,8 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .prl-main > .pv-codepanel > .pos-code { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .prl-main > .pv-codepanel .pos-code-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
 .prl-main > .pv-codepanel .pos-knob { --knob-w: calc(var(--ctl-w) * 1.8); --knob-num-h: 20px; }
+/* a step grid at the slide's foot: the pad from the screen's height, since its width alone would make it tall */
+.prl-foot > .pv-keys .pos-pg { --pg-cell: clamp(28px, 5.4dvh, 64px) !important; }
 .pv-code-fold > summary { cursor: pointer; list-style: none; padding: 12px 0; }
 .pv-mobile .pv-params { display: flex; flex-direction: column; gap: 18px; margin: 0; }
 .pv-sl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
@@ -342,13 +344,13 @@ function codeBlock(page, ctx, folded = false, knobs = []) {
 function codePanel(code, knobs) {
   const b = el('div', 'pv-codepanel');
   if (knobs.length) { const k = el('div', 'pv-knobs'); k.append(...knobs); b.append(k); }
-  b.append(code);
+  if (code) b.append(code);
   return b;
 }
 
-/** The page's keys at the foot; on a phone the strip is fixed to the bottom edge and the page leaves room for it. */
+/** The page's keys (or step grid) at the foot; on a phone the strip is fixed to the bottom edge and the page leaves room for it. */
 function keysBlock(page, ctx, root = null) {
-  const keys = page.keys ? ctx.parts?.keys : null;
+  const keys = page.keys ? ctx.parts?.keys : page.grid ? ctx.parts?.grid : null;
   if (!keys) return [];
   root?.classList.add('pv-has-keys');
   const b = el('div', 'pv-keys'); b.append(keys);
@@ -373,8 +375,10 @@ function renderDesktop(page, ctx) {
 function renderSlide(page, ctx) {
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx, { large: true });
   const withCode = !!(page.code && ctx.parts?.code);
-  const row = el('div', 'pv-rows'); row.append(...controlRows(acts, withCode ? { ...params, knobs: [] } : params));
-  const code = withCode ? codePanel(ctx.parts.code, params.knobs) : null;
+  // no picture and no code: the knobs take the picture box rather than crowd the words' column
+  const knobsRight = !withCode && !ctx.main && params.knobs.length > 0;
+  const row = el('div', 'pv-rows'); row.append(...controlRows(acts, withCode || knobsRight ? { ...params, knobs: [] } : params));
+  const code = withCode ? codePanel(ctx.parts.code, params.knobs) : knobsRight ? codePanel(null, params.knobs) : null;
   const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: ctx.main ?? code,
     ...(ctx.aspect ? { aspect: ctx.aspect, extra: '0px' } : {}), ...(page.gain ? { gain: page.gain } : {}),
     actions: [row], patch: ctx.patch, pages: ctx.pages ?? [], onHow: ctx.onHow, leave: ctx.leave });

@@ -1,5 +1,7 @@
 ## Open
 
+- **Drums on the new layout; the per-drum scopes go** (2026-12-03). Asked *"Some drums. Not sure of ui?"*, *"Not syre thise scopes were good idea"*, picked the grid at the foot. DONE 2026-12-03: /drums/machine/ and /drums/knobs/ on drum-page.mjs, the mix as the wave band, play and clear under the words, tempo and the drum knobs as params (in the slide's right box when a page has no picture and no code), the step grid at the foot (pads from the screen height on the slide). Drum knobs' card and line lose the waveforms. /drums/samples/, /drums/camera/, /drums/remote/ still on the old frame.
+
 - **Shared wave band and live params, then /code/faust/** (2026-12-03). Asked *"1 and faust"* (plan-instrument-page.md section 5). DONE 2026-12-03: demo/shell/wave-band.mjs (peak scaled, a dim line while silent), collide on it; Faust on the views with its knobs as params rebuilt from the compiled program (the views redraw only when the names change, so a held key keeps its press), three octaves, knobs in the program's hues; a code panel's knob row scrolls sideways inside it.
 
 - **/code/collide/: the line on top; too high; show a wave** (2026-12-03). Asked *"What is line on top? Scope center? Feels too up? Can you simulate having a wave"*. DONE 2026-12-03: the band starts under the top bar (its middle about 184 px down on a 900 px slide, was 126), and the scope is scaled to its window's peak (at most 50x), so a held note at its quiet sustain fills the band.

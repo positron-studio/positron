@@ -96,7 +96,7 @@ export const CONCEPTS = [
   { id: 'typist/score', title: 'Multi typer', say: 'Up to six papers typed at once from a written score, each through a typewriter of its own.' },
   // why: lessons/kit-concept-list.md#sampler
   { id: 'drums/machine', title: 'Drum machine', say: 'Four SuperCollider drums on 16 steps, each on a patchbay wire that silences it when taken away.' },
-  { id: 'drums/knobs', title: 'Drum knobs', say: 'The same drum machine with a knob and a waveform for each drum, heard from the next hit.' },
+  { id: 'drums/knobs', title: 'Drum knobs', say: 'The same drum machine with a knob for each drum, heard from the next hit.' },
   { id: 'drums/samples', title: 'Sample drums', say: 'Drop a Circuit pack or WAVs and each sample becomes a named row. Drag across the grid to draw hits.' },
   // why: lessons/kit-concept-list.md#rhythm-030
   { id: 'drums/camera', title: 'Camera drums', say: 'Point your camera and its picture plays as a 16 by 9 drum pattern, where brighter areas play busier.' },
