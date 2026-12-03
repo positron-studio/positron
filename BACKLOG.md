@@ -1,5 +1,7 @@
 ## Open
 
+- **M1 rig step 1: Rack and Live state in the agent** (2026-12-03). Asked *"Work with m1 rack?"* after plans/plan-m1-rig.md. Read-only state in board.alive, node tests on fixture logs; no Rack restart; deploying the agent to the M1 asked first. DONE in the repo 2026-12-03: rig/m1/app-state.mjs (Rack closed, running or stale from its autosave age, cleanExit from log.txt's END; Live closed or running, willAsk from its crash files), 15 tests; the agent sends it in board.alive, cv.state and live.state; /remote/vcv/ and /remote/live/ refuse with a sentence for a stale Rack or a start that would stop at a crash dialog. NOT on the M1 yet: the agent there is the old one until the owner says to push it.
+
 - **Drums full screen: x padding on a wide screen** (2026-12-03, screenshot). Asked *"x padding?!?!"*. DONE 2026-12-03: the slide's pads box is square (the column's height as its width, shrinking with the row, its height from its width); measured even room at 1100, 1280 and 1600 px wide.
 
 - **Plaits on the new layout** (2026-12-03). Asked *"Ports plaits to new layout?"*. DONE 2026-12-03: /code/plaits/ on the views: the voice's scope as the wave band, ten knobs as params (the CV amounts bipolar), the patch as an enum the views draw as the kit picker since it has more than four options, three octaves of keys, MIDI through keys-midi, a start latch. On the slide the knobs take the right box in as many columns as the height needs.

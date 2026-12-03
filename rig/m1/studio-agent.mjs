@@ -20,6 +20,7 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createCvPlayout, createEchoReader, RACK_RX, RACK_TX, CV_CHANNELS } from './cv-rack.mjs';
 import { createScreen, rackCapture } from './screen-rack.mjs';
+import { readRack, readLive } from './app-state.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const RELAY = arg('relay', 'wss://ws.positron.studio');
@@ -40,6 +41,8 @@ const APPS = { live: { proc: 'Live', open: 'Ableton Live 11 Standard' }, obs: { 
 const FROM = `m1-${randomId(6)}`, ID = randomId(8), SINCE = Date.now();
 let ws = null, seq = 0, aseq = 0, sent = 0, lastHeard = Date.now(), backoff = 500;
 let midi = null, tap = null, tapOf = null, running = { live: false, obs: false, rack: false };
+// what each app is doing, not only whether its process exists: Rack stale while it waits on a dialog (app-state.mjs)
+let appState = { rack: { state: 'closed' }, live: { state: 'closed' } };
 const held = new Set();
 let ranges = new Map();   // Live parameter index -> { min, max }, from the last live.params
 const clientSeen = new Map();   // from -> last message time
@@ -64,7 +67,12 @@ const isRunning = (proc) => new Promise((ok) => execFile('/usr/bin/pgrep', ['-x'
 async function look() {
   const was = JSON.stringify(running);
   running = { live: await isRunning(APPS.live.proc), obs: await isRunning(APPS.obs.proc), rack: await isRunning(APPS.rack.proc) };
-  if (JSON.stringify(running) !== was) { log('apps:', JSON.stringify(running)); send(alive()); }
+  // the states, read from the apps' own files; the autosave's age is left out of the comparison so it is not news
+  const wasState = JSON.stringify(appState, (k, v) => (k === 'autosaveAgeS' ? undefined : v));
+  appState = { rack: readRack({ running: running.rack }), live: readLive({ running: running.live }) };
+  const nowState = JSON.stringify(appState, (k, v) => (k === 'autosaveAgeS' ? undefined : v));
+  if (nowState !== wasState) log('state:', nowState);
+  if (JSON.stringify(running) !== was || nowState !== wasState) { log('apps:', JSON.stringify(running)); send(alive()); }
 }
 const graph = () => macGraph({ room: ROOM, live: running.live, obs: running.obs, rack: running.rack, frameMs: FRAME_MS });
 
@@ -300,7 +308,7 @@ function screenPath(m, reply) {
 const hello = () => ({ type: 'board.hello', name: 'studio Mac', id: ID, since: SINCE, audioChannels: CH, frameMs: FRAME_MS,
   instruments: { live: running.live }, direct: !!mainDirect?.direct, graph: graph() });
 const alive = () => ({ type: 'board.alive', name: 'studio Mac', id: ID, upSec: Math.round((Date.now() - SINCE) / 1000),
-  audio: tap ? tapOf : null, frames: sent, apps: running, obs: obsState, cv: cvUp ? cvPlay.stats() : null, screen: screen.stats(), graph: graph() });
+  audio: tap ? tapOf : null, frames: sent, apps: running, state: appState, obs: obsState, cv: cvUp ? cvPlay.stats() : null, screen: screen.stats(), graph: graph() });
 
 async function handle(m, reply) {
   switch (m.type) {
@@ -337,9 +345,9 @@ async function handle(m, reply) {
     case 'screen.stop':
       screen.leave(m.from, 'it asked'); return reply('screen.state', { ok: true, ...screen.stats() });
     case 'cv.get':
-      return reply('cv.state', { ok: cvUp, rack: running.rack, rx: RACK_RX, tx: RACK_TX, channels: CV_CHANNELS, ...cvPlay.stats(), echo: cvEcho.stats() });
+      return reply('cv.state', { ok: cvUp, rack: running.rack, rackState: readRack({ running: running.rack }), rx: RACK_RX, tx: RACK_TX, channels: CV_CHANNELS, ...cvPlay.stats(), echo: cvEcho.stats() });
     case 'live.get':
-      return reply('live.state', await liveState());
+      return reply('live.state', { ...(await liveState()), app: readLive({ running: running.live }) });
     case 'live.set': {
       if (!running.live) return reply('live.state', { ok: false, why: 'Ableton Live is not open' });
       if (m.play === true) tell('/live/song/start_playing');
