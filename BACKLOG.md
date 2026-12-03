@@ -1,5 +1,11 @@
 ## Open
 
+- **How it works text: greyer, node names white monospace, every layout** (2026-12-03). Asked *"how it works texts (whatever layout). bit grayer and node names are white and in monospace"*. DONE 2026-12-03: descPara (present-layout.mjs) used by the slide and the desk/phone fold; --how-ink and .pos-node-name in shell.css.
+
+- **How it works under the keys: fix the z-index properly, on all UIs** (2026-12-03, screenshot: sharps drawn over How it works on /code/collide/#). Asked *"fix the z index properly!!!"*, *"on all uis"*. DONE 2026-12-03: shell.css .keys isolation: isolate (a sharp's z-index stays in its keyboard on every page); present-layout .prl-how z-index 20. Measured: 0 of 15 sharps on top with How it works open on /code/collide/# and /code/faust/#.
+
+- **Collide: pitch bend and the mod wheel** (2026-12-03). Asked *"how to assign collide to pitchbend and modulation wheels?"*. Answer first, then build if asked.
+
 - **Wave band: a click flips it to a spectrum** (2026-12-03). Asked *"on click to scope it turns to spectometer"*, as the kit scope does. wave-band.mjs, remembered per site; the slide's band takes the click.
 
 - **Code pages: more padding in the code box** (2026-12-03). Asked *"add more padding to code win. they are done."*. page-views.mjs: 18 x 22 px (bottom keeps 58 for the compile note). DONE 2026-12-03.

@@ -15,7 +15,7 @@ import { createSlider } from './slider.mjs';
 import { createChoice } from './choice.mjs';
 import { createIconButton } from './icon-button.mjs';
 import { createButtonGroup } from './button-group.mjs';
-import { createPresentLayout } from './present-layout.mjs';
+import { createPresentLayout, descPara } from './present-layout.mjs';
 import { icon } from './icons.mjs';
 import { showParam, LAYER_ROLES } from './page-data.mjs';
 
@@ -63,7 +63,7 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-src-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 6px 0 12px; background: var(--card); }
 .pv-src-row label { flex: 1; display: flex; align-items: center; gap: 10px; font: 400 14px/1.3 var(--mono); cursor: pointer; min-height: 44px; }
 .pv-src-row input { width: 18px; height: 18px; accent-color: var(--hi); margin: 0; }
-.pv-how p { font: 400 15px/1.55 var(--sans); color: var(--dim); max-width: 62ch; }
+.pv-how p { font: 400 15px/1.55 var(--sans); color: var(--how-ink); max-width: 62ch; }
 /* one height for every form element on a phone: buttons, segments, sliders, source rows */
 .pv-mobile { --pv-ctl: 48px; }
 .pv-mobile .pv-src-row, .pv-mobile .pv-src-row label { min-height: var(--pv-ctl); }
@@ -251,7 +251,7 @@ function sourceList(page, ctx) {
 function howFold(page, ctx) {
   const d = el('section', 'pv-how');
   d.dataset.how = '1';
-  d.append(el('h2', 'pv-sec pv-how-h', 'How it works'), ...(page.words.desc ? [el('p', '', page.words.desc)] : []), ...(ctx.patch ? [ctx.patch] : []));
+  d.append(el('h2', 'pv-sec pv-how-h', 'How it works'), ...(page.words.desc ? [descPara('', page.words.desc)] : []), ...(ctx.patch ? [ctx.patch] : []));
   queueMicrotask(() => ctx.onHow?.(true));
   return d;
 }
