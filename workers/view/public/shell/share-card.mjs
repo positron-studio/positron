@@ -130,8 +130,13 @@ function heroCard(w, h, pad, kind, lines = [2], bg = null, text = HERO, kMax = I
   const x = pad, parts = [];
   let y = pad;
   const regions = [];
+  // with an address at the foot, the lines under the headline sit at the bottom, right on top of it
+  const rowH = (r) => r.lines.length * r.t.lh * r.t.size * k;
+  const footH = foot ? TYPE.line.lh * TYPE.line.size * k : 0;
   L.rows.forEach((r, i) => {
-    y += r.gap * k; parts.push(block(r, x, y, k));
+    if (foot && i === 1) y = h - pad - footH - L.rows.slice(1).reduce((s, q, j) => s + rowH(q) + (j ? q.gap * k : 0), 0);
+    else y += r.gap * k;
+    parts.push(block(r, x, y, k));
     regions.push(region(i ? 'line' : 'headline', r, x, y, k, i ? [r.t.fill] : [r.t.fill, INK.hi]));
     y += r.lines.length * r.t.lh * r.t.size * k;
   });

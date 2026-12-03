@@ -36,7 +36,7 @@
     {
       "page": "/seaside/",
       "card": {
-        "path": "/og/seaside-5fc3a445.png",
+        "path": "/og/seaside-b1c85ceb.png",
         "width": 1200,
         "height": 630,
         "scrim": 0.4,
@@ -53,11 +53,11 @@
     {
       "page": "/videoharp/",
       "card": {
-        "path": "/og/videoharp-bd16e13c.png",
+        "path": "/og/videoharp-e8419ae3.png",
         "width": 1200,
         "height": 630,
         "scrim": 0.4,
-        "contrast": 10.31
+        "contrast": 13.76
       },
       "ig": {
         "path": "/og/videoharp-ig-6a61cd59.png",
