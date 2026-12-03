@@ -31,6 +31,7 @@
   import { renderView } from '/shell/page-views.mjs';
   import { createViewChooser } from '/shell/view.mjs';
   import { createWaveBand } from '/shell/wave-band.mjs';
+  import { createKeysMidi } from '/shell/keys-midi.mjs';
   import { createCodeBox } from '/shell/code-box.mjs';
   import { createHueBook } from '/shell/code-lang.mjs';
   import { createCompileIdle } from '/shell/compile-idle.mjs';
@@ -66,11 +67,16 @@
       'collide:value-in': (e) => {
         if (e?.of === 'param' && voice.param(e.name, e.v)) paramSends++;
       },
+      // a MIDI keyboard's notes light the keys they play
+      'keys:midi-in': (e) => kb?.lightNote(e.d1, !!e.d2),
     },
     ports: { 'collide:value-in': { shape: { of: 'param', names: NAMES } } },
   });
   const lay = (from, to) => { const r = bay.link(from, to); if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn'); };
   lay(ID('keys', 'midi-out'), ID('collide', 'midi-in'));
+  // a plugged MIDI keyboard: a device node into the engine and the keys' lights
+  const midi = createKeysMidi({ site: S, to: [ID('collide', 'midi-in'), ID('keys', 'midi-in')], log: (l, k) => d.log(l, k), onChange: () => pb?.refresh() });
+  midi.bind(bay);
   for (const n of NAMES) lay(ID(`knob-${n}`, 'value-out'), ENGINE_IN);
   lay(ID('collide', 'audio-out'), ID('scope', 'audio-in'));
   lay(ID('collide', 'audio-out'), ID('speaker', 'audio-in'));
@@ -103,8 +109,11 @@
     route();
     on = true;
     pb.refresh();
+    face();
     return true;
   }
+  /** The start latch's off: the context sleeps, the program stays loaded. */
+  function stop() { on = false; voice.panic?.(); ctx?.suspend(); pb.refresh(); face(); }
 
   // ── the keyboard: its notes leave on `keys:midi-out` and nowhere else ────
   const host = el('div');
@@ -132,7 +141,7 @@
   const waveCv = band.el;
 
   // ── the page ─────────────────────────────────────────────────────────────
-  const pb = createPatchbay({ nodes: () => bay.nodes(), ports: () => bay.ports(), links: () => bay.links() }, {
+  const pb = createPatchbay({ nodes: () => bay.nodes().filter((n) => midi.shown(n.id)), ports: () => bay.ports().filter((p) => midi.shown(p.id)), links: () => bay.links() }, {
     flowing: (l) => on && (l.from !== ID('keys', 'midi-out') || voice.held().length > 0),
   });
   // The program in the kit's code box, recompiled `IDLE_MS` (600) after the last key. A good
@@ -180,22 +189,28 @@
       sub: 'Play a small SuperCollider program from the keys and edit its code, recompiled when you stop typing.',
       desc: 'web:keys sends its notes to web:collide, the program run on SuperCollider in this tab, and web:knob-bright and web:knob-decay set its two controls. Its sound goes to web:speaker and to web:scope, the wave across the top.',
     },
+    // start: a MIDI note is no gesture the browser counts, so sound for a MIDI keyboard begins here (an on-screen key also starts it)
+    actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: NAMES.map((n) => ({ id: n, label: n, type: 'abs', min: SPEC[n].spec.min, max: SPEC[n].spec.max, def: SPEC[n].value, hue: book.hueOf(n) })),
     layers: [{ role: 'ground', name: 'wave', slide: 'band' }],
     keys: { from: 48, count: 37 },
     code: { language: 'sclang' },
   });
-  const vstate = { params: Object.fromEntries(NAMES.map((n) => [n, SPEC[n].value])), sources: {}, actions: {} };
+  const vstate = { params: Object.fromEntries(NAMES.map((n) => [n, SPEC[n].value])), sources: {}, actions: { start: false } };
   let view = null;
+  function face() { vstate.actions.start = on; view?.sync(); }
   const viewCtx = () => ({
     state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
     parts: { ground: waveCv, keys: host, code: code.el },
     set(id, v) { vstate.params[id] = v; sendKnob(id, v); },
-    act() {}, pick() {},
+    act(id) { if (id === 'start') { if (on) stop(); else start(); } },
+    pick() {},
   });
   function show(v) { view?.destroy(); view = renderView(v, PAGE, viewCtx()); }
   const chooser = createViewChooser((v) => show(v));
   show(chooser.view());
+  // asking shows the browser's MIDI prompt once; nothing else opens on a visit
+  midi.ask();
 
   window.__demo.keyboard = kb;
   window.__demo.how = (open) => view.setHow(open);
