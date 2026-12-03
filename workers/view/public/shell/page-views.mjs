@@ -13,6 +13,7 @@ import { el } from './shell.mjs';
 import { createKnob } from './knob.mjs';
 import { createSlider } from './slider.mjs';
 import { createChoice } from './choice.mjs';
+import { createPicker } from './picker.mjs';
 import { createIconButton } from './icon-button.mjs';
 import { createButtonGroup } from './button-group.mjs';
 import { createPresentLayout, descPara } from './present-layout.mjs';
@@ -105,7 +106,7 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .prl-main > .pv-codepanel .pos-code-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
 /* full screen: three columns, the words, the knobs as a block two wide, the code the full height */
 .prl-main > .pv-codepanel.pv-side { flex-direction: row; gap: var(--pr-m); }
-.prl-main > .pv-codepanel.pv-side > .pv-knobs { display: grid; grid-template-columns: repeat(var(--pv-kcols, 2), auto); align-content: start;
+.prl-main > .pv-codepanel > .pv-knobs { display: grid; grid-template-columns: repeat(var(--pv-kcols, 2), auto); align-content: start;
   gap: 18px 16px; overflow-x: visible; overflow-y: auto; max-height: 100%; }
 .prl-main > .pv-codepanel.pv-side > :last-child { flex: 1 1 0; min-width: 0; min-height: 0; }
 /* a picture beside the knobs (knobsBeside) runs to the bottom margin and scrolls down inside itself */
@@ -193,7 +194,15 @@ function paramControls(page, ctx, kind) {
   for (const p of page.params ?? []) {
     const v = ctx.state.params[p.id];
     let c, set;
-    if (p.type === 'enum') {
+    if (p.type === 'enum' && p.options.length > 4) {
+      // more than four: the kit picker, back and on either side of the name, the whole list behind the name
+      const at = () => p.options.indexOf(ctx.state.params[p.id]);
+      const go = (i) => { const n = (i + p.options.length) % p.options.length; ctx.set(p.id, p.options[n]); pk.show(String(p.options[n]), n); };
+      const pk = createPicker({ label: p.label, what: p.label, prev: () => go(at() - 1), next: () => go(at() + 1), onPick: (i) => go(i) });
+      pk.options(p.options.map(String), Math.max(0, p.options.indexOf(v)));
+      c = { el: pk.el };
+      set = (x) => { const i = p.options.indexOf(x); if (i >= 0) pk.show(String(x), i); };
+    } else if (p.type === 'enum') {
       // a redraw sets the choice quietly: createChoice's set() calls onPick, which would set and redraw again, for ever
       let quiet = false;
       c = createChoice({ label: p.label, options: p.options.map((o) => [String(o), o]), at: p.options.indexOf(v), onPick: (val) => { if (!quiet) return ctx.set(p.id, val); } });

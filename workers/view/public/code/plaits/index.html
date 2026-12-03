@@ -22,24 +22,23 @@
 <link rel="stylesheet" href="/shell/shell.css">
 <link rel="stylesheet" href="/shell/concept.css">
 <script type="module">
-  import { conceptNav } from '/shell/concept-nav.mjs';
   import { mount, el } from '/shell/shell.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { addNodes } from '/shell/nodes.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
-  import { createMidiDevices } from '/shell/midi-devices.mjs';
-  import { createKnob } from '/shell/knob.mjs';
-  import { createKnobGrid } from '/shell/knob-grid.mjs';
+  import { createKeysMidi } from '/shell/keys-midi.mjs';
   import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
-  import { createPicker } from '/shell/picker.mjs';
+  import { checkPage } from '/shell/page-data.mjs';
+  import { renderView } from '/shell/page-views.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
+  import { createWaveBand } from '/shell/wave-band.mjs';
   import { createPlaitsVoice, createPlaitsKeys, PATCHES, P, KNOBS } from '../plaits-voice.mjs';
 
   // Plaits from the kit keyboard and any MIDI keyboard, every /muta/ parameter a knob node with a
-  // value link into `web:plaits:value-in`, one scrolling row. The model is a stepped knob, pitch a
-  // transpose, and the patch picker sets the knobs. Nothing plays on a visit; the first key boots.
+  // value link into `web:plaits:value-in`, on the views (page-views.mjs). The model is a stepped knob, pitch a
+  // transpose, and the patch choice sets the knobs. Nothing plays on a visit; the first key or start boots.
   // See lessons/page-code.md#code-41
-  const d = mount({ name: 'Plaits', what: '', readout: null, index: '/', indexLabel: 'positron' });
-  conceptNav('code/plaits');
+  const d = mount({ name: 'Plaits', what: '', readout: null, showLog: false, chrome: false });
 
   const S = 'web';
   const ID = (node, port) => `${S}:${node}:${port}`;
@@ -99,68 +98,96 @@
     if (has(ID('plaits', 'audio-out'), ID('scope', 'audio-in'))) out.connect(voice.scopeIn());
   }
 
-  // ── the knobs: two rows, every one its own node ─────────────────────────
-  const knobs = new Map(ALL.map((k) => {
-    const knob = createKnob({
-      label: k.short || k.name, title: k.name, min: k.min, max: k.max, step: k.step, value: k.value, home: k.value, hand: true,
-      format: k.format,
-      onInput: (v) => bay.send(ID(`knob-${k.id}`, 'value-out'), { of: 'param', name: k.name, v }),
-    });
-    return [k.name, knob];
-  }));
-  // Every knob sends its starting value once, so the voice holds what the
-  // panel shows (queued until the voice is up).
-  for (const k of ALL) bay.send(ID(`knob-${k.id}`, 'value-out'), { of: 'param', name: k.name, v: k.value });
-  const grid = createKnobGrid(knobs, { row: true });
+  // ── the knobs: page params, each a node of its own sending on its value-out ──
+  const values = Object.fromEntries(ALL.map((k) => [k.id, k.value]));
+  const turn = (k, v) => { values[k.id] = v; bay.send(ID(`knob-${k.id}`, 'value-out'), { of: 'param', name: k.name, v }); };
+  const byId = new Map(ALL.map((k) => [k.id, k]));
+  // Every knob sends its starting value once, so the voice holds what the panel shows (queued until the voice is up).
+  for (const k of ALL) turn(k, k.value);
 
-  // ── the patch picker: it moves the knobs, the knobs send ────────────────
+  // ── the patch choice: it moves the knobs, the knobs send ────────────────
   let at = 0;
   function pick(i) {
     at = i;
-    patchPick.show(PATCHES[i].name, i);
     const p = PATCHES[i];
     voice.setGain(p.gain);
     const want = { model: p.engine, harmonics: p.harmonics, timbre: p.timbre, morph: p.morph, decay: p.decay, colour: p.colour };
-    for (const [name, v] of Object.entries(want)) {
-      // The knob turns to the patch's value on screen (`receive`, which glides
-      // and sends nothing) and the value leaves on its own cable here, once.
-      const got = knobs.get(name).receive(v, { from: 'patch', force: true });
-      bay.send(ID(`knob-${byName.get(name).id}`, 'value-out'), { of: 'param', name, v: got });
-    }
+    for (const [name, v] of Object.entries(want)) turn(byName.get(name), v);
+    vstate.params.patch = p.name;
+    for (const k of ALL) vstate.params[k.id] = values[k.id];
+    view?.sync();
   }
-  const stepPatch = (by) => pick((at + by + PATCHES.length) % PATCHES.length);
-  const patchPick = createPicker({ what: 'patch', cls: 'cc-patch', prev: () => stepPatch(-1), next: () => stepPatch(+1), onPick: (i) => pick(i) });
-  patchPick.options(PATCHES.map((p) => p.name), 0);
-  patchPick.show(PATCHES[0].name, 0);
 
   // ── the keyboard: its notes leave on web:keys:midi-out ──────────────────
   const host = el('div');
   kb = createKeyboard(host, {
-    ...keyRange(21), base: 48,
-    onDown: (note, how) => { if (how === 'midi') return; bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: note, d2: 100 }); },
+    // three octaves, C3 to C6, as the code pages
+    ...keyRange(36), base: 48,
+    onDown: (note, how) => { if (how === 'midi') return; bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: note, d2: 100 }); face(); },
     onUp: (note, how) => { if (how === 'midi') return; bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: note, d2: 0 }); },
   });
   for (const ev of ['pointerenter', 'focusin', 'touchstart']) host.addEventListener(ev, () => { voice.warm().catch(() => {}); }, { once: true, passive: true });
 
-  // ── keyboards plugged into this machine, as /synth/keyboard/ ────────
-  const { plugged, ask: askMidi } = createMidiDevices({ bay, site: S, to: [ID('plaits', 'midi-in'), ID('keys', 'midi-in')],
-    onChange: () => pb.refresh(), log: (line, kind) => d.log(line, kind) });
-  const shown = (id) => !id.startsWith(`${S}:midi`) || plugged.has(id.split(':').slice(0, 2).join(':'));
+  // ── keyboards plugged into this machine: device nodes into the voice and the keys' lights ──
+  const midi = createKeysMidi({ site: S, to: [ID('plaits', 'midi-in'), ID('keys', 'midi-in')], log: (l, k) => d.log(l, k), onChange: () => pb?.refresh() });
+  midi.bind(bay);
 
   // ── the page ─────────────────────────────────────────────────────────────
   const pb = createPatchbay({
-    nodes: () => bay.nodes().filter((n) => shown(n.id)),
-    ports: () => bay.ports().filter((p) => shown(p.id)),
+    nodes: () => bay.nodes().filter((n) => midi.shown(n.id)),
+    ports: () => bay.ports().filter((p) => midi.shown(p.id)),
     links: () => bay.links(),
   }, { flowing: (l) => (l.from === ID('plaits', 'audio-out') ? voice.level() > 0.002 : playing.size > 0) });
-  setInterval(() => pb.refresh?.(), 500);
-  askMidi();
-  d.stack.add(voice.scope.el, patchPick.el, grid.el, host, pb.el);
+  setInterval(() => { pb.refresh?.(); face(); }, 500);
+
+  // ── the page as data, drawn by the view the device and the full screen button choose (page-views.mjs) ──
+  const band = createWaveBand({ source: () => (voice.ready() ? voice.scopeIn() : null) });
+  const PAGE = checkPage({
+    id: 'plaits',
+    words: {
+      title: 'Plaits',
+      sub: 'The same Plaits voice played from the keys or a MIDI keyboard, with all ten controls as knobs.',
+      desc: 'web:keys and any plugged MIDI keyboard send notes to web:plaits, the Plaits voice in this tab, and a knob node for each control, from web:knob-model to web:knob-colour, sets it on value-in. Its sound goes to web:speaker and to web:scope, the wave across the top.',
+    },
+    // start: a MIDI note is no gesture the browser counts, so sound for a MIDI keyboard begins here (an on-screen key also starts it)
+    actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
+    params: [
+      { id: 'patch', label: 'patch', type: 'enum', options: PATCHES.map((p) => p.name), def: PATCHES[0].name },
+      ...ALL.map((k) => ({ id: k.id, label: k.short || k.name, type: k.min < 0 && k.max > 0 ? 'bi' : 'abs', min: k.min, max: k.max,
+        ...(k.step ? { step: k.step } : {}), def: k.value, ...(k.format ? { format: k.format } : {}) })),
+    ],
+    layers: [{ role: 'ground', name: 'wave', slide: 'band' }],
+    keys: { from: 48, count: 37 },
+  });
+  const vstate = { params: { patch: PATCHES[0].name, ...values }, sources: {}, actions: { start: false } };
+  let view = null;
+  function face() { const on = voice.ready() && voice.ctx()?.state === 'running'; if (vstate.actions.start !== on) { vstate.actions.start = on; view?.sync(); } }
+  const viewCtx = () => ({
+    state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
+    parts: { ground: band.el, keys: host },
+    set(id, v) {
+      if (id === 'patch') { const i = PATCHES.findIndex((p) => p.name === v); if (i >= 0) pick(i); return; }
+      vstate.params[id] = v; turn(byId.get(id), v);
+    },
+    async act(id) {
+      if (id !== 'start') return;
+      if (vstate.actions.start) { voice.allOff(); await voice.ctx()?.suspend(); }
+      else { voice.warm().catch(() => {}); await voice.boot(); await voice.ctx()?.resume(); }
+      face();
+    },
+    pick() {},
+  });
+  function show(v) { view?.destroy(); view = renderView(v, PAGE, viewCtx()); }
+  const chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
+  // asking shows the browser's MIDI prompt once; nothing else opens on a visit
+  midi.ask();
 
   window.__demo.keyboard = kb;
-  window.__demo.knobs = grid;
+  window.__demo.how = (open) => view.setHow(open);
+  window.__demo.view = () => document.body.dataset.view;
   window.__demo.plaits = {
-    bay, knobs, pick, patches: PATCHES, features: voice.features, ready: voice.ready, ctx: voice.ctx,
+    bay, values: () => ({ ...values }), pick, patches: PATCHES, features: voice.features, ready: voice.ready, ctx: voice.ctx,
     wasmAsked: voice.asked, level: voice.level, at: () => at, transpose: keys.transpose,
     playing: () => [...playing.values()].sort(),
     key: (n, on) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: on ? 100 : 0 }),
