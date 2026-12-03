@@ -1,5 +1,7 @@
 ## Open
 
+- **/code/collide/ keys squashed; room for more** (2026-12-03). Asked *"Keys are squased. We can affird more keys in this layout"*. DONE 2026-12-03: three octaves, C3 to C6, 37 keys; on a 1280 slide each white is 49 x 108 px and the row fills without scrolling.
+
 - **/code/collide/: feels empty; the knobs belong to the code** (2026-12-03). Asked *"It feels empty. Knos are tied to code"*. DONE 2026-12-03: on a code page the knobs sit on top of the code in one panel, in the program's own hues (a param may carry hue); on the slide the panel fills the right side from the band to the keys. Open: the band is a flat line until a key sounds.
 
 - **Archive /remote/dance/ and /devices/ballet/; no decks, single pages** (2026-12-03). Asked *"Go"* on plan-instrument-page.md, then *"No deck needed"*, *"Rm prev deck too. Single pages now"*, *"I mean music estion one"*. DONE 2026-12-03: both pages under /archive/dance/ and /archive/ballet/ with cards on /archive/, Videoharp no longer names dance; ROUNDTABLE and PAGES gone from present-layout.mjs, pages default to no walk.
