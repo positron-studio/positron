@@ -21,6 +21,7 @@
   import { renderView } from '/shell/page-views.mjs';
   import { createViewChooser } from '/shell/view.mjs';
   import { createHueBook } from '/shell/code-lang.mjs';
+  import { createKeysMidi } from '/shell/keys-midi.mjs';
   import { faustCompile, faustNode } from '/shell/faust.mjs';
   import { createCodeBox } from '/shell/code-box.mjs';
 
@@ -52,10 +53,6 @@ release = hslider("release", 0.5, 0.01, 3, 0.01);
 // how far the envelope opens the filter, in Hz
 env = hslider("env", 2500, 0, 6000, 1);
 
-// the lfo on the cutoff
-rate = hslider("rate", 0.3, 0.05, 10, 0.01);
-depth = hslider("depth", 0.15, 0, 0.9, 0.01);
-
 // echo feedback, 0 is off
 echo = hslider("echo", 0.25, 0, 0.7, 0.01);
 
@@ -68,7 +65,7 @@ c = pow(2, detune / 2400);
 saws = (os.sawtooth(freq * c) + os.sawtooth(freq / c)) * 0.5;
 wave = saws + os.square(freq / 2) * sub;
 
-sweep = (cutoff + env * fenv) * (1 + depth * os.osc(rate)) : max(30) : min(12000);
+sweep = (cutoff + env * fenv) : max(30) : min(12000);
 
 process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3, echo);
 `;
@@ -216,6 +213,8 @@ process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3
       portLabel: 'node:port',
       deliver: {
         'fau:midi-in': fauNote,
+        // a MIDI keyboard's notes light the keys they play
+        'keys:midi-in': (e) => kb?.lightNote(e.d1, !!e.d2),
         'fau:value-in': (e) => {
           if (e?.of !== 'param') return;
           const a = addr.get(e.name);
@@ -235,6 +234,8 @@ process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3
     lay(ID('fau', 'audio-out'), ID('speaker', 'audio-in'));
     for (const n of names) keep(lay(ID(`knob-${safeName(n)}`, 'value-out'), FAU_IN), oldLink(n));
     bay = next;
+    // the MIDI devices move to the new bay; the browser's access is kept
+    midi.bind(bay);
 
     // The knobs are page params: a surviving name keeps its value; the views redraw only when the names change,
     // since a redraw moves the keys and would take a held key's press with it.
@@ -252,6 +253,7 @@ process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3
   function sound(v) {
     on = v;
     if (master) master.gain.setTargetAtTime(v ? 0.8 : 0, ctx.currentTime, 0.03);
+    if (vstate) { vstate.actions.start = v; view?.sync(); }
   }
   async function start() {
     try { await wake(); } catch { return false; }
@@ -274,12 +276,13 @@ process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3
   });
 
   // ── the page ─────────────────────────────────────────────────────────────
-  let pb = null, PAGE = null, view = null, chooser = null;
+  let pb = null, PAGE = null, view = null, chooser = null, vstate = null;
+  const midi = createKeysMidi({ site: S, to: [ID('fau', 'midi-in'), ID('keys', 'midi-in')], log: (l, k) => d.log(l, k), onChange: () => pb?.refresh() });
   const book = createHueBook();
   const paramsOf = (list) => { book.assign(list.map((p) => p.name)); return list.map((p) => ({ id: p.name, label: p.name, type: 'abs', min: p.min, max: p.max,
     ...(p.step > 0 && p.step <= p.max - p.min ? { step: p.step } : {}), def: values.get(p.name), hue: book.hueOf(p.name) })); };
   rebuild(readSliders(CODE).filter((p) => !KEYED.has(p.name)));
-  pb = createPatchbay({ nodes: () => bay.nodes(), ports: () => bay.ports(), links: () => bay.links() }, {
+  pb = createPatchbay({ nodes: () => bay.nodes().filter((n) => midi.shown(n.id)), ports: () => bay.ports().filter((p) => midi.shown(p.id)), links: () => bay.links() }, {
     flowing: (l) => !!node && on && (l.from !== ID('keys', 'midi-out') || held.length > 0),
   });
 
@@ -299,21 +302,26 @@ process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3
       sub: 'A Faust synth voice compiled in this tab on your first key, with a knob for each of its parameters.',
       desc: 'web:keys sends its notes to web:fau, the Faust program compiled in this tab, and a knob node for each of its sliders sets that slider. Its sound goes to web:speaker and to web:scope, the wave across the top.',
     },
+    // start: a MIDI note is no gesture the browser counts, so sound for a MIDI keyboard begins here (an on-screen key also starts it)
+    actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: paramsOf(list0),
     layers: [{ role: 'ground', name: 'wave', slide: 'band' }],
     keys: { from: 48, count: 37 },
     code: { language: 'faust' },
   });
-  const vstate = { get params() { return Object.fromEntries(values); }, sources: {}, actions: {} };
+  vstate = { get params() { return Object.fromEntries(values); }, sources: {}, actions: { start: false } };
   const viewCtx = () => ({
     state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
     parts: { ground: band.el, keys: host, code: code.el },
     set(id, v) { turn(id, v); },
-    act() {}, pick() {},
+    act(id) { if (id === 'start') { if (on) sound(false); else start(); } },
+    pick() {},
   });
   function show(v) { view?.destroy(); view = renderView(v, PAGE, viewCtx()); }
   chooser = createViewChooser((v) => show(v));
   show(chooser.view());
+  // asking shows the browser's MIDI prompt once; nothing else opens on a visit
+  midi.ask();
   window.__demo.keyboard = kb;
   window.__demo.how = (open) => view.setHow(open);
   window.__demo.view = () => document.body.dataset.view;

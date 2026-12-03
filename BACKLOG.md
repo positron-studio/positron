@@ -4,9 +4,9 @@
 
 - **Code pages: more padding in the code box** (2026-12-03). Asked *"add more padding to code win. they are done."*. page-views.mjs: 18 x 22 px (bottom keeps 58 for the compile note). DONE 2026-12-03.
 
-- **MIDI on /code/faust/ and /code/collide/** (2026-12-03). Asked *"where is their midi support?"*. They never had it; createMidiDevices as /synth/keyboard/ does, a plugged keyboard a device node into the engine's midi-in and the keys' lights.
+- **MIDI on /code/faust/ and /code/collide/** (2026-12-03). Asked *"where is their midi support?"*. They never had it. DONE 2026-12-03: keys-midi.mjs (createMidiDevices kept across a bay rebuild), a plugged keyboard a device node into the engine's midi-in and the keys' lights, and a start latch on both pages, since a MIDI note is no gesture the browser counts. Owner: *"midi works"*.
 
-- **Faust: eight knobs** (2026-12-03). Asked *"for faust keep 8 knobs"*. Ten today.
+- **Faust: eight knobs** (2026-12-03). Asked *"for faust keep 8 knobs"*. DONE 2026-12-03: the LFO pair (rate, depth) left the program.
 
 - **Local dev links** (2026-12-03). Asked *"local dev links"*.
 
