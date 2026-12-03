@@ -81,7 +81,8 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-layer.pv-layer-band { top: calc(max(var(--pr-m), env(safe-area-inset-top)) + var(--ctl-lg)); height: calc(28dvh - var(--ctl-lg) - var(--pr-m) / 2); bottom: auto; }
 .prl.pv-banded .prl-head, .prl.pv-banded .prl-main { margin-top: calc(28dvh - var(--ctl-lg) - var(--pr-m) / 2); }
 /* the keys at the foot: the full width on the desk, the slide's bottom row, a strip fixed to the phone's bottom edge */
-.pv-keys .keys { --k-max: 1fr; margin: 0; }
+/* only the key width: the kit's own margin-inline is what lines the keys up with the pad row under them */
+.pv-keys .keys { --k-max: 1fr; }
 .prl-foot > .pv-keys, .prl-foot > .pv-keys > div, .prl-foot > .pv-keys .kbd { width: 100%; max-width: none; }
 .prl-foot > .pv-keys .keys { --k-h: 12dvh; --k-hs: 7.5dvh; }
 .pv-mobile .pv-keys { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px var(--pv-m) max(8px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
@@ -95,7 +96,12 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .prl-main.prl-main > .pv-codepanel { width: 100%; height: 100%; }
 .prl-main > .pv-codepanel > .pos-code { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .prl-main > .pv-codepanel .pos-code-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
-.prl-main > .pv-codepanel .pos-knob { --knob-w: calc(var(--ctl-w) * 1.8); --knob-num-h: 20px; }
+/* full screen: three columns, the words, the knobs as a block two wide, the code the full height */
+.prl-main > .pv-codepanel:has(> .pos-code) { flex-direction: row; gap: var(--pr-m); }
+.prl-main > .pv-codepanel:has(> .pos-code) > .pv-knobs { display: grid; grid-template-columns: repeat(var(--pv-kcols, 2), auto); align-content: start;
+  gap: 18px 16px; overflow-x: visible; overflow-y: auto; max-height: 100%; }
+.prl-main > .pv-codepanel:has(> .pos-code) > .pos-code { flex: 1 1 0; min-width: 0; }
+.prl-main > .pv-codepanel .pos-knob { --knob-w: calc(var(--ctl-w) * 1.25); --knob-num-h: 18px; }
 /* a step grid at the slide's foot: the pad from the screen's height, since its width alone would make it tall */
 .prl-foot > .pv-keys .pos-pg { --pg-cell: clamp(28px, 5.4dvh, 64px) !important; }
 /* the code reads as a page of its own: room round the text (the bottom keeps the compile note's 58 px) */
@@ -345,7 +351,8 @@ function codeBlock(page, ctx, folded = false, knobs = []) {
 /** The code and the knobs that set its controls, one panel: knobs on top. */
 function codePanel(code, knobs) {
   const b = el('div', 'pv-codepanel');
-  if (knobs.length) { const k = el('div', 'pv-knobs'); k.append(...knobs); b.append(k); }
+  // on the slide the knobs stand three high at most, so a program's eight make three columns rather than a scroll
+  if (knobs.length) { const k = el('div', 'pv-knobs'); k.style.setProperty('--pv-kcols', String(Math.ceil(knobs.length / 3))); k.append(...knobs); b.append(k); }
   if (code) b.append(code);
   return b;
 }
