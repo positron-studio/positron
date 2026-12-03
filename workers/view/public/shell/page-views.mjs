@@ -109,7 +109,7 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .prl-main > .pv-codepanel.pv-side > .pv-beside { height: 100%; overflow-y: auto; }
 /* with nothing in the foot row, the picture beside the knobs reaches the page's bottom margin */
 .prl.pv-tall .prl-foot { margin-top: 0; }
-.prl-main > .pv-codepanel .pos-knob { --knob-w: calc(var(--ctl-w) * 1.25); --knob-num-h: 18px; }
+.prl-main > .pv-codepanel .pos-knob { --knob-w: calc(var(--ctl-w) * 1.6); --knob-num-h: 20px; }
 /* a step grid at the slide's foot: the pad from the screen's height, since its width alone would make it tall */
 .prl-foot > .pv-keys .pos-pg { --pg-cell: clamp(28px, 5.4dvh, 64px) !important; }
 /* the code reads as a page of its own: room round the text (the bottom keeps the compile note's 58 px) */
@@ -359,8 +359,18 @@ function codeBlock(page, ctx, folded = false, knobs = []) {
 /** The code and the knobs that set its controls, one panel: knobs on top. */
 function codePanel(code, knobs) {
   const b = el('div', `pv-codepanel${code ? ' pv-side' : ''}`);
-  // on the slide the knobs stand three high at most, so a program's eight make three columns rather than a scroll
-  if (knobs.length) { const k = el('div', 'pv-knobs'); k.style.setProperty('--pv-kcols', String(Math.ceil(knobs.length / 3))); k.append(...knobs); b.append(k); }
+  // as many rows as the panel's height holds and as many columns as that needs, so every knob shows without a scroll
+  if (knobs.length) {
+    const k = el('div', 'pv-knobs'); k.append(...knobs); b.append(k);
+    k.style.setProperty('--pv-kcols', String(Math.ceil(knobs.length / 3)));
+    const fit = () => {
+      const kh = knobs[0].getBoundingClientRect().height, gap = parseFloat(getComputedStyle(k).rowGap) || 0, h = b.getBoundingClientRect().height;
+      if (!kh || !h) return;
+      const rows = Math.max(1, Math.floor((h + gap) / (kh + gap)));
+      k.style.setProperty('--pv-kcols', String(Math.ceil(knobs.length / rows)));
+    };
+    new ResizeObserver(fit).observe(b);
+  }
   if (code) b.append(code);
   return b;
 }
