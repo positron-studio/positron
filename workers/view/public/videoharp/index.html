@@ -41,7 +41,6 @@
   // the pointer crosses them, and a soft tone follows the pointer. A take is recorded on the kit's timeline (as
   // /synth/timeline/) and loops, so one person can play over their own gesture. Everyone who opens the link is a pointer
   // of their own. The step sequencer version is commit 57d51c68. why: plans/plan-ballet.md
-  import { conceptNav } from '/shell/concept-nav.mjs';
   import { icon } from '/shell/icons.mjs';
   import { mount, el } from '/shell/shell.mjs';
   import { PAGE_WORDS } from '/shell/page-words.mjs';
@@ -130,7 +129,6 @@
   // ?layout=present: the page as a slide of the roundtable deck (present-layout.mjs), the tube as its picture
   const PRESENT = true;   // Videoharp is a slide, always
   const d = mount({ name: 'Videoharp', what: '', readout: null, index: '/', indexLabel: 'positron', ...(PRESENT ? { chrome: false, showLog: false } : {}) });
-  conceptNav('remote/dance');
 
   // ── the sound: the Rack voice the owner liked, in the browser: a square with a sine an octave down, through a warm
   // low-pass (from about 400 Hz with the hand low to about 8 kHz with it high, and it stays open up there), plucked and dying away, into a 375 ms delay; and one soft tone per pointer ──
@@ -405,9 +403,9 @@
   const hlog = { rows: [], sentAt: 0, n: 0, t0: performance.now() };
   // ?debug=1, the rest: thrown errors; once a second the plucks, live voices, the audio clock against the wall clock (a
   // stall is the sound stopping), the longest frame, the compressor's reduction, the meters; and the page's own sound,
-  // recorded in 5 s webm chunks, all to /_log (.tap/log.jsonl, page remote/dance). why: plans/plan-dance-vfx.md
+  // recorded in 5 s webm chunks, all to /_log (.tap/log.jsonl, page videoharp). why: plans/plan-dance-vfx.md
   const dbg = { plucks: 0, comp: null, frameMax: 0, lastFrame: 0, wall: 0, audio: 0, seq: 0, session: randomId(6) };
-  const post = (kind, data) => fetch('/_log', { method: 'POST', body: JSON.stringify({ page: 'remote/dance', session: dbg.session, kind, at: new Date().toISOString(), ...data }) }).catch(() => {});
+  const post = (kind, data) => fetch('/_log', { method: 'POST', body: JSON.stringify({ page: 'videoharp', session: dbg.session, kind, at: new Date().toISOString(), ...data }) }).catch(() => {});
   if (DEBUG) {
     addEventListener('error', (e) => { if (/ResizeObserver loop/.test(e.message)) return; d.log(`error: ${e.message} ${e.filename?.split('/').pop()}:${e.lineno}`, 'warn'); post('error', { message: e.message, line: e.lineno, stack: e.error?.stack }); });
     addEventListener('unhandledrejection', (e) => { d.log(`rejection: ${e.reason?.message || e.reason}`, 'warn'); post('error', { message: String(e.reason?.message || e.reason), stack: e.reason?.stack }); });

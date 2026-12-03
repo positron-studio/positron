@@ -4,8 +4,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="DIMI dance">
-<meta property="og:description" content="Move a hand across the strings and the picture plays like a harp. Record a take and play over it.">
-<meta property="og:url" content="https://positron.studio/remote/dance/">
+<meta property="og:url" content="https://positron.studio/archive/dance/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -70,7 +69,7 @@
   import { createStripView } from '/shell/strip.mjs';
   import { createGlue } from '/shell/glue.mjs';
   import { createDeck } from '/timeline/transport.mjs';
-  import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
+  import { createPresentLayout } from '/shell/present-layout.mjs';
 
   // ── the harp: the film's 2:30 chord (F A C E flat) as nine strings, F3 to F5, low at the left ──
   const BASE = [53, 57, 60, 63, 65, 69, 72, 75, 77];
@@ -1001,7 +1000,7 @@
   if (PRESENT) {
     const lay = createPresentLayout({ title: 'Experiment #2', sub: 'From video synth ballet to the banks of Daugava.',
       desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string in VCV Rack, sent as MIDI over the Mac\'s IAC bus, its sound coming back over the relay.',
-      main: tube, aspect: '4 / 3', extra: '0px', patch: pb.el, actions: [play.el, rackT.el, shotT.el, screenChoice.el], pages: ROUNDTABLE, gain: 0.45,
+      main: tube, aspect: '4 / 3', extra: '0px', patch: pb.el, actions: [play.el, rackT.el, shotT.el, screenChoice.el], gain: 0.45,
       onHow: (open) => { if (open) pb.refresh(); } });
     // the ballet is the 1971 Yle film (Erkki Kurenniemi's DIMI-O), linked where it is named
     const subP = document.querySelector('.prl-head p');

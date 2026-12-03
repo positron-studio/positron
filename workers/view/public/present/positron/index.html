@@ -33,12 +33,12 @@
 <script type="module">
   // The roundtable's title slide (2026-12-01): the name and nothing else.
   import { mount } from '/shell/shell.mjs';
-  import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
+  import { createPresentLayout } from '/shell/present-layout.mjs';
   import { HERO } from '/shell/hero.mjs';
 
   const d = mount({ name: 'Positron', what: '', readout: null, showLog: false, chrome: false });
   // the front page's own title (demo/shell/hero.mjs), its full stop in the accent as there
-  const lay = createPresentLayout({ title: 'Patch anything\nto everything', sub: HERO.line, main: null, pages: ROUNDTABLE });
+  const lay = createPresentLayout({ title: 'Patch anything\nto everything', sub: HERO.line, main: null });
   const sub = document.querySelector('.prl-head p');
   if (sub) { sub.classList.add('pp-line'); const w = document.createElement('span'); w.className = 'pp-with'; w.textContent = 'In collaboration with Estonian Centre of Contemporary Music, Tallinn 1965 Studio, V2IN Radio and Kyiv Contemporary Music Days'; sub.append(w); }
   const h1 = document.querySelector('.prl-head h1'); if (h1) { const dot = document.createElement('b'); dot.textContent = '.'; dot.style.color = 'var(--hi)'; h1.append(dot); }

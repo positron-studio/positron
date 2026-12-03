@@ -7,9 +7,6 @@ import { el } from './shell.mjs';
 import { createButtonGroup } from './button-group.mjs';
 import { createPresentKeys } from './present-keys.mjs';
 
-/** The presentation, in order: the arrows and the arrow keys walk it, round again at the ends. */
-export const PAGES = ['/present/studio/', '/present/typist/', '/present/typists/', '/present/pi/', '/present/newsreels/', '/present/floor/', '/present/radio/', '/present/huddersfield/'];
-/** The synth studies roundtable, 2026-12-01: a page's `pages` option; a stop may carry a query (the dance page's own present mode). */
 // One volume for every slide: keys 1, 2 and 3 (3 is full), remembered across slides. Whatever a page connects to its
 // speakers goes through one gain per AudioContext, so every engine on every slide obeys it without being told.
 const VOLUMES = { 1: 0.06, 2: 0.25, 3: 1 };
@@ -38,7 +35,6 @@ function setVolume(v) {
   for (const m of masters) m.gain.setTargetAtTime(VOLUMES[v] * pageGain, m.context.currentTime, 0.08);
 }
 
-export const ROUNDTABLE = ['/present/positron/', '/seaside/', '/remote/dance/?layout=present'];
 
 const CSS = `
   :root { --pr-m: clamp(16px, 4vw, 48px); }
@@ -148,11 +144,11 @@ const CSS = `
  * works: its nodes, which port links to which, the medium on each link and the transport where it leaves the machine.
  * `main` is the picture (a kit video panel, usually; null when the page draws under the whole layout itself), `aspect` its shape as a CSS ratio ('4 / 3') and `extra` the
  * height under the picture inside it (its footer, a CSS length). `line` goes across the bottom, `patch` is the
- * patchbay block How it works shows under `desc`. `pages` is the walk the arrows take (PAGES unless a page names its own). `banner`, a video or canvas, is redrawn blurred under everything
+ * patchbay block How it works shows under `desc`. `pages` is a walk for the arrows, none by default: every page stands alone. `banner`, a video or canvas, is redrawn blurred under everything
  * while `moving()` says it moves; it keeps its last frame until `blank()` says to clear it. Answers `{ root, setHow, how, keys, go }`.
  */
 export function createPresentLayout({ title, sub = '', desc = '', main, line = null, patch = null, aspect = '4 / 3', extra = '0px',
-  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {}, pages = PAGES, gain = 1, leave = null }) {
+  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {}, pages = [], gain = 1, leave = null }) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   const volTag = el('div', 'prl-vol');
   document.body.append(volTag);

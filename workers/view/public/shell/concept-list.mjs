@@ -33,7 +33,6 @@ export const CONCEPTS = [
   { id: 'remote/piano', title: 'Piano and Rhodes on Pi', say: 'A piano and a Rhodes on a Pi in another building, played from here over the relay or direct.' },
   { id: 'remote/live', title: 'Live on Mac', say: 'Keys here play Ableton Live on the studio Mac. Its sound comes back over the relay.' },
   { id: 'remote/vcv', title: 'Rack on Mac', say: 'Four CVs from here play VCV Rack on the studio Mac. Its sound, gate, pitch and window come back.' },
-  { id: 'remote/dance', title: 'DIMI dance', say: 'Move a hand across the strings and the picture plays like a harp. Record a take and play over it.' },
   { id: 'remote/plaits', title: 'Plaits on Pi', say: "Emilie Gillet's Plaits running on a Pi in another building. Play it and turn its knobs from here." },
   { id: 'devices/text', title: 'Text on Pi screen', say: 'Type a line and it shows on a small screen on the Pi. Its four keys show up here.' },
   { id: 'devices/dots', title: 'Dots on Pi screen', say: 'A short score plays as rings of dots on the Pi\'s small screen, the dot piano of the Pico.' },
@@ -51,7 +50,6 @@ export const CONCEPTS = [
   { id: 'devices/knobs', title: 'Circuit on Pi screen', say: 'The Circuit\'s knobs over its drum grid on the Pi\'s small screen, simulated.' },
   { id: 'devices/hdmi', title: 'Pi HDMI screen', say: 'The Pi\'s camera or a test pattern full screen on its HDMI, drawn by the GPU.' },
   { id: 'devices/dimi', title: 'DIMI camera', say: 'The camera picks chord tones from a 32 x 48 organ memory.' },
-  { id: 'devices/ballet', title: 'DIMI ballet', say: 'A bar reads the room row by row into a 32-step loop. Walk through it and the loop plays you.' },
   { id: 'devices/usb', title: 'Circuit over USB', say: 'Play the Circuit plugged into this laptop and hear it back through a microphone or a line in.' },
   // why: lessons/kit-concept-list.md#draw
   { id: 'radio/blend', title: 'Blend', say: 'Listen to Vikerraadio and Ida Radio Tallinn live and blend between them on a crossfader.' },
