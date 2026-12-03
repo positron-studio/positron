@@ -4265,5 +4265,5 @@ button.pos-linkbtn:active { background: none; }
 .pos-lc-sw.pos-lc-faint { border-top-style: dashed; }
 
 /* How it works on every layout: the prose a step grey, the node names it walks (web:keys) white and in monospace */
-:root { --how-ink: color-mix(in oklab, var(--fg) 58%, var(--dim)); }
+:root { --how-ink: var(--dim); }
 .pos-node-name { font-family: var(--mono); font-size: .9em; color: var(--fg); white-space: nowrap; }

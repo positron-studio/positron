@@ -64,6 +64,9 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-src-row label { flex: 1; display: flex; align-items: center; gap: 10px; font: 400 14px/1.3 var(--mono); cursor: pointer; min-height: 44px; }
 .pv-src-row input { width: 18px; height: 18px; accent-color: var(--hi); margin: 0; }
 .pv-how p { font: 400 15px/1.55 var(--sans); color: var(--how-ink); max-width: 62ch; }
+/* no "patchbay" heading over the patch under How it works, as on the slide, and no empty row where it was */
+.pv-how .pb-head > .pos-sec-h { display: none; }
+.pv-how .pb-head:not(:has(> :not(.pos-sec-h))) { display: none; }
 /* one height for every form element on a phone: buttons, segments, sliders, source rows */
 .pv-mobile { --pv-ctl: 48px; }
 .pv-mobile .pv-src-row, .pv-mobile .pv-src-row label { min-height: var(--pv-ctl); }
@@ -393,7 +396,8 @@ function renderDesktop(page, ctx) {
   const src = sourceList(page, ctx);
   const ctls = el('div', 'pv-ctls'); ctls.append(...rows);
   const fold = howFold(page, ctx);
-  root.append(header(ctx, true), ...bandBox(ctx), words(page, true), ...(ctx.main ? [main] : []), ...groundBox(ctx), ...(rows.length ? [ctls] : []), ...codeBlock(page, ctx, false, withCode ? params.knobs : []), ...keysBlock(page, ctx, root), ...(src ? [sources(src)] : []), fold);
+  // the controls under the words, above the picture: what starts the page is the first thing under its title
+  root.append(header(ctx, true), ...bandBox(ctx), words(page, true), ...(rows.length ? [ctls] : []), ...(ctx.main ? [main] : []), ...groundBox(ctx), ...codeBlock(page, ctx, false, withCode ? params.knobs : []), ...keysBlock(page, ctx, root), ...(src ? [sources(src)] : []), fold);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
   return { root, params, how: () => true, setHow: (on) => { if (on) how.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, go: (by) => deckGo(ctx.pages, ctx.leave).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };

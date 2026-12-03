@@ -1,5 +1,7 @@
 ## Open
 
+- **Drums 16 high; play to the top on the desk; no patchbay heading; How it works greyer** (2026-12-03). Asked *"extend grid to 16 h"*, *"move play to top on desktop"*, *"no need fro patchbay header"*, *"grayer text. can not distinguish node names"*. DONE 2026-12-03: /drums/machine/ 16 x 16 (the first sixteen of voices more), its line and card say sixteen; the desk puts the controls under the words, above the picture; the fold hides the patchbay heading as the slide does; --how-ink is --dim against white node names.
+
 - **Larger knobs on the full screen panels; one column until the height is full** (2026-12-03). Asked *"larger knobs? on faust / collidr too?"*, *"go 1 col until h is full"*. DONE 2026-12-03: 1.6 x the kit knob (74 px), the block measures its panel and adds a column only when the rows run out: Collide 1, drums 1, Faust 4 x 2.
 
 - **Drums full screen: words / knobs / pads to the bottom, square** (2026-12-03). Asked *"same cols. title+desc / knobs / pads (to the bottom, leep padding and be it square by default)"*, then *"kHz"*. DONE 2026-12-03: page data knobsBeside puts the knob block between the words and main on the slide, main to the bottom margin and scrolling; showParam reads Hz from 1000 up as kHz and drops the forced two decimals.
