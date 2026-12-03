@@ -203,7 +203,7 @@
       sub: 'Play a small SuperCollider program from the keys and edit its code, recompiled when you stop typing.',
       desc: 'web:keys sends its notes to web:collide, the program run on SuperCollider in this tab, and web:knob-bright and web:knob-decay set its two controls. Its sound goes to web:speaker and to web:scope, the wave across the top.',
     },
-    params: NAMES.map((n) => ({ id: n, label: n, type: 'abs', min: SPEC[n].spec.min, max: SPEC[n].spec.max, def: SPEC[n].value })),
+    params: NAMES.map((n) => ({ id: n, label: n, type: 'abs', min: SPEC[n].spec.min, max: SPEC[n].spec.max, def: SPEC[n].value, hue: book.hueOf(n) })),
     layers: [{ role: 'ground', name: 'wave', slide: 'band' }],
     keys: { from: 48, count: 21 },
     code: { language: 'sclang' },

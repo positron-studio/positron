@@ -85,6 +85,12 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .prl-foot > .pv-keys .keys { --k-h: 12dvh; --k-hs: 7.5dvh; }
 .pv-mobile .pv-keys { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px var(--pv-m) max(8px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
 .pv-mobile.pv-has-keys { padding-bottom: calc(var(--pv-m) + 150px); }
+/* a code page's knobs are the program's own controls: they sit on top of the code, in one panel */
+.pv-codepanel { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.prl-main.prl-main > .pv-codepanel { width: 100%; height: 100%; }
+.prl-main > .pv-codepanel > .pos-code { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.prl-main > .pv-codepanel .pos-code-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
+.prl-main > .pv-codepanel .pos-knob { --knob-w: calc(var(--ctl-w) * 1.8); --knob-num-h: 20px; }
 .pv-code-fold > summary { cursor: pointer; list-style: none; padding: 12px 0; }
 .pv-mobile .pv-params { display: flex; flex-direction: column; gap: 18px; margin: 0; }
 .pv-sl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
@@ -177,6 +183,7 @@ function paramControls(page, ctx, kind) {
       set = (x) => c.set(x);
     }
     c.el.dataset.param = p.id;
+    if (p.hue != null) c.el.style.setProperty('--param-hue', String(p.hue));
     ctls.push({ p, el: c.el, set, ctl: c });
   }
   const knobs = ctls.filter((c) => c.p.type !== 'enum').map((c) => c.el), choices = ctls.filter((c) => c.p.type === 'enum').map((c) => c.el);
@@ -318,12 +325,20 @@ function bandBox(ctx) {
 }
 
 /** The page's code box: in the flow on the desk, folded on a phone (typing code there is not the first thing to meet). */
-function codeBlock(page, ctx, folded = false) {
+function codeBlock(page, ctx, folded = false, knobs = []) {
   const code = page.code ? ctx.parts?.code : null;
   if (!code) return [];
-  if (!folded) { const b = el('div', 'pv-code'); b.append(code); return [b]; }
+  if (!folded) return [codePanel(code, knobs)];
   const d = el('details', 'pv-code-fold'); d.append(el('summary', 'pv-sec', 'code'), code);
   return [d];
+}
+
+/** The code and the knobs that set its controls, one panel: knobs on top. */
+function codePanel(code, knobs) {
+  const b = el('div', 'pv-codepanel');
+  if (knobs.length) { const k = el('div', 'pv-knobs'); k.append(...knobs); b.append(k); }
+  b.append(code);
+  return b;
 }
 
 /** The page's keys at the foot; on a phone the strip is fixed to the bottom edge and the page leaves room for it. */
@@ -339,11 +354,12 @@ function renderDesktop(page, ctx) {
   const root = el('div', 'pv pv-desktop');
   const main = mainBox(ctx);
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx);
-  const rows = controlRows(acts, params);
+  const withCode = !!(page.code && ctx.parts?.code);
+  const rows = controlRows(acts, withCode ? { ...params, knobs: [] } : params);
   const src = sourceList(page, ctx);
   const ctls = el('div', 'pv-ctls'); ctls.append(...rows);
   const fold = howFold(page, ctx);
-  root.append(header(ctx, true), ...bandBox(ctx), words(page, true), ...(ctx.main ? [main] : []), ...groundBox(ctx), ...(rows.length ? [ctls] : []), ...codeBlock(page, ctx), ...keysBlock(page, ctx, root), ...(src ? [sources(src)] : []), fold);
+  root.append(header(ctx, true), ...bandBox(ctx), words(page, true), ...(ctx.main ? [main] : []), ...groundBox(ctx), ...(rows.length ? [ctls] : []), ...codeBlock(page, ctx, false, withCode ? params.knobs : []), ...keysBlock(page, ctx, root), ...(src ? [sources(src)] : []), fold);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
   return { root, params, how: () => true, setHow: (on) => { if (on) how.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, go: (by) => deckGo(ctx.pages, ctx.leave).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
@@ -351,8 +367,9 @@ function renderDesktop(page, ctx) {
 
 function renderSlide(page, ctx) {
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx, { large: true });
-  const row = el('div', 'pv-rows'); row.append(...controlRows(acts, params));
-  const code = page.code ? ctx.parts?.code : null;
+  const withCode = !!(page.code && ctx.parts?.code);
+  const row = el('div', 'pv-rows'); row.append(...controlRows(acts, withCode ? { ...params, knobs: [] } : params));
+  const code = withCode ? codePanel(ctx.parts.code, params.knobs) : null;
   const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: ctx.main ?? code,
     ...(ctx.aspect ? { aspect: ctx.aspect, extra: '0px' } : {}), ...(page.gain ? { gain: page.gain } : {}),
     actions: [row], patch: ctx.patch, pages: ctx.pages ?? [], onHow: ctx.onHow, leave: ctx.leave });
