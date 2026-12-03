@@ -1,5 +1,9 @@
 ## Open
 
+- **Full screen code pages: columns of words, knobs, code** (2026-12-03). Asked *"should we have cols: title+text / knobs groupd / code ?"*, *"on fullscreen layout"*. DONE 2026-12-03: the slide's code panel is a row, the knobs a block three high at most (eight make 3 x 3), the code the full height.
+
+- **Keys inset from their pad row** (2026-12-03, screenshot). Asked *"paddings messed up"*. DONE 2026-12-03: page-views' .pv-keys .keys had margin: 0, which undid the kit's margin-inline that lines the keys up with the pad row; measured equal on the slide, desk and phone.
+
 - **How it works text: greyer, node names white monospace, every layout** (2026-12-03). Asked *"how it works texts (whatever layout). bit grayer and node names are white and in monospace"*. DONE 2026-12-03: descPara (present-layout.mjs) used by the slide and the desk/phone fold; --how-ink and .pos-node-name in shell.css.
 
 - **How it works under the keys: fix the z-index properly, on all UIs** (2026-12-03, screenshot: sharps drawn over How it works on /code/collide/#). Asked *"fix the z index properly!!!"*, *"on all uis"*. DONE 2026-12-03: shell.css .keys isolation: isolate (a sharp's z-index stays in its keyboard on every page); present-layout .prl-how z-index 20. Measured: 0 of 15 sharps on top with How it works open on /code/collide/# and /code/faust/#.
