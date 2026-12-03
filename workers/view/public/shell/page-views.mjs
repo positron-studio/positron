@@ -73,6 +73,19 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 /* the ground's box is a wide strip on the desk and a short one on a phone */
 .pv .pv-main.pv-ground { aspect-ratio: 32 / 9; }
 .pv-mobile .pv-main.pv-ground { aspect-ratio: auto; height: 25svh; }
+/* a ground that says slide: 'band' is a strip across the top, the words under it; on a slide the top 28 % */
+.pv-band { position: relative; width: 100%; height: 120px; overflow: hidden; }
+.pv-mobile .pv-band { height: 96px; }
+.pv-band > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pv-layer.pv-layer-band { height: 28vh; height: 28dvh; bottom: auto; }
+.prl.pv-banded .prl-head, .prl.pv-banded .prl-main { margin-top: calc(28dvh - var(--ctl-lg) - var(--pr-m) / 2); }
+/* the keys at the foot: the full width on the desk, the slide's bottom row, a strip fixed to the phone's bottom edge */
+.pv-keys .keys { --k-max: 1fr; margin: 0; }
+.prl-foot > .pv-keys, .prl-foot > .pv-keys > div, .prl-foot > .pv-keys .kbd { width: 100%; max-width: none; }
+.prl-foot > .pv-keys .keys { --k-h: 12dvh; --k-hs: 7.5dvh; }
+.pv-mobile .pv-keys { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px var(--pv-m) max(8px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+.pv-mobile.pv-has-keys { padding-bottom: calc(var(--pv-m) + 150px); }
+.pv-code-fold > summary { cursor: pointer; list-style: none; padding: 12px 0; }
 .pv-mobile .pv-params { display: flex; flex-direction: column; gap: 18px; margin: 0; }
 .pv-sl-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
 .pv-sl-name { font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
@@ -297,6 +310,31 @@ function groundBox(ctx) {
   return [b];
 }
 
+/** A ground that says slide: 'band', as a strip above the words on the desk and the phone. */
+function bandBox(ctx) {
+  if (!ctx.band) return [];
+  const b = el('div', 'pv-band'); b.append(ctx.band);
+  return [b];
+}
+
+/** The page's code box: in the flow on the desk, folded on a phone (typing code there is not the first thing to meet). */
+function codeBlock(page, ctx, folded = false) {
+  const code = page.code ? ctx.parts?.code : null;
+  if (!code) return [];
+  if (!folded) { const b = el('div', 'pv-code'); b.append(code); return [b]; }
+  const d = el('details', 'pv-code-fold'); d.append(el('summary', 'pv-sec', 'code'), code);
+  return [d];
+}
+
+/** The page's keys at the foot; on a phone the strip is fixed to the bottom edge and the page leaves room for it. */
+function keysBlock(page, ctx, root = null) {
+  const keys = page.keys ? ctx.parts?.keys : null;
+  if (!keys) return [];
+  root?.classList.add('pv-has-keys');
+  const b = el('div', 'pv-keys'); b.append(keys);
+  return [b];
+}
+
 function renderDesktop(page, ctx) {
   const root = el('div', 'pv pv-desktop');
   const main = mainBox(ctx);
@@ -305,7 +343,7 @@ function renderDesktop(page, ctx) {
   const src = sourceList(page, ctx);
   const ctls = el('div', 'pv-ctls'); ctls.append(...rows);
   const fold = howFold(page, ctx);
-  root.append(header(ctx, true), words(page, true), main, ...groundBox(ctx), ...(rows.length ? [ctls] : []), ...(src ? [sources(src)] : []), fold);
+  root.append(header(ctx, true), ...bandBox(ctx), words(page, true), ...(ctx.main ? [main] : []), ...groundBox(ctx), ...(rows.length ? [ctls] : []), ...codeBlock(page, ctx), ...keysBlock(page, ctx, root), ...(src ? [sources(src)] : []), fold);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
   return { root, params, how: () => true, setHow: (on) => { if (on) how.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, go: (by) => deckGo(ctx.pages, ctx.leave).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
@@ -314,12 +352,16 @@ function renderDesktop(page, ctx) {
 function renderSlide(page, ctx) {
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx, { large: true });
   const row = el('div', 'pv-rows'); row.append(...controlRows(acts, params));
-  const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: ctx.main,
+  const code = page.code ? ctx.parts?.code : null;
+  const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: ctx.main ?? code,
     ...(ctx.aspect ? { aspect: ctx.aspect, extra: '0px' } : {}), ...(page.gain ? { gain: page.gain } : {}),
     actions: [row], patch: ctx.patch, pages: ctx.pages ?? [], onHow: ctx.onHow, leave: ctx.leave });
   if (page.words.hint) lay.root.querySelector('.prl-head > p')?.after(el('p', 'pv-hint', page.words.hint));
   // the full screen button at the right end of the top bar, after How it works
   lay.root.querySelector('.prl-top').append(fullButton(ctx.chooser));
+  if (ctx.bandSlide) lay.root.classList.add('pv-banded');
+  const keys = keysBlock(page, ctx);
+  if (keys.length) lay.root.querySelector('.prl-foot').prepend(...keys);
   return { root: lay.root, params, how: lay.how, setHow: lay.setHow, go: lay.go, destroy: () => lay.destroy(), sync: () => { params.sync(); acts.sync(); } };
 }
 
@@ -339,7 +381,7 @@ function renderMobile(page, ctx) {
   if (others.length) { const a = el('div', 'pv-acts'); a.append(acts.group); ctls.append(a); }
   if (params.els.length) ctls.append(box);
   const fold = howFold(page, ctx);
-  root.append(header(ctx, false), words(page, false), main, ...groundBox(ctx), ...(ctls.children.length ? [ctls] : []), ...(src ? [sources(src)] : []), fold);
+  root.append(header(ctx, false), ...bandBox(ctx), words(page, false), ...(ctx.main ? [main] : []), ...groundBox(ctx), ...(ctls.children.length ? [ctls] : []), ...codeBlock(page, ctx, true), ...keysBlock(page, ctx, root), ...(src ? [sources(src)] : []), fold);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
   return { root, params, how: () => true, setHow: (on) => { if (on) how.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, go: (by) => deckGo(ctx.pages, ctx.leave).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };
@@ -349,7 +391,7 @@ function layerParts(page, ctx) {
   const parts = (page.layers ?? []).map((l) => {
     const node = ctx.parts?.[l.role];
     if (!node) throw new Error(`page ${page.id}: layer ${l.role} (${l.name}) has no element in ctx.parts`);
-    return { role: l.role, node, fill: l.slide === 'fill', aspect: l.aspect };
+    return { role: l.role, node, fill: l.slide === 'fill', band: l.slide === 'band', aspect: l.aspect };
   });
   return parts.sort((a, b) => LAYER_ROLES.indexOf(a.role) - LAYER_ROLES.indexOf(b.role));
 }
@@ -358,10 +400,12 @@ function layerParts(page, ctx) {
  * says slide: 'fill'. On the desk and the phone every layer is already in a picture box (main in its own, ground and
  * marks together in a second). Full screen ones are inserted before the view's root, back to front. */
 function placeLayers(view, parts, root) {
-  for (const { role, node, fill } of parts) {
+  for (const { role, node, fill, band } of parts) {
     node.dataset.layer = role;
     const full = view === 'slide' && (role !== 'main' || fill);
     node.classList.toggle('pv-layer', full);
+    node.classList.toggle('pv-layer-band', full && !!band);
+    if (band && !full) continue;
     if (full) document.body.insertBefore(node, root);
   }
 }
@@ -373,8 +417,10 @@ export function renderView(view, page, ctx) {
   const parts = layerParts(page, ctx);
   const main = parts.find((p) => p.role === 'main');
   const boxed = main && !(view === 'slide' && main.fill) ? main.node : null;
-  const under = view === 'slide' ? [] : parts.filter((p) => p.role !== 'main').map((p) => p.node);
-  const v = ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, { ...ctx, ...(main ? { main: boxed, aspect: main.aspect } : {}), under });
+  const band = parts.find((p) => p.band);
+  const under = view === 'slide' ? [] : parts.filter((p) => p.role !== 'main' && !p.band).map((p) => p.node);
+  const v = ({ desktop: renderDesktop, slide: renderSlide, mobile: renderMobile })[view](page, { ...ctx, ...(main ? { main: boxed, aspect: main.aspect } : {}), under,
+    band: band && view !== 'slide' ? band.node : null, bandSlide: !!band && view === 'slide' });
   placeLayers(view, parts, v.root);
   return v;
 }

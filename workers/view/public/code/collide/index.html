@@ -21,15 +21,15 @@
 <title>Collide synth</title>
 <link rel="stylesheet" href="/shell/shell.css">
 <script type="module">
-  import { conceptNav, CODE_ROWS } from '/shell/concept-nav.mjs';
+  import { CODE_ROWS } from '/shell/concept-nav.mjs';
   import { mount, el } from '/shell/shell.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { addNodes } from '/shell/nodes.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
-  import { createKnob } from '/shell/knob.mjs';
-  import { createKnobGrid } from '/shell/knob-grid.mjs';
   import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
-  import { createWaveShape } from '/shell/synth-view.mjs';
+  import { checkPage } from '/shell/page-data.mjs';
+  import { renderView } from '/shell/page-views.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
   import { createCodeBox } from '/shell/code-box.mjs';
   import { createHueBook } from '/shell/code-lang.mjs';
   import { createCompileIdle } from '/shell/compile-idle.mjs';
@@ -39,8 +39,7 @@
   // and its knobs are in `../collide-voice.mjs`. Nothing opens on a visit: hover or focus on the
   // keys fetches the engine, and the first key boots it and sounds the note.
   // See lessons/page-code.md#code-6
-  const d = mount({ name: 'Collide synth', what: '', readout: null, index: '/', indexLabel: 'positron' });
-  conceptNav('code/collide');
+  const d = mount({ name: 'Collide synth', what: '', readout: null, showLog: false, chrome: false });
 
   const S = 'web';
   const ID = (node, port) => `${S}:${node}:${port}`;
@@ -97,7 +96,6 @@
       const pull = ctx.createGain(); pull.gain.value = 0; pull.connect(ctx.destination);
       an = ctx.createAnalyser(); an.fftSize = 2048; an.connect(pull);
       buf = new Float32Array(an.fftSize);
-      requestAnimationFrame(frame);
     }
     ctx.resume();
     try { await voice.wake(ctx); } catch { return false; }
@@ -122,33 +120,39 @@
   // Intent: fetch the engine (our origin), boot nothing.
   for (const ev of ['pointerenter', 'focusin', 'touchstart']) host.addEventListener(ev, () => voice.warm(), { once: true, passive: true });
 
-  // ── the two knobs, each a node of its own ────────────────────────────────
+  // ── the two knobs, each a node of its own: page params, each turn sent on its knob's value-out ──
   const book = createHueBook().assign(NAMES);
-  const knobs = new Map(voice.compiled.knobs.map((k) => {
-    const knob = createKnob({
-      label: k.name, min: k.spec.min, max: k.spec.max, value: k.value, hand: true,
-      onInput: (v) => bay.send(ID(`knob-${k.name}`, 'value-out'), { of: 'param', name: k.name, v }),
-    });
-    knob.el.dataset.param = k.name;
-    knob.el.style.setProperty('--param-hue', String(book.hueOf(k.name)));
-    return [k.name, knob];
-  }));
-  const grid = createKnobGrid(knobs, { row: true });
+  const SPEC = Object.fromEntries(voice.compiled.knobs.map((k) => [k.name, k]));
+  const sendKnob = (name, v) => bay.send(ID(`knob-${name}`, 'value-out'), { of: 'param', name, v });
 
-  // ── the scope ────────────────────────────────────────────────────────────
-  const wave = createWaveShape({ reason: null, colour: '--hi', height: 120, name: '' });
+  // ── the scope: the wave across the top of the page, drawn to whatever box the view gives it ──
+  const waveCv = el('canvas', 'cl-wave');
+  const ink = () => getComputedStyle(document.documentElement).getPropertyValue('--hi').trim() || '#ffd400';
   function frame() {
+    const r = waveCv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (waveCv.width !== w || waveCv.height !== h) { waveCv.width = w; waveCv.height = h; }
+    const g = waveCv.getContext('2d');
+    g.clearRect(0, 0, w, h);
     const scoped = bay.links().some((l) => l.from === ID('collide', 'audio-out') && l.to === ID('scope', 'audio-in'));
-    if (on && scoped) {
+    g.lineWidth = 2 * dpr; g.lineJoin = 'round';
+    g.beginPath();
+    if (on && scoped && an) {
       an.getFloatTimeDomainData(buf);
       const WINDOW = 512, FULL = 0.5;
       let i0 = 0;
       for (let i = 1; i < buf.length - WINDOW; i++) if (buf[i - 1] < 0 && buf[i] >= 0) { i0 = i; break; }
-      const win = buf.subarray(i0, i0 + WINDOW);
-      wave.set({ points: Array.from(win, (v) => Math.max(-1, Math.min(1, v / FULL))), reason: '', name: '' });
-    } else wave.set({ points: null, reason: null, name: '' });
+      for (let i = 0; i < WINDOW; i++) {
+        const v = Math.max(-1, Math.min(1, buf[i0 + i] / FULL));
+        const x = (i / (WINDOW - 1)) * w, y = h / 2 - v * h * 0.42;
+        if (i) g.lineTo(x, y); else g.moveTo(x, y);
+      }
+      g.strokeStyle = ink();
+    } else { g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.strokeStyle = 'rgba(255,255,255,.18)'; }
+    g.stroke();
     requestAnimationFrame(frame);
   }
+  requestAnimationFrame(frame);
 
   // ── the page ─────────────────────────────────────────────────────────────
   const pb = createPatchbay({ nodes: () => bay.nodes(), ports: () => bay.ports(), links: () => bay.links() }, {
@@ -191,14 +195,36 @@
       return out;
     },
   });
-  // Knobs above the code.
-  // See lessons/page-code.md#code-9
-  d.stack.add(wave.el, grid.el, host, code.el, pb.el);
+  // ── the page as data, drawn by the view the device and the full screen button choose (page-views.mjs) ──
+  const PAGE = checkPage({
+    id: 'collide',
+    words: {
+      title: 'Collide synth',
+      sub: 'Play a small SuperCollider program from the keys and edit its code, recompiled when you stop typing.',
+      desc: 'web:keys sends its notes to web:collide, the program run on SuperCollider in this tab, and web:knob-bright and web:knob-decay set its two controls. Its sound goes to web:speaker and to web:scope, the wave across the top.',
+    },
+    params: NAMES.map((n) => ({ id: n, label: n, type: 'abs', min: SPEC[n].spec.min, max: SPEC[n].spec.max, def: SPEC[n].value })),
+    layers: [{ role: 'ground', name: 'wave', slide: 'band' }],
+    keys: { from: 48, count: 21 },
+    code: { language: 'sclang' },
+  });
+  const vstate = { params: Object.fromEntries(NAMES.map((n) => [n, SPEC[n].value])), sources: {}, actions: {} };
+  let view = null;
+  const viewCtx = () => ({
+    state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
+    parts: { ground: waveCv, keys: host, code: code.el },
+    set(id, v) { vstate.params[id] = v; sendKnob(id, v); },
+    act() {}, pick() {},
+  });
+  function show(v) { view?.destroy(); view = renderView(v, PAGE, viewCtx()); }
+  const chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
 
-  window.__demo.knobs = grid;
   window.__demo.keyboard = kb;
+  window.__demo.how = (open) => view.setHow(open);
+  window.__demo.view = () => document.body.dataset.view;
   window.__demo.collide = {
-    bay, voice, knobs, names: NAMES,
+    bay, voice, names: NAMES, set: (n, v) => viewCtx().set(n, v),
     paramSends: () => paramSends, notesIn: () => notesIn,
     ctx: () => ctx,
     level: () => (an ? rmsOf(an, buf) : 0),
