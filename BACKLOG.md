@@ -1,5 +1,9 @@
 ## Open
 
+- **Page words drive the cards, with an override** (2026-12-03). Asked *"ypdate yheheli text to match the page. we need to automate this somehow, they drift"*, then *"leave option to differ from page"*. One source per page (title, sub) read by the page, the front page card and the share cards; a card may still set its own words. DONE 2026-12-03: demo/shell/page-words.mjs holds title and sub for seaside, videoharp, yleheli; the pages spread them into their words, share-card.mjs builds those cards from them (fromPage, lines broken by the card), concept-list.mjs takes them for yleheli. Seaside and Videoharp front cards keep their own say as overrides. Üle Heli: page wins (asked), so the card and social read Soundscape at Üle Heli festival in Tallinn.
+
+- **Instagram cards: the address in yellow** (2026-12-03). Asked *"add yellow links to ig"*. share-card.mjs pageIgCard. DONE 2026-12-03: the address right under the line in yellow.
+
 - **Landscape page cards: the description at the bottom, on top of the address** (2026-12-03). Asked *"move descs to bottom, on top of link (in landscape)"*. DONE 2026-12-03 in share-card.mjs heroCard: with a foot, the rows under the headline are anchored to it. Seaside and Videoharp move; Üle Heli already filled the card.
 
 - **Videoharp share cards: the screen tube back; landscape tube cropped on the right** (2026-12-03). Asked *"bring back bulb screen to social cards. landscape: bulb is cropped from right"*. DONE 2026-12-03: Instagram restored from f4bbf281; the link card tube redrawn whole (4:3, every edge bowed, 72 px from the right), the old capture had lost its right bulge.

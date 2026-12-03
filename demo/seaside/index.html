@@ -70,6 +70,7 @@
   import { icon } from '/shell/icons.mjs';
   import { kiwiVoice } from './kiwi.mjs';
   import { mount } from '/shell/shell.mjs';
+  import { PAGE_WORDS } from '/shell/page-words.mjs';
   import { checkPage } from '/shell/page-data.mjs';
   import { createViewChooser } from '/shell/view.mjs';
   import { renderView } from '/shell/page-views.mjs';
@@ -783,8 +784,7 @@
   const PAGE = checkPage({
     id: 'seaside',
     words: {
-      title: 'Seaside',
-      sub: 'Realtime underwater microphones and a shortwave radio on the coast between Seattle and Vancouver.',
+      ...PAGE_WORDS.seaside,
       hint: 'Click stations on the map to add them together, shift+click to hear one alone.',
       desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a slow heavy groove, chords on the beat; web:filter follows its phrases, opening on each chord and dipping in the rest before the next. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live. The lighthouses blink in their charted rhythms, from OpenStreetMap, over Natural Earth land.',
     },

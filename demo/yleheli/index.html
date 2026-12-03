@@ -24,6 +24,7 @@
   // analysed as /radio/edgecast/ does. Nothing is fetched or opened until Play. plans/plan-radio1965-landscape.md
   // why: lessons/page-radio1965.md#header
   import { mount, el } from '/shell/shell.mjs';
+  import { PAGE_WORDS } from '/shell/page-words.mjs';
   import { SELFCHECK } from '/shell/selfcheck.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
@@ -297,7 +298,7 @@
     if (e.key === 'Escape' && kyiv.raid().on) { raidOff = true; kyiv.set(null); }
     if (e.key === 'r' || e.key === 'R') { raidOff = false; kyiv.set(kyiv.raid().on ? null : { on: true, since: new Date(Date.now() - 36e5).toISOString() }); }
   });
-  const ABOUT = 'Processing and visualizing live festival radio.';
+  const ABOUT = PAGE_WORDS.yleheli.sub;
   // the line under the title: at rest what this is; while playing, the channel's title in bold and who made it
   function drawLine() {
     const line = document.querySelector('.pv-sub, .prl-head > p');
@@ -326,7 +327,7 @@
   const PAGE = checkPage({
     id: 'yleheli',
     words: {
-      title: 'Soundscape at Üle Heli festival in Tallinn', sub: ABOUT,
+      ...PAGE_WORDS.yleheli,
       desc: 'v2in:liquidsoap mixes the radio1965 recordings from v2in:waves with the live v2in:show, falls silent during an air raid in Kyiv (v2in:gate), and v2in:icecast streams it. web:audio plays the stream here, and web:picture turns its loudness, bass and changes into the landscape\'s hills, swell and waves; the number of listeners sets how many lines it has.',
     },
     actions: [{ id: 'play', label: ['play', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],

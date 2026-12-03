@@ -31,6 +31,7 @@
   import { conceptNav } from '/shell/concept-nav.mjs';
   import { icon } from '/shell/icons.mjs';
   import { mount, el } from '/shell/shell.mjs';
+  import { PAGE_WORDS } from '/shell/page-words.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
   import { createIconButton, setIcon } from '/shell/icon-button.mjs';
@@ -951,8 +952,7 @@
   const PAGE = checkPage({
     id: 'videoharp',
     words: {
-      title: 'Videoharp',
-      sub: 'Bringing back Erkki Kurenniemi\'s legendary synth DIMI-O.',
+      ...PAGE_WORDS.videoharp,
       desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string as CV (pitch and gate per voice, height, gathering, 1 kHz) sent to the Cloudflare relay and back, where 1981, rebuilt in this browser, plays it, standing in for the hardware that will take the same stream.',
     },
     actions: [

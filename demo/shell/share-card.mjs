@@ -2,6 +2,7 @@
 // (HERO in hero.mjs): 1200 by 630 og:image, 1080 by 1350 Instagram portrait. Rasterised by resvg at build.
 // The name hashes the SVG plus TEMPLATE_V: bump TEMPLATE_V when the TTFs or resvg change.
 // why: lessons/kit-share-card.md#header
+import { PAGE_WORDS } from './page-words.mjs';
 import { HERO } from './hero.mjs';
 import { textWidth, xml, INK, FAMILY } from './bay-svg.mjs';
 import M from './font-metrics.mjs';
@@ -83,6 +84,8 @@ function layout(measure, head, text = HERO) {
   const rows = [
     { t: TYPE.head, lines: head, accent: true, gap: 0 },
     { t: TYPE.line, lines: text.lineLines || balance(text.line, TYPE.line, Math.min(measure, LINE_MAX)), gap: GAPS.line },
+    // the address right under the line, in the site's yellow (the Instagram card; the link card puts it at the foot)
+    ...(text.addressUnder ? [{ t: { ...TYPE.line, fill: INK.hi }, lines: [text.address], gap: 0 }] : []),
   ];
   // Lowercase, `positron` gray and `.studio` yellow.
   // why: lessons/kit-share-card.md#mark-colours
@@ -123,7 +126,7 @@ function heroCard(w, h, pad, kind, lines = [2], bg = null, text = HERO, kMax = I
   const heads = text.lines ? [text.lines] : lines.flatMap((n) => breaks(text.head, n));
   for (const head of heads) for (let m = 360; m <= 1000; m += 8) {
     const L = layout(m, head, text);
-    const k = Math.min(kMax, (w - 2 * pad) / L.w, (h - 2 * pad) / (L.h + (text.noMark ? 0 : MARK_AIR + L.markH)));
+    const k = Math.min(kMax, (w - 2 * pad) / L.w, (h - 2 * pad) / (L.h + (foot ? GAPS.line + TYPE.line.lh * TYPE.line.size : 0) + (text.noMark ? 0 : MARK_AIR + L.markH)));
     if (!best || k > best.k + 1e-6) best = { L, k };
   }
   const { L, k } = best;
@@ -166,25 +169,20 @@ export const siteCard = (bg) => heroCard(W, H, 72, 'site', [2], bg);
  * A page's own card, in the hero's type: `{ kind, lines, line }`, the headline's lines as given and the line under it.
  * The build tags that page with it instead of the site card. why: lessons/kit-share-card.md#page-cards
  */
+// A page card from the page's own words (page-words.mjs); `own` adds the picture and may override the words.
+// No wordmark: the address under the line already says it ("rm footer positron.studio from social and ig").
+const fromPage = (id, own = {}) => ({ kind: id, head: PAGE_WORDS[id].title, line: PAGE_WORDS[id].sub.replace(/\.$/, ''),
+  address: `${SITE_NAME}/${id}`, noMark: true, ...own });
 export const PAGE_CARDS = {
-  'yleheli/index.html': { kind: 'yleheli', lines: ['Üle Heli', 'soundscape'], line: 'Live festival radio from Tallinn, processed and drawn as a landscape that moves with the sound positron.studio/yleheli',
-    // the line broken as the page breaks it
-    lineLines: ['Live festival radio from Tallinn,', 'processed and drawn as a landscape', 'that moves with the sound', 'positron.studio/yleheli'],
+  // the three pages on page data take their title and line from page-words.mjs; `lines`, `line` or `lineLines` here
+  // would override them. Each is over a frame of its own picture, the address under the line.
+  'yleheli/index.html': fromPage('yleheli', {
     // frames of the page's own landscape, captured live, behind the card and the Instagram card
     bg: 'radio1965-card.png', igBg: 'radio1965-ig.png',
     // stronger waves than 4.5:1 small text allows, asked for: "stronger waves on social" (2026-10-23)
-    scrimMax: 0.55,
-    // no positron.studio at the foot: the line already says it ("rm footer positron.studio from social and ig")
-    noMark: true },
-  // the two pages on page data (2026-12-02), each over a frame of its own picture, the address in the line as radio1965's
-  'seaside/index.html': { kind: 'seaside', lines: ['Seaside'],
-    line: 'Realtime underwater microphones and a shortwave radio on the coast between Seattle and Vancouver positron.studio/seaside',
-    lineLines: ['Realtime underwater microphones', 'and a shortwave radio on the coast', 'between Seattle and Vancouver', 'positron.studio/seaside'],
-    bg: 'seaside-card.png', igBg: 'seaside-ig.png', noMark: true },
-  'videoharp/index.html': { kind: 'videoharp', lines: ['Videoharp'],
-    line: 'Bringing back Erkki Kurenniemi\'s legendary synth DIMI-O positron.studio/videoharp',
-    lineLines: ['Bringing back Erkki', 'Kurenniemi\'s legendary', 'synth DIMI-O', 'positron.studio/videoharp'],
-    bg: 'videoharp-card.png', igBg: 'videoharp-ig.png', noMark: true },
+    scrimMax: 0.55 }),
+  'seaside/index.html': fromPage('seaside', { bg: 'seaside-card.png', igBg: 'seaside-ig.png' }),
+  'videoharp/index.html': fromPage('videoharp', { bg: 'videoharp-card.png', igBg: 'videoharp-ig.png' }),
   // the essay's title and its subtitle, broken as the page breaks it
   'lonely-software/index.html': { kind: 'lonely-software', lines: ['Lonely', 'Software'],
     line: 'When everyone can create anything, what makes someone else care?',
@@ -192,13 +190,19 @@ export const PAGE_CARDS = {
 };
 // every page card at one size: the largest that fits the fullest of them, so a one word title is not the biggest
 // thing on the site ("use same font sizes", 2026-12-02); the Instagram cards share a size of their own
-const PAGE_K = Math.min(...Object.values(PAGE_CARDS).map((t) => heroCard(W, H, 72, t.kind, [3], null, t).scale));
-const PAGE_IG_K = Math.min(...Object.values(PAGE_CARDS).map((t) => heroCard(IG_W, IG_H, 96, `${t.kind}-ig`, [3], null, t).scale));
+const HEAD_ROWS = [1, 2, 3, 4];
+const PAGE_K = Math.min(...Object.values(PAGE_CARDS).map((t) => pageCard(t, null, Infinity).scale));
+const PAGE_IG_K = Math.min(...Object.values(PAGE_CARDS).map((t) => pageIgCard(t, null, Infinity).scale));
 // the landscape card takes the address (the last line, positron.studio/...) out of the text to the bottom left, in yellow
-const footOf = (text) => { const ls = text.lineLines || [], last = ls[ls.length - 1]; return last && last.startsWith(`${SITE_NAME}/`) ? { text: { ...text, lineLines: ls.slice(0, -1) }, foot: last } : { text, foot: null }; };
-export const pageCard = (text, bg) => { const f = footOf(text); return heroCard(W, H, 72, text.kind, [3], bg, f.text, PAGE_K, f.foot); };
+function footOf(text) { const ls = text.lineLines || [], last = ls[ls.length - 1]; return last && last.startsWith(`${SITE_NAME}/`) ? { text: { ...text, lineLines: ls.slice(0, -1) }, foot: last } : { text, foot: null }; }
+export function pageCard(text, bg, k = PAGE_K) {
+  if (text.address) return heroCard(W, H, 72, text.kind, HEAD_ROWS, bg, text, k, text.address);
+  const f = footOf(text); return heroCard(W, H, 72, text.kind, HEAD_ROWS, bg, f.text, k, f.foot);
+}
 /** The same page card as an Instagram portrait, 1080 by 1350, posted by hand. */
-export const pageIgCard = (text, bg) => heroCard(IG_W, IG_H, 96, `${text.kind}-ig`, [3], bg, text, PAGE_IG_K);
+export function pageIgCard(text, bg, k = PAGE_IG_K) {
+  return heroCard(IG_W, IG_H, 96, `${text.kind}-ig`, HEAD_ROWS, bg, text.address ? { ...text, addressUnder: true } : text, k);
+}
 /** The Instagram portrait, 1080 by 1350, tagged on no page: posted by hand. */
 export const igCard = (bg) => heroCard(IG_W, IG_H, 96, 'ig', [2, 3, 4], bg);
 
