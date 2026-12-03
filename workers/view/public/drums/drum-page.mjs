@@ -27,6 +27,8 @@ export function mountDrumPage(m, { id, words }) {
         ...(p.step ? { step: p.step } : {}), def: p.value, unit: p.unit ?? '' })),
     ],
     layers: [{ role: 'main', name: 'pads', aspect: '16 / 9' }],
+    // full screen: the words, the knobs, the pads to the bottom margin
+    knobsBeside: true,
   });
   const state = { params: Object.fromEntries(PAGE.params.map((p) => [p.id, p.def])), sources: {}, actions: { play: false } };
   let view = null;

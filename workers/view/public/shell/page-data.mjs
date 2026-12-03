@@ -14,6 +14,7 @@
 //   keys:    { from, count }, an on-screen keyboard the page hands over as ctx.parts.keys; the views put it at the foot
 //   grid:    { rows, steps }, a step grid the page hands over as ctx.parts.grid; at the foot, where keys go
 //   code:    { language }, a code box the page hands over as ctx.parts.code; the slide's picture box when there is no main
+//   knobsBeside: true puts the slide's knob block between the words and main, main the full height (drum pads)
 //   gain:    the slide's own level, 0 to 1 (present-layout.mjs), for a page louder than its neighbours
 // }
 // A layer is an element the page draws and hands over as ctx.parts[role]; page-views.mjs decides where it sits.
@@ -79,6 +80,10 @@ export function initialState(page) {
 export function showParam(p, v) {
   if (p.format) return p.format(v);
   if (p.type === 'enum') return String(v);
-  const dp = p.step ? Math.max(0, String(p.step).split('.')[1]?.length ?? 0) : 2;
+  // Hz from 1000 up reads as kHz, one decimal, so a knob's number stays as narrow as its dial
+  if (p.unit === 'Hz' && Math.abs(v) >= 1000) return `${(v / 1000).toFixed(1)} kHz`;
+  // no step: as many decimals as the size needs (50 Hz, 7.5 s, 0.25), not always two
+  const a = Math.abs(Number(v));
+  const dp = p.step ? Math.max(0, String(p.step).split('.')[1]?.length ?? 0) : a >= 100 ? 0 : a >= 10 ? 1 : 2;
   return `${Number(v).toFixed(dp)}${p.unit ? ` ${p.unit}` : ''}`;
 }
