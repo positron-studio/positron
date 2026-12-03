@@ -34,7 +34,7 @@ button.pv-act > svg { flex: none; display: block; }
 .pv .pv-main:has(> .pos-vp) { aspect-ratio: auto; height: auto; max-height: none; border: 0; background: none; overflow: visible; }
 .pv .pv-main > .pos-vp { position: relative; inset: auto; height: auto; }
 .pos-vp.pv-layer { border: 0; border-radius: 0; background: #000; }
-.pos-vp.pv-layer .pos-vp-stage { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; filter: brightness(.5); transition: filter 1.2s; }
+.pos-vp.pv-layer .pos-vp-stage { position: absolute; inset: 0; aspect-ratio: auto; border-radius: 0; filter: brightness(.5); transition: filter .35s; }
 body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pos-vp.pv-layer .pos-vp-stage > canvas, .pos-vp.pv-layer .pos-vp-stage > video { width: 100%; height: 100%; object-fit: cover; }
 .pos-vp.pv-layer .pos-vp-foot { display: none; }
@@ -64,6 +64,9 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-src-row label { flex: 1; display: flex; align-items: center; gap: 10px; font: 400 14px/1.3 var(--mono); cursor: pointer; min-height: 44px; }
 .pv-src-row input { width: 18px; height: 18px; accent-color: var(--hi); margin: 0; }
 .pv-how p { font: 400 15px/1.55 var(--sans); color: var(--how-ink); max-width: 62ch; }
+/* no "patchbay" heading over the patch under How it works, as on the slide, and no empty row where it was */
+.pv-how .pb-head > .pos-sec-h { display: none; }
+.pv-how .pb-head:not(:has(> :not(.pos-sec-h))) { display: none; }
 /* one height for every form element on a phone: buttons, segments, sliders, source rows */
 .pv-mobile { --pv-ctl: 48px; }
 .pv-mobile .pv-src-row, .pv-mobile .pv-src-row label { min-height: var(--pv-ctl); }
@@ -129,6 +132,8 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 /* one height for every button and segment on a phone, --pv-ctl */
 .pv.pv-mobile .pv-acts button.pv-act, .pv.pv-mobile .pv-acts .pv-acts-g, .pv.pv-mobile .pos-choice .step, .pv.pv-mobile .pos-choice button { height: var(--pv-ctl); font-size: 15px; }
 .pv-mobile button { min-height: var(--pv-ctl); }
+/* a step grid's pads are buttons sized by the grid, square, never the phone's 48 px control height */
+.pv-mobile .pos-pg-pad { min-height: 0; }
 .pv-mobile .pos-icobtn { width: var(--pv-ctl); height: var(--pv-ctl); }
 /* a group on a phone fills the row, its inner row and every cell at the phone height, so no border is cut */
 .pv.pv-mobile .pv-acts { flex-wrap: nowrap; }
@@ -393,7 +398,8 @@ function renderDesktop(page, ctx) {
   const src = sourceList(page, ctx);
   const ctls = el('div', 'pv-ctls'); ctls.append(...rows);
   const fold = howFold(page, ctx);
-  root.append(header(ctx, true), ...bandBox(ctx), words(page, true), ...(ctx.main ? [main] : []), ...groundBox(ctx), ...(rows.length ? [ctls] : []), ...codeBlock(page, ctx, false, withCode ? params.knobs : []), ...keysBlock(page, ctx, root), ...(src ? [sources(src)] : []), fold);
+  // the controls under the words, above the picture: what starts the page is the first thing under its title
+  root.append(header(ctx, true), ...bandBox(ctx), words(page, true), ...(rows.length ? [ctls] : []), ...(ctx.main ? [main] : []), ...groundBox(ctx), ...codeBlock(page, ctx, false, withCode ? params.knobs : []), ...keysBlock(page, ctx, root), ...(src ? [sources(src)] : []), fold);
   document.body.append(root);
   const how = root.querySelector('[data-how]');
   return { root, params, how: () => true, setHow: (on) => { if (on) how.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, go: (by) => deckGo(ctx.pages, ctx.leave).go(by), destroy: () => root.remove(), sync: () => { params.sync(); acts.sync(); src?.sync(); } };

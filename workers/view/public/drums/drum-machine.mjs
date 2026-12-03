@@ -66,7 +66,7 @@ import { LIFE } from './voices.mjs';
  * @returns {{ surface: HTMLElement, knobs: ?HTMLElement, scopes: ?HTMLElement[], patchbay: HTMLElement, api: object }}
  * See lessons/page-drums.md#drums-10
  */
-export function createDrumMachine(d, { voices, patternIn = false, onBar = null, flowing = null, scopes: wantScopes = false, onWake = null,
+export function createDrumMachine(d, { gridFit = 'width', voices, patternIn = false, onBar = null, flowing = null, scopes: wantScopes = false, onWake = null,
   onStart = null, onStop = null, ahead = 150, context = null, mix = null, shape: shapeOpt = null, onShape = null,
   start: startPattern = true, gain = null, group = null, sequence = null, onValue = null, silent = null, local = () => true, hide = null }) {
   const S = 'web';
@@ -307,8 +307,9 @@ export function createDrumMachine(d, { voices, patternIn = false, onBar = null, 
   // No label column: a pad's hover says its row's patch name.
   // why: lessons/page-drums.md#drums-no-column
   const panel = createPanelLayout({ side: null, flow: false, strip: { role: 'group', label: 'steps' } });
+  // fit: the pads fit the box both ways when the holder gives it a size (the views' square box, the slide's column)
   const makeGrid = () => createStepGrid({
-    strip: panel.strip, rows: VOICES.length, steps: STEPS,
+    strip: panel.strip, rows: VOICES.length, steps: STEPS, ruler: false, fit: gridFit,
     label: (r) => VOICES[r].label,
     padTitle: (r) => VOICES[r].title ?? VOICES[r].label,
     readOnly: patternIn,

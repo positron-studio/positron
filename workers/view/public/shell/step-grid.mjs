@@ -142,6 +142,9 @@ function ensureSteps(steps) {
  * @param {(r:number,s:number)=>string} [o.padTitle]  the hover on one pad; with no column it defaults to `label(r)`
  * @param {(r:number,s:number,on:boolean,why:string)=>void} [o.onToggle]
  * @param {(step:number)=>void} [o.onSeek]  a press on the ruler
+ * @param {boolean} [o.ruler]  the ruler over the steps (true); a grid with no ticks and no seek can leave it out
+ * @param {'width'|'both'} [o.fit]  the pad from the strip's width (default), or from its width and height, whichever
+ *   is tighter, so the whole grid shows in a box of fixed size
  * @param {{bpm:number, whose:string, perBeat?:number}} [o.rate]  adds a `clock`; throws without `whose`
  * @param {(step:number)=>void} [o.onStep]  fired by the clock, never by `at()`
  * @param {number} [o.beat] @param {number} [o.bar]
@@ -156,7 +159,7 @@ export function createStepGrid({
   corner = null, readOnly = false, silent = () => false, padTitle = null,
   onToggle = null, onSeek = null,
   rate = null, onStep = null,
-  beat = 4, bar = 16, ticks = false, minCell = PAD_MIN, cls = '',
+  beat = 4, bar = 16, ticks = false, minCell = PAD_MIN, cls = '', ruler = true, fit = 'width',
 } = {}) {
   if (!strip) throw new Error('step grid: no strip to put the steps in');
   if (rate && !rate.whose) {
@@ -193,6 +196,7 @@ export function createStepGrid({
     rowsEl.setAttribute('role', 'table');
     rowsEl.setAttribute('aria-readonly', 'true');
   }
+  if (!ruler) rulerEl.hidden = true;
   gridEl.append(rulerEl, rowsEl);
   strip.append(gridEl);
   if (fixed) fixed.classList.add('pos-pg-labs');
@@ -291,7 +295,13 @@ export function createStepGrid({
     const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
     const box = Math.max(0, (strip.clientWidth || 0) - pad);
     if (!box) return false;
-    const w = cellSize(box, S, PAD_GAP, minCell);
+    let w = cellSize(box, S, PAD_GAP, minCell);
+    if (fit === 'both') {
+      // the height's fit too: the strip's content box less the ruler, over the rows and their gaps
+      const tall = (strip.clientHeight || 0) - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0)
+        - (ruler ? (parseFloat(getComputedStyle(rulerEl).height) || 0) + PAD_GAP : 0);
+      if (tall > 0) w = Math.max(minCell, Math.min(w, Math.floor((tall - (R - 1) * PAD_GAP) / R)));
+    }
     // A custom property, never a written width, so a stylesheet can still take it back.
     // why: lessons/kit-step-grid.md#pg-cell
     gridEl.style.setProperty('--pg-cell', `${w}px`);

@@ -117,17 +117,18 @@ const CSS = `
   @media (max-width: 760px) { .prl-how .lv { zoom: 1; } }
   /* How it works lays a black veil over whatever a page draws under the layout (a camera, the floor), under the words */
   .prl::before { content: ''; position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, .6); opacity: 0;
-    pointer-events: none; transition: opacity 1.2s; }
+    pointer-events: none; transition: opacity .35s; }
   body.prl-open .prl::before { opacity: 1; }
-  .prl-main { transition: filter 1.2s; }
+  .prl-main { transition: filter .35s; }
   body.prl-open .prl-main { filter: brightness(.18); }
-  .prl-line { transition: opacity .6s .6s, visibility 0s; }
-  body.prl-open .prl-line { opacity: 0; visibility: hidden; transition: opacity .4s, visibility 0s .4s; }
+  .prl-line { transition: opacity .25s .15s, visibility 0s; }
+  body.prl-open .prl-line { opacity: 0; visibility: hidden; transition: opacity .15s, visibility 0s .15s; }
   /* its height is all the room under the top bar (measured, fitHow), so the patch is never cut; the title gives way to it */
-  .prl-how { opacity: 0; visibility: hidden; transition: opacity .4s, visibility 0s .4s; overflow-y: auto; }
-  .prl-head { transition: opacity .6s .6s, visibility 0s; }
-  body.prl-open .prl-head { opacity: 0; visibility: hidden; transition: opacity .4s, visibility 0s .4s; }
-  body.prl-open .prl-how { opacity: 1; visibility: visible; transition: opacity .8s .8s, visibility 0s .8s; }
+  .prl-how { opacity: 0; visibility: hidden; transition: opacity .15s, visibility 0s .15s; overflow-y: auto; }
+  .prl-head { transition: opacity .25s .15s, visibility 0s; }
+  body.prl-open .prl-head { opacity: 0; visibility: hidden; transition: opacity .15s, visibility 0s .15s; }
+  /* the words step aside in .15 s and How it works is in by .4 s */
+  body.prl-open .prl-how { opacity: 1; visibility: visible; transition: opacity .25s .15s, visibility 0s .15s; }
   /* no "patchbay" heading over the patch here (the owner, 2026-11-11), and no empty row where it was */
   .prl-how .pb-head > .pos-sec-h { display: none; }
   .prl-how .pb-head:not(:has(> :not(.pos-sec-h))) { display: none; }

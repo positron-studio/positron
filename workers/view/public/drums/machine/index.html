@@ -4,7 +4,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Drum machine">
-<meta property="og:description" content="Four SuperCollider drums on 16 steps, a knob each. Pull a drum&apos;s wire and it goes silent.">
+<meta property="og:description" content="Sixteen SuperCollider drums on 16 steps. Pull a drum&apos;s wire and it goes silent.">
 <meta property="og:url" content="https://positron.studio/drums/machine/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -30,11 +30,12 @@
   // views (drum-page.mjs). Everything but the frame is `../drum-machine.mjs`.
   // See lessons/page-drums.md#drums-19
   const d = mount({ name: 'Drum machine', what: '', readout: null, showLog: false, chrome: false });
-  const m = createDrumMachine(d, { voices: voices({ knobs: true }) });
+  // sixteen rows by sixteen steps, square: the first sixteen of the eighteen drums, a knob on the first four
+  const m = createDrumMachine(d, { voices: voices({ knobs: true, more: true }), shape: { rows: 16, steps: 16 }, gridFit: 'both' });
   const p = mountDrumPage(m, { id: 'drums-machine', words: {
     title: 'Drum machine',
-    sub: 'Four SuperCollider drums on 16 steps, a knob each. Pull a drum\'s wire and it goes silent.',
-    desc: 'web:sequencer walks the 16 steps and sends each lit pad as a MIDI note to its drum, web:kick, web:snare, web:hho and web:hhc, SuperCollider in this tab. A knob node for each drum, web:knob-pitch, web:knob-snap, web:knob-length and web:knob-bright, sets it on its value-in, and they play into web:speaker.',
+    sub: 'Sixteen SuperCollider drums on 16 steps, a knob on the first four. Pull a drum\'s wire and it goes silent.',
+    desc: 'web:sequencer walks the 16 steps and sends each lit pad as a MIDI note to its drum, sixteen of them from web:kick to web:congahi, SuperCollider in this tab. web:knob-pitch, web:knob-snap, web:knob-length and web:knob-bright set the first four on their value-in, and they play into web:speaker.',
   } });
   window.__rhythm = m.api;
   Object.assign(window.__demo, { how: (open) => p.view().setHow(open), view: () => document.body.dataset.view });
