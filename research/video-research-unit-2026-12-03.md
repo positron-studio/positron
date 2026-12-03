@@ -52,9 +52,10 @@ Other choices worth taking:
 
 ## How it could meet positron
 
-- **On the Mac with Rack.** The Videoharp's 1981 engine and /remote/vcv/ already use VCV Rack on the studio Mac. VRU
-  would add a picture to the same patch, played by the same CV: the Videoharp's strings could bend a Deflection
-  Yoke raster, and Video Probe could send a picture's brightness back as CV.
+- **On the Mac with Rack.** /remote/vcv/ uses VCV Rack on the studio Mac (a MacBook Pro M1 Pro, plans/plan-m1-rig.md).
+  The Videoharp's 1981 engine left Rack on 2026-12-02 for the browser (`synth-1981.mjs`), so its CV reaches Rack only
+  if that route is brought back. VRU would add a picture to the /remote/vcv/ patch, played by the same CV, and Video
+  Probe could send a picture's brightness back as CV.
 - **Out of Rack.** Syphon Out to OBS, then WHIP, is the path that already exists for /room/stage/. The README says
   Syphon has not been checked with OBS or Resolume.
 - **Into a page.** A page cannot read the bus table; only another Rack plugin can, through the MIT headers. A bridge

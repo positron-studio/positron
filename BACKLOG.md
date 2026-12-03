@@ -4,7 +4,7 @@
 
 - **Research: Video Research Unit (software.is-lost.org)** (2026-12-03, phone screenshot). Asked *"Research"*. DONE 2026-12-03: research/video-research-unit-2026-12-03.md.
 
-- **A stable M1 rig for our use cases (Live, VCV); the rig was a crashfest; a Tauri app like ../visualia?** (2026-12-03). Asked *"In bg. Also figure outbstable m1 rig suppoting our use cases (live, vcv). Our rig was crashfest, what to do? Do we need tauri app like ../visualia?"*. Background plan, plans/plan-m1-rig.md.
+- **A stable M1 rig for our use cases (Live, VCV); the rig was a crashfest; a Tauri app like ../visualia?** (2026-12-03). Asked *"In bg. Also figure outbstable m1 rig suppoting our use cases (live, vcv). Our rig was crashfest, what to do? Do we need tauri app like ../visualia?"*. Background plan, plans/plan-m1-rig.md. DONE 2026-12-03 (plan): no Tauri app; state-aware checks in the existing agent, a status line on the pages, machine settings, visualia load off during shows; first three steps listed. Waiting on the owner.
 
 - **Drums 16 high; play to the top on the desk; no patchbay heading; How it works greyer** (2026-12-03). Asked *"extend grid to 16 h"*, *"move play to top on desktop"*, *"no need fro patchbay header"*, *"grayer text. can not distinguish node names"*. DONE 2026-12-03.
 
