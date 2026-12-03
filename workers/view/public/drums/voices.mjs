@@ -9,7 +9,7 @@ export const NOTE = { kick: 36, snare: 38, hhc: 42, hho: 46, clap: 39, tomlo: 45
   ride: 51, crash: 49, shaker: 70, tamb: 54, claves: 75, congalo: 64, congahi: 63, tommid: 47, agogo: 67 };
 
 /**
- * The one knob per drum on /drums/knobs/:
+ * The one knob per drum on /drums/machine/:
  *   kick pitch 30 to 110 Hz, snare snap 50 ms to 0.6 s, hho length 0.1 to 1.5 s,
  *   hhc bright 2 to 12 kHz.
  * See lessons/page-drums.md#drums-38

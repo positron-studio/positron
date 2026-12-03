@@ -39,7 +39,7 @@ import { LIFE } from './voices.mjs';
  * @param {(ctx: AudioContext) => Promise<void>} [o.onStart]  awaited on every Play before the
  *   first hit (/drums/remote/ joins the Pi here)
  * @param {() => void} [o.onStop]  called on every stop
- * @param {boolean} [o.scopes]  one scope per drum, `web:scope-<drum>` (/drums/knobs/)
+ * @param {boolean} [o.scopes]  one scope per drum, `web:scope-<drum>` (was /drums/knobs/, now /archive/drum-knobs/)
  * @param {number | (() => number)} [o.ahead]  ms each hit is handed over early, read every
  *   tick; 150 by default
  * @param {() => AudioContext} [o.context]  the page's own context; left out, one is made
@@ -311,7 +311,7 @@ export function createDrumMachine(d, { voices, patternIn = false, onBar = null, 
     strip: panel.strip, rows: VOICES.length, steps: STEPS,
     label: (r) => VOICES[r].label,
     padTitle: (r) => VOICES[r].title ?? VOICES[r].label,
-    ticks: true, readOnly: patternIn,
+    readOnly: patternIn,
     silent: (r) => !!silent?.(VOICES[r]),
     onToggle: (r, s, lit, why) => { if (why !== 'quiet') d.log(`${VOICES[r].label} step ${s + 1} ${lit ? 'on' : 'off'}`); },
   });

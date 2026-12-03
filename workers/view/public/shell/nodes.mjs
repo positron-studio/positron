@@ -52,8 +52,8 @@ export const NODES = {
     variantPages: { unshaped: ['shader/landscape'] },
     pages: ['synth/sound', 'code/faust', 'code/collide', 'code/plaits', 'granulator/grains', 'granulator/beat',
       'remote/circuit', 'remote/collide', 'remote/plaits', 'video/shader', 'shader/mirror', 'shader/landscape',
-      'shader/remote', 'typist/machines', 'drums/knobs', 'shader/wish'],
-    labels: { 'remote/circuit': 'macro <n>', 'drums/knobs': '<drum> <param>', 'granulator/grains': 'wet/dry (knob-mix)',
+      'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish'],
+    labels: { 'remote/circuit': 'macro <n>', 'drums/machine': '<drum> <param>', 'granulator/grains': 'wet/dry (knob-mix)',
       'granulator/beat': 'wet/dry (knob-mix)' },
   },
   'volume-knob': {
@@ -358,13 +358,13 @@ export const NODES = {
   sequencer: {
     kind: 'engine', label: 'sequencer', also: ['drum machine', 'drums'],
     ports: { 'midi-out': P({ ...NOTE }), 'value-in': P({ shape: { of: 'pattern' }, optional: true }) },
-    pages: ['drums/machine', 'drums/knobs', 'drums/samples', 'drums/camera', 'drums/remote'],
+    pages: ['drums/machine', 'drums/samples', 'drums/camera', 'drums/remote'],
   },
   drum: {
     kind: 'engine', label: '<drum>, SuperCollider',
     instance: 'one per voice, named by the voice key (kick, snare, hho, hhc, clap ...; s0 .. s63 on drums/samples), labelled "<voice label>, SuperCollider"',
     ports: { 'midi-in': P({ ...TAKES_NOTE }), 'audio-out': P(), 'value-in': P({ ...PARAM, optional: true }) },
-    pages: ['drums/machine', 'drums/knobs', 'drums/samples', 'drums/camera', 'drums/remote'],
+    pages: ['drums/machine', 'drums/samples', 'drums/camera', 'drums/remote'],
   },
   mix: {
     kind: 'engine', label: 'drums mixed',
@@ -412,15 +412,15 @@ export const NODES = {
       'code/collide', 'code/plaits', 'code/piano', 'granulator/grains', 'granulator/beat', 'remote/circuit',
       'remote/collide', 'remote/piano', 'remote/plaits', 'radio/blend', 'radio/tuner', 'radio/tempo', 'radio/live', 'radio/key',
       'shader/landscape', 'radio/scenery', 'room/words', 'typist/typewriter', 'typist/machines', 'typist/playback', 'typist/score',
-      'drums/machine', 'drums/knobs', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish', 'radio/world'],
+      'drums/machine', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish', 'radio/world'],
   },
   scope: {
     kind: 'screen', label: 'waveform', match: ['scope-<name>'],
-    instance: 'scope; scope-pi beside it on remote/collide (Pi waveform); scope-<drum> per voice on drums/knobs (scope)',
+    instance: 'scope; scope-pi beside it on remote/collide (Pi waveform)',
     ports: { 'audio-in': P(), 'audio-in-2': P({ optional: true }), 'midi-in': P({ ...TAKES_NOTE, optional: true }),
       'value-in': P({ optional: true }) },
     pages: ['synth/sound', 'code/faust', 'code/collide', 'code/plaits', 'remote/circuit', 'remote/collide',
-      'remote/piano', 'remote/plaits', 'drums/knobs', 'drums/remote', 'room/words'],
+      'remote/piano', 'remote/plaits', 'drums/remote', 'room/words'],
     // "here" pairs it with the Pi's waveform beside it.
     labels: { 'remote/collide': 'waveform here' },
   },
