@@ -1,5 +1,7 @@
 ## Open
 
+- **Plan: archive the camera ballet pages, port the SuperCollider page to the new layout, keys at the foot, the wave as ground** (2026-12-03). Asked *"Archidve dance ballet erc. ... Is keyboard a bottom panel. Is wave a bg (upper part if creem moving title bit below? Plan"*, *"I mean plan how to port supercollider"*. Plan written: plans/plan-instrument-page.md. Waiting on the owner: go, and whether /devices/dimi/ is archived too.
+
 - **Page words drive the cards, with an override** (2026-12-03). Asked *"ypdate yheheli text to match the page. we need to automate this somehow, they drift"*, then *"leave option to differ from page"*. One source per page (title, sub) read by the page, the front page card and the share cards; a card may still set its own words. DONE 2026-12-03: demo/shell/page-words.mjs holds title and sub for seaside, videoharp, yleheli; the pages spread them into their words, share-card.mjs builds those cards from them (fromPage, lines broken by the card), concept-list.mjs takes them for yleheli. Seaside and Videoharp front cards keep their own say as overrides. Üle Heli: page wins (asked), so the card and social read Soundscape at Üle Heli festival in Tallinn.
 
 - **Instagram cards: the address in yellow** (2026-12-03). Asked *"add yellow links to ig"*. share-card.mjs pageIgCard. DONE 2026-12-03: the address right under the line in yellow.
