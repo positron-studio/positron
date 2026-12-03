@@ -630,6 +630,8 @@ export function createDrumMachine(d, { voices, patternIn = false, onBar = null, 
     stepTime: (k) => handed.get(k),
     playing: () => playing, laps: () => laps, t0: () => t0, shown: () => shown,
     ctx: () => ctx, engine: () => eng,
+    /** The mix's analyser, once the engine is up, for a wave band. */
+    analyser: () => an,
     /** The mix's loudness right now, read off the analyser, 0 before the first play. */
     level: () => { if (!an) return 0; an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.sqrt(s / buf.length); },
     start, stop,
@@ -646,5 +648,6 @@ export function createDrumMachine(d, { voices, patternIn = false, onBar = null, 
     },
     pendingShape: () => pendingShape,
   };
-  return { surface, knobs: knobGrid?.el ?? null, scopes: views ? views.map((w) => w.el) : null, patchbay: pb.el, api };
+  // `grid` is the step grid alone, for a page on the views (page-views.mjs) that draws its own transport
+  return { surface, grid: panel.el, knobs: knobGrid?.el ?? null, scopes: views ? views.map((w) => w.el) : null, patchbay: pb.el, api };
 }

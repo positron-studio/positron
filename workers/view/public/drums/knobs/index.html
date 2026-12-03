@@ -4,7 +4,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Drum knobs">
-<meta property="og:description" content="The same drum machine with a knob and a waveform for each drum, heard from the next hit.">
+<meta property="og:description" content="The same drum machine with a knob for each drum, heard from the next hit.">
 <meta property="og:url" content="https://positron.studio/drums/knobs/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -20,29 +20,23 @@
 <meta name="theme-color" content="#0b0e14">
 <title>Drum knobs</title>
 <link rel="stylesheet" href="/shell/shell.css">
-<style>
-  /* Four scopes in one row, a quarter each; two by two on a phone, where a
-     quarter of 343 px is 80 px and a waveform there is a smudge. */
-  .cc-scopes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  @media (max-width: 560px) { .cc-scopes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-</style>
 <script type="module">
-  import { conceptNav } from '/shell/concept-nav.mjs';
-  import { mount, el } from '/shell/shell.mjs';
+  import { mount } from '/shell/shell.mjs';
   import { createDrumMachine } from '/drums/drum-machine.mjs';
+  import { mountDrumPage } from '/drums/drum-page.mjs';
   import { voices } from '/drums/voices.mjs';
 
-  // /drums/machine/ plus one knob per drum, each `web:knob-<name>:value-out` into its drum's
-  // `value-in`; the value rides in each hit's bundle (which number is `../voices.mjs` PARAMS).
-  // Knobs under the grid; four scopes on top, each fed by its own drum's `audio-out` alone.
+  // /drums/machine/ plus one knob per drum, each `web:knob-<name>:value-out` into its drum's `value-in`; the value
+  // rides in each hit's bundle (which number is `../voices.mjs` PARAMS). On the views (drum-page.mjs).
   // See lessons/page-drums.md#drums-18
-  const d = mount({ name: 'Drum knobs', what: '', readout: null, index: '/', indexLabel: 'positron' });
-  conceptNav('drums/knobs');
-  const m = createDrumMachine(d, { voices: voices({ knobs: true }), scopes: true });
-  const scopes = el('div', 'cc-scopes');
-  scopes.append(...m.scopes);
-  d.stack.add(scopes, m.surface, m.knobs, m.patchbay);
+  const d = mount({ name: 'Drum knobs', what: '', readout: null, showLog: false, chrome: false });
+  const m = createDrumMachine(d, { voices: voices({ knobs: true }) });
+  const p = mountDrumPage(m, { id: 'drums-knobs', words: {
+    title: 'Drum knobs',
+    sub: 'The same drum machine with a knob for each drum, heard from the next hit.',
+    desc: 'web:sequencer sends each lit pad as a note to its drum, and a knob node for each drum, web:knob-pitch, web:knob-snap, web:knob-length and web:knob-bright, sets that drum on its value-in. They play into web:speaker, and the mix is the wave across the top.',
+  } });
   window.__rhythm = m.api;
-  window.__demo.knobs = m.api.knobGrid;
+  Object.assign(window.__demo, { how: (open) => p.view().setHow(open), view: () => document.body.dataset.view });
   d.ready();
 </script>

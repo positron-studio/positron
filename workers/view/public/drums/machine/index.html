@@ -21,18 +21,22 @@
 <title>Drum machine</title>
 <link rel="stylesheet" href="/shell/shell.css">
 <script type="module">
-  import { conceptNav } from '/shell/concept-nav.mjs';
   import { mount } from '/shell/shell.mjs';
   import { createDrumMachine } from '/drums/drum-machine.mjs';
+  import { mountDrumPage } from '/drums/drum-page.mjs';
   import { VOICES } from '/drums/voices.mjs';
 
-  // A drum machine as a patchbay: a 16 by 4 grid, a sequencer sending MIDI notes, four
-  // SuperCollider voices. Everything but the frame is `../drum-machine.mjs`.
+  // A drum machine as a patchbay: a 16 by 4 grid, a sequencer sending MIDI notes, four SuperCollider voices, on the
+  // views (drum-page.mjs). Everything but the frame is `../drum-machine.mjs`.
   // See lessons/page-drums.md#drums-19
-  const d = mount({ name: 'Drum machine', what: '', readout: null, index: '/', indexLabel: 'positron' });
-  conceptNav('drums/machine');
+  const d = mount({ name: 'Drum machine', what: '', readout: null, showLog: false, chrome: false });
   const m = createDrumMachine(d, { voices: VOICES });
-  d.stack.add(m.surface, m.patchbay);
+  const p = mountDrumPage(m, { id: 'drums-machine', words: {
+    title: 'Drum machine',
+    sub: 'Four SuperCollider drums on 16 steps, each on a patchbay wire that silences it when taken away.',
+    desc: 'web:sequencer walks the 16 steps and sends each lit pad as a MIDI note to its drum, web:kick, web:snare, web:hho and web:hhc, SuperCollider in this tab. They play into web:speaker, and the mix is the wave across the top.',
+  } });
   window.__rhythm = m.api;
+  Object.assign(window.__demo, { how: (open) => p.view().setHow(open), view: () => document.body.dataset.view });
   d.ready();
 </script>
