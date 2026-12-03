@@ -1,5 +1,7 @@
 ## Open
 
+- **Landscape page cards: the description at the bottom, on top of the address** (2026-12-03). Asked *"move descs to bottom, on top of link (in landscape)"*. DONE 2026-12-03 in share-card.mjs heroCard: with a foot, the rows under the headline are anchored to it. Seaside and Videoharp move; Üle Heli already filled the card.
+
 - **Videoharp share cards: the screen tube back; landscape tube cropped on the right** (2026-12-03). Asked *"bring back bulb screen to social cards. landscape: bulb is cropped from right"*. DONE 2026-12-03: Instagram restored from f4bbf281; the link card tube redrawn whole (4:3, every edge bowed, 72 px from the right), the old capture had lost its right bulge.
 
 - **Recorder buttons: the timeline order and spacing** (2026-12-02, screenshot of RECORDING with record and play glued). Asked *"make tese same order and sepaation as buttons on timeline"*. DONE 2026-12-02: note-recorder.mjs draws play then record as bar buttons in a transport bar, 14 px apart, at the same x as /synth/timeline/ (305, 353 at 1280).
