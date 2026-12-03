@@ -1,5 +1,7 @@
 ## Open
 
+- **/code/collide/: the line on top; too high; show a wave** (2026-12-03). Asked *"What is line on top? Scope center? Feels too up? Can you simulate having a wave"*. DONE 2026-12-03: the band starts under the top bar (its middle about 184 px down on a 900 px slide, was 126), and the scope is scaled to its window's peak (at most 50x), so a held note at its quiet sustain fills the band.
+
 - **/code/collide/ keys squashed; room for more** (2026-12-03). Asked *"Keys are squased. We can affird more keys in this layout"*. DONE 2026-12-03: three octaves, C3 to C6, 37 keys; on a 1280 slide each white is 49 x 108 px and the row fills without scrolling.
 
 - **/code/collide/: feels empty; the knobs belong to the code** (2026-12-03). Asked *"It feels empty. Knos are tied to code"*. DONE 2026-12-03: on a code page the knobs sit on top of the code in one panel, in the program's own hues (a param may carry hue); on the slide the panel fills the right side from the band to the keys. Open: the band is a flat line until a key sounds.

@@ -127,11 +127,14 @@
     g.beginPath();
     if (on && scoped && an) {
       an.getFloatTimeDomainData(buf);
-      const WINDOW = 512, FULL = 0.5;
+      const WINDOW = 512;
       let i0 = 0;
       for (let i = 1; i < buf.length - WINDOW; i++) if (buf[i - 1] < 0 && buf[i] >= 0) { i0 = i; break; }
+      // scaled to the window's own peak (never past 50x), so a quiet sustain still shows its shape
+      let peak = 0.02;
+      for (let i = 0; i < WINDOW; i++) peak = Math.max(peak, Math.abs(buf[i0 + i]));
       for (let i = 0; i < WINDOW; i++) {
-        const v = Math.max(-1, Math.min(1, buf[i0 + i] / FULL));
+        const v = buf[i0 + i] / peak;
         const x = (i / (WINDOW - 1)) * w, y = h / 2 - v * h * 0.42;
         if (i) g.lineTo(x, y); else g.moveTo(x, y);
       }
