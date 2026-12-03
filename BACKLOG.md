@@ -1,5 +1,9 @@
 ## Open
 
+- **Research: Video Research Unit (software.is-lost.org)** (2026-12-03, phone screenshot). Asked *"Research"*. DONE 2026-12-03: research/video-research-unit-2026-12-03.md.
+
+- **A stable M1 rig for our use cases (Live, VCV); the rig was a crashfest; a Tauri app like ../visualia?** (2026-12-03). Asked *"In bg. Also figure outbstable m1 rig suppoting our use cases (live, vcv). Our rig was crashfest, what to do? Do we need tauri app like ../visualia?"*. Background plan, plans/plan-m1-rig.md.
+
 - **Drums 16 high; play to the top on the desk; no patchbay heading; How it works greyer** (2026-12-03). Asked *"extend grid to 16 h"*, *"move play to top on desktop"*, *"no need fro patchbay header"*, *"grayer text. can not distinguish node names"*. DONE 2026-12-03.
 
 - **Drums full screen: pointless scrolling at 16 rows** (2026-12-03, screenshot). Asked *"pointless scrolling"*. DONE 2026-12-03 with *"wtf with drumpad padding"*, *"shoudl be square"*, *"clean up drum grid component!"*: step-grid gains fit: 'both' (the pad from the strip's width and height, whichever is tighter) and ruler: false; .pos-pg never stretches to its strip (that was 22 px under the rows); .pos-pg-centred centres it; the phone's 48 px button floor no longer reaches pads; the drum box is square on the desk and phone. Measured even: desk 24 px all round, phone 28, slide 21 by 37, no scroll. The page-side fitting script is gone.
