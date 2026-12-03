@@ -10,7 +10,7 @@
 <script type="module">
   // The roundtable, after the dance page: the tube and the magnet, in words.
   import { mount } from '/shell/shell.mjs';
-  import { createPresentLayout, ROUNDTABLE } from '/shell/present-layout.mjs';
+  import { createPresentLayout } from '/shell/present-layout.mjs';
 
   const d = mount({ name: 'A finger is a magnet', what: '', readout: null, showLog: false, chrome: false });
 
@@ -18,7 +18,7 @@
     title: 'A finger is a magnet',
     sub: "The camera plays on a 4:3 tube. A finger bends the picture, as a magnet bent Nam June Paik's Magnet TV in 1965, and pulls its string sharp.",
     desc: "Gathered fingers pull harder. Two hands held gathered charge the tube with burn-in, flicker and a phosphor smear, and charge the sound with distortion, a swooping resonant filter and a warbling delay. Low on a string the note drones with lower octaves under it. High on a string it is thin and a flageolet rings.",
-    main: null, pages: ROUNDTABLE,
+    main: null,
   });
 
   window.__demo.how = lay.setHow;

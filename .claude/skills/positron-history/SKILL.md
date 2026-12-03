@@ -366,7 +366,8 @@ the owner's words in the `DEMO_CARDS` comments in `demo/shell/concept-list.mjs`.
   `clock-midi`, `clock-drift`, `draw-xy`, `clock-shared`, `clock-scheduling`,
   `clock-message-lag`, `clock-audio-cushion`, `plaits-patches`,
   `clock-play-together`, `clock-replay`, `clock-follow`, `pappus`,
-  `tutorial-slide` (`ls demo/archive/`).
+  `tutorial-slide`, `dance` (was /remote/dance/) and `ballet` (was /devices/ballet/), 2026-12-03, /videoharp/
+  being the camera harp now (`ls demo/archive/`).
 - **Concept pages kept only as a note** (`archive/concepts/*.md`, read on
   `/archive/note.html?f=...`): clock-040, effects, misc-000, misc-010,
   remote-000 (Yoshimi), sampler-015.

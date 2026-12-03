@@ -1,6 +1,6 @@
 // CV to VCV Rack on the studio Mac (rig/m1/cv-rack.mjs, room m1-1): volts sampled at 1 kHz on this page's clock,
 // ten samples to one `cv` message of rows [t, ch1..ch4], null for a channel nobody linked, sent only while active.
-// Used by /remote/vcv/ and /devices/ballet/. why: plans/plan-cv-demo.md
+// Used by /remote/vcv/ and /archive/ballet/. why: plans/plan-cv-demo.md
 
 export const CV_CHANNELS = 4;
 /** Samples per message: 1 kHz in batches of ten is about 100 messages a second while active. */
