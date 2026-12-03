@@ -1,5 +1,7 @@
 ## Open
 
+- **Larger knobs on the full screen panels; one column until the height is full** (2026-12-03). Asked *"larger knobs? on faust / collidr too?"*, *"go 1 col until h is full"*. DONE 2026-12-03: 1.6 x the kit knob (74 px), the block measures its panel and adds a column only when the rows run out: Collide 1, drums 1, Faust 4 x 2.
+
 - **Drums full screen: words / knobs / pads to the bottom, square** (2026-12-03). Asked *"same cols. title+desc / knobs / pads (to the bottom, leep padding and be it square by default)"*, then *"kHz"*. DONE 2026-12-03: page data knobsBeside puts the knob block between the words and main on the slide, main to the bottom margin and scrolling; showParam reads Hz from 1000 up as kHz and drops the forced two decimals.
 
 - **Full screen code pages: columns of words, knobs, code** (2026-12-03). Asked *"should we have cols: title+text / knobs groupd / code ?"*, *"on fullscreen layout"*. DONE 2026-12-03: the slide's code panel is a row, the knobs a block three high at most (eight make 3 x 3), the code the full height.
