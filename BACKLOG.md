@@ -1,5 +1,7 @@
 ## Open
 
+- **Drums full screen: x padding on a wide screen** (2026-12-03, screenshot). Asked *"x padding?!?!"*. DONE 2026-12-03: the slide's pads box is square (the column's height as its width, shrinking with the row, its height from its width); measured even room at 1100, 1280 and 1600 px wide.
+
 - **Plaits on the new layout** (2026-12-03). Asked *"Ports plaits to new layout?"*. DONE 2026-12-03: /code/plaits/ on the views: the voice's scope as the wave band, ten knobs as params (the CV amounts bipolar), the patch as an enum the views draw as the kit picker since it has more than four options, three octaves of keys, MIDI through keys-midi, a start latch. On the slide the knobs take the right box in as many columns as the height needs.
 
 - **Research: Video Research Unit (software.is-lost.org)** (2026-12-03, phone screenshot). Asked *"Research"*. DONE 2026-12-03: research/video-research-unit-2026-12-03.md.
