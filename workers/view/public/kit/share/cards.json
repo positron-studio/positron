@@ -53,18 +53,18 @@
     {
       "page": "/videoharp/",
       "card": {
-        "path": "/og/videoharp-59eab296.png",
+        "path": "/og/videoharp-403c0a29.png",
         "width": 1200,
         "height": 630,
         "scrim": 0.4,
-        "contrast": 8.59
+        "contrast": 10.63
       },
       "ig": {
-        "path": "/og/videoharp-ig-1f1d1f0f.png",
+        "path": "/og/videoharp-ig-350e4e7e.png",
         "width": 1080,
         "height": 1350,
         "scrim": 0.4,
-        "contrast": 11.03
+        "contrast": 5.34
       }
     },
     {
