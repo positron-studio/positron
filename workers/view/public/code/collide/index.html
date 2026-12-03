@@ -108,7 +108,8 @@
   // ── the keyboard: its notes leave on `keys:midi-out` and nowhere else ────
   const host = el('div');
   const kb = createKeyboard(host, {
-    ...keyRange(21), base: 48,
+    // three octaves, C3 to C6: the slide's bottom row is wide enough for them at a key's own shape
+    ...keyRange(36), base: 48,
     onDown: (note, how) => {
       if (how === 'midi') return;
       bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: note, d2: 100 });
@@ -205,7 +206,7 @@
     },
     params: NAMES.map((n) => ({ id: n, label: n, type: 'abs', min: SPEC[n].spec.min, max: SPEC[n].spec.max, def: SPEC[n].value, hue: book.hueOf(n) })),
     layers: [{ role: 'ground', name: 'wave', slide: 'band' }],
-    keys: { from: 48, count: 21 },
+    keys: { from: 48, count: 37 },
     code: { language: 'sclang' },
   });
   const vstate = { params: Object.fromEntries(NAMES.map((n) => [n, SPEC[n].value])), sources: {}, actions: {} };
