@@ -932,7 +932,8 @@ video[hidden] { display: none; }
    proportion at a desktop key height of 92.5 px, so a wide panel does not draw
    flat slabs. */
 /* why: lessons/css-shell.md#keys-3 */
-.keys { display: grid; grid-auto-flow: column;
+/* isolation: the sharps' z-index 2 stays inside the keyboard and never lifts them over a panel drawn on top of it */
+.keys { isolation: isolate; display: grid; grid-auto-flow: column;
         grid-template-columns: repeat(var(--k-cols, 8), minmax(var(--k-min, 49px), var(--k-max, 62px)));
         grid-auto-columns: 0; column-gap: var(--k-gap, 3px); align-items: stretch;
         margin: 0 0 10px; touch-action: pan-x;
@@ -4262,3 +4263,7 @@ button.pos-linkbtn:active { background: none; }
 .pos-lc-key > span { display: inline-flex; align-items: center; gap: 6px; }
 .pos-lc-sw { display: inline-block; width: 14px; height: 0; border-top: 2px solid currentColor; }
 .pos-lc-sw.pos-lc-faint { border-top-style: dashed; }
+
+/* How it works on every layout: the prose a step grey, the node names it walks (web:keys) white and in monospace */
+:root { --how-ink: color-mix(in oklab, var(--fg) 58%, var(--dim)); }
+.pos-node-name { font-family: var(--mono); font-size: .9em; color: var(--fg); white-space: nowrap; }

@@ -7,6 +7,20 @@ import { el } from './shell.mjs';
 import { createButtonGroup } from './button-group.mjs';
 import { createPresentKeys } from './present-keys.mjs';
 
+/** How it works as a paragraph: every node name in it (`web:keys`, `orca:hydrophone`, `v2in:icecast`) in white monospace. */
+const NODE_NAME = /\b([a-z][a-z0-9]*:[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?::[a-z][a-z0-9-]*)?)\b/g;
+export function descPara(cls, text) {
+  const p = el('p', cls);
+  let at = 0;
+  for (const m of String(text).matchAll(NODE_NAME)) {
+    if (m.index > at) p.append(text.slice(at, m.index));
+    p.append(el('span', 'pos-node-name', m[1]));
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) p.append(text.slice(at));
+  return p;
+}
+
 // One volume for every slide: keys 1, 2 and 3 (3 is full), remembered across slides. Whatever a page connects to its
 // speakers goes through one gain per AudioContext, so every engine on every slide obeys it without being told.
 const VOLUMES = { 1: 0.06, 2: 0.25, 3: 1 };
@@ -94,7 +108,8 @@ const CSS = `
      so a wide patch scrolls from screen edge to screen edge while everything sits where it did */
   .prl-vol { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); z-index: 200; padding: 8px 16px; border-radius: 4px; background: rgb(0 0 0 / .75); color: var(--fg); font: 600 14px var(--mono); letter-spacing: .12em; text-transform: uppercase; opacity: 0; transition: opacity .4s; pointer-events: none; }
   .prl-vol.on { opacity: 1; transition: opacity .1s; }
-  .prl-how { position: absolute; left: calc(-1 * var(--pr-m)); right: calc(-1 * var(--pr-m)); bottom: 0; padding-inline: var(--pr-m);; background: #000; }
+  /* z-index: How it works covers whatever the foot row holds (a page's keys or pads), on every slide */
+  .prl-how { position: absolute; z-index: 20; left: calc(-1 * var(--pr-m)); right: calc(-1 * var(--pr-m)); bottom: 0; padding-inline: var(--pr-m); background: #000; }
   /* bay-view sets overflow-x inline, so only !important lets a wide patch scroll */
   .prl-how .lv { overflow-x: auto !important; }
   /* the patch's cards half again larger for a room to read; a patch wider than the room scrolls sideways */
@@ -123,7 +138,7 @@ const CSS = `
   /* the heading and the words start where the patch's boxes start (--prl-inset, measured), one margin above the patch */
   .prl-how .prl-how-h, .prl-how .prl-desc { margin-left: var(--prl-inset, 0px); }
   .prl-how .prl-how-h { margin-top: 0; margin-bottom: 12px; font: 600 clamp(22px, 2.4vw, 32px)/1.2 var(--mono); letter-spacing: 0; color: var(--fg); }
-  .prl-how .prl-desc { margin-top: 0; margin-bottom: var(--pr-m); max-width: 32em; font: 400 clamp(18px, 1.9vw, 24px)/1.45 var(--sans); color: var(--fg); text-wrap: pretty; }
+  .prl-how .prl-desc { margin-top: 0; margin-bottom: var(--pr-m); max-width: 32em; font: 400 clamp(18px, 1.9vw, 24px)/1.45 var(--sans); color: var(--how-ink); text-wrap: pretty; }
   @media (prefers-reduced-motion: reduce) { .prl-main, .prl-line, .prl-how, body.prl-open .prl-line, body.prl-open .prl-how { transition: none; } }
   /* a phone: one column that scrolls, the picture full width under the title */
   @media (max-width: 760px) {
@@ -226,7 +241,7 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   mainBox.style.setProperty('--prl-extra', extra);
   if (main) mainBox.append(main);
   const howBox = el('div', 'prl-how');
-  howBox.append(el('h2', 'prl-how-h', 'How it works'), ...(desc ? [el('p', 'prl-desc', desc)] : []), ...(patch ? [patch] : []));
+  howBox.append(el('h2', 'prl-how-h', 'How it works'), ...(desc ? [descPara('prl-desc', desc)] : []), ...(patch ? [patch] : []));
   const foot = el('div', 'prl-foot');
   if (line) { line.classList.add('prl-line'); foot.append(line); }
   foot.append(howBox);
