@@ -1,5 +1,7 @@
 ## Open
 
+- **/code/collide/: feels empty; the knobs belong to the code** (2026-12-03). Asked *"It feels empty. Knos are tied to code"*. DONE 2026-12-03: on a code page the knobs sit on top of the code in one panel, in the program's own hues (a param may carry hue); on the slide the panel fills the right side from the band to the keys. Open: the band is a flat line until a key sounds.
+
 - **Archive /remote/dance/ and /devices/ballet/; no decks, single pages** (2026-12-03). Asked *"Go"* on plan-instrument-page.md, then *"No deck needed"*, *"Rm prev deck too. Single pages now"*, *"I mean music estion one"*. DONE 2026-12-03: both pages under /archive/dance/ and /archive/ballet/ with cards on /archive/, Videoharp no longer names dance; ROUNDTABLE and PAGES gone from present-layout.mjs, pages default to no walk.
 
 - **Plan: archive the camera ballet pages, port the SuperCollider page to the new layout, keys at the foot, the wave as ground** (2026-12-03). Asked *"Archidve dance ballet erc. ... Is keyboard a bottom panel. Is wave a bg (upper part if creem moving title bit below? Plan"*, *"I mean plan how to port supercollider"*. Plan written: plans/plan-instrument-page.md. Go given. Steps 1 and 2 DONE 2026-12-03: dance and ballet archived; page data gains keys, code and a band ground, /code/collide/ is on the views (band 28 % on the slide, keys 12 % tall at the foot). Next: /code/faust/, /code/plaits/, /synth/sound/, /code/wish/. /devices/dimi/ kept unless asked.
