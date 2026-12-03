@@ -110,7 +110,8 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
   gap: 18px 16px; overflow-x: visible; overflow-y: auto; max-height: 100%; }
 .prl-main > .pv-codepanel.pv-side > :last-child { flex: 1 1 0; min-width: 0; min-height: 0; }
 /* a picture beside the knobs (knobsBeside) runs to the bottom margin and scrolls down inside itself */
-.prl-main > .pv-codepanel.pv-side > .pv-beside { height: 100%; overflow-y: auto; }
+/* square, the column's height: a square grid then has the same room on every side, and spare width stays outside */
+.prl-main > .pv-codepanel.pv-side > .pv-beside { flex: 0 1 auto; width: 100cqh; height: auto; aspect-ratio: 1 / 1; align-self: flex-start; min-width: 0; overflow-y: auto; }
 /* with nothing in the foot row, the picture beside the knobs reaches the page's bottom margin */
 .prl.pv-tall .prl-foot { margin-top: 0; }
 .prl-main > .pv-codepanel .pos-knob { --knob-w: calc(var(--ctl-w) * 1.6); --knob-num-h: 20px; }
