@@ -296,6 +296,8 @@
       let st = await board.ask({ type: 'live.get' }, 'live.state', 6000);
       if (!st) { say('The studio Mac is not answering in m1-1, so the keys go nowhere', 'warn'); return; }
       if (!st.ok && /not open/.test(st.why || '')) {
+        // Live's crash files on the Mac stop its next start at a recovery dialog, which nothing here can answer
+        if (st.app?.willAsk) { say('Ableton Live did not quit cleanly last time, so it would start at its recovery dialog and wait for a click on the Mac', 'warn'); return; }
         if (!studioKey()) { say('Ableton Live is not open on the Mac, and opening it needs the studio key (?key= once)', 'warn'); return; }
         say('Opening Ableton Live on the Mac, about half a minute');
         await board.ask({ type: 'app.open', app: 'live', ...(await sign('app.open', 'live')) }, 'app.open', 6000);

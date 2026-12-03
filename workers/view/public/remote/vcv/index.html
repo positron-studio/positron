@@ -323,7 +323,10 @@
       let st = await board.ask({ type: 'cv.get' }, 'cv.state', 6000);
       if (!st) { say('The studio Mac does not answer cv.get in m1-1: it is away, or its agent has no CV handler yet', 'warn'); return; }
       if (!st.ok) { say('The studio Mac could not open its OSC port for Rack', 'bad'); return; }
+      // the agent reads Rack's own files: open but not drawing is a dialog waiting for a click, which nothing here can answer
+      if (st.rack && st.rackState?.state === 'stale') { say(`VCV Rack is open on the Mac but has not saved for ${st.rackState.autosaveAgeS} s: it is waiting for a click there, so nothing would play`, 'warn'); return; }
       if (!st.rack) {
+        if (st.rackState?.cleanExit === false) { say('VCV Rack did not quit cleanly last time, so it would start at its crash dialog and wait for a click on the Mac', 'warn'); return; }
         if (!studioKey()) { say('VCV Rack is not open on the Mac, and opening it needs the studio key (?key= once)', 'warn'); return; }
         say('Opening VCV Rack on the Mac with the CV patch');
         await board.ask({ type: 'app.open', app: 'rack', ...(await signStudio('app.open', 'rack')) }, 'app.open', 6000);
