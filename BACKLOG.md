@@ -1,5 +1,7 @@
 ## Open
 
+- **Shared wave band and live params, then /code/faust/** (2026-12-03). Asked *"1 and faust"* (plan-instrument-page.md section 5). DONE 2026-12-03: demo/shell/wave-band.mjs (peak scaled, a dim line while silent), collide on it; Faust on the views with its knobs as params rebuilt from the compiled program (the views redraw only when the names change, so a held key keeps its press), three octaves, knobs in the program's hues; a code panel's knob row scrolls sideways inside it.
+
 - **/code/collide/: the line on top; too high; show a wave** (2026-12-03). Asked *"What is line on top? Scope center? Feels too up? Can you simulate having a wave"*. DONE 2026-12-03: the band starts under the top bar (its middle about 184 px down on a 900 px slide, was 126), and the scope is scaled to its window's peak (at most 50x), so a held note at its quiet sustain fills the band.
 
 - **/code/collide/ keys squashed; room for more** (2026-12-03). Asked *"Keys are squased. We can affird more keys in this layout"*. DONE 2026-12-03: three octaves, C3 to C6, 37 keys; on a 1280 slide each white is 49 x 108 px and the row fills without scrolling.

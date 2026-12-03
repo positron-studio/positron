@@ -17,6 +17,7 @@
   import { checkPage } from '/shell/page-data.mjs';
   import { renderView } from '/shell/page-views.mjs';
   import { createViewChooser } from '/shell/view.mjs';
+  import { createWaveBand } from '/shell/wave-band.mjs';
   import { createCodeBox } from '/shell/code-box.mjs';
   import { createHueBook } from '/shell/code-lang.mjs';
   import { createCompileIdle } from '/shell/compile-idle.mjs';
@@ -113,37 +114,9 @@
   const SPEC = Object.fromEntries(voice.compiled.knobs.map((k) => [k.name, k]));
   const sendKnob = (name, v) => bay.send(ID(`knob-${name}`, 'value-out'), { of: 'param', name, v });
 
-  // ── the scope: the wave across the top of the page, drawn to whatever box the view gives it ──
-  const waveCv = el('canvas', 'cl-wave');
-  const ink = () => getComputedStyle(document.documentElement).getPropertyValue('--hi').trim() || '#ffd400';
-  function frame() {
-    const r = waveCv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
-    if (waveCv.width !== w || waveCv.height !== h) { waveCv.width = w; waveCv.height = h; }
-    const g = waveCv.getContext('2d');
-    g.clearRect(0, 0, w, h);
-    const scoped = bay.links().some((l) => l.from === ID('collide', 'audio-out') && l.to === ID('scope', 'audio-in'));
-    g.lineWidth = 2 * dpr; g.lineJoin = 'round';
-    g.beginPath();
-    if (on && scoped && an) {
-      an.getFloatTimeDomainData(buf);
-      const WINDOW = 512;
-      let i0 = 0;
-      for (let i = 1; i < buf.length - WINDOW; i++) if (buf[i - 1] < 0 && buf[i] >= 0) { i0 = i; break; }
-      // scaled to the window's own peak (never past 50x), so a quiet sustain still shows its shape
-      let peak = 0.02;
-      for (let i = 0; i < WINDOW; i++) peak = Math.max(peak, Math.abs(buf[i0 + i]));
-      for (let i = 0; i < WINDOW; i++) {
-        const v = buf[i0 + i] / peak;
-        const x = (i / (WINDOW - 1)) * w, y = h / 2 - v * h * 0.42;
-        if (i) g.lineTo(x, y); else g.moveTo(x, y);
-      }
-      g.strokeStyle = ink();
-    } else { g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.strokeStyle = 'rgba(255,255,255,.18)'; }
-    g.stroke();
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
+  // ── the scope: the wave band across the top, live while the bay links collide to the scope ──
+  const band = createWaveBand({ source: () => (on && an && bay.links().some((l) => l.from === ID('collide', 'audio-out') && l.to === ID('scope', 'audio-in')) ? an : null) });
+  const waveCv = band.el;
 
   // ── the page ─────────────────────────────────────────────────────────────
   const pb = createPatchbay({ nodes: () => bay.nodes(), ports: () => bay.ports(), links: () => bay.links() }, {

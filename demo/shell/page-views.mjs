@@ -87,7 +87,11 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-mobile .pv-keys { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px var(--pv-m) max(8px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
 .pv-mobile.pv-has-keys { padding-bottom: calc(var(--pv-m) + 150px); }
 /* a code page's knobs are the program's own controls: they sit on top of the code, in one panel */
-.pv-codepanel { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.pv-codepanel { display: flex; flex-direction: column; gap: 16px; min-height: 0; min-width: 0; }
+/* a program with many controls: the knob row scrolls sideways inside the panel, never past it */
+.pv-codepanel > .pv-knobs { flex: none; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.pv-codepanel > .pv-knobs > * { flex: none; }
+.prl-main.prl-main { min-width: 0; }
 .prl-main.prl-main > .pv-codepanel { width: 100%; height: 100%; }
 .prl-main > .pv-codepanel > .pos-code { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .prl-main > .pv-codepanel .pos-code-scroll { flex: 1 1 auto; min-height: 0; max-height: none; }
