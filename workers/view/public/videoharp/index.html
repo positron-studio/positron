@@ -6,11 +6,11 @@
 <meta property="og:title" content="Videoharp">
 <meta property="og:description" content="Your fingertips pluck strings across your camera picture, after Kurenniemi&apos;s 1971 video ballet.">
 <meta property="og:url" content="https://positron.studio/videoharp/">
-<meta property="og:image" content="https://positron.studio/og/videoharp-e8419ae3.png">
+<meta property="og:image" content="https://positron.studio/og/videoharp-cad874e6.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/png">
-<meta property="og:image:alt" content="positron.studio: Videoharp. Bringing back Erkki Kurenniemi&apos;s legendary synth DIMI-O positron.studio/videoharp">
+<meta property="og:image:alt" content="positron.studio: Videoharp. Bringing back Erkki Kurenniemi&apos;s legendary synth DIMI-O">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
 <link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
@@ -44,6 +44,7 @@
   import { conceptNav } from '/shell/concept-nav.mjs';
   import { icon } from '/shell/icons.mjs';
   import { mount, el } from '/shell/shell.mjs';
+  import { PAGE_WORDS } from '/shell/page-words.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
   import { createIconButton, setIcon } from '/shell/icon-button.mjs';
@@ -964,8 +965,7 @@
   const PAGE = checkPage({
     id: 'videoharp',
     words: {
-      title: 'Videoharp',
-      sub: 'Bringing back Erkki Kurenniemi\'s legendary synth DIMI-O.',
+      ...PAGE_WORDS.videoharp,
       desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string as CV (pitch and gate per voice, height, gathering, 1 kHz) sent to the Cloudflare relay and back, where 1981, rebuilt in this browser, plays it, standing in for the hardware that will take the same stream.',
     },
     actions: [

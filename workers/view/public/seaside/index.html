@@ -6,11 +6,11 @@
 <meta property="og:title" content="Seaside">
 <meta property="og:description" content="Realtime underwater microphones and a shortwave radio between Seattle and Vancouver. Granulate them.">
 <meta property="og:url" content="https://positron.studio/seaside/">
-<meta property="og:image" content="https://positron.studio/og/seaside-b1c85ceb.png">
+<meta property="og:image" content="https://positron.studio/og/seaside-42f79c70.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/png">
-<meta property="og:image:alt" content="positron.studio: Seaside. Realtime underwater microphones and a shortwave radio on the coast between Seattle and Vancouver positron.studio/seaside">
+<meta property="og:image:alt" content="positron.studio: Seaside. Realtime underwater microphones and a shortwave radio on the coast between Seattle and Vancouver">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
 <link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
@@ -83,6 +83,7 @@
   import { icon } from '/shell/icons.mjs';
   import { kiwiVoice } from './kiwi.mjs';
   import { mount } from '/shell/shell.mjs';
+  import { PAGE_WORDS } from '/shell/page-words.mjs';
   import { checkPage } from '/shell/page-data.mjs';
   import { createViewChooser } from '/shell/view.mjs';
   import { renderView } from '/shell/page-views.mjs';
@@ -796,8 +797,7 @@
   const PAGE = checkPage({
     id: 'seaside',
     words: {
-      title: 'Seaside',
-      sub: 'Realtime underwater microphones and a shortwave radio on the coast between Seattle and Vancouver.',
+      ...PAGE_WORDS.seaside,
       hint: 'Click stations on the map to add them together, shift+click to hear one alone.',
       desc: 'orca:hydrophone comes in as HLS over HTTPS into web:ring, the last 8 s. web:controls start it, and the granulator knob turns web:granulator from a sparse drone to a slow heavy groove, chords on the beat; web:filter follows its phrases, opening on each chord and dipping in the rest before the next. Orcasound, CC BY-NC-SA 4.0, 30 s or more behind live. The lighthouses blink in their charted rhythms, from OpenStreetMap, over Natural Earth land.',
     },

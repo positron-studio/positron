@@ -3,14 +3,14 @@
 <meta charset="utf-8">
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Üle Heli soundscape">
-<meta property="og:description" content="Live festival radio from Tallinn, processed and drawn as a landscape that moves with the sound.">
+<meta property="og:title" content="Soundscape at Üle Heli festival in Tallinn">
+<meta property="og:description" content="Processing and visualizing live festival radio.">
 <meta property="og:url" content="https://positron.studio/yleheli/">
-<meta property="og:image" content="https://positron.studio/og/yleheli-309b6c05.png">
+<meta property="og:image" content="https://positron.studio/og/yleheli-aa90928b.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/png">
-<meta property="og:image:alt" content="positron.studio: Üle Heli soundscape. Live festival radio from Tallinn, processed and drawn as a landscape that moves with the sound positron.studio/yleheli">
+<meta property="og:image:alt" content="positron.studio: Soundscape at Üle Heli festival in Tallinn. Processing and visualizing live festival radio">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
 <link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
@@ -37,6 +37,7 @@
   // analysed as /radio/edgecast/ does. Nothing is fetched or opened until Play. plans/plan-radio1965-landscape.md
   // why: lessons/page-radio1965.md#header
   import { mount, el } from '/shell/shell.mjs';
+  import { PAGE_WORDS } from '/shell/page-words.mjs';
   import { SELFCHECK } from '/shell/selfcheck.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
@@ -310,7 +311,7 @@
     if (e.key === 'Escape' && kyiv.raid().on) { raidOff = true; kyiv.set(null); }
     if (e.key === 'r' || e.key === 'R') { raidOff = false; kyiv.set(kyiv.raid().on ? null : { on: true, since: new Date(Date.now() - 36e5).toISOString() }); }
   });
-  const ABOUT = 'Processing and visualizing live festival radio.';
+  const ABOUT = PAGE_WORDS.yleheli.sub;
   // the line under the title: at rest what this is; while playing, the channel's title in bold and who made it
   function drawLine() {
     const line = document.querySelector('.pv-sub, .prl-head > p');
@@ -339,7 +340,7 @@
   const PAGE = checkPage({
     id: 'yleheli',
     words: {
-      title: 'Soundscape at Üle Heli festival in Tallinn', sub: ABOUT,
+      ...PAGE_WORDS.yleheli,
       desc: 'v2in:liquidsoap mixes the radio1965 recordings from v2in:waves with the live v2in:show, falls silent during an air raid in Kyiv (v2in:gate), and v2in:icecast streams it. web:audio plays the stream here, and web:picture turns its loudness, bass and changes into the landscape\'s hills, swell and waves; the number of listeners sets how many lines it has.',
     },
     actions: [{ id: 'play', label: ['play', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],

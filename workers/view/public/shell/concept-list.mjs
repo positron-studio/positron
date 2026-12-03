@@ -2,6 +2,8 @@
 // pagers read it. `id` is `<group>/<slug>`, folder and URL; the slug is one plain lowercase word,
 // unique in its group, never the group's name. `group` sets the card heading when it is not the folder.
 // why: lessons/kit-concept-list.md#header
+import { PAGE_WORDS } from './page-words.mjs';
+
 export const CONCEPTS = [
   // Patch from words is off the index; the page stays at /room/words/.
   // why: lessons/kit-concept-list.md#words
@@ -133,7 +135,8 @@ export const DEMO_CARDS = {
   // why: lessons/kit-concept-list.md#archived-rows
   seaside: { group: 'latest', plain: true, title: 'Seaside', say: 'Realtime underwater microphones and a shortwave radio between Seattle and Vancouver. Granulate them.' },
   videoharp: { group: 'latest', plain: true, title: 'Videoharp', say: 'Your fingertips pluck strings across your camera picture, after Kurenniemi\'s 1971 video ballet.' },
-  yleheli: { group: 'latest', plain: true, title: 'Üle Heli soundscape', say: 'Live festival radio from Tallinn, processed and drawn as a landscape that moves with the sound.' },
+  // its words are the page's (page-words.mjs); a card may still set title and say of its own, as seaside and videoharp do
+  yleheli: { group: 'latest', plain: true, title: PAGE_WORDS.yleheli.title, say: PAGE_WORDS.yleheli.sub },
   'lonely-software': { group: 'about', plain: true, title: 'Lonely Software', say: 'When everyone can create anything, what makes someone else care?' },
   held: { group: 'performances', say: 'Held in Human, a 2024 mixed reality piece, played back from its own score across its eight scenes.' },
   // why: lessons/kit-concept-list.md#archived-cases
