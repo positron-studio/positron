@@ -23,15 +23,17 @@
 <style>
 </style>
 <script type="module">
-  import { conceptNav, CODE_ROWS } from '/shell/concept-nav.mjs';
+  import { CODE_ROWS } from '/shell/concept-nav.mjs';
   import { mount, el } from '/shell/shell.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { addNodes } from '/shell/nodes.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
-  import { createKnob } from '/shell/knob.mjs';
-  import { createKnobGrid } from '/shell/knob-grid.mjs';
   import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
-  import { createWaveShape } from '/shell/synth-view.mjs';
+  import { createWaveBand } from '/shell/wave-band.mjs';
+  import { checkPage } from '/shell/page-data.mjs';
+  import { renderView } from '/shell/page-views.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
+  import { createHueBook } from '/shell/code-lang.mjs';
   import { faustCompile, faustNode } from '/shell/faust.mjs';
   import { createCodeBox } from '/shell/code-box.mjs';
 
@@ -39,8 +41,7 @@
   // each declared parameter is a knob node cabled into `value-in`. Compiled in the tab on the
   // first key (libfaust fetched then); a visit opens nothing and reads the knobs off the text.
   // See lessons/page-code.md#code-10
-  const d = mount({ name: 'Faust synth', what: '', readout: null, index: '/', indexLabel: 'positron' });
-  conceptNav('code/faust');
+  const d = mount({ name: 'Faust synth', what: '', readout: null, showLog: false, chrome: false });
 
   const CODE = `import("stdfaust.lib");
 
@@ -146,7 +147,6 @@ process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3
       buf = new Float32Array(an.fftSize);
       // The router's own junction, so a re-route never touches the node's insides.
       out = ctx.createGain();
-      requestAnimationFrame(frame);
     }
     ctx.resume();
     if (!node) {
@@ -209,18 +209,12 @@ process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3
   // into a fresh bay from the list; surviving names keep their values, the picture its wires.
   // See lessons/page-code.md#code-11
   let bay = createBay();
-  let knobs = new Map(), grid = null, names = [];
-  const wave = createWaveShape({ reason: null, colour: '--hi', height: 120, name: '' });
+  let names = [], list0 = [];
+  // the wave band across the top, live while the bay links the node to the scope
+  const band = createWaveBand({ source: () => (on && node && bay.links().some((l) => l.to === ID('scope', 'audio-in')) ? an : null) });
 
-  function makeKnob(p) {
-    const v = values.has(p.name) ? Math.min(p.max, Math.max(p.min, values.get(p.name))) : p.value;
-    values.set(p.name, v);
-    const step = p.step > 0 && p.step <= p.max - p.min ? p.step : undefined;
-    return createKnob({
-      label: p.name, min: p.min, max: p.max, step, value: v, hand: true,
-      onInput: (r) => { values.set(p.name, r); bay.send(ID(`knob-${safeName(p.name)}`, 'value-out'), { of: 'param', name: p.name, v: r }); },
-    });
-  }
+  /** A knob's turn: kept for a rebuild, and sent on its knob node's value-out. */
+  function turn(name, r) { values.set(name, r); bay.send(ID(`knob-${safeName(name)}`, 'value-out'), { of: 'param', name, v: r }); }
 
   function rebuild(list) {
     const old = bay;
@@ -255,16 +249,12 @@ process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3
     for (const n of names) keep(lay(ID(`knob-${safeName(n)}`, 'value-out'), FAU_IN), oldLink(n));
     bay = next;
 
-    // The knobs, rebuilt with the bay. An old knob's hand is stopped before it
-    // is thrown away, and a surviving name's hand starts again on the new one.
-    const running = new Set();
-    for (const [n, k] of knobs) { if (k.hand?.running) { running.add(n); k.hand.stop("page"); } }
-    knobs = new Map(list.map((p) => [p.name, makeKnob(p)]));
-    for (const n of running) knobs.get(n)?.hand?.start?.(0, 'page');
-    const g = createKnobGrid(knobs, { row: true });
-    if (grid) grid.el.replaceWith(g.el);
-    grid = g;
-    if (window.__demo) window.__demo.knobs = grid;
+    // The knobs are page params: a surviving name keeps its value; the views redraw only when the names change,
+    // since a redraw moves the keys and would take a held key's press with it.
+    for (const p of list) values.set(p.name, values.has(p.name) ? Math.min(p.max, Math.max(p.min, values.get(p.name))) : p.value);
+    const same = list0.length === list.length && list.every((p, i) => p.name === list0[i].name);
+    list0 = list;
+    if (PAGE && !same) { PAGE.params = paramsOf(list); show(chooser.view()); }
     route();
     pb?.refresh();
   }
@@ -285,7 +275,8 @@ process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3
   // ── the keyboard: its notes leave on `keys:midi-out` and nowhere else ────
   const host = el('div');
   const kb = createKeyboard(host, {
-    ...keyRange(21), base: 48,
+    // three octaves, C3 to C6, as /code/collide/
+    ...keyRange(36), base: 48,
     onDown: (note, how) => {
       if (how === 'midi') return;
       bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: note, d2: 100 });
@@ -295,21 +286,11 @@ process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3
     onUp: (note, how) => { if (how === 'midi') return; bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: note, d2: 0 }); },
   });
 
-  function frame() {
-    const scoped = bay.links().some((l) => l.to === ID('scope', 'audio-in'));
-    if (on && node && scoped) {
-      an.getFloatTimeDomainData(buf);
-      const WINDOW = 512, FULL = 0.5;
-      let i0 = 0;
-      for (let i = 1; i < buf.length - WINDOW; i++) if (buf[i - 1] < 0 && buf[i] >= 0) { i0 = i; break; }
-      const win = buf.subarray(i0, i0 + WINDOW);
-      wave.set({ points: Array.from(win, (v) => Math.max(-1, Math.min(1, v / FULL))), reason: '', name: '' });
-    } else wave.set({ points: null, reason: null, name: '' });
-    requestAnimationFrame(frame);
-  }
-
   // ── the page ─────────────────────────────────────────────────────────────
-  let pb = null;
+  let pb = null, PAGE = null, view = null, chooser = null;
+  const book = createHueBook();
+  const paramsOf = (list) => { book.assign(list.map((p) => p.name)); return list.map((p) => ({ id: p.name, label: p.name, type: 'abs', min: p.min, max: p.max,
+    ...(p.step > 0 && p.step <= p.max - p.min ? { step: p.step } : {}), def: values.get(p.name), hue: book.hueOf(p.name) })); };
   rebuild(readSliders(CODE).filter((p) => !KEYED.has(p.name)));
   pb = createPatchbay({ nodes: () => bay.nodes(), ports: () => bay.ports(), links: () => bay.links() }, {
     flowing: (l) => !!node && on && (l.from !== ID('keys', 'midi-out') || held.length > 0),
@@ -320,19 +301,40 @@ process = wave : ve.moog_vcf_2bn(res, sweep) * amp * gain * 0.5 : ef.echo(1, 0.3
   const lines = CODE.replace(/\n$/, '').split('\n').length;
   // A third of the program's height; it scrolls.
   // See lessons/page-code.md#code-14
-  const code = createCodeBox({ language: 'faust', rows: CODE_ROWS, label: '', value: CODE.replace(/\n$/, ''),
+  const code = createCodeBox({ language: 'faust', rows: CODE_ROWS, label: '', value: CODE.replace(/\n$/, ''), hues: book,
     ariaLabel: 'the Faust program this synth plays, read only' });
   code.input.readOnly = true;
-  // Knobs above the code.
-  // See lessons/page-code.md#code-15
-  d.stack.add(wave.el, grid.el, host, code.el, pb.el);
-  window.__demo.knobs = grid;
+  // ── the page as data, drawn by the view the device and the full screen button choose (page-views.mjs) ──
+  PAGE = checkPage({
+    id: 'faust',
+    words: {
+      title: 'Faust synth',
+      sub: 'A Faust synth voice compiled in this tab on your first key, with a knob for each of its parameters.',
+      desc: 'web:keys sends its notes to web:fau, the Faust program compiled in this tab, and a knob node for each of its sliders sets that slider. Its sound goes to web:speaker and to web:scope, the wave across the top.',
+    },
+    params: paramsOf(list0),
+    layers: [{ role: 'ground', name: 'wave', slide: 'band' }],
+    keys: { from: 48, count: 37 },
+    code: { language: 'faust' },
+  });
+  const vstate = { get params() { return Object.fromEntries(values); }, sources: {}, actions: {} };
+  const viewCtx = () => ({
+    state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
+    parts: { ground: band.el, keys: host, code: code.el },
+    set(id, v) { turn(id, v); },
+    act() {}, pick() {},
+  });
+  function show(v) { view?.destroy(); view = renderView(v, PAGE, viewCtx()); }
+  chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
   window.__demo.keyboard = kb;
+  window.__demo.how = (open) => view.setHow(open);
+  window.__demo.view = () => document.body.dataset.view;
   window.__demo.fau = {
     bay: () => bay, node: () => node, names: () => names.slice(), addr: () => new Map(addr),
     paramSends: () => paramSends, notesIn: () => notesIn, held: () => held.slice(),
     level: () => { if (!an) return 0; an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; return Math.sqrt(s / buf.length); },
-    code: CODE,
+    code: CODE, set: turn,
   };
   d.ready();
 </script>
