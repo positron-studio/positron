@@ -1,4 +1,4 @@
-// demo/shell/passes.mjs: GPU passes, one shader each, for the video nodes in nodes.mjs (trace, feedback, yoke, tape,
+// demo/shell/passes.mjs: GPU passes, one shader each, for the video nodes in nodes.mjs (trace, feedback, yoke,
 // weak). A video port is a texture; a page builds the passes it needs on one WebGL2 canvas and runs them in its own
 // order each frame. After the Video Research Unit's modules and weak.c, written from their documented behaviour
 // (plans/plan-vru-browser.md). No DOM beyond the canvas it is given.
@@ -62,7 +62,7 @@ export function createPasses(canvas, { log = () => {} } = {}) {
 
   return { gl, float, canvas, target, into, bindTex, full, program, sampleTex,
     trace: () => tracePass(api()), feedback: () => feedbackPass(api()), yoke: () => yokePass(api()),
-    tape: () => tapePass(api()), weak: (o) => weakPass(api(), o), present: () => presentPass(api()) };
+    weak: (o) => weakPass(api(), o), present: () => presentPass(api()) };
   function api() { return { gl, float, canvas, target, into, bindTex, full, program, sampleTex }; }
 }
 
@@ -161,57 +161,6 @@ function yokePass(r) {
       r.into(out); gl.useProgram(pr.p);
       r.bindTex(0, input.tx, pr.u.img); r.bindTex(1, line.tx, pr.u.line);
       gl.uniform1f(pr.u.depth, 0.12 * bend);
-      r.full();
-    },
-  };
-}
-
-// ── tape: a landscape as a tape the window drifts along: sky, four ridges of seeded noise, and water reflecting
-// them. A scene is a palette and a seed; `pos` is where on the tape the window is (any real number).
-export const SCENES = [
-  { name: 'shore', sky: [[0.98, 0.72, 0.48], [0.30, 0.38, 0.62]], ridge: [[0.42, 0.40, 0.55], [0.30, 0.28, 0.42], [0.18, 0.17, 0.28], [0.09, 0.08, 0.14]], water: [0.20, 0.26, 0.42] },
-  { name: 'forest', sky: [[0.80, 0.86, 0.78], [0.42, 0.56, 0.58]], ridge: [[0.40, 0.50, 0.46], [0.24, 0.36, 0.30], [0.12, 0.22, 0.17], [0.05, 0.11, 0.08]], water: [0.18, 0.28, 0.26] },
-  { name: 'ice', sky: [[0.92, 0.96, 1.00], [0.62, 0.76, 0.90]], ridge: [[0.82, 0.88, 0.94], [0.66, 0.76, 0.86], [0.50, 0.60, 0.74], [0.34, 0.42, 0.56]], water: [0.56, 0.68, 0.80] },
-  { name: 'fog', sky: [[0.78, 0.78, 0.76], [0.58, 0.60, 0.62]], ridge: [[0.66, 0.66, 0.66], [0.52, 0.53, 0.54], [0.38, 0.39, 0.41], [0.24, 0.25, 0.27]], water: [0.44, 0.46, 0.48] },
-  { name: 'dusk', sky: [[0.92, 0.48, 0.56], [0.26, 0.16, 0.40]], ridge: [[0.42, 0.24, 0.42], [0.30, 0.16, 0.32], [0.18, 0.09, 0.22], [0.08, 0.04, 0.12]], water: [0.24, 0.14, 0.32] },
-  { name: 'night', sky: [[0.16, 0.20, 0.36], [0.02, 0.03, 0.08]], ridge: [[0.12, 0.15, 0.26], [0.08, 0.10, 0.19], [0.05, 0.06, 0.12], [0.02, 0.02, 0.05]], water: [0.04, 0.06, 0.12] },
-];
-function tapePass(r) {
-  const { gl } = r;
-  const pr = r.program(FULL, `#version 300 es
-    precision highp float; in vec2 uv; uniform float pos, seed, asp; uniform vec3 sky0, sky1, water, ridge[4]; out vec4 o;
-    float h(float x) { return fract(sin(x * 127.1 + seed * 311.7) * 43758.5453); }
-    float n(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(i), h(i + 1.0), f); }
-    float fbm(float x) { return n(x) * 0.55 + n(x * 2.1 + 7.0) * 0.28 + n(x * 4.3 + 13.0) * 0.12 + n(x * 9.1 + 29.0) * 0.05; }
-    // four ridges, far to near: the far ones lighter, higher and slower as the window drifts
-    vec3 land(vec2 p) {
-      vec3 c = mix(sky1, sky0, pow(1.0 - clamp((p.y - 0.34) / 0.66, 0.0, 1.0), 1.6));
-      for (int i = 0; i < 4; i++) {
-        float fi = float(i);
-        float x = p.x * asp * (1.2 + fi * 0.45) + pos * (0.25 + fi * 0.25) + fi * 17.0;
-        if (p.y < 0.62 - fi * 0.07 + fbm(x) * (0.12 - fi * 0.015)) c = ridge[i];
-      }
-      return c;
-    }
-    void main() {
-      vec2 p = uv;
-      float horizon = 0.34;
-      vec3 c;
-      if (p.y >= horizon) c = land(p);
-      else {
-        float d = horizon - p.y, w = sin(p.y * 220.0 + pos * 3.0) * 0.004 * (1.0 + d * 6.0);
-        c = mix(land(vec2(p.x + w, horizon + d)), water, 0.45 + d * 0.8);
-      }
-      o = vec4(c, 1.0);
-    }`);
-  return {
-    /** The landscape of `scene` (an index into SCENES) at tape position `pos`, into `out`. */
-    run(out, { scene = 0, pos = 0, seed = 1 } = {}) {
-      const sc = SCENES[((scene % SCENES.length) + SCENES.length) % SCENES.length];
-      r.into(out); gl.useProgram(pr.p);
-      gl.uniform1f(pr.u.pos, pos); gl.uniform1f(pr.u.seed, seed); gl.uniform1f(pr.u.asp, out.w / out.h);
-      gl.uniform3fv(pr.u.sky0, sc.sky[0]); gl.uniform3fv(pr.u.sky1, sc.sky[1]); gl.uniform3fv(pr.u.water, sc.water);
-      gl.uniform3fv(pr.u.ridge, sc.ridge.flat());
       r.full();
     },
   };
