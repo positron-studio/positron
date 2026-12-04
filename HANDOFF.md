@@ -1,3 +1,19 @@
+# Handoff, 2026-12-04, session 107: Curves from a generated patch through Syphon, measured; VRU in the browser planned
+
+Last deploy BUILD 916479d8-140254-bbba, confirmed. Everything committed and pushed on main. No headless Chrome left.
+
+- **Curves now plays a generated patch.** `rig/m1/vcv/make-curves.mjs` writes `vru/curves.vcv` (15 modules, 22 cables):
+  keys to two VCOs a fifth apart, velocity to Scope Trace INTENSITY, the gate to Z; CC 20 to 23 from the page knobs to
+  Feedback ZOOM and ROTATE, Scope Trace HUE, Yoke DEPTH; Rack sound bends the Yoke; Syphon Out `curves` is what OBS
+  captures (no window crop). The agent reads the running patch (`rack.patch`), loads one by name (signed
+  `rack.load`), and holds an OBS lease (~/.positron/obs-lease.json).
+- **MEASURED on https://positron.studio/remote/curves/:** first picture 10.8 s after Start; key to picture 335 to 434 ms
+  (median 400); the page meter read 366 ms and 28 fps; OBS 30 fps, 0 of 627 skipped, about 3 Mbit/s; OBS 25.6 % CPU,
+  **Rack 266 % CPU** (VRU renders on the CPU). The hue knob is a colour wheel (0 and 100 both green).
+- **Phone keyboard:** the bottom buttons are back to 26 px (the phone 48 px floor stretched them).
+- **Plan: plans/plan-vru-browser.md.** VRU draws per pixel on the CPU (Shapes alone on the GPU); reinterpret the modules
+  as WebGL2 passes in the viewer's browser, not a WASM port. Step 1 (a browser Curves beside the stream) is next.
+
 # Handoff, 2026-12-04, session 106: instrument pages on the views, one drums page, and Curves on the studio Mac through OBS
 
 Last deploy BUILD 14871777-120838-2448, confirmed. Everything committed and pushed on main. No headless Chrome left.

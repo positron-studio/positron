@@ -113,3 +113,87 @@ Two shapes, both keeping the M1 where it earns its place:
 - **WebGPU** would make compute passes (Probe's readback, a histogram) cleaner, but the kit is WebGL2 and nothing above
   needs compute. Not chosen.
 - **Cost on a phone** of six passes at screen size is ESTIMATED as small; `demo/verify-gl.mjs` can measure it on step 1.
+
+## 8. The glitch, bend and fault plans, and what they change here (added 2026-12-04)
+
+Asked: *"First look up plans for video glitch circuitbend etc in positron. Do they affect port plan?"* Read:
+`plans/plan-bends.md` (2026-10-28), `plans/plan-faults.md` (2026-11-29), `plans/plan-frames.md` (screens, fx-chain,
+strobe), `plans/plan-crossmodal.md`, `research/video-art-2026-09.md`, `demo/shell/video-fault.mjs`,
+`demo/shell/video-cable.mjs`. They change the port in four places; none of them argues against it.
+
+1. **One chain description, not a second one.** `plan-frames.md` (plan-fx-chain) already wants a picture described
+   as a short Hydra-like chain that runs *"byte for byte in the browser, on the Pi and on the Pico"*, as bytecode for
+   `rig/pico/firmware/fx.c`. The VRU passes must be ops in that same description, not a new format. What cannot hold
+   is "byte for byte": a GPU in float and `fx.c` on a 1-bit 128x64 surface will not hash the same. So: one description,
+   two runtimes (GLSL passes for screens with a GPU, `fx.c` for the small screens), and the hash tests stay within one
+   runtime. Owner decision, listed in 10.
+2. **Faults are bends on video links, not modules.** `plan-bends.md` rules: a bend is a typed transform on a link,
+   stays inside one medium, is seeded and recallable, is off by default with one panic action, and counts what it
+   did. Changing medium is a converter node (`plan-crossmodal.md`). So in the browser graph:
+   - Deflection Yoke and Scope Trace are **converter nodes** (audio in, video out), not bends.
+   - VRU has no idea of a bend; positron adds it. Hum bars, tearing, lost hold, roll, dropouts and echo
+     (`video-fault.mjs`) and cable loss (`video-cable.mjs`) become **bends on a video link**, each a shader pass with a
+     seed, inserted where the link ends (plan-bends open question, ends is safer for consent).
+   - Both of those modules are CPU per pixel on a luminance buffer today, the same cost VRU pays. They are ported to
+     passes in the same kit; their seeded maths and their counts stay.
+3. **Loops between nodes wait on the bay.** `plan-faults.md` section 1 measured that the bay refuses a same-medium
+   cycle and proposes `loops: { decay: 0.85 }` on a video in-port plus a `loop` link option. VRU's Frame Delay exists
+   to make exactly such loops. So: feedback inside one node (Feedback, phosphor) needs nothing; a loop *between*
+   nodes needs plan-faults L1 built first, and the pass runtime breaks every cycle with the previous frame's texture
+   (one frame of delay, always).
+4. **The looks are already researched.** `research/video-art-2026-09.md` section 6 (the beam speed brightness law) is
+   VRU's "same energy per pixel of travel" rule for Scope Trace, section 2 (phosphor age as colour) is a Feedback
+   variant, section 3 (MilkDrop's warp mesh) is a better Feedback than a single zoom and turn.
+   `demo/shell/mirror-shader.mjs` already has shader feedback (`uFb`, the last frame back in at 0.78).
+
+Net change to section 6: step 2 (the pass kit) is written as ops of the plan-fx-chain description and has a `bend`
+slot on each video input from the start; cross-node loops are out of scope until plan-faults L1.
+
+## 9. Porting Videoharp to passes (added 2026-12-04)
+
+Asked: *"Plan: what it takes videoharp to port to this approach?"* Read from `demo/videoharp/index.html` (1020 lines).
+
+### 9.1 What it is today
+
+Videoharp is already half this approach: its tube is a GPU shader. The other half is CPU.
+
+| stage | where | how |
+| --- | --- | --- |
+| camera recoloured to the film's blues | CPU, `draw()` | `getImageData` of 480x360 every frame, a per pixel loop through a 256 entry LUT, `putImageData`, then drawn up to 1280x960 |
+| background gradient, strings | Canvas 2D | tapered paths with a 48 stop gradient per string, every frame |
+| upload | CPU to GPU | the whole 1280x960 Canvas 2D frame becomes a texture every frame |
+| beam | one fused WebGL1 shader | bulge, magnets (fingertips pull and twist), ripples, sag blur, Rack's misconvergence and palette, hum bars, burn-in spots, phosphor (`max(now, last x decay)` through two framebuffers) |
+| glass | WebGL1 shader | the rounded screen mask |
+| sound | Web Audio | the organ, or 1981 (CV out to the relay and back) |
+
+The beam shader is about eight VRU modules fused into one: Deflection Yoke (magnets, ripples), Focus (sag blur),
+Color Lab and Colorizer (Rack's palette, misconvergence), Video Oscillator rows (hum bars), Shapes (burn spots),
+Feedback (phosphor), Display (glass).
+
+### 9.2 What porting takes
+
+| step | what | size | gain |
+| --- | --- | --- | --- |
+| a | **Camera on the GPU.** The `<video>` element straight to a texture, the LUT as a 256x1 texture, recoloured in the shader. Removes a per frame readback and a 172,800 pixel JS loop | small, independent of everything else | CPU per frame, worth most on a phone (ESTIMATED; measure frame time before and after with `dbg.frameMax`) |
+| b | **WebGL2.** The kit and section 6 are GLSL ES 3.00; Videoharp is WebGL1 | small | one dialect |
+| c | **Strings as a line pass.** Tapered quads with the glow per segment as a 9x48 texture, instead of Canvas 2D and a full frame upload | medium; optional | removes the last full frame upload |
+| d | **The beam shader as kit passes**, the same Yoke, Focus, Colorizer, Feedback the browser Curves uses, so the two pages share one set of modules | medium, after the kit (section 6 step 2) | the patchbay can show the tube's real chain; consistency with Curves |
+| e | **Fusion in the kit.** Ten full screen passes at 1280x960 cost fill rate a phone notices; the fused shader exists because one pass is cheap. The kit compiles adjacent per pixel passes into one shader, so (d) costs nothing at run time | medium, part of the kit | (d) without the slowdown |
+| f | **Bends where the faults are.** Hum bars and misconvergence become seeded bends on the tube's input (section 8.2), the tube node stays clean | small after (d) | the plan-bends rules apply to the harp's faults |
+| g | **The same description in Rack.** With (d) the tube's chain is a VRU chain (Colorizer, Deflection Yoke, Focus, Feedback, Display), so `make-*.mjs` could build it in Rack from the page's description, which is the patchbay to Rack consistency asked for with Curves | medium; only if Rack should draw Videoharp too | one description, two renderers |
+
+### 9.3 What must not change
+
+The look was tuned by the owner over many rounds (the bulb, the glass, the strings' taper and glow, Rack's colour).
+Every step is graded by screenshots against today's page at the same seed and the same pointer path: landscape and
+portrait, desk, phone and slide, `?look=rack`. The share cards draw their own tube and are not touched.
+
+### 9.4 Order
+
+(a) now, alone, because it is a measurable win with no kit. Then Curves step 1, which proves the passes. Then the kit
+(section 6 step 2, with 8.1 and 8.2 in it), then (b), (d), (e) together, then (f). (c) and (g) only if asked.
+
+## 10. Open for the owner
+
+1. One chain description with two runtimes (GLSL and `fx.c`), hashes compared only within a runtime: yes or no.
+2. Should Rack ever draw Videoharp (9.2 g), or does the browser own Videoharp's picture?
