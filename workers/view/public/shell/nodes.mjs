@@ -28,7 +28,7 @@ export const NODES = {
     variantPages: { cc: ['code/piano', 'remote/piano', 'remote/live'] },
     pages: ['synth/keyboard', 'synth/recorder', 'synth/timeline', 'synth/dots', 'synth/sound', 'code/faust',
       'code/collide', 'code/plaits', 'code/piano', 'remote/circuit', 'remote/collide', 'remote/piano',
-      'remote/plaits', 'radio/key', 'room/words', 'code/wish', 'remote/curves', 'shader/trace', 'archive/signal'],
+      'remote/plaits', 'radio/key', 'room/words', 'code/wish', 'remote/curves', 'shader/trace', 'archive/signal', 'ambient/layers'],
   },
   typing: {
     node: 'keys', kind: 'person', label: 'keyboard',
@@ -52,7 +52,7 @@ export const NODES = {
     variantPages: { unshaped: ['shader/landscape'] },
     pages: ['synth/sound', 'code/faust', 'code/collide', 'code/plaits', 'granulator/grains', 'granulator/beat',
       'remote/circuit', 'remote/collide', 'remote/plaits', 'video/shader', 'shader/mirror', 'shader/landscape',
-      'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish', 'shader/trace', 'archive/signal'],
+      'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish', 'shader/trace', 'archive/signal', 'ambient/layers'],
     labels: { 'remote/circuit': 'macro <n>', 'drums/machine': '<drum> <param>', 'granulator/grains': 'wet/dry (knob-mix)',
       'granulator/beat': 'wet/dry (knob-mix)' },
   },
@@ -406,11 +406,24 @@ export const NODES = {
     ports: { 'midi-in': P({ ...TAKES_NOTE }), 'value-in': P(), 'audio-out': P() },
     pages: ['archive/signal'],
   },
+  // the keyboard read for how a key is played (demo/ambient/layers/gestures.mjs): a tap plucks, a hold sinks, a key
+  // pressed again while it sounds adds a layer; value-out carries the layer events
+  gestures: {
+    kind: 'engine', label: 'keys as gestures',
+    ports: { 'midi-in': P({ ...TAKES_NOTE }), 'value-out': P() },
+    pages: ['ambient/layers'],
+  },
+  // sine layers in SuperCollider, one synth per layer, started and released by layer events
+  sines: {
+    kind: 'engine', label: 'sine layers',
+    ports: { 'value-in': P(), 'audio-out': P() },
+    pages: ['ambient/layers'],
+  },
   // two echoes of unrelated length, 4.3 s and 6.7 s, so the repeats never line up
   echoes: {
     kind: 'engine', label: 'two echoes',
     ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'audio-out': P() },
-    pages: ['archive/signal'],
+    pages: ['archive/signal', 'ambient/layers'],
   },
 
   // ── stores in the tab ───────────────────────────────────────────────────
@@ -448,7 +461,7 @@ export const NODES = {
       'code/collide', 'code/plaits', 'code/piano', 'granulator/grains', 'granulator/beat', 'remote/circuit',
       'remote/collide', 'remote/piano', 'remote/plaits', 'radio/blend', 'radio/tuner', 'radio/tempo', 'radio/live', 'radio/key',
       'shader/landscape', 'radio/scenery', 'room/words', 'typist/typewriter', 'typist/machines', 'typist/playback', 'typist/score',
-      'drums/machine', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish', 'radio/world', 'shader/trace', 'archive/signal'],
+      'drums/machine', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish', 'radio/world', 'shader/trace', 'archive/signal', 'ambient/layers'],
   },
   scope: {
     kind: 'screen', label: 'waveform', match: ['scope-<name>'],
@@ -456,7 +469,7 @@ export const NODES = {
     ports: { 'audio-in': P(), 'audio-in-2': P({ optional: true }), 'midi-in': P({ ...TAKES_NOTE, optional: true }),
       'value-in': P({ optional: true }) },
     pages: ['synth/sound', 'code/faust', 'code/collide', 'code/plaits', 'remote/circuit', 'remote/collide',
-      'remote/piano', 'remote/plaits', 'drums/remote', 'room/words'],
+      'remote/piano', 'remote/plaits', 'drums/remote', 'room/words', 'ambient/layers'],
     // "here" pairs it with the Pi's waveform beside it.
     labels: { 'remote/collide': 'waveform here' },
   },

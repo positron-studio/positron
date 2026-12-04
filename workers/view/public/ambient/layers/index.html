@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Layers">
+<meta property="og:description" content="A drone built by hand on the keys. Tap to pluck, hold to sink, press again to add a layer.">
+<meta property="og:url" content="https://positron.studio/ambient/layers/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>Layers</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<script type="module">
+  import { mount, el } from '/shell/shell.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { addNodes } from '/shell/nodes.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
+  import { createKeysMidi } from '/shell/keys-midi.mjs';
+  import { checkPage } from '/shell/page-data.mjs';
+  import { renderView } from '/shell/page-views.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
+  import { createWaveBand } from '/shell/wave-band.mjs';
+  import { bootScsynth } from '/shell/scsynth.mjs';
+  import { compile } from '/shell/sclang-lite.mjs';
+  import { createGestures } from './gestures.mjs';
+
+  // The sound track's build-up page (plans/plan-building-blocks.md sections 3.1 and 9): a sine per layer into two
+  // echoes, in SuperCollider in this tab (the same programs run on the Pi's scsynth), played by the keyboard read as
+  // gestures. Blocks are added here one at a time, each listened to before the next.
+  const d = mount({ name: 'Layers', what: '', readout: null, showLog: false, chrome: false });
+  const S = 'web', ID = (n, p) => `${S}:${n}:${p}`;
+  const DRY = 10;   // the private stereo bus the layers write and the echoes read
+  const PROGRAMS = {
+    // one layer: a sine with an envelope the page opens and closes; its release time is set as it is let go
+    lsine: { bus: DRY, src: `{ var env = EnvGen.kr(Env.adsr(\\att.kr(0.005), 0.3, 0.8, \\rel.kr(1)), \\gate.kr(1), doneAction: 2);
+  Pan2.ar(SinOsc.ar(\\freq.kr(220)) * env * \\amp.kr(0.2), \\pan.kr(0)) }` },
+    // two echoes, 4.3 s and 6.7 s at rest, one each side, darkened; their length glides
+    lecho: { bus: 0, src: `{ var t = Lag.kr(\\time.kr(4.3), 4);
+  var x = LPF.ar(Mix(In.ar(${DRY}, 2)) * 0.5, 3000);
+  var l = In.ar(${DRY}, 1) + CombC.ar(x, 9, t, Lag.kr(\\decay.kr(17), 1));
+  var r = In.ar(${DRY + 1}, 1) + CombC.ar(x, 14, t * 1.5581, Lag.kr(\\decay.kr(17), 1));
+  Limiter.ar([l, r], 0.8, 0.01) }` },
+  };
+  const ECHO_ID = 2099;
+  const knob = { echo: 40, length: 4.3 };
+
+  // ── the sound ──
+  let ctx = null, sc = null, on = false, nextId = 3000;
+  const voices = new Map();   // note -> [{ id, ring }]
+  const hz = (n) => 440 * 2 ** ((n - 69) / 12);
+  const echoSet = () => sc?.send('/n_set', ECHO_ID, 'time', knob.length, 'decay', 2 + 0.38 * knob.echo);
+  function voice(note, f, amp, att, pan, ringK = 1) {
+    const id = nextId++;
+    sc.send('/s_new', 'lsine', id, 0, 0, 'freq', f, 'amp', amp, 'att', att, 'pan', pan);
+    (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK });
+  }
+  // what each gesture does to the synths
+  const gestures = createGestures((e) => {
+    if (!sc) return;
+    const f = hz(e.note), list = voices.get(e.note) || [];
+    if (e.type === 'start') { voices.set(e.note, []); voice(e.note, f, 0.04 + 0.14 * e.vel / 127, 0.005, 0); }
+    else if (e.type === 'layer') {
+      for (const v of list) sc.send('/n_set', v.id, 'gate', 1);
+      voice(e.note, f * e.ratio, (0.03 + 0.1 * e.vel / 127), 0.4, e.k % 2 ? 0.45 : -0.45, 1 + 0.3 * e.k);
+    } else if (e.type === 'hold') for (const v of list) sc.send('/n_set', v.id, 'gate', 1);
+    else if (e.type === 'sink') voice(e.note, f / 2 ** e.depth, 0.12, 3, 0, 1.2);
+    // each layer lets go at its own rate, so a chord thins out unevenly
+    else if (e.type === 'release') for (const v of list) sc.send('/n_set', v.id, 'rel', e.ring * v.ringK, 'gate', 0);
+  });
+  setInterval(() => gestures.tick(performance.now()), 50);
+
+  async function boot() {
+    if (sc) return;
+    ctx = new AudioContext();
+    sc = await bootScsynth({ audioContext: ctx, log: (m) => d.log(m) });
+    for (const [name, p] of Object.entries(PROGRAMS)) {
+      const r = compile(p.src, { name, bus: p.bus });
+      if (!r.ok) { d.log(`${name} did not compile: ${r.message}`, 'bad'); continue; }
+      const done = await sc.sendAndWait((m) => (m[0] === '/done' && m[1] === '/d_recv') || m[0] === '/fail', 5000, '/d_recv', r.bytes);
+      if (!done || done[0] !== '/done') d.log(`${name} was not taken: ${done?.[2] || 'no answer'}`, 'bad');
+    }
+    sc.send('/s_new', 'lecho', ECHO_ID, 1, 0);
+    echoSet();
+  }
+
+  // ── the bay ──
+  const bay = createBay();
+  const turn = (e) => { if (e?.name in knob) { knob[e.name] = e.v; echoSet(); } };
+  addNodes(bay, S, ['keys', { name: 'knob', as: 'knob-echo', label: 'echo' }, { name: 'knob', as: 'knob-length', label: 'length' }, 'gestures', 'sines', 'echoes', 'scope', 'speaker'], {
+    portLabel: 'node:port',
+    deliver: { 'keys:midi-in': (e) => kb?.lightNote(e.d1, !!e.d2),
+      'gestures:midi-in': (e) => { if (e?.cls !== 'note') return; if (e.d2) gestures.noteOn(e.d1, e.d2, performance.now()); else gestures.noteOff(e.d1, performance.now()); },
+      'sines:value-in': () => {}, 'echoes:value-in': turn } });
+  const lay = (from, to) => { const r = bay.link(from, to, [], { site: S }); if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn'); };
+  lay(ID('keys', 'midi-out'), ID('gestures', 'midi-in'));
+  lay(ID('gestures', 'value-out'), ID('sines', 'value-in'));
+  lay(ID('sines', 'audio-out'), ID('echoes', 'audio-in'));
+  lay(ID('echoes', 'audio-out'), ID('speaker', 'audio-in'));
+  lay(ID('echoes', 'audio-out'), ID('scope', 'audio-in'));
+  lay(ID('knob-echo', 'value-out'), ID('echoes', 'value-in'));
+  lay(ID('knob-length', 'value-out'), ID('echoes', 'value-in'));
+  const midi = createKeysMidi({ site: S, to: [ID('gestures', 'midi-in'), ID('keys', 'midi-in')], log: (l, k) => d.log(l, k), onChange: () => pb?.refresh() });
+  midi.bind(bay);
+
+  // ── the keys: three octaves from C2; a key is a gesture as much as a pitch ──
+  const host = el('div');
+  const kb = createKeyboard(host, {
+    ...keyRange(36), base: 36,
+    onDown: async (n, how) => { if (how === 'midi') return; if (!on) await start(); bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: 100 }); },
+    onUp: (n, how) => { if (how === 'midi') return; bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: 0 }); },
+  });
+
+  const band = createWaveBand({ source: () => (on ? sc?.meter : null) });
+  const pb = createPatchbay({ nodes: () => bay.nodes().filter((n) => midi.shown(n.id)), ports: () => bay.ports().filter((p) => midi.shown(p.id)), links: () => bay.links() },
+    { room: S, flowing: () => on });
+  setInterval(() => pb.refresh?.(), 500);
+
+  const PAGE = checkPage({
+    id: 'layers',
+    words: {
+      title: 'Layers',
+      sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to add a layer.',
+      desc: 'web:keys and any plugged MIDI keyboard go to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks: after a few seconds an octave below fades in, later two. A key pressed again while it still rings adds a layer to it, a slightly sharp copy, then the fifth, the octave and more, and each layer lets go at its own rate. web:sines plays every layer as a sine in SuperCollider, and web:echoes repeats them 4.3 and 6.7 seconds later, one each side, set by web:knob-echo and web:knob-length.',
+    },
+    actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
+    params: [
+      { id: 'echo', label: 'echo', type: 'abs', min: 0, max: 100, step: 1, def: knob.echo, unit: '%' },
+      { id: 'length', label: 'length', type: 'abs', min: 2, max: 8.6, step: 0.1, def: knob.length, unit: 's' },
+    ],
+    layers: [{ role: 'ground', name: 'wave', slide: 'band' }],
+    keys: { from: 36, count: 37 },
+  });
+  const vstate = { params: { ...knob }, sources: {}, actions: { start: false } };
+  let pv = null;
+  function face() { vstate.actions.start = on; pv?.sync(); }
+  async function start() { await boot(); await ctx.resume(); on = true; face(); }
+  async function stop() { for (const list of voices.values()) for (const v of list) sc?.send('/n_set', v.id, 'rel', 1.5, 'gate', 0); on = false; face(); }
+  const viewCtx = () => ({
+    state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
+    parts: { ground: band.el, keys: host },
+    set(id, v) { vstate.params[id] = v; bay.send(ID(`knob-${id}`, 'value-out'), { of: 'param', name: id, v }); },
+    act(id) { if (id === 'start') { if (on) stop(); else start(); } },
+    pick() {},
+  });
+  function show(v) { pv?.destroy(); pv = renderView(v, PAGE, viewCtx()); }
+  const chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
+  midi.ask();
+
+  window.__demo.how = (open) => pv.setHow(open);
+  window.__demo.view = () => document.body.dataset.view;
+  window.__demo.layers = { bay, knob, state: () => gestures.state(), voices: () => [...voices.values()].reduce((a, l) => a + l.length, 0), on: () => on, start, stop,
+    down: (n, v = 100) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: v }), up: (n) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: 0 }),
+    level: () => { const m = sc?.meter; if (!m) return null; const b = new Float32Array(m.fftSize); m.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return +(20 * Math.log10(Math.sqrt(s / b.length) || 1e-9)).toFixed(1); } };
+  d.ready();
+</script>
