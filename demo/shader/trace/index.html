@@ -12,6 +12,7 @@
   .tr-main canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .tr-meter { position: absolute; right: 10px; top: 8px; display: flex; gap: 14px; margin: 0; font: 500 12px/1 var(--mono); color: var(--dim); font-variant-numeric: tabular-nums; }
   .tr-meter:empty { display: none; }
+  .tr-say { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; font: 400 13px/1.4 var(--sans); color: var(--dim); }
 </style>
 <script type="module">
   import { mount, el } from '/shell/shell.mjs';
@@ -81,7 +82,7 @@
   const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: false });
   const FLOAT = !!gl?.getExtension('EXT_color_buffer_float');
   let W = 0, H = 0, shown = 0, lagFrom = 0, lagBase = 0, lastRms = 0, lastLag = null, frameMs = 0;
-  if (gl) picture(); else main.append(el('p', 'tr-meter', 'This browser has no WebGL2, so there is no picture.'));
+  if (gl) picture(); else main.append(el('p', 'tr-say', 'This browser has no WebGL2, so there is no picture.'));
   function picture() {
   const prog = (vs, fs) => {
     const p = gl.createProgram();
@@ -232,7 +233,7 @@
   }
   requestAnimationFrame(frame);
   }
-  setInterval(() => {
+  if (gl) setInterval(() => {
     fpsEl.textContent = `${shown} fps`; shown = 0;
     lagEl.textContent = lastLag == null ? 'lag: play a key' : `lag ${lastLag} ms`;
     fmtEl.textContent = FLOAT ? 'float' : '8 bit';
