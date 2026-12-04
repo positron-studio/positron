@@ -72,6 +72,7 @@ export const CONCEPTS = [
   { id: 'video/llhls', title: 'LL-HLS loopback', say: 'Your camera to Cloudflare Stream and back as LL-HLS beside the original, with the delay timed.' },
   { id: 'video/moq', title: 'MoQ loopback', say: 'Your camera over MoQ to Cloudflare\'s relay and back beside the original, with the delay timed.' },
   // why: lessons/kit-concept-list.md#tv
+  { id: 'ambient/signal', title: 'Weak signal', say: 'A landscape and a drone on a fading broadcast. Keys cut to new places, the old ones bleed through.' },
   { id: 'shader/trace', title: 'Curves here', say: 'The studio Mac\'s video synth, redrawn by this browser. Each note draws its own curve.' },
   { id: 'shader/mirror', title: 'Mirror shader', say: 'A kaleidoscope shader with one knob for its mirrors, and code that recompiles as you edit.' },
   // shader/020 and not 010: 010's old address 404s on purpose, so it is not reused for a different page.
