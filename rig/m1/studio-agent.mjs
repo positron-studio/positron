@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { createCvPlayout, createEchoReader, RACK_RX, RACK_TX, CV_CHANNELS } from './cv-rack.mjs';
 import { createScreen, rackCapture } from './screen-rack.mjs';
 import { readRack, readLive } from './app-state.mjs';
+import { peek, press, answerFor } from './dialogs.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : d; };
 const RELAY = arg('relay', 'wss://ws.positron.studio');
@@ -73,6 +74,20 @@ async function look() {
   const nowState = JSON.stringify(appState, (k, v) => (k === 'autosaveAgeS' ? undefined : v));
   if (nowState !== wasState) log('state:', nowState);
   if (JSON.stringify(running) !== was || nowState !== wasState) { log('apps:', JSON.stringify(running)); send(alive()); }
+  await dialogs();
+}
+
+// ── dialogs: a stale Rack is read through System Events (the Accessibility grant on this node), its dialog logged,
+// and only a known question answered with the answer that keeps the work (dialogs.mjs ANSWERS) ──
+let lastSeen = '', lastPeek = 0;
+async function dialogs() {
+  if (appState.rack.state !== 'stale' || Date.now() - lastPeek < 30_000) return;
+  lastPeek = Date.now();
+  const p = await peek('Rack');
+  const seen = JSON.stringify(p);
+  if (seen !== lastSeen) { lastSeen = seen; log('rack windows:', seen.slice(0, 600)); }
+  const a = !p.error && answerFor('Rack', p.windows);
+  if (a) { const r = await press('Rack', a.button); log(`answered Rack: ${a.button} (${a.why}):`, JSON.stringify(r)); }
 }
 const graph = () => macGraph({ room: ROOM, live: running.live, obs: running.obs, rack: running.rack, frameMs: FRAME_MS });
 
