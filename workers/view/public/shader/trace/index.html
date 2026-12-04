@@ -37,6 +37,7 @@
   import { checkPage } from '/shell/page-data.mjs';
   import { renderView } from '/shell/page-views.mjs';
   import { createViewChooser } from '/shell/view.mjs';
+  import { createPasses } from '/shell/passes.mjs';
 
   // /remote/curves/ redrawn in this browser (plans/plan-vru-browser.md step 1): the same keys and knobs, three passes
   // after the Video Research Unit's Scope Trace, Feedback and Deflection Yoke, as WebGL2 shaders written from VRU's
@@ -88,184 +89,62 @@
   }
   const allOff = () => { for (const n of [...voices.keys()]) noteOff(n); };
 
-  // ── the picture: three passes ──
+  // ── the picture: three passes from the kit (passes.mjs), drawn every frame ──
   const main = el('div', 'tr-main'), canvas = el('canvas');
   const meter = el('p', 'tr-meter'), fpsEl = el('span'), lagEl = el('span'), fmtEl = el('span');
   main.append(canvas, meter);
-  const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: false });
-  const FLOAT = !!gl?.getExtension('EXT_color_buffer_float');
+  const gpu = createPasses(canvas, { log: (l, k) => d.log(l, k) });
+  const FLOAT = !!gpu?.float;
   let W = 0, H = 0, shown = 0, lagFrom = 0, lagBase = 0, lastRms = 0, lastLag = null, frameMs = 0;
-  if (gl) picture(); else main.append(el('p', 'tr-say', 'This browser has no WebGL2, so there is no picture.'));
+  if (gpu) picture(); else main.append(el('p', 'tr-say', 'This browser has no WebGL2, so there is no picture.'));
   function picture() {
-  const prog = (vs, fs) => {
-    const p = gl.createProgram();
-    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-      const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) d.log(gl.getShaderInfoLog(sh), 'warn');
-      gl.attachShader(p, sh);
+    const trace = gpu.trace(), feedback = gpu.feedback(), yoke = gpu.yoke();
+    const N = 2048, xs = new Float32Array(N), ys = new Float32Array(N), line = new Float32Array(1024);
+    let fresh = null, last = 0;
+    function resize() {
+      const r = main.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+      const w = Math.min(1920, Math.round(r.width * dpr)), h = Math.round(w * 9 / 16);
+      if (!w || (w === W && h === H)) return;
+      W = canvas.width = w; H = canvas.height = h;
+      fresh?.free(); fresh = gpu.target(W, H, { hdr: true });
     }
-    gl.linkProgram(p);
-    const u = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
-    return { p, u };
-  };
-  const FULL = `#version 300 es
-    in vec2 a; out vec2 uv; void main() { uv = a * 0.5 + 0.5; gl_Position = vec4(a, 0.0, 1.0); }`;
-  // Scope Trace: each segment a quad a few pixels wide; brightness per segment falls with its length, so a fast figure
-  // spreads the same energy along a longer path (VRU's energy per pixel of travel)
-  const trace = prog(`#version 300 es
-    in vec2 corner; in vec2 p0; in vec2 p1;
-    uniform vec2 res; uniform float scale, width;
-    out float across; out float energy;
-    void main() {
-      vec2 k = vec2(res.y / res.x, 1.0) * scale, a = p0 * k, b = p1 * k;
-      vec2 dpx = (b - a) * res * 0.5; float L = length(dpx);
-      vec2 dir = L > 0.001 ? dpx / L : vec2(1.0, 0.0), n = vec2(-dir.y, dir.x);
-      vec2 off = (n * corner.y * width + dir * (corner.x * 2.0 - 1.0) * width * 0.5) * 2.0 / res;
-      gl_Position = vec4(mix(a, b, corner.x) + off, 0.0, 1.0);
-      across = corner.y; energy = 1.0 / max(L, 1.0);
-    }`, `#version 300 es
-    precision highp float; in float across; in float energy;
-    uniform vec3 colour; uniform float gain; out vec4 o;
-    void main() { o = vec4(colour * gain * energy * exp(-across * across * 2.5), 1.0); }`);
-  // Feedback: the last picture, zoomed, turned and hue shifted, under the new trace
-  const feedback = prog(FULL, `#version 300 es
-    precision highp float; in vec2 uv; uniform sampler2D prev, fresh; uniform float zoom, turn, shift, decay; uniform vec2 asp; out vec4 o;
-    vec3 hueTurn(vec3 c, float a) { const vec3 k = vec3(0.57735); float cs = cos(a); return c * cs + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cs); }
-    void main() {
-      vec2 p = (uv - 0.5) * asp; float c = cos(turn), s = sin(turn);
-      p = mat2(c, -s, s, c) * p / zoom; vec2 q = p / asp + 0.5;
-      vec3 f = all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0))) ? texture(prev, q).rgb : vec3(0.0);
-      o = vec4(max(hueTurn(f, shift), 0.0) * decay + texture(fresh, uv).rgb, 1.0);
-    }`);
-  // Deflection Yoke: every scan line moved sideways by the sound, one sample per line
-  const yoke = prog(FULL, `#version 300 es
-    precision highp float; in vec2 uv; uniform sampler2D img, line; uniform float depth; out vec4 o;
-    void main() {
-      float s = texture(line, vec2(1.0 - uv.y, 0.5)).r;
-      vec3 c = texture(img, vec2(uv.x + depth * s, uv.y)).rgb;
-      o = vec4(1.0 - exp(-c * 1.6), 1.0);
-    }`);
-
-  const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const fullVao = gl.createVertexArray(); gl.bindVertexArray(fullVao);
-  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  for (const pr of [feedback, yoke]) { gl.bindAttribLocation(pr.p, 0, 'a'); gl.linkProgram(pr.p); }
-  // relink drops the uniform locations: read them again
-  for (const pr of [feedback, yoke]) for (const k of Object.keys(pr.u)) pr.u[k] = gl.getUniformLocation(pr.p, k);
-
-  const N = 2048, pts = new Float32Array(N * 2), xs = new Float32Array(N), ys = new Float32Array(N);
-  const segVao = gl.createVertexArray(); gl.bindVertexArray(segVao);
-  const cornerBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 0, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
-  const loc = (n) => gl.getAttribLocation(trace.p, n);
-  gl.enableVertexAttribArray(loc('corner')); gl.vertexAttribPointer(loc('corner'), 2, gl.FLOAT, false, 0, 0);
-  const ptBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ptBuf); gl.bufferData(gl.ARRAY_BUFFER, pts.byteLength, gl.DYNAMIC_DRAW);
-  for (const [n, off] of [['p0', 0], ['p1', 8]]) {
-    gl.enableVertexAttribArray(loc(n)); gl.vertexAttribPointer(loc(n), 2, gl.FLOAT, false, 8, off); gl.vertexAttribDivisor(loc(n), 1);
-  }
-  gl.bindVertexArray(null);
-
-  const lineTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, lineTex);
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  const line = new Float32Array(1024);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, 1024, 1, 0, gl.RED, gl.FLOAT, line);
-
-  let targets = [];
-  function target() {
-    const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    if (FLOAT) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, W, H, 0, gl.RGBA, gl.HALF_FLOAT, null);
-    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tx, 0);
-    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-    return { tx, fb };
-  }
-  function resize() {
-    const r = main.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-    const w = Math.min(1920, Math.round(r.width * dpr)), h = Math.round(w * 9 / 16);
-    if (!w || (w === W && h === H)) return;
-    W = canvas.width = w; H = canvas.height = h;
-    for (const t of targets) { gl.deleteTexture(t.tx); gl.deleteFramebuffer(t.fb); }
-    targets = [target(), target(), target()];   // the fresh trace, and the two feedback buffers in turn
-  }
-  new ResizeObserver(resize).observe(main);
-
-  const hsv = (h) => { const f = (n) => { const k = (n + h * 6) % 6; return 1 - Math.max(0, Math.min(k, 4 - k, 1)); }; return [f(5), f(3), f(1)]; };
-  let flip = 0, last = 0;
-  function frame(now) {
+    new ResizeObserver(resize).observe(main);
+    function frame(now) {
+      requestAnimationFrame(frame);
+      if (!W) return;
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now; shown++;
+      const t0 = performance.now();
+      let rms = 0;
+      if (anX) {
+        anX.getFloatTimeDomainData(xs); anY.getFloatTimeDomainData(ys);
+        for (let i = 0; i < N; i++) rms += xs[i] * xs[i] + ys[i] * ys[i];
+        rms = Math.sqrt(rms / N);
+        for (let i = 0; i < 1024; i++) line[i] = xs[N - 1024 + i] + ys[N - 1024 + i];
+      }
+      lastRms = rms;
+      if (lagFrom && rms > lagBase * 1.5 + 0.01) { lastLag = Math.round(performance.now() - lagFrom); lagFrom = 0; }
+      else if (lagFrom && performance.now() - lagFrom > 3000) lagFrom = 0;
+      trace.run(fresh, xs, ys, { hue: 0.78 + knob.hue, gain: Math.min(1, Math.max(0, (rms - 0.004) / 0.03)) });
+      const fed = feedback.run(fresh, { zoom: knob.zoom, rotate: knob.rotate, dt });
+      yoke.run(fed, null, line, { bend: knob.bend });
+      frameMs = performance.now() - t0;
+    }
     requestAnimationFrame(frame);
-    if (!W) return;
-    const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now; shown++;
-    const t0 = performance.now();
-    // the sound of this frame
-    let rms = 0;
-    if (anX) {
-      anX.getFloatTimeDomainData(xs); anY.getFloatTimeDomainData(ys);
-      for (let i = 0; i < N; i++) { pts[2 * i] = xs[i]; pts[2 * i + 1] = ys[i]; rms += xs[i] * xs[i] + ys[i] * ys[i]; }
-      rms = Math.sqrt(rms / N);
-      for (let i = 0; i < 1024; i++) line[i] = (xs[N - 1024 + i] + ys[N - 1024 + i]);
-    }
-    lastRms = rms;
-    if (lagFrom && rms > lagBase * 1.5 + 0.01) { lastLag = Math.round(performance.now() - lagFrom); lagFrom = 0; }
-    else if (lagFrom && performance.now() - lagFrom > 3000) lagFrom = 0;
-    const [fresh, a, b] = [targets[0], targets[1 + flip], targets[2 - flip]]; flip ^= 1;
-    gl.viewport(0, 0, W, H);
-    // 1 trace
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fresh.fb); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-    const beam = Math.min(1, Math.max(0, (rms - 0.004) / 0.03));
-    if (beam > 0) {
-      gl.useProgram(trace.p); gl.bindVertexArray(segVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, ptBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pts);
-      gl.uniform2f(trace.u.res, W, H); gl.uniform1f(trace.u.scale, 2.4); gl.uniform1f(trace.u.width, Math.max(2, H / 160));
-      gl.uniform3fv(trace.u.colour, hsv((0.78 + knob.hue) % 1)); gl.uniform1f(trace.u.gain, 1.6 * beam);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, N - 1);
-      gl.disable(gl.BLEND);
-    }
-    // 2 feedback, frame rate independent
-    gl.bindVertexArray(fullVao);
-    gl.useProgram(feedback.p); gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
-    const k60 = dt * 60;
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, a.tx); gl.uniform1i(feedback.u.prev, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, fresh.tx); gl.uniform1i(feedback.u.fresh, 1);
-    gl.uniform1f(feedback.u.zoom, (1.004 + 0.05 * knob.zoom) ** k60); gl.uniform1f(feedback.u.turn, (0.001 + 0.03 * knob.rotate) * k60);
-    gl.uniform1f(feedback.u.shift, 0.02 * k60); gl.uniform1f(feedback.u.decay, (FLOAT ? 0.88 : 0.85) ** k60);
-    gl.uniform2f(feedback.u.asp, W / H, 1);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    // 3 yoke, to the screen
-    gl.useProgram(yoke.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, b.tx); gl.uniform1i(yoke.u.img, 0);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, lineTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, 1, gl.RED, gl.FLOAT, line); gl.uniform1i(yoke.u.line, 1);
-    gl.uniform1f(yoke.u.depth, 0.12 * knob.bend);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    frameMs = performance.now() - t0;
   }
-  requestAnimationFrame(frame);
-  }
-  if (gl) setInterval(() => {
+  if (gpu) setInterval(() => {
     fpsEl.textContent = `${shown} fps`; shown = 0;
     lagEl.textContent = lastLag == null ? 'lag: play a key' : `lag ${lastLag} ms`;
     fmtEl.textContent = FLOAT ? 'float' : '8 bit';
     if (!meter.children.length) meter.append(lagEl, fpsEl, fmtEl);
   }, 1000);
 
-  // ── the bay: keys and knobs here, the synth and the three passes, the speakers and the picture ──
+  // ── the bay: keys and knobs here, the synth and the three passes (catalogue nodes), the speakers and the picture ──
   const bay = createBay();
-  const engine = (n, label) => bay.addNode({ id: `${S}:${n}`, kind: 'engine', label, place: 'browser' });
-  engine('synth', 'two sines a fifth apart'); engine('trace', 'scope trace'); engine('feedback', 'feedback'); engine('yoke', 'deflection yoke');
-  const port = (n, p, dir, medium, more = {}) => bay.addPort({ id: ID(n, p), label: p, dir, medium, ...more });
-  const turns = (names) => ({ shape: { of: 'param', names }, deliver: (e) => { if (e?.name in knob) knob[e.name] = e.v / 100; } });
-  port('synth', 'midi-in', 'in', 'midi', { accepts: ['note'], deliver: (e) => { if (e?.cls !== 'note') return; if (e.d2) noteOn(e.d1, e.d2); else noteOff(e.d1); } });
-  port('synth', 'audio-out', 'out', 'audio');
-  port('trace', 'audio-in', 'in', 'audio'); port('trace', 'value-in', 'in', 'value', turns(['hue'])); port('trace', 'video-out', 'out', 'video');
-  port('feedback', 'video-in', 'in', 'video'); port('feedback', 'value-in', 'in', 'value', turns(['zoom', 'rotate'])); port('feedback', 'video-out', 'out', 'video');
-  port('yoke', 'video-in', 'in', 'video'); port('yoke', 'audio-in', 'in', 'audio'); port('yoke', 'value-in', 'in', 'value', turns(['bend'])); port('yoke', 'video-out', 'out', 'video');
-  addNodes(bay, S, ['keys', ...KNOBS.map((n) => ({ name: 'knob', as: `knob-${n}`, label: n })), 'speaker', 'screen'], { portLabel: 'node:port',
-    deliver: { 'keys:midi-in': (e) => kb?.lightNote(e.d1, !!e.d2) } });
+  const turn = (e) => { if (e?.name in knob) knob[e.name] = e.v / 100; };
+  addNodes(bay, S, ['keys', ...KNOBS.map((n) => ({ name: 'knob', as: `knob-${n}`, label: n })), { name: 'synth', label: 'two sines a fifth apart' },
+    'trace', 'feedback', 'yoke', 'speaker', 'screen'], { portLabel: 'node:port',
+    deliver: { 'keys:midi-in': (e) => kb?.lightNote(e.d1, !!e.d2), 'synth:midi-in': (e) => { if (e?.cls !== 'note') return; if (e.d2) noteOn(e.d1, e.d2); else noteOff(e.d1); },
+      'trace:value-in': turn, 'feedback:value-in': turn, 'yoke:value-in': turn } });
   const lay = (from, to) => { const r = bay.link(from, to, [], { site: S }); if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn'); };
   lay(ID('keys', 'midi-out'), ID('synth', 'midi-in'));
   lay(ID('synth', 'audio-out'), ID('speaker', 'audio-in'));

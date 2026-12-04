@@ -28,7 +28,7 @@ export const NODES = {
     variantPages: { cc: ['code/piano', 'remote/piano', 'remote/live'] },
     pages: ['synth/keyboard', 'synth/recorder', 'synth/timeline', 'synth/dots', 'synth/sound', 'code/faust',
       'code/collide', 'code/plaits', 'code/piano', 'remote/circuit', 'remote/collide', 'remote/piano',
-      'remote/plaits', 'radio/key', 'room/words', 'code/wish', 'remote/curves'],
+      'remote/plaits', 'radio/key', 'room/words', 'code/wish', 'remote/curves', 'shader/trace', 'ambient/signal'],
   },
   typing: {
     node: 'keys', kind: 'person', label: 'keyboard',
@@ -52,7 +52,7 @@ export const NODES = {
     variantPages: { unshaped: ['shader/landscape'] },
     pages: ['synth/sound', 'code/faust', 'code/collide', 'code/plaits', 'granulator/grains', 'granulator/beat',
       'remote/circuit', 'remote/collide', 'remote/plaits', 'video/shader', 'shader/mirror', 'shader/landscape',
-      'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish'],
+      'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish', 'shader/trace', 'ambient/signal'],
     labels: { 'remote/circuit': 'macro <n>', 'drums/machine': '<drum> <param>', 'granulator/grains': 'wet/dry (knob-mix)',
       'granulator/beat': 'wet/dry (knob-mix)' },
   },
@@ -143,7 +143,7 @@ export const NODES = {
     // value-in takes the voice's parameters, only on /connect/ today.
     ports: { 'midi-in': P({ ...TAKES_NOTE }), 'audio-out': P(),
       'value-in': P({ shape: { of: 'param', names: [...SYNTH_PARAMS] }, optional: true }) },
-    pages: ['synth/keyboard', 'synth/recorder', 'synth/timeline', 'synth/dots', 'room/words'],
+    pages: ['synth/keyboard', 'synth/recorder', 'synth/timeline', 'synth/dots', 'room/words', 'shader/trace'],
     labels: { 'synth/recorder': 'saw', 'synth/timeline': 'saw', 'synth/dots': 'saw', 'room/words': 'saw' },
   },
   osc: {
@@ -376,6 +376,48 @@ export const NODES = {
     ports: { 'value-out': P(), 'clock-in': P() },
     pages: ['history/newsreels'],
   },
+  // GPU passes (demo/shell/passes.mjs): a video port is a texture, a pass one shader. After the Video Research Unit's
+  // modules (plans/plan-vru-browser.md), written from their documented behaviour.
+  trace: {
+    kind: 'engine', label: 'scope trace',
+    ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P() },
+    pages: ['shader/trace'],
+  },
+  feedback: {
+    kind: 'engine', label: 'feedback',
+    ports: { 'video-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P() },
+    pages: ['shader/trace'],
+  },
+  yoke: {
+    kind: 'engine', label: 'deflection yoke',
+    ports: { 'video-in': P(), 'audio-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P() },
+    pages: ['shader/trace'],
+  },
+  // a landscape drawn as a tape the window drifts along; a note cuts to another place on it
+  tape: {
+    kind: 'engine', label: 'landscape tape',
+    ports: { 'midi-in': P({ ...TAKES_NOTE }), 'value-in': P({ ...PARAM }), 'video-out': P() },
+    pages: ['ambient/signal'],
+  },
+  // weak.c's weak digital TV signal: lost blocks kept stale, smeared, flattened or tinted, old and new scenes mixing
+  // until a key frame heals; value-out is the share of blocks lost each frame
+  weak: {
+    kind: 'engine', label: 'weak signal',
+    ports: { 'video-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P(), 'value-out': P() },
+    pages: ['ambient/signal'],
+  },
+  // Web Audio (demo/shell/ambient-sound.mjs): root, fifth and octave saws under a wandering low-pass, and wind
+  drone: {
+    kind: 'engine', label: 'drone',
+    ports: { 'midi-in': P({ ...TAKES_NOTE }), 'value-in': P(), 'audio-out': P() },
+    pages: ['ambient/signal'],
+  },
+  // two echoes of unrelated length, 4.3 s and 6.7 s, so the repeats never line up
+  echoes: {
+    kind: 'engine', label: 'two echoes',
+    ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'audio-out': P() },
+    pages: ['ambient/signal'],
+  },
 
   // ── stores in the tab ───────────────────────────────────────────────────
   rec: {
@@ -412,7 +454,7 @@ export const NODES = {
       'code/collide', 'code/plaits', 'code/piano', 'granulator/grains', 'granulator/beat', 'remote/circuit',
       'remote/collide', 'remote/piano', 'remote/plaits', 'radio/blend', 'radio/tuner', 'radio/tempo', 'radio/live', 'radio/key',
       'shader/landscape', 'radio/scenery', 'room/words', 'typist/typewriter', 'typist/machines', 'typist/playback', 'typist/score',
-      'drums/machine', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish', 'radio/world'],
+      'drums/machine', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish', 'radio/world', 'shader/trace', 'ambient/signal'],
   },
   scope: {
     kind: 'screen', label: 'waveform', match: ['scope-<name>'],
@@ -441,7 +483,7 @@ export const NODES = {
     instance: 'screen; a second picture beside it is its own node: screen-pi (Pi picture), dither (dithered), playback, loopback (WebRTC), hls (LL-HLS), moq (MoQ), pixels',
     ports: { 'video-in': P(), 'value-in': P({ optional: true }), 'clock-out': P({ optional: true }) },
     pages: ['synth/dots', 'shader/mirror', 'shader/remote', 'shader/landscape', 'radio/scenery', 'shader/wish', 'video/camera', 'video/shader',
-      'video/recorder', 'video/webrtc', 'video/llhls', 'video/moq', 'drums/camera', 'remote/circuit', 'history/newsreels'],
+      'video/recorder', 'video/webrtc', 'video/llhls', 'video/moq', 'drums/camera', 'remote/circuit', 'history/newsreels', 'shader/trace', 'ambient/signal'],
     // `original` where a second picture beside it needs telling apart; "here" pairs with the Pi's.
     labels: { 'video/shader': 'original', 'video/webrtc': 'original', 'video/llhls': 'original', 'video/moq': 'original',
       'drums/camera': 'original', 'shader/remote': 'picture here' },
