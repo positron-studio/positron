@@ -1,3 +1,36 @@
+# Handoff, 2026-12-04, session 108: GPU passes as reusable nodes, Videoharp on the GPU, Weak signal built and torn down, building blocks planned, Layers
+
+Last deploy BUILD fca502fa-211717-da5e, confirmed. Everything committed and pushed on main. No headless Chrome left. The
+Pi is offline (plan step 0's Pi half waits for it).
+
+- **Reusable video nodes.** `demo/shell/passes.mjs` (WebGL2 runtime: trace, feedback, yoke, weak, present) and catalogue
+  entries in `nodes.mjs` (trace, feedback, yoke, weak, drone, echoes, gestures, sines). https://positron.studio/kit/video/
+  shows each pass on one base figure (the scope trace of two sines), self-checks green on desk, phone and slide.
+  weak builds its own mip chain (it was black on any input but the old landscape).
+- **Curves here: https://positron.studio/shader/trace/** on the kit passes; MEASURED headless with the GPU: 60 fps, key to
+  drawn frame 2 to 22 ms against the stream's 400 ms.
+- **Videoharp on the GPU: https://positron.studio/harp/** (unlisted, same room as /videoharp/): camera recoloured in a
+  shader, strings as triangles, no 2D canvas or frame upload, WebGL2, motion sensor read back through a pixel buffer and
+  a fence. MEASURED: picture 4.3 ms to 0.3 ms a frame; moving-centre mode 6.45 to 1.2 ms; hands mode 8.7 to 10.9 ms to
+  5.6 to 6.1 ms (the rest is MediaPipe). Its patchbay shows recolour, strings, beam, glass, screen. /videoharp/ untouched.
+- **Weak signal built, then torn down** (owner: *"too literally too obvious"*): now https://positron.studio/archive/signal/,
+  the landscape tape inside that page only; /ambient/signal/ is 404. Recorded in positron-history.
+- **plans/plan-building-blocks.md** (reported in full): sound and video as separate tracks of small blocks, each a kit
+  specimen and a step on a build-up page, added one at a time; lessons from Seaside and Videoharp; the MK-425C as a
+  drone instrument (tap, hold, retrigger, tap rate, velocity, density, charge, wheels, an optional footswitch);
+  everything portable to the Pi (a pass list run by passes.mjs and a future rig/vis/passes.c, block logic as plain JS,
+  sound as sclang-lite SynthDefs); folder `ambient` (/ambient/layers/, /ambient/cascade/); video made from sound.
+  Also plans/plan-vru-browser.md sections 8 to 10 (bends, faults and chains; porting Videoharp).
+- **Material:** `demo/ambient/material/beacon.mp3`, 120.9 s of the 381.9 kHz beacon keying AW, recorded once from
+  Lynnwood SDR through /kiwi/ (`record-kiwi.mjs`); 9334.7 kHz was off air, not kept. Not deployed until a page uses it.
+- **Layers: https://positron.studio/ambient/layers/**, the first sound build-up page: keys as gestures
+  (`demo/ambient/layers/gestures.mjs`, plain JS, 8 of 8 in gestures-test.mjs) into sine layers and two echoes in
+  SuperCollider in the tab. MEASURED headless: scsynth up in 620 ms; tap 1 voice; a 7.6 s hold sank two octaves; three
+  presses again added three layers. Not listened to by anyone yet.
+- **Open (BACKLOG):** the owner to listen to Layers; keys onto a chord or not; a sampler block on the beacon and
+  sunset.mp3; /kit/sound/; the pass list (browser half now, Pi half when the Pi is back); /ambient/cascade/;
+  nodes-test's one failure (keys cc remote/live) predates this session.
+
 # Handoff, 2026-12-04, session 107: Curves from a generated patch through Syphon, measured; VRU in the browser planned
 
 Last deploy BUILD 916479d8-140254-bbba, confirmed. Everything committed and pushed on main. No headless Chrome left.
