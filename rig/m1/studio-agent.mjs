@@ -34,8 +34,9 @@ const KEY_FILE = join(homedir(), '.positron', 'studio-key');
 const RATE = 48000, FRAME = RATE / 50, FRAME_MS = 20, CH = 1;
 // Sound stops when no page has said anything for this long: nobody listening costs 50 relay messages a second.
 const QUIET_MS = 20_000;
-// The patch Rack opens with is a file beside this one, never a path a page names (rig/m1/vcv/cv-demo.vcv).
-const RACK_PATCH = fileURLToPath(new URL('./vcv/cv-music.vcv', import.meta.url));
+// The patch Rack opens with is a file beside this one, never a path a page names: the Video Research Unit patch
+// /remote/curves/ plays (the OSC patch cv-music went with /remote/vcv/ to the archive, 2026-12-04).
+const RACK_PATCH = fileURLToPath(new URL('./vcv/vru/keys-that-draw.vcv', import.meta.url));
 const APPS = { live: { proc: 'Live', open: 'Ableton Live 11 Standard' }, obs: { proc: 'OBS', open: 'OBS' },
   rack: { proc: 'Rack', open: 'VCV Rack 2 Free', args: ['--args', RACK_PATCH] } };
 

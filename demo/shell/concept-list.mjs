@@ -29,6 +29,7 @@ export const CONCEPTS = [
   // remote: every concept page that plays on the Raspberry Pi.
   // why: lessons/kit-concept-list.md#remote
   { id: 'remote/circuit', title: 'Circuit on Pi', say: 'A Novation Circuit in another building, played from here through its Pi. Keys, MIDI and 8 macros.' },
+  { id: 'remote/curves', title: 'Curves', say: 'Keys play a video synth in VCV Rack on a Mac in the studio. Each note draws its own curve.' },
   { id: 'remote/collide', title: 'Collide on Pi', say: 'SuperCollider here and on a Pi in another building at once. Crossfade between the two.' },
   { id: 'remote/piano', title: 'Piano and Rhodes on Pi', say: 'A piano and a Rhodes on a Pi in another building, played from here over the relay or direct.' },
   { id: 'remote/live', title: 'Live on Mac', say: 'Keys here play Ableton Live on the studio Mac. Its sound comes back over the relay.' },
