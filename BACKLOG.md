@@ -1,5 +1,7 @@
 ## Open
 
+- **Footswitch optional; ambient folder; Seaside recordings as material; pictures made from sound** (2026-12-04). Asked *"Food switch is there, but does it have to be must-have? Use ambient folder. Maybe you could use recorded seaside Morse stuff, maybe. I don't have video material right now. Maybe you can experiment to convert sound to video, or with a scope, with spectral visualizations or something we're already doing."* Added as plans/plan-building-blocks.md section 11. The Morse is not recorded yet: one session on the public KiwiSDR waits for the owner's go.
+
 - **Plan everything (video and sound) portable to the Pi; one folder for the build-up pages** (2026-12-04). Asked *"Let's plan all the video and all the stuff to be portable to P. And yes, we can keep them in one folder for now."* Added to plans/plan-building-blocks.md section 10: a pass list run by the browser and by a C runner on the Pi, shared GLSL bodies, block logic as plain JS for node on the Pi, sound as SuperCollider, /ambient/layers/ and /ambient/cascade/.
 
 - **Learn from Seaside and Videoharp; the MIDI keyboard rethought as a drone instrument** (2026-12-04). Asked *"look also what to learn from the Seaside demo and video harp ... maybe retriggering a note kind of builds drone layers ... doesn't have to be precisely tonal instrument ... let's not introduce hand controls or finger tracking or theremin like stuff yet."* Added to plans/plan-building-blocks.md sections 8 and 9. Waiting on the owner for 9.5.

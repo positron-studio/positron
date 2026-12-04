@@ -100,8 +100,7 @@ they do to that material, not for a theme of their own.
 
 1. Tear down now: archive `/ambient/signal/` and the tape, as section 2 says?
 2. ANSWERED 2026-12-04: one folder for now (section 10.6).
-3. Source content: which of your photos and recordings, if any, should the first still and the first field recording
-   be? Or start with only generated sources and add material later?
+3. ANSWERED 2026-12-04: the Seaside recordings, pictures made from the sound (section 11).
 4. SuperCollider, so it runs on the Pi too (section 10.4), unless the owner says otherwise.
 
 ## 7. What this plan does not know
@@ -195,7 +194,7 @@ learns from them and stays on the keyboard.
 
 5. The first three gestures (tap plucks, hold sinks, retrigger adds a layer): are those the right three?
 6. Which key mapping first: all chord tones, white and black split, or roots low and the rest following?
-7. The footswitch as "hold the room": is the pedal still on the desk with the MK-425C?
+7. ANSWERED 2026-12-04: the pedal is there, and optional (section 11.1).
 
 ## 10. Everything portable to the Pi (added 2026-12-04)
 
@@ -284,3 +283,50 @@ neither the group's name nor a slug used elsewhere. The kit parts stay where kit
 Whether V3D renders half float; what each pass costs there (no pass of ours has run on the Pi); whether the trace's
 line drawing is cheap on V3D; whether SuperSonic in the tab and scsynth on the Pi sound the same for these SynthDefs
 (they are meant to, nobody has listened to both side by side). All four are measured in step 0 and step 2.
+
+## 11. Material, the footswitch, and pictures made from sound (added 2026-12-04)
+
+Asked: *"Food switch is there, but does it have to be must-have? Use ambient folder. Maybe you could use recorded
+seaside Morse stuff, maybe. I don't have video material right now. Maybe you can experiment to convert sound to video,
+or with a scope, with spectral visualizations or something we're already doing."*
+
+### 11.1 The footswitch is optional
+
+"Hold the room" (9.1) is a gesture, not a device. It answers to the footswitch when one is plugged in, and to one of
+the MK-425C's ten buttons, or to the computer keyboard's space bar, when it is not. Nothing needs the pedal to play.
+
+### 11.2 Sound material: the Seaside recordings
+
+- **Already in the repo, zero cost to anyone:** `demo/seaside/sunset.mp3`, 49.1 s of the Sunset Bay hydrophone,
+  recorded 2026-12-01. The first field recording block can start on it today.
+- **The Morse is not recorded anywhere yet.** Seaside plays it live from a public KiwiSDR receiver (`kiwi.mjs`), which
+  is somebody else's server. One recording session of a few minutes (the aviation beacon keying its name, and the WWV
+  time station) would give the piece its own copy, kept in R2 beside the MIMproject material, so no block ever opens
+  the receiver again. That session is a deliberate use of an external source and waits for the owner's go (CLAUDE.md,
+  external sources).
+- What the recordings are for: a sampler block that replays them at the keys' pitch (Seaside's lesson: the keys play
+  the sea, not a waveform), and a looping buffer with a read head (3.1).
+
+### 11.3 Video material: made from the sound
+
+With no footage, every video source is a converter from sound to picture (`plan-crossmodal.md`), which keeps the
+picture tied to what is heard without illustrating it. Candidates, all built on things this repo already does:
+
+| converter | what it shows | already here |
+| --- | --- | --- |
+| scope | the wave itself, or two signals as x and y | `trace` in `passes.mjs`, `rt-scope.mjs`, `wave-band.mjs` |
+| spectrogram | frequency over time, scrolling | Seaside's ground, `wave-band.mjs`'s spectrum view |
+| raster | the signal painted line by line, so a keyed Morse carrier becomes bars and gaps down the picture | VRU's Raster module, read in `plan-vru-browser.md` section 3 |
+| envelope | loudness as one slow number, driving a video block's parameter rather than drawing anything | `plan-visuals.md` section 4.2: drive texture from the analysis |
+
+The first video source on `/ambient/cascade/` is the scope of the recording (the base figure `/kit/video/` already
+uses, fed by real sound instead of two sines). The spectrogram and the raster follow as blocks of their own, each
+portable as section 10 asks: a GLSL pass fed by a texture of samples or of spectrum bins, which node on the Pi computes
+the same way as the page.
+
+### 11.4 Decisions this section records
+
+- Folder: `ambient` (`/ambient/layers/`, `/ambient/cascade/`), confirmed.
+- Footswitch: optional.
+- Sound material: `sunset.mp3` now; the Morse recording on the owner's go.
+- Video material: none recorded; every source is made from the sound.
