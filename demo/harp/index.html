@@ -115,6 +115,20 @@
   bay.addPort({ id: P.SYNTH_IN, dir: 'in', medium: 'value', shape: CV, deliver: () => {} });
   bay.addPort({ id: P.RACK_OUT, dir: 'out', medium: 'audio' });
   bay.link(P.RELAY_OUT, P.SYNTH_IN, [], { via: 'wss' });
+  // the picture's passes on the GPU, one node each: the camera recoloured, the strings drawn over it, the beam (bulge,
+  // magnets, ripples, sag, hum bars, burn, phosphor), the glass; always linked, since the tube draws with no camera too
+  const PASS = [['recolour', 'film blues'], ['strings', 'strings drawn'], ['beam', 'bulge, magnets, phosphor'], ['glass', 'rounded screen']];
+  for (const [n, label] of [...PASS, ['screen', 'picture']]) bay.addNode({ id: `${S}:${n}`, kind: n === 'screen' ? 'screen' : 'engine', label, place: 'browser' });
+  const pass = (n, p, dir, medium) => { bay.addPort({ id: `${S}:${n}:${p}`, dir, medium, ...(dir === 'in' ? { deliver: () => {} } : {}) }); return `${S}:${n}:${p}`; };
+  for (const [n] of PASS) { pass(n, 'video-in', 'in', 'video'); pass(n, 'video-out', 'out', 'video'); }
+  pass('strings', 'value-in', 'in', 'value'); pass('beam', 'value-in', 'in', 'value'); pass('beam', 'audio-in', 'in', 'audio');
+  pass('screen', 'video-in', 'in', 'video');
+  const isPass = (id) => PASS.some(([n]) => String(id).startsWith(`${S}:${n}:`));
+  for (const [a, b] of [['recolour', 'strings'], ['strings', 'beam'], ['beam', 'glass'], ['glass', 'screen']]) bay.link(`${S}:${a}:video-out`, `${S}:${b}:video-in`, [], { site: S });
+  bay.link(P.CAM, `${S}:recolour:video-in`, [], { site: S });
+  bay.link(P.PTR_OUT, `${S}:strings:value-in`, [], { site: S });
+  bay.link(P.PTR_OUT, `${S}:beam:value-in`, [], { site: S });
+  bay.link(P.HARP_OUT, `${S}:beam:audio-in`, [], { site: S });
 
   // ?layout=present: the page as a slide of the roundtable deck (present-layout.mjs), the tube as its picture
   const PRESENT = true;   // Videoharp is a slide, always
@@ -983,13 +997,13 @@
   const rackPart = (id) => String(id).startsWith(RELAY) || String(id).startsWith(SYNTH);
   const bayView = { nodes: () => bay.nodes().filter((n) => rack.on || !rackPart(n.id)), ports: () => bay.ports().filter((p) => rack.on || !rackPart(p.id)),
     links: () => bay.links().filter((l) => rack.on || (!rackPart(l.from) && !rackPart(l.to))) };
-  const pb = createPatchbay(bayView, { flowing: (l) => st.running && (!rackPart(l.to) || rack.sent > 0) });
+  const pb = createPatchbay(bayView, { flowing: (l) => (isPass(l.from) && !st.running ? true : st.running && (!rackPart(l.to) || rack.sent > 0)) });
   // ── the page as data, drawn by the view the device and the full screen button choose (page-views.mjs) ──
   const PAGE = checkPage({
     id: 'videoharp',
     words: {
       ...PAGE_WORDS.videoharp,
-      desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string as CV (pitch and gate per voice, height, gathering, 1 kHz) sent to the Cloudflare relay and back, where 1981, rebuilt in this browser, plays it, standing in for the hardware that will take the same stream.',
+      desc: 'MediaPipe finds every fingertip in this tab; a fingertip crossing a string plucks the organ here (1971), or with 1981, a resting finger holds the string as CV (pitch and gate per voice, height, gathering, 1 kHz) sent to the Cloudflare relay and back, where 1981, rebuilt in this browser, plays it, standing in for the hardware that will take the same stream. On the graphics card web:recolour turns web:camera into the film\'s blues, web:strings draws the strings over it, web:beam bends and lights it from web:pointer and the sound, and web:glass rounds it for web:screen.',
     },
     actions: [
       { id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true },
