@@ -1,3 +1,52 @@
+# Handoff, 2026-12-04, session 106: instrument pages on the views, one drums page, and Curves on the studio Mac through OBS
+
+Last deploy BUILD 14871777-120838-2448, confirmed. Everything committed and pushed on main. No headless Chrome left.
+The studio Mac (`ssh mbp`, a MacBook Pro M1 Pro, plans/plan-m1-rig.md) runs Rack with `keys-that-draw.vcv` and OBS on
+the profile Untitled with the program scene `rack` (v2in left `positron-src`; ask the owner before changing it back).
+
+- **Page views grew the instrument template** (plans/plan-instrument-page.md): page data takes `keys`, `code`, `grid`
+  (a foot panel), a ground with `slide: 'band'` (a strip across the top, the words under it), `knobsBeside`, and a
+  param `hue`. On the slide the knobs sit in a block between the words and the code or picture, one column until the
+  height is full (1.6 x the kit knob). An enum of more than four options is drawn as the kit picker. Desk puts the
+  controls under the words, above the picture. `wave-band.mjs` (peak scaled scope, a click flips to a spectrum,
+  remembered per page), `keys-midi.mjs` (MIDI keyboards as device nodes, kept across a rebuilt bay).
+- **Ported:** /code/collide/, /code/faust/ (eight knobs, the LFO pair gone), /code/plaits/ (patch picker), each with
+  three octaves, MIDI and a start latch (a MIDI note is no gesture the browser counts).
+- **Drums: one page.** /drums/machine/ is 16 x 16 SuperCollider drums with a knob on the first four, the pads as the
+  main picture in a square box (step-grid `fit: 'both'`, `ruler: false`, never stretched; measured even room on desk,
+  phone and slide at 1100, 1280, 1600 px). No beat numbers, no scope, no clear. /drums/knobs/ is /archive/drum-knobs/.
+- **Archived:** /remote/dance/, /devices/ballet/, /drums/knobs/, /remote/vcv/ (to /archive/dance, ballet, drum-knobs,
+  vcv). Both decks gone (ROUNDTABLE and the music session PAGES): every page stands alone.
+- **How it works everywhere:** prose `--dim`, node names white monospace (`descPara`), no patchbay heading, fades in by
+  .4 s, never under the keys (`.keys { isolation: isolate }`, `.prl-how` z 20).
+- **Share cards:** page words in one place (`demo/shell/page-words.mjs`) for Seaside, Videoharp, /yleheli/ (page wins);
+  landscape descriptions at the bottom on top of the address; Instagram address in yellow; Videoharp's screen tube redrawn
+  whole (landscape, cut by the right edge; Instagram under the words, cut by the bottom); Seaside's Instagram map lower.
+- **Studio Mac:** the agent reads Rack and Live state from their own files (`rig/m1/app-state.mjs`: Rack closed,
+  running or stale, cleanExit from log.txt's END; Live willAsk from its crash files), sends it in board.alive and the
+  replies, and reads and answers known dialogs through Accessibility and System Events granted to its node
+  (`rig/m1/dialogs.mjs`: Rack's clear-your-patch question answered No, OBS's Safe Mode answered Normal Mode).
+  MEASURED: a clean osascript quit of Rack ends log.txt with END. The agent opens Rack with `vcv/vru/keys-that-draw.vcv`.
+  The Mac was on battery (84 %) at the last reading.
+- **Video Research Unit** (research/video-research-unit-2026-12-03.md) 2.5.0 installed in the Mac's Rack, demos in
+  ~/positron-studio/rig/m1/vcv/vru/. `keys-that-draw.vcv` (in the repo): MIDI-CV on IAC into two VCOs a fifth apart,
+  Scope Trace through Feedback to Display, the speakers as audio out.
+- **Curves: https://positron.studio/remote/curves/** plays it. Start (studio key) sends signed `obs.scene rack` and
+  `obs.start` into a room made fresh per start (`curves-<random>`), which the page holds; the page plays the SFU live
+  input. OBS scene `rack`: `rack-window` (ScreenCaptureKit window capture of Rack, cropped to the Display, fitted to
+  1280x720) and `rack-sound` (app audio, bundle com.vcvrack.rack2). MEASURED: first picture 11 s after Start,
+  1280x720 with live audio and video; a forgotten tab's stream stopped by the agent a minute after the room emptied.
+  The crop follows the Display's place in Rack's window: Syphon Out would remove that (plan step 2).
+- **OBS traps:** obs-websocket segfaults on GetInputPropertiesListPropertyItems for an sck_audio_capture `application`
+  property (crashed OBS once): set the bundle id directly. A ScreenCaptureKit source captures black until its scene is
+  shown. OBS after a crash asks about Safe Mode even with `--disable-shutdown-check`.
+- **Plans written:** plan-m1-rig.md (no Tauri app; state, status line, machine settings), plan-rack-video-whip.md (OBS
+  to the SFU, a random room per start, latency and cost), plan-instrument-page.md section 5.
+- **Open (BACKLOG):** measure key to picture over WHIP; knobs on Curves as MIDI CC to VRU (proposed next); an OBS lease
+  between sessions (v2in borrowed OBS by message with ~/.positron/obs-lease.json); M1 settings step 3 (power, sleep,
+  updates); Syphon instead of the crop; /code/wish/, /synth/sound/ and the keys-only pages on the views; the permission
+  classifier refused remote Rack stops until the owner said go each time.
+
 # Handoff, 2026-12-02, session 105: one Kiwi relay, Morse, lighthouses, and page data drawn as three views
 
 Last deploy BUILD 7cc25fbd-210208-a756, confirmed. Everything committed on main, 101 commits ahead of origin (not
