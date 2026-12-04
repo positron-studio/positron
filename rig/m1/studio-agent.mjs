@@ -80,15 +80,19 @@ async function look() {
 
 // ── dialogs: a stale Rack is read through System Events (the Accessibility grant on this node), its dialog logged,
 // and only a known question answered with the answer that keeps the work (dialogs.mjs ANSWERS) ──
-let lastSeen = '', lastPeek = 0;
+const lastSeen = {}, lastPeek = {};
 async function dialogs() {
-  if (appState.rack.state !== 'stale' || Date.now() - lastPeek < 30_000) return;
-  lastPeek = Date.now();
-  const p = await peek('Rack');
-  const seen = JSON.stringify(p);
-  if (seen !== lastSeen) { lastSeen = seen; log('rack windows:', seen.slice(0, 600)); }
-  const a = !p.error && answerFor('Rack', p.windows);
-  if (a) { const r = await press('Rack', a.button); log(`answered Rack: ${a.button} (${a.why}):`, JSON.stringify(r)); }
+  // a stale Rack, and OBS whenever it runs (its Safe Mode question comes before its windows or obs-websocket)
+  const want = [...(appState.rack.state === 'stale' ? ['Rack'] : []), ...(running.obs ? ['OBS'] : [])];
+  for (const proc of want) {
+    if (Date.now() - (lastPeek[proc] || 0) < 30_000) continue;
+    lastPeek[proc] = Date.now();
+    const p = await peek(proc);
+    const seen = JSON.stringify(p);
+    if (seen !== lastSeen[proc]) { lastSeen[proc] = seen; log(`${proc} windows:`, seen.slice(0, 600)); }
+    const a = !p.error && answerFor(proc, p.windows);
+    if (a) { const r = await press(proc, a.button); log(`answered ${proc}: ${a.button} (${a.why}):`, JSON.stringify(r)); }
+  }
 }
 const graph = () => macGraph({ room: ROOM, live: running.live, obs: running.obs, rack: running.rack, frameMs: FRAME_MS });
 
@@ -321,6 +325,8 @@ function screenPath(m, reply) {
 }
 
 // ── the wire ───────────────────────────────────────────────────────────────
+// screen.stats() counts frames as `sent`, a wire envelope field: renamed so a screen.state reply is not refused
+const screenStats = () => { const { sent: sentFrames, ...rest } = screen.stats(); return { ...rest, sentFrames }; };
 const hello = () => ({ type: 'board.hello', name: 'studio Mac', id: ID, since: SINCE, audioChannels: CH, frameMs: FRAME_MS,
   instruments: { live: running.live }, direct: !!mainDirect?.direct, graph: graph() });
 const alive = () => ({ type: 'board.alive', name: 'studio Mac', id: ID, upSec: Math.round((Date.now() - SINCE) / 1000),
@@ -356,10 +362,10 @@ async function handle(m, reply) {
       if (!running.rack) return reply('screen.state', { ok: false, why: 'VCV Rack is not open' });
       const { key, deliver } = screenPath(m, reply);
       screen.ask(m.from, key, deliver);
-      return reply('screen.state', { ok: true, ...screen.stats() });
+      return reply('screen.state', { ok: true, ...screenStats() });
     }
     case 'screen.stop':
-      screen.leave(m.from, 'it asked'); return reply('screen.state', { ok: true, ...screen.stats() });
+      screen.leave(m.from, 'it asked'); return reply('screen.state', { ok: true, ...screenStats() });
     case 'cv.get':
       return reply('cv.state', { ok: cvUp, rack: running.rack, rackState: readRack({ running: running.rack }), rx: RACK_RX, tx: RACK_TX, channels: CV_CHANNELS, ...cvPlay.stats(), echo: cvEcho.stats() });
     case 'live.get':

@@ -59,12 +59,18 @@ end tell`);
  */
 export const ANSWERS = [
   { proc: 'Rack', text: /clear your patch/i, button: 'No', why: 'Rack asked to clear the patch after a crash; No keeps it' },
+  // after a crash OBS asks whether to start in Safe Mode, which leaves out plugins, obs-websocket among them
+  { proc: 'OBS', text: /safe mode|crash|did not shut down/i, button: /normal mode/i, why: 'OBS asked about Safe Mode after a crash; normal mode keeps obs-websocket' },
 ];
 
 /** The answer for what a process shows, or null. */
 export function answerFor(proc, windows = []) {
   for (const a of ANSWERS) if (a.proc === proc) {
-    for (const w of windows) if (w.texts.some((t) => a.text.test(t)) && w.buttons.includes(a.button)) return a;
+    for (const w of windows) {
+      if (!w.texts.some((t) => a.text.test(t))) continue;
+      const b = typeof a.button === 'string' ? (w.buttons.includes(a.button) ? a.button : null) : w.buttons.find((x) => a.button.test(x));
+      if (b) return { ...a, button: b };
+    }
   }
   return null;
 }
