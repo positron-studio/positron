@@ -1,6 +1,8 @@
 ## Open
 
-- **A page to play Keys that draw: /remote/knots/** (2026-12-04). Asked *"better name but go"*. Knots, on the page views: keys at the foot, the Rack Display as the main picture from the agent's window frames, Rack's sound, a start latch.
+- **Archive the old VCV page** (2026-12-04). Asked *"archive all vcv stuff"*, then picked the old CV page only. DONE 2026-12-04: /remote/vcv/ is /archive/vcv/ with a card on /archive/; the CV deck note and two comments point there.
+
+- **A page to play Keys that draw: /remote/knots/** (2026-12-04). Asked *"better name but go"*, *"curves not knots"*, *"do it"*. Curves (/remote/curves/), on the page views: keys at the foot, the Rack Display as the main picture from the agent's window frames, Rack's sound, a start latch.
 
 - **Plan: Rack video through OBS and WHIP onto a positron page** (2026-12-04). Asked *"y"* to planning it. Background plan, plans/plan-rack-video-whip.md. DONE 2026-12-04 (plan): video goes OBS, WHIP to positron-sfu (Realtime SFU, not Stream), a per-Start random room so the empty-room stop works, first proof through /room/obs/ with a rack scene; waiting on the owner at the Mac.
 
