@@ -359,7 +359,7 @@ function conceptFiles() {
     process.exit(1);
   }
   const OK = new Set(['.html', '.mjs', '.js', '.css', '.json',
-                      '.png', '.jpg', '.jpeg', '.svg', '.webp']);
+                      '.png', '.jpg', '.jpeg', '.svg', '.webp', '.mp3']);   // .mp3: /ambient/material/'s recordings
   const walk = (rel) => {
     const out = [];
     let entries = [];
