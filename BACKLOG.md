@@ -1,5 +1,7 @@
 ## Open
 
+- **Learn from Seaside and Videoharp; the MIDI keyboard rethought as a drone instrument** (2026-12-04). Asked *"look also what to learn from the Seaside demo and video harp ... maybe retriggering a note kind of builds drone layers ... doesn't have to be precisely tonal instrument ... let's not introduce hand controls or finger tracking or theremin like stuff yet."* Added to plans/plan-building-blocks.md sections 8 and 9. Waiting on the owner for 9.5.
+
 - **Rethink Weak signal: tear it down, find the building blocks, sound and video separate, one block at a time** (2026-12-04). Asked *"rethink that weak signal and landscape thing. It's too literally too obvious ... Have a plan to maybe tear it down and let's start figure out what the building blocks are. So we add one in time, maybe sound and video separate at first."* Plan: plans/plan-building-blocks.md. Waiting on the owner for section 6 (tear down now, where the pages live, source content, Web Audio or SuperCollider).
 
 - **A kit part for the video pieces** (2026-12-04). Asked *"Can kit have own group for video stuff in pages?"*. DONE 2026-12-04: https://positron.studio/kit/video/ (tape, weak signal, scope trace, feedback, deflection yoke, each on its own picture with its controls, sound stood in for by two sines). Self-checks green on desk, phone and slide; nothing drags the page sideways.
