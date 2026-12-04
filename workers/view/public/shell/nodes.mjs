@@ -28,7 +28,7 @@ export const NODES = {
     variantPages: { cc: ['code/piano', 'remote/piano', 'remote/live'] },
     pages: ['synth/keyboard', 'synth/recorder', 'synth/timeline', 'synth/dots', 'synth/sound', 'code/faust',
       'code/collide', 'code/plaits', 'code/piano', 'remote/circuit', 'remote/collide', 'remote/piano',
-      'remote/plaits', 'radio/key', 'room/words', 'code/wish'],
+      'remote/plaits', 'radio/key', 'room/words', 'code/wish', 'remote/curves'],
   },
   typing: {
     node: 'keys', kind: 'person', label: 'keyboard',

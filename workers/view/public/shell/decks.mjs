@@ -233,7 +233,7 @@ const CV = [
       + 'Eurorack power, a jumper for 0 to 10 V or plus minus 10 V and a trimmer per output. 12 bit is about 3 cents a step '
       + 'at 0 to 10 V. The Pi plays each value at a fixed delay on a shared clock, so a jittery line does not '
       + 'make the pitch jitter. The first target is the Elektor Formant at ECCM. Running today: the same path into '
-      + 'VCV Rack on a Mac, at positron.studio/remote/vcv.' },
+      + 'VCV Rack on a Mac, kept at positron.studio/archive/vcv.' },
 ];
 
 /**

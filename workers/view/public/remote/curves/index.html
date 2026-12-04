@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Curves">
+<meta property="og:description" content="Keys play a video synth in VCV Rack on a Mac in the studio. Each note draws its own curve.">
+<meta property="og:url" content="https://positron.studio/remote/curves/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>Curves</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<style>
+  /* the picture box has the Display's shape of its own, so the slide's picture box can size it */
+  .cv-main { position: relative; background: #000; aspect-ratio: 4 / 3; width: 100%; }
+  .cv-main canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .cv-say { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; font: 400 13px/1.4 var(--sans); color: var(--dim); }
+</style>
+<script type="module">
+  import { mount, el } from '/shell/shell.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { addNodes } from '/shell/nodes.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { createBoard } from '/shell/board.mjs';
+  import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
+  import { createKeysMidi } from '/shell/keys-midi.mjs';
+  import { checkPage } from '/shell/page-data.mjs';
+  import { renderView } from '/shell/page-views.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
+  import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
+
+  // Keys here play VCV Rack on the studio Mac, where the Video Research Unit patch rig/m1/vcv/vru/keys-that-draw.vcv
+  // turns each note into two oscillators a fifth apart, drawn as a curve on Scope Trace and heard. Notes go to the
+  // studio agent as note.on, into Rack over IAC; the picture comes back as the agent's Rack window frames, cropped to
+  // the VRU Display, and the sound through its tap. Nothing opens on a visit: Start connects.
+  const d = mount({ name: 'Curves', what: '', readout: null, showLog: false, chrome: false });
+  const S = 'web', ROOM = MAC_ROOM;
+  const RACK = (p) => `${MAC_SITE}:rack:${p}`;
+  const ID = (n, p) => `${S}:${n}:${p}`;
+
+  // ── the bay: the keys, Rack on the Mac, and what comes back ─────────────
+  const bay = createBay();
+  let board = null, on = false, starting = false, kb = null;
+  const held = new Set();
+  bay.addNode({ id: `${MAC_SITE}:rack`, kind: 'engine', label: 'VCV Rack with the Video Research Unit', place: ROOM });
+  bay.addPort({ id: RACK('midi-in'), label: 'rack:midi-in', dir: 'in', medium: 'midi', accepts: ['note'],
+    deliver: (e) => {
+      if (e?.cls !== 'note' || !board || !on) return;
+      if (e.d2) { held.add(e.d1); board.send({ type: 'note.on', note: e.d1, vel: e.d2 }); }
+      else { held.delete(e.d1); board.send({ type: 'note.off', note: e.d1 }); }
+    } });
+  bay.addPort({ id: RACK('audio-out'), label: 'rack:audio-out', dir: 'out', medium: 'audio' });
+  bay.addPort({ id: RACK('video-out'), label: 'rack:video-out', dir: 'out', medium: 'video' });
+  addNodes(bay, S, ['keys', 'speaker', 'screen'], { portLabel: 'node:port',
+    deliver: { 'keys:midi-in': (e) => kb?.lightNote(e.d1, !!e.d2) } });
+  for (const [from, to] of [[ID('keys', 'midi-out'), RACK('midi-in')], [RACK('audio-out'), ID('speaker', 'audio-in')], [RACK('video-out'), ID('screen', 'video-in')]]) {
+    const r = bay.link(from, to, [], from.startsWith(`${MAC_SITE}:`) || to.startsWith(`${MAC_SITE}:`) ? { via: 'relay' } : {});
+    if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn');
+  }
+  const midi = createKeysMidi({ site: S, to: [RACK('midi-in'), ID('keys', 'midi-in')], log: (l, k) => d.log(l, k), onChange: () => pb?.refresh() });
+  midi.bind(bay);
+
+  // ── the keys: three octaves from C2, low enough for the slow wide curves ──
+  const host = el('div');
+  kb = createKeyboard(host, {
+    ...keyRange(36), base: 36,
+    onDown: (note, how) => { if (how === 'midi') return; bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: note, d2: 100 }); },
+    onUp: (note, how) => { if (how === 'midi') return; bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: note, d2: 0 }); },
+  });
+
+  // ── the picture: the agent's Rack window frames, cropped to the VRU Display, or the whole window ──
+  const main = el('div', 'cv-main'), pic = el('canvas'), said = el('p', 'cv-say', 'Press start to reach the studio Mac.');
+  pic.width = 1280; pic.height = 960;
+  main.append(pic, said);
+  const say = (s) => { said.textContent = s; };
+  // where the Display's picture sits in the 960 x 602 Rack window as the patch lays it out (measured 2026-12-04)
+  const CROP = { x: 224 / 960, y: 62 / 602, w: 298 / 960, h: 222 / 602 };
+  let view = 'picture', frames = 0, lastFrameAt = 0, decoding = false;
+  async function onFrame(m) {
+    if (decoding || !m.jpg) return;
+    decoding = true;
+    try {
+      const bytes = Uint8Array.from(atob(m.jpg), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
+      const g = pic.getContext('2d');
+      g.fillStyle = '#000'; g.fillRect(0, 0, pic.width, pic.height);
+      if (view === 'picture') g.drawImage(bmp, CROP.x * bmp.width, CROP.y * bmp.height, CROP.w * bmp.width, CROP.h * bmp.height, 0, 0, pic.width, pic.height);
+      else { const k = Math.min(pic.width / bmp.width, pic.height / bmp.height), w = bmp.width * k, h = bmp.height * k; g.drawImage(bmp, (pic.width - w) / 2, (pic.height - h) / 2, w, h); }
+      bmp.close?.();
+      frames++; lastFrameAt = performance.now();
+    } catch (e) { d.log(`a Rack frame did not decode: ${e.message}`, 'warn'); }
+    decoding = false;
+  }
+
+  // ── reaching the Mac ─────────────────────────────────────────────────────
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let opened = null;
+  function makeBoard() {
+    let open; opened = new Promise((r) => { open = r; });
+    board = createBoard({ room: ROOM, of: 'studio Mac', showName: false, cushionMs: 160, maxCushionMs: 400,
+      log: (line, kind) => d.log(line, kind), onOpen: () => open(true),
+      onMessage: (m) => { if (m.type === 'screen.frame') onFrame(m); } });
+  }
+  async function start() {
+    if (starting || on) return;
+    starting = true;
+    try {
+      if (!board) makeBoard();
+      say('Reaching the studio Mac');
+      if (!await Promise.race([opened, wait(8000).then(() => false)])) { say('The relay did not open the studio Mac\'s room within eight seconds.'); return; }
+      await board.startAudio();
+      const st = await board.ask({ type: 'cv.get' }, 'cv.state', 6000);
+      if (!st) { say('The studio Mac is not answering.'); return; }
+      if (!st.rack) { say('VCV Rack is not open on the studio Mac.'); return; }
+      if (st.rackState?.state === 'stale') { say(`VCV Rack is open but has not saved for ${st.rackState.autosaveAgeS} s: it is waiting for a click on the Mac.`); return; }
+      const r = await board.ask({ type: 'audio.start', node: 'rack', source: 'rack' }, 'audio.started', 8000);
+      if (!r?.ok) say(`The Mac could not send Rack's sound${r?.reason ? `: ${r.reason}` : ''}; the picture still comes.`);
+      board.send({ type: 'screen.start', node: 'rack' });
+      on = true;
+      if (r?.ok) say('Play the keys: each note draws its own curve.');
+    } finally { starting = false; face(); }
+  }
+  function stop() {
+    if (board) {
+      for (const n of held) board.send({ type: 'note.off', note: n });
+      held.clear();
+      board.send({ type: 'screen.stop', node: 'rack' });
+      board.send({ type: 'audio.stop', node: 'rack' });
+    }
+    on = false; face();
+    say('Stopped. The Mac stops sending the picture and the sound.');
+  }
+
+  // ── the patchbay and the page ────────────────────────────────────────────
+  const flowing = (l) => on && (l.from !== RACK('video-out') || performance.now() - lastFrameAt < 1500);
+  const pb = createPatchbay({ nodes: () => bay.nodes().filter((n) => midi.shown(n.id)), ports: () => bay.ports().filter((p) => midi.shown(p.id)), links: () => bay.links() }, { room: ROOM, flowing });
+  setInterval(() => pb.refresh?.(), 500);
+
+  const PAGE = checkPage({
+    id: 'curves',
+    words: {
+      title: 'Curves',
+      sub: 'Keys here play a video synth in VCV Rack on a Mac in the studio. Each note draws its own curve.',
+      desc: 'web:keys and any plugged MIDI keyboard send notes over the relay to m1:rack, VCV Rack on the studio Mac, where two oscillators a fifth apart draw a curve on the Video Research Unit\'s Scope Trace and play it. The picture comes back to web:screen as frames of Rack\'s window, and the sound to web:speaker.',
+    },
+    actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
+    params: [{ id: 'view', label: 'view', type: 'enum', options: ['picture', 'rack'], def: 'picture' }],
+    layers: [{ role: 'main', name: 'picture', aspect: '4 / 3' }],
+    keys: { from: 36, count: 37 },
+  });
+  const vstate = { params: { view: 'picture' }, sources: {}, actions: { start: false } };
+  let pv = null;
+  function face() { vstate.actions.start = on; pv?.sync(); }
+  const viewCtx = () => ({
+    state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
+    parts: { main, keys: host },
+    set(id, v) { if (id === 'view') { vstate.params.view = v; view = v; } },
+    act(id) { if (id === 'start') { if (on) stop(); else start(); } },
+    pick() {},
+  });
+  function show(v) { pv?.destroy(); pv = renderView(v, PAGE, viewCtx()); }
+  const chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
+  midi.ask();
+
+  window.__demo.how = (open) => pv.setHow(open);
+  window.__demo.view = () => document.body.dataset.view;
+  window.__demo.curves = { bay, on: () => on, frames: () => frames, said: () => said.textContent, stats: () => board?.stats() ?? null, start, stop };
+  d.ready();
+</script>
