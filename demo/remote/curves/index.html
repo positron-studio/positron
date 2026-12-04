@@ -11,6 +11,8 @@
   /* the picture box has the stream's shape of its own, so the slide's picture box can size it */
   .cv-main { position: relative; background: #000; aspect-ratio: 16 / 9; width: 100%; }
   .cv-main video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+  .cv-meter { position: absolute; right: 10px; top: 8px; display: flex; gap: 14px; margin: 0; font: 500 12px/1 var(--mono); color: var(--dim); font-variant-numeric: tabular-nums; }
+  .cv-meter:empty { display: none; }
   .cv-say { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; font: 400 13px/1.4 var(--sans); color: var(--dim); }
 </style>
 <script type="module">
@@ -54,7 +56,7 @@
   bay.addPort({ id: `${MOD(ENTRY.midi)}:midi-in`, label: 'midi-in', dir: 'in', medium: 'midi', accepts: ['note'],
     deliver: (e) => {
       if (e?.cls !== 'note' || !board || !on) return;
-      if (e.d2) { held.add(e.d1); board.send({ type: 'note.on', note: e.d1, vel: e.d2 }); }
+      if (e.d2) { if (!held.size) markNote(); held.add(e.d1); board.send({ type: 'note.on', note: e.d1, vel: e.d2 }); }
       else { held.delete(e.d1); board.send({ type: 'note.off', note: e.d1 }); }
     } });
   bay.addPort({ id: `${MOD(ENTRY.cc)}:value-in`, label: 'value-in', dir: 'in', medium: 'value', shape: { of: 'param', names: KNOBS.map(([n]) => n) },
@@ -101,7 +103,33 @@
   // ── the picture and its sound: one video element on the stream ─────────
   const main = el('div', 'cv-main'), video = el('video'), said = el('p', 'cv-say', 'Press start to reach the studio Mac.');
   video.playsInline = true; video.autoplay = true;
-  main.append(video, said);
+  const meter = el('p', 'cv-meter'), fpsEl = el('span'), lagEl = el('span');
+  main.append(video, said, meter);
+  // what the player sees, live: frames shown a second, and each note's lag, from the key to the picture brightening
+  // (the beam is on only while a key is held, so the first bright frame after a press is that note's)
+  const probe = el('canvas'); probe.width = 64; probe.height = 36;
+  const pg = probe.getContext('2d', { willReadFrequently: true });
+  const brightness = () => { pg.drawImage(video, 0, 0, 64, 36); const px = pg.getImageData(0, 0, 64, 36).data; let s = 0; for (let i = 0; i < px.length; i += 4) s += px[i] + px[i + 1] + px[i + 2]; return s / (px.length / 4); };
+  let shown = 0, lagFrom = 0, lagBase = 0, lastLag = null;
+  const tick = () => {
+    if (!playing) return;
+    shown++;
+    if (lagFrom) {
+      const b = brightness();
+      if (b > lagBase * 1.25 + 3) { lastLag = Math.round(performance.now() - lagFrom); lagFrom = 0; }
+      else if (performance.now() - lagFrom > 3000) lagFrom = 0;
+    }
+    video.requestVideoFrameCallback?.(tick);
+  };
+  video.addEventListener('playing', () => video.requestVideoFrameCallback?.(tick));
+  setInterval(() => {
+    if (!playing) { meter.replaceChildren(); shown = 0; return; }
+    fpsEl.textContent = `${shown} fps`; shown = 0;
+    lagEl.textContent = lastLag == null ? 'lag: play a key' : `lag ${lastLag} ms`;
+    if (!meter.children.length) meter.append(lagEl, fpsEl);
+  }, 1000);
+  /** A note left the page: the next frame that brightens is its picture. */
+  const markNote = () => { if (playing && !lagFrom) { lagBase = brightness(); lagFrom = performance.now(); } };
   const say = (s) => { said.textContent = s; said.hidden = false; };
   video.addEventListener('playing', () => { playing = true; said.hidden = true; });
 
@@ -209,6 +237,6 @@
 
   window.__demo.how = (open) => pv.setHow(open);
   window.__demo.view = () => document.body.dataset.view;
-  window.__demo.curves = { bay, on: () => on, playing: () => playing, room: () => room, said: () => said.textContent, start, stop };
+  window.__demo.curves = { bay, on: () => on, playing: () => playing, lag: () => lastLag, meter: () => meter.textContent, room: () => room, said: () => said.textContent, start, stop };
   d.ready();
 </script>
