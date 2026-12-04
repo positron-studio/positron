@@ -10,10 +10,8 @@
 <style>
   .ws-main { position: relative; background: #000; aspect-ratio: 16 / 9; width: 100%; }
   .ws-main canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .ws-meter { position: absolute; right: 10px; top: 8px; display: flex; gap: 14px; margin: 0; font: 500 12px/1 var(--mono); color: rgb(255 255 255 / 0.7); font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgb(0 0 0 / 0.6); }
+  .ws-meter { position: absolute; right: 10px; top: 8px; display: flex; gap: 14px; margin: 0; font: 500 12px/1 var(--mono); color: var(--dim); font-variant-numeric: tabular-nums; }
   .ws-meter:empty { display: none; }
-  .ws-none { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font: 600 clamp(16px, 4vw, 34px)/1 var(--mono); color: #fff; letter-spacing: 0.08em; text-shadow: 0 0 12px rgb(0 0 0 / 0.8); pointer-events: none; }
-  .ws-none[hidden] { display: none; }
   .ws-say { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; font: 400 13px/1.4 var(--sans); color: var(--dim); }
 </style>
 <script type="module">
@@ -72,8 +70,7 @@
   // ── the picture: tape, weak signal, present (passes.mjs). The broadcast runs at 25 frames a second ──
   const main = el('div', 'ws-main'), canvas = el('canvas');
   const meter = el('p', 'ws-meter'), sigEl = el('span'), lostEl = el('span'), fpsEl = el('span');
-  const none = el('p', 'ws-none', 'NO SIGNAL'); none.hidden = true;
-  main.append(canvas, meter, none);
+  main.append(canvas, meter);
   const gpu = createPasses(canvas, { log: (l, k) => d.log(l, k) });
   let W = 0, H = 0, shown = 0, last = 0, tick = 0, sig = knob.signal, lostShare = 0, frozen = false, lastPlay = performance.now();
   const stats = { lost: 0, healed: 0, cutsLost: 0, frames: 0 };
@@ -107,13 +104,12 @@
       }
       const sent = weak.shown();
       if (sent) present.run(sent, { lines: 1, bright: frozen ? 0.4 : 1.15 });
-      none.hidden = !frozen;
     }
     requestAnimationFrame(frame);
   }
   if (gpu) setInterval(() => {
     sigEl.textContent = `signal ${Math.round(sig * 100)}%`;
-    lostEl.textContent = `lost ${Math.round(lostShare * 100)}%`;
+    lostEl.textContent = frozen ? 'no signal' : `lost ${Math.round(lostShare * 100)}%`;
     fpsEl.textContent = `${shown} fps`; shown = 0;
     if (!meter.children.length) meter.append(sigEl, lostEl, fpsEl);
   }, 1000);
