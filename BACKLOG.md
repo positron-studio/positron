@@ -1,6 +1,6 @@
 ## Open
 
-- **Record the Seaside Morse and move on** (2026-12-04). Asked *"Rec noree stuff and move on"*. DONE 2026-12-04: demo/ambient/material/beacon.mp3, 120.9 s of the 381.9 kHz beacon keying AW, from Lynnwood SDR through the /kiwi/ relay, one slot, closed; record-kiwi.mjs kept. 9334.7 kHz was off air (noise), not kept: record it another hour if wanted. Next: /ambient/layers/ (sound track, step 2 of plans/plan-building-blocks.md 10.7).
+- **Record the Seaside Morse and move on** (2026-12-04). Asked *"Rec noree stuff and move on"*. DONE 2026-12-04: demo/ambient/material/beacon.mp3, 120.9 s of the 381.9 kHz beacon keying AW, from Lynnwood SDR through the /kiwi/ relay, one slot, closed; record-kiwi.mjs kept. 9334.7 kHz was off air (noise), not kept: record it another hour if wanted. Then /ambient/layers/ (sound track, step 2): DONE 2026-12-04, https://positron.studio/ambient/layers/: keys as gestures (demo/ambient/layers/gestures.mjs, plain JS, 8 of 8 in gestures-test.mjs) into sine layers and two echoes in SuperCollider in the tab. MEASURED headless: SuperCollider up in 620 ms; a tap 1 voice; a 7.6 s hold sank two octaves; three presses again added three layers; nothing drags the page sideways.
 
 - **Tear down Weak signal** (2026-12-04). Asked *"Yes, you can tear it down."* DONE 2026-12-04: /ambient/signal/ is https://positron.studio/archive/signal/ with a card on /archive/, off the front page; the tape and its six scenes left passes.mjs and the catalogue and live inside the archived page; weak, drone and echoes stay in the catalogue.
 
