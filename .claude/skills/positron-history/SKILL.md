@@ -367,7 +367,8 @@ the owner's words in the `DEMO_CARDS` comments in `demo/shell/concept-list.mjs`.
   `clock-message-lag`, `clock-audio-cushion`, `plaits-patches`,
   `clock-play-together`, `clock-replay`, `clock-follow`, `pappus`,
   `tutorial-slide`, `dance` (was /remote/dance/) and `ballet` (was /devices/ballet/), 2026-12-03, `drum-knobs` (was /drums/knobs/), `vcv` (was /remote/vcv/, 2026-12-04), /videoharp/
-  being the camera harp now (`ls demo/archive/`).
+  being the camera harp now, and `signal` (was /ambient/signal/, Weak signal) 2026-12-04, torn down for
+  plans/plan-building-blocks.md, its landscape tape carried inside the page and out of passes.mjs and the catalogue (`ls demo/archive/`).
 - **Concept pages kept only as a note** (`archive/concepts/*.md`, read on
   `/archive/note.html?f=...`): clock-040, effects, misc-000, misc-010,
   remote-000 (Yoshimi), sampler-015.
