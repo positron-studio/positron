@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>POSITRON kit/video</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/kit-page.css">
+<style>
+  .vid-pic { display: block; inline-size: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--r, 4px); }
+  .vid-set { display: flex; flex-wrap: wrap; gap: var(--rows-gap, 12px) 22px; align-items: center; margin-top: var(--rows-gap, 12px); }
+</style>
+<script type="module">
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { createKitPage } from '/shell/kit-page.mjs';
+  import { el } from '/shell/shell.mjs';
+  import { createSlider } from '/shell/slider.mjs';
+  import { createChoice } from '/shell/choice.mjs';
+  import { createIconButton } from '/shell/icon-button.mjs';
+  import { createPasses, SCENES } from '/shell/passes.mjs';
+
+  const { d, section, land, checkPage } = createKitPage({
+    part: 'video',
+    what: 'The video nodes as GPU passes, each on its own picture and wired to nothing.',
+  });
+
+  // Every block is a canvas with its own passes; one loop draws them all. Sound is stood in for by two sines a fifth
+  // apart, so nothing here asks for a microphone or a speaker.
+  const blocks = [];
+  const N = 2048, xs = new Float32Array(N), ys = new Float32Array(N), line = new Float32Array(1024);
+  function sines(t) {
+    for (let i = 0; i < N; i++) { const p = t * 2 + i / 48000 * 2 * Math.PI * 110; xs[i] = 0.3 * Math.sin(p); ys[i] = 0.3 * Math.sin(p * 1.5 + 0.4); }
+    for (let i = 0; i < 1024; i++) line[i] = xs[N - 1024 + i] + ys[N - 1024 + i];
+  }
+  function block(box, draw) {
+    const canvas = el('canvas', 'vid-pic'), set = el('div', 'vid-set');
+    box.append(canvas, set);
+    const gpu = createPasses(canvas, { log: (l, k) => d.log(l, k) });
+    if (!gpu) { box.append(el('p', 'kit-n', 'This browser has no WebGL2.')); return set; }
+    const b = { canvas, gpu, draw: draw(gpu), w: 0, h: 0 };
+    new ResizeObserver(() => {
+      const w = Math.min(960, Math.round(canvas.getBoundingClientRect().width * Math.min(2, devicePixelRatio || 1)));
+      if (w) { b.w = canvas.width = w; b.h = canvas.height = Math.round(w * 9 / 16); }
+    }).observe(canvas);
+    blocks.push(b);
+    return set;
+  }
+  const sized = (b, t, opts) => { if (!t || t.w !== b.w || t.h !== b.h) { t?.free(); t = b.gpu.target(b.w, b.h, opts); } return t; };
+  const slider = (set, label, value, onInput) => set.append(createSlider({ label, min: 0, max: 1, step: 0.01, value, onInput }).el);
+
+  section('TAPE', 'A landscape the window drifts along: sky, four ridges and water, in one of six scenes.',
+    `const tape = createPasses(canvas).tape();\ntape.run(target, { scene: 2, pos })`,
+    (box) => {
+      const k = { scene: 0, drift: 0.3 }; let pos = 0;
+      const set = block(box, (gpu) => { const tape = gpu.tape(), present = gpu.present(); let t = null;
+        return (b, dt) => { pos += dt * k.drift; t = sized(b, t); tape.run(t, { scene: k.scene, pos, seed: 3 + k.scene }); present.run(t); }; });
+      set.append(createChoice({ label: 'scene', options: SCENES.map((s) => [s.name, s.name]), at: 0, onPick: (v) => { k.scene = SCENES.findIndex((s) => s.name === v); } }).el);
+      slider(set, 'drift', k.drift, (v) => { k.drift = v; });
+    });
+
+  section('WEAK SIGNAL', 'weak.c on the GPU: lost blocks stay behind, smear or turn to one colour, and a cut whose key frame is lost arrives only as changes over the old picture.',
+    `const weak = gpu.weak({ seed });\ntape.run(weak.input(w, h), ...);\nconst { out, lostShare, frozen } = weak.run({ signal, cut })`,
+    (box) => {
+      const k = { signal: 0.4, scene: 0, cut: false }; let pos = 0, tick = 0;
+      const set = block(box, (gpu) => { const tape = gpu.tape(), weak = gpu.weak({ seed: 7 }), present = gpu.present();
+        return (b, dt) => {
+          pos += dt * 0.3; tick += dt;
+          if (tick >= 1 / 25) { tick %= 1 / 25; tape.run(weak.input(b.w, b.h), { scene: k.scene, pos, seed: 3 + k.scene }); weak.run({ signal: k.signal, cut: k.cut }); k.cut = false; }
+          const s = weak.shown(); if (s) present.run(s);
+        }; });
+      slider(set, 'signal', k.signal, (v) => { k.signal = v; });
+      set.append(createIconButton({ icon: 'skip-forward', label: 'cut', onPress: () => { k.scene = (k.scene + 1) % SCENES.length; pos += 40; k.cut = true; } }).el);
+    });
+
+  section('SCOPE TRACE', 'Two signals drawn as x and y, each segment dimmer the longer it is, so a fast figure spreads the same light along a longer path.',
+    `gpu.trace().run(target, xs, ys, { hue, gain })`,
+    (box) => {
+      const k = { hue: 0.78 };
+      const set = block(box, (gpu) => { const trace = gpu.trace(), present = gpu.present(); let t = null;
+        return (b) => { t = sized(b, t, { hdr: true }); trace.run(t, xs, ys, { hue: k.hue }); present.run(t); }; });
+      slider(set, 'hue', k.hue, (v) => { k.hue = v; });
+    });
+
+  section('FEEDBACK', 'The last picture zoomed, turned and hue shifted under the new one, the same at any frame rate.',
+    `const fed = gpu.feedback().run(input, { zoom, rotate, dt })`,
+    (box) => {
+      const k = { zoom: 0.3, rotate: 0.2 };
+      const set = block(box, (gpu) => { const trace = gpu.trace(), feedback = gpu.feedback(), present = gpu.present(); let t = null;
+        return (b, dt) => { t = sized(b, t, { hdr: true }); trace.run(t, xs, ys, { hue: 0.78 }); present.run(feedback.run(t, { zoom: k.zoom, rotate: k.rotate, dt })); }; });
+      slider(set, 'zoom', k.zoom, (v) => { k.zoom = v; });
+      slider(set, 'rotate', k.rotate, (v) => { k.rotate = v; });
+    });
+
+  section('DEFLECTION YOKE', 'Each scan line moved sideways by the sound, one sample per line.',
+    `gpu.yoke().run(input, null, samples, { bend })`,
+    (box) => {
+      const k = { bend: 0.5 };
+      const set = block(box, (gpu) => { const trace = gpu.trace(), feedback = gpu.feedback(), yoke = gpu.yoke(); let t = null;
+        return (b, dt) => { t = sized(b, t, { hdr: true }); trace.run(t, xs, ys, { hue: 0.78 }); yoke.run(feedback.run(t, { zoom: 0.2, rotate: 0.1, dt }), null, line, { bend: k.bend }); }; });
+      slider(set, 'bend', k.bend, (v) => { k.bend = v; });
+    });
+
+  let last = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now;
+    sines(now / 1000);
+    for (const b of blocks) if (b.w) b.draw(b, dt);
+  }
+  requestAnimationFrame(frame);
+
+  land();
+  if (SELFCHECK) {
+    checkPage();
+    d.assert('every block has a WebGL2 picture', blocks.length === 5, `${blocks.length} of 5`);
+  }
+  window.__demo.video = { blocks: () => blocks.length };
+  d.ready();
+</script>

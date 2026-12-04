@@ -419,6 +419,9 @@ export const DEMOS = [
     tags: ['shell', 'no network'] },
   // `gl: true` for verify-gl.mjs. settleMs covers the page's own checks, which step the count
   // before the harness's later presses can move it.
+  { name: 'kit/video', title: 'video', group: 'kit', act: 0, created: '2026-12-04', built: true, unlisted: true, gl: true,
+    one: 'the video nodes as GPU passes, each on its own picture and wired to nothing',
+    tags: ['shell', 'WebGL2', 'no network'] },
   { name: 'kit/points', title: 'points', group: 'kit', act: 0, created: '2026-11-14', built: true, unlisted: true,
     gl: true, xr: true, settleMs: 9000,
     one: 'a dotted scene moved by sound, drawn on the graphics card, with its frame rate measured from 10,000 to 200,000 points',
