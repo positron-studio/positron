@@ -1,6 +1,8 @@
 ## Open
 
-- **Plan: Rack video through OBS and WHIP onto a positron page** (2026-12-04). Asked *"y"* to planning it. Background plan, plans/plan-rack-video-whip.md.
+- **A page to play Keys that draw: /remote/knots/** (2026-12-04). Asked *"better name but go"*. Knots, on the page views: keys at the foot, the Rack Display as the main picture from the agent's window frames, Rack's sound, a start latch.
+
+- **Plan: Rack video through OBS and WHIP onto a positron page** (2026-12-04). Asked *"y"* to planning it. Background plan, plans/plan-rack-video-whip.md. DONE 2026-12-04 (plan): video goes OBS, WHIP to positron-sfu (Realtime SFU, not Stream), a per-Start random room so the empty-room stop works, first proof through /room/obs/ with a rack scene; waiting on the owner at the Mac.
 
 - **Something more interesting on the video Rack** (2026-12-04). Asked *"do somehting more intersitng on videorack"*. Keys that draw: positron notes over IAC into Rack set two VCOs a fifth apart that draw a Lissajous on VRU Scope Trace through Feedback, heard as well as seen; from the VRU demo 1 patch. DONE 2026-12-04: rig/m1/vcv/vru/keys-that-draw.vcv (demo 1 plus Core MIDI-CV on IAC, any channel, into both VCOs, Feedback between Scope Trace and Display, the MacBook Pro Speakers as audio out). MEASURED through the agent over the relay: notes 36 and 55 draw clearly different knots (frames kept), Rack's sound arrives, 266 frames in about 5 s, peak 0.10. Rack is running it now. Open: a page to play it (the agent's app.open still starts Rack with cv-music for /remote/vcv/).
 
