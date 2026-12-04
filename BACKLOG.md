@@ -1,5 +1,9 @@
 ## Open
 
+- **A proper workflow for sharing OBS (and the M1) between sessions** (2026-12-04). Asked *"we need to have a proper wrkflow fir ut"*, when the v2in session asked to borrow OBS. First borrow done by message with a lease file ~/.positron/obs-lease.json (holder, since, until, what to restore). To build: the studio agent reads the lease, refuses obs.start/obs.scene while another holder has it, shows the holder in board.alive and on the pages, and frees a lease past its until.
+
+- **Curves: img stalled, no sound; use OBS** (2026-12-04). Asked *"img stalled. no sound"*, *"use obs"*. Found in the agent log: frames stop after 22 s of page silence (the page asked once), the sound context was made after a network wait (muted outside the press), and every screen.state reply threw on the wire field `sent`. The fixes are in the tree (page and agent). Then the picture and sound through OBS and WHIP (plans/plan-rack-video-whip.md).
+
 - **Archive the old VCV page** (2026-12-04). Asked *"archive all vcv stuff"*, then picked the old CV page only. DONE 2026-12-04: /remote/vcv/ is /archive/vcv/ with a card on /archive/; the CV deck note and two comments point there.
 
 - **A page to play Keys that draw: /remote/knots/** (2026-12-04). Asked *"better name but go"*, *"curves not knots"*, *"do it"*. Curves (/remote/curves/), on the page views: keys at the foot, the Rack Display as the main picture from the agent's window frames, Rack's sound, a start latch. DONE 2026-12-04: MEASURED from headless Chrome against the M1: Start reached it, the keys' note left the page (sent 1, after rack:midi-in gained accepts note), 27 to 29 picture frames and about 390 audio frames peaking 0.10 to 0.11 in six seconds. The agent opens Rack with keys-that-draw now (pushed, agent restarted).
