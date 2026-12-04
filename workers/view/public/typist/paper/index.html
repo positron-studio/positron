@@ -25,17 +25,19 @@
   /* Paper: a video-panel-like frame whose top is white paper with dark type in the brand
      font and a blocky cursor. Nothing here opens anything or makes a sound.
      See lessons/page-typist.md#typist-19 */
+  /* the sheet is absolute: this pane is its containing block in every view's picture box */
+  .tp-pane { position: relative; width: 100%; height: 100%; min-height: 0; border-radius: 4px; overflow: hidden; }
 </style>
 <script type="module">
-  import { conceptNav } from '/shell/concept-nav.mjs';
   import { mount, el } from '/shell/shell.mjs';
-  import { createVideoPanel } from '/shell/video-panel.mjs';
+  import { checkPage } from '/shell/page-data.mjs';
+  import { renderView } from '/shell/page-views.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { addNodes } from '/shell/nodes.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
 
-  const d = mount({ name: 'Paper', what: '', readout: null, index: '/', indexLabel: 'positron' });
-  conceptNav('typist/paper');
+  const d = mount({ name: 'Paper', what: '', readout: null, showLog: false, chrome: false });
 
   const EXAMPLE = 'This is a sheet of paper.\nTap it and keep typing.';
 
@@ -50,6 +52,8 @@
   });
   col.append(paper, keys);
   sheet.append(col);
+  const pane = el('div', 'tp-pane');
+  pane.append(sheet);
 
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
@@ -97,14 +101,28 @@
   keys.value = EXAMPLE;
   keys.setSelectionRange(EXAMPLE.length, EXAMPLE.length);
 
-  // ── the frame ────────────────────────────────────────────────────────────
-  const panel = createVideoPanel({ left: false, fullMode: 'footer' });
-  panel.el.classList.add('tp-panel');
-  panel.stage.append(sheet);
+  // ── the page as data: the sheet is the main picture, drawn by the view the device and the full screen button choose ──
   const pb = createPatchbay(bay, { detail: (n) => [{ text: n.label, sans: true }] });
-  d.stack.add(panel.el, pb.el);
-  draw();
-  keys.focus({ preventScroll: true });
+  const PAGE = checkPage({
+    id: 'typist/paper',
+    words: {
+      title: 'Paper',
+      sub: 'A sheet of white paper to type on, with a blocky cursor and a page that opens full screen.',
+      desc: 'web:keys sends every keystroke to web:paper, one event on its wire, and web:paper draws the text with its blocky cursor where the typing is.',
+    },
+    layers: [{ role: 'main', name: 'paper' }],
+  });
+  let view = null;
+  const viewCtx = () => ({
+    state: { params: {}, sources: {}, actions: {} }, patch: pb.el, chooser, parts: { main: pane }, pages: [],
+    onHow: (open) => { if (open) pb.refresh(); }, set() {}, act() {}, pick() {},
+  });
+  function show(v) { view?.destroy(); view = renderView(v, PAGE, viewCtx()); draw(); keys.focus({ preventScroll: true }); }
+  const chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
+  window.__demo.how = (open) => view.setHow(open);
+  window.__demo.view = () => document.body.dataset.view;
+  window.__demo.paper = { bay, text: () => keys.value, sheet: () => sheet };
 
   d.ready();
 </script>

@@ -419,7 +419,8 @@ function renderSlide(page, ctx) {
   const params = paramControls(page, ctx, 'knob'), acts = actionButtons(page, ctx, { large: true });
   const withCode = !!(page.code && ctx.parts?.code);
   // no picture and no code: the knobs take the picture box rather than crowd the words' column
-  const knobsRight = !withCode && !ctx.main && params.knobs.length > 0;
+  // only a page with no picture at all: a picture that fills the slide keeps its knobs under the words
+  const knobsRight = !withCode && !ctx.main && !(page.layers ?? []).some((l) => l.role === 'main') && params.knobs.length > 0;
   // page.knobsBeside: the knob block between the words and the picture, the picture the full height (the drum pads)
   const beside = !withCode && !!ctx.main && !!page.knobsBeside && params.knobs.length > 0;
   if (beside) ctx.main.classList.add('pv-beside');
