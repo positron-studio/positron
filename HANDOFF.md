@@ -12,7 +12,9 @@ Last deploy BUILD 916479d8-140254-bbba, confirmed. Everything committed and push
   **Rack 266 % CPU** (VRU renders on the CPU). The hue knob is a colour wheel (0 and 100 both green).
 - **Phone keyboard:** the bottom buttons are back to 26 px (the phone 48 px floor stretched them).
 - **Plan: plans/plan-vru-browser.md.** VRU draws per pixel on the CPU (Shapes alone on the GPU); reinterpret the modules
-  as WebGL2 passes in the viewer's browser, not a WASM port. Step 1 (a browser Curves beside the stream) is next.
+  as WebGL2 passes in the viewer's browser, not a WASM port. Section 8: the bend, fault and chain plans shape the pass kit;
+  section 9: porting Videoharp. Step 1 is built: https://positron.studio/shader/trace/ (Curves here), 60 fps, key to
+  drawn frame 4 to 20 ms against the stream's 400 ms. Last deploy BUILD 972af958-141916-20ed.
 
 # Handoff, 2026-12-04, session 106: instrument pages on the views, one drums page, and Curves on the studio Mac through OBS
 
