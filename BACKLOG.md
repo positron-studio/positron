@@ -1,5 +1,7 @@
 ## Open
 
+- **Record the Seaside Morse and move on** (2026-12-04). Asked *"Rec noree stuff and move on"*. DONE 2026-12-04: demo/ambient/material/beacon.mp3, 120.9 s of the 381.9 kHz beacon keying AW, from Lynnwood SDR through the /kiwi/ relay, one slot, closed; record-kiwi.mjs kept. 9334.7 kHz was off air (noise), not kept: record it another hour if wanted. Next: /ambient/layers/ (sound track, step 2 of plans/plan-building-blocks.md 10.7).
+
 - **Tear down Weak signal** (2026-12-04). Asked *"Yes, you can tear it down."* DONE 2026-12-04: /ambient/signal/ is https://positron.studio/archive/signal/ with a card on /archive/, off the front page; the tape and its six scenes left passes.mjs and the catalogue and live inside the archived page; weak, drone and echoes stay in the catalogue.
 
 - **Footswitch optional; ambient folder; Seaside recordings as material; pictures made from sound** (2026-12-04). Asked *"Food switch is there, but does it have to be must-have? Use ambient folder. Maybe you could use recorded seaside Morse stuff, maybe. I don't have video material right now. Maybe you can experiment to convert sound to video, or with a scope, with spectral visualizations or something we're already doing."* Added as plans/plan-building-blocks.md section 11. The Morse is not recorded yet: one session on the public KiwiSDR waits for the owner's go.
