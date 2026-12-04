@@ -1,5 +1,7 @@
 ## Open
 
+- **Plan everything (video and sound) portable to the Pi; one folder for the build-up pages** (2026-12-04). Asked *"Let's plan all the video and all the stuff to be portable to P. And yes, we can keep them in one folder for now."* Added to plans/plan-building-blocks.md section 10: a pass list run by the browser and by a C runner on the Pi, shared GLSL bodies, block logic as plain JS for node on the Pi, sound as SuperCollider, /ambient/layers/ and /ambient/cascade/.
+
 - **Learn from Seaside and Videoharp; the MIDI keyboard rethought as a drone instrument** (2026-12-04). Asked *"look also what to learn from the Seaside demo and video harp ... maybe retriggering a note kind of builds drone layers ... doesn't have to be precisely tonal instrument ... let's not introduce hand controls or finger tracking or theremin like stuff yet."* Added to plans/plan-building-blocks.md sections 8 and 9. Waiting on the owner for 9.5.
 
 - **Rethink Weak signal: tear it down, find the building blocks, sound and video separate, one block at a time** (2026-12-04). Asked *"rethink that weak signal and landscape thing. It's too literally too obvious ... Have a plan to maybe tear it down and let's start figure out what the building blocks are. So we add one in time, maybe sound and video separate at first."* Plan: plans/plan-building-blocks.md. Waiting on the owner for section 6 (tear down now, where the pages live, source content, Web Audio or SuperCollider).

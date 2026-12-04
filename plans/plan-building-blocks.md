@@ -99,12 +99,10 @@ they do to that material, not for a theme of their own.
 ## 6. Open questions for the owner
 
 1. Tear down now: archive `/ambient/signal/` and the tape, as section 2 says?
-2. Where the two build-up pages live: `/ambient/<slug>/` for sound and `/video/<slug>/` for picture, or both under one
-   group?
+2. ANSWERED 2026-12-04: one folder for now (section 10.6).
 3. Source content: which of your photos and recordings, if any, should the first still and the first field recording
    be? Or start with only generated sources and add material later?
-4. Sound in the browser (Web Audio, as `ambient-sound.mjs`) or in SuperCollider as `/ambient/drone/` is, which runs on
-   the Pi's scsynth later?
+4. SuperCollider, so it runs on the Pi too (section 10.4), unless the owner says otherwise.
 
 ## 7. What this plan does not know
 
@@ -198,3 +196,91 @@ learns from them and stays on the keyboard.
 5. The first three gestures (tap plucks, hold sinks, retrigger adds a layer): are those the right three?
 6. Which key mapping first: all chord tones, white and black split, or roots low and the rest following?
 7. The footswitch as "hold the room": is the pedal still on the desk with the MK-425C?
+
+## 10. Everything portable to the Pi (added 2026-12-04)
+
+Asked: *"Let's plan all the video and all the stuff to be portable to P[i]. And yes, we can keep them in one folder for
+now."* That answers question 2: both build-up pages in one group. Read: `rig/vis/README.md` (the board's GPU, measured),
+`rig/board/video.mjs` and `board.mjs` `video.shader` (one shader body, compiled as `310 es`, rendered by `v3dpipe`),
+`rig/hdmi/README.md` and `plans/plan-pi-hdmi.md` (HDMI through KMS, no browser), `demo/shell/scsynth.mjs` and
+`demo/ambient/drone/` (SuperCollider in the tab, the same text for the Pi's scsynth).
+
+### 10.1 What the Pi is (READ and MEASURED, from the files above)
+
+- Pi 4, 2 GB, headless, no browser and none planned (`plan-pi-hdmi.md` chose native KMS and measured it).
+- GPU: V3D 4.2, OpenGL ES 3.1, GLSL ES 3.10, reached by EGL surfaceless over GBM.
+- ALU bound at about 50 Mpix/s for a heavy generative shader (18.3 ms a frame at 720p), a flat fill 400 to 460 Mpix/s;
+  each extra blur pass about 5.7 ms at 720p.
+- Out: HDMI through KMS (`hdmi-scan`, 1920x1080 at 60, GPU scaling), or H.264 through the hardware encoder (29.6 fps at
+  720p for about a third of a core, `v3dpipe` into `h264_v4l2m2m`).
+- Sound: the Pi runs scsynth, and `board.mjs` answers `sc.*` from pages.
+- Today the Pi runs ONE shader with one feedback tap. There is no multi-pass renderer on it.
+
+### 10.2 The rule: a block is a description plus code with no browser in it
+
+Every block is split into three parts, and only the last differs between the two machines.
+
+| part | written as | runs in the browser | runs on the Pi |
+| --- | --- | --- | --- |
+| the picture maths | a GLSL fragment body in the subset ES 3.00 and ES 3.10 share: no extensions, no derivatives beyond core, explicit precision | WebGL2 | V3D through EGL |
+| the block's logic (what feeds a pass each frame: the weak model, the samples, a slow signal, the keyboard gestures) | plain `.mjs` with no DOM, no WebGL and no Web Audio | the page | node, beside `board.mjs` |
+| the runner (targets, ping-pong, binding, drawing) | small and dumb, reads a pass list | `passes.mjs` | a C runner, the successor of `v3dpipe` |
+
+So the runner takes a **pass list**: targets (size, format, ping-pong), passes (shader, inputs, output, kind), and per
+frame the uniform values and any small textures (a 1024 sample line, a block state). The browser executes it with
+WebGL2. The Pi executes the same list with C, fed over stdin by node. The weak model is already plain JS
+(`createWeakModel`); the samples a trace draws come from a sound block and are the same numbers on both.
+
+### 10.3 What changes in what exists
+
+| piece | today | to be portable |
+| --- | --- | --- |
+| `passes.mjs` | shaders, host logic and runner in one file | shaders into one shared module of GLSL bodies; host logic (the weak model, uniform maths) into plain modules; `passes.mjs` becomes the browser runner of a pass list |
+| trace | instanced quads with blending | a second pass kind, `lines`, which the C runner has to support as well (fragment-only would cost 2048 segments per pixel) |
+| feedback, yoke, weak, present | full screen passes | fine as they are once written in the shared subset |
+| half float targets | used where the browser allows | UNCONFIRMED on V3D: measure whether `RGBA16F` is colour renderable; the 8 bit fallback already exists |
+| mip chain for weak's flat blocks | `generateMipmap` | core in ES 3.0, so fine |
+| `ambient-sound.mjs` (drone, echoes) | Web Audio | **not portable**: the sound blocks are written as SuperCollider instead (10.4) |
+
+### 10.4 Sound: SuperCollider, which answers question 4
+
+`/ambient/drone/` already writes its programs in sclang-lite, runs them in the tab on real scsynth (`scsynth.mjs`, the
+vendored SuperSonic wasm) and says the same text runs on the Pi's scsynth. So every sound block is a SynthDef in that
+form, one text for both machines, and `ambient-sound.mjs` (Web Audio) retires once its two blocks exist as SynthDefs
+(`adrone` and `aspace` are most of the way there). The keyboard gestures block (section 9.3) is plain JS: notes and
+times in, layer events out, the same in the page and in node on the Pi.
+
+### 10.5 Proving it per block, not at the end
+
+Each block is checked on both machines when it is added, the way `/shader/mirror/` shows the browser's render beside
+the Pi's: the build-up page gets a **here | Pi** switch, the Pi's picture coming back over the relay as H.264 (the
+existing path) or seen on its own HDMI. They are compared by eye and by a measured frame time on the Pi, never by
+hash: a float GPU and another float GPU do not agree to the byte (`plan-vru-browser.md` section 8.1).
+
+Each block gets a cost line on the Pi at 640x360, 960x540 and 1280x720, measured with a harness like `v3dbench`. A
+chain's budget follows from it: the heavy shader above is about 18 ms at 720p, so a chain of light passes at 720p and
+30 fps is plausible, and a long chain may have to run at 540p. Fusing adjacent passes (`plan-vru-browser.md` section
+9.2 e) is how a long chain fits, later.
+
+### 10.6 One folder, and its two pages
+
+Both build-up pages in `ambient`, which exists in `CONCEPT_DIRS`: **`/ambient/layers/`** for sound (layers is what
+the keyboard builds) and **`/ambient/cascade/`** for video (effects cascading one into the next). One plain word each,
+neither the group's name nor a slug used elsewhere. The kit parts stay where kit parts live (`/kit/video/`, and
+`/kit/sound/`).
+
+### 10.7 Order, with the Pi in it
+
+0. **The pass list and the C runner**, before more video blocks: the shared GLSL module, the pass list format, the
+   browser runner reading it, and `rig/vis/passes.c` running the base figure and feedback on the Pi to HDMI. Measure
+   both blocks there. Without this, every video block written now is browser only and has to be redone.
+1. The tear-down, when agreed (section 2).
+2. Sound: sine and echo as SynthDefs, `/kit/sound/`, then `/ambient/layers/` with the keyboard gestures (9.3).
+3. Video: `/ambient/cascade/` with base figure into feedback, here and on the Pi.
+4. One block per step on either track, each on both machines before the next.
+
+### 10.8 Not known
+
+Whether V3D renders half float; what each pass costs there (no pass of ours has run on the Pi); whether the trace's
+line drawing is cheap on V3D; whether SuperSonic in the tab and scsynth on the Pi sound the same for these SynthDefs
+(they are meant to, nobody has listened to both side by side). All four are measured in step 0 and step 2.
