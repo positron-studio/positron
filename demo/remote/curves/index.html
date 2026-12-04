@@ -30,37 +30,64 @@
   import { createViewChooser } from '/shell/view.mjs';
   import { MAC_SITE, MAC_ROOM } from '/shell/graph-registry.mjs';
 
-  // Keys here play VCV Rack on the studio Mac, where the Video Research Unit patch rig/m1/vcv/vru/keys-that-draw.vcv
-  // turns each note into two oscillators a fifth apart, drawn as a curve on Scope Trace and heard. Notes go to the
+  // Keys here play VCV Rack on the studio Mac, where the Video Research Unit patch rig/m1/vcv/vru/curves.vcv (written by
+  // rig/m1/vcv/make-curves.mjs) turns each note into two oscillators a fifth apart, drawn as a curve on Scope Trace and heard. Notes go to the
   // studio agent as note.on, into Rack over IAC. The picture and sound come back as one stream: OBS's scene `rack`
-  // (Rack's Display and Rack's own sound) over WHIP to the SFU, in a room made fresh for each start, which this page
+  // (VRU's Syphon Out and Rack's own sound) over WHIP to the SFU, in a room made fresh for each start, which this page
   // holds open so the agent's empty-room stop ends the stream when nobody watches. Starting OBS needs the studio key.
   takeStudioKey();
   const d = mount({ name: 'Curves', what: '', readout: null, showLog: false, chrome: false });
   const S = 'web', ROOM = MAC_ROOM, SFU = 'https://sfu.positron.studio', RELAY = 'wss://ws.positron.studio';
-  const RACK = (p) => `${MAC_SITE}:rack:${p}`;
   const ID = (n, p) => `${S}:${n}:${p}`;
 
-  // ── the bay: the keys, Rack on the Mac, and the stream that comes back ──
+  // ── the bay: the keys and knobs here, and Rack's own modules on the Mac (plans/plan-rack-agent.md section 5) ──
+  // Four of Rack's modules are where this page touches it, drawn from the start; the rest arrive from the agent's
+  // rack.patch, read from Rack's autosave, one node per module and one link per cable.
   const bay = createBay();
   let board = null, on = false, starting = false, kb = null, playing = false;
   const held = new Set();
-  bay.addNode({ id: `${MAC_SITE}:rack`, kind: 'engine', label: 'VCV Rack with the Video Research Unit', place: ROOM });
-  bay.addPort({ id: RACK('midi-in'), label: 'rack:midi-in', dir: 'in', medium: 'midi', accepts: ['note'],
+  const MOD = (id) => `${MAC_SITE}:rack-${id}`;
+  const ENTRY = { midi: 20, cc: 21, audio: 10, syphon: 24 };
+  const KNOBS = [['zoom', 20], ['rotate', 21], ['hue', 22], ['bend', 23]];
+  const node = (id, label) => { if (!bay.nodes().some((n) => n.id === MOD(id))) bay.addNode({ id: MOD(id), kind: 'engine', label, place: ROOM }); };
+  node(ENTRY.midi, 'MIDI to CV'); node(ENTRY.cc, 'MIDI to CC'); node(ENTRY.audio, 'Audio'); node(ENTRY.syphon, 'Syphon Out');
+  bay.addPort({ id: `${MOD(ENTRY.midi)}:midi-in`, label: 'midi-in', dir: 'in', medium: 'midi', accepts: ['note'],
     deliver: (e) => {
       if (e?.cls !== 'note' || !board || !on) return;
       if (e.d2) { held.add(e.d1); board.send({ type: 'note.on', note: e.d1, vel: e.d2 }); }
       else { held.delete(e.d1); board.send({ type: 'note.off', note: e.d1 }); }
     } });
-  bay.addPort({ id: RACK('audio-out'), label: 'rack:audio-out', dir: 'out', medium: 'audio' });
-  bay.addPort({ id: RACK('video-out'), label: 'rack:video-out', dir: 'out', medium: 'video' });
-  addNodes(bay, S, ['keys', 'speaker', 'screen'], { portLabel: 'node:port',
+  bay.addPort({ id: `${MOD(ENTRY.cc)}:value-in`, label: 'value-in', dir: 'in', medium: 'value', shape: { of: 'param', names: KNOBS.map(([n]) => n) },
+    deliver: (e) => { const k = KNOBS.find(([n]) => n === e?.name); if (k && board && on) board.send({ type: 'cc', ctrl: k[1], value: Math.round(e.v * 1.27) }); } });
+  bay.addPort({ id: `${MOD(ENTRY.audio)}:audio-out`, label: 'audio-out', dir: 'out', medium: 'audio' });
+  bay.addPort({ id: `${MOD(ENTRY.syphon)}:video-out`, label: 'video-out', dir: 'out', medium: 'video' });
+  addNodes(bay, S, ['keys', ...KNOBS.map(([n]) => ({ name: 'knob', as: `knob-${n}`, label: n })), 'speaker', 'screen'], { portLabel: 'node:port',
     deliver: { 'keys:midi-in': (e) => kb?.lightNote(e.d1, !!e.d2) } });
-  for (const [from, to] of [[ID('keys', 'midi-out'), RACK('midi-in')], [RACK('audio-out'), ID('speaker', 'audio-in')], [RACK('video-out'), ID('screen', 'video-in')]]) {
-    const r = bay.link(from, to, [], from.startsWith(`${MAC_SITE}:`) || to.startsWith(`${MAC_SITE}:`) ? { via: 'relay' } : {});
-    if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn');
+  const lay = (from, to, opts = {}) => { const r = bay.link(from, to, [], opts); if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn'); return r; };
+  lay(ID('keys', 'midi-out'), `${MOD(ENTRY.midi)}:midi-in`, { via: 'relay' });
+  for (const [n] of KNOBS) lay(ID(`knob-${n}`, 'value-out'), `${MOD(ENTRY.cc)}:value-in`, { via: 'relay' });
+  lay(`${MOD(ENTRY.audio)}:audio-out`, ID('speaker', 'audio-in'), { via: 'relay' });
+  lay(`${MOD(ENTRY.syphon)}:video-out`, ID('screen', 'video-in'), { via: 'relay' });
+  /** Rack's patch as the agent read it: every other module a node, every cable a link (a VRU bus is video). */
+  let patchHash = null;
+  function drawPatch(p) {
+    if (!p?.ok || p.hash === patchHash) return;
+    patchHash = p.hash;
+    const byId = new Map(p.modules.map((m) => [m.id, m]));
+    for (const m of p.modules) node(m.id, m.model.replace(/([a-z])([A-Z])/g, '$1 $2'));
+    const port = (mod, dir, i, medium) => {
+      const id = `${MOD(mod)}:${dir === 'out' ? 'out' : 'in'}-${i}`;
+      if (!bay.ports().some((x) => x.id === id)) bay.addPort({ id, label: `${dir} ${i}`, dir, medium });
+      return id;
+    };
+    for (const k of p.cables) {
+      const from = byId.get(k.from[0]);
+      const medium = from?.plugin === 'VideoResearchUnit' && k.from[1] === 0 ? 'video' : from?.model === 'VCA' || from?.model === 'VCO' ? 'audio' : 'value';
+      bay.link(port(k.from[0], 'out', k.from[1], medium), port(k.to[0], 'in', k.to[1], medium));
+    }
+    pb?.refresh();
   }
-  const midi = createKeysMidi({ site: S, to: [RACK('midi-in'), ID('keys', 'midi-in')], log: (l, k) => d.log(l, k), onChange: () => pb?.refresh() });
+  const midi = createKeysMidi({ site: S, to: [`${MOD(ENTRY.midi)}:midi-in`, ID('keys', 'midi-in')], log: (l, k) => d.log(l, k), onChange: () => pb?.refresh() });
   midi.bind(bay);
 
   // ── the keys: three octaves from C2, low enough for the slow wide curves ──
@@ -112,6 +139,14 @@
       if (!st) { say('The studio Mac is not answering.'); return; }
       if (!st.rack) { say('VCV Rack is not open on the studio Mac.'); return; }
       if (st.rackState?.state === 'stale') { say(`VCV Rack is open but has not saved for ${st.rackState.autosaveAgeS} s: it is waiting for a click on the Mac.`); return; }
+      let pat = await board.ask({ type: 'rack.patch' }, 'rack.patch', 6000);
+      if (!pat?.modules?.some((m) => m.model === 'SyphonOut')) {
+        say('Rack runs another patch: loading Curves on the studio Mac, about fifteen seconds');
+        const ld = await board.ask({ type: 'rack.load', name: 'curves', ...(await signStudio('rack.load', 'curves')) }, 'rack.state', 45000);
+        if (!ld?.ok) { say(`Rack did not load Curves${ld?.why ? `: ${ld.why}` : ''}.`); return; }
+        pat = await board.ask({ type: 'rack.patch' }, 'rack.patch', 6000);
+      }
+      drawPatch(pat);
       // a room of its own each time: the agent stops OBS when a room has been empty for a minute, and this page holds it
       room = `curves-${randomId(8).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`;
       presence = new WebSocket(`${RELAY}/room/${room}/ws`);
@@ -149,19 +184,20 @@
     words: {
       title: 'Curves',
       sub: 'Keys here play a video synth in VCV Rack on a Mac in the studio. Each note draws its own curve.',
-      desc: 'web:keys and any plugged MIDI keyboard send notes over the relay to m1:rack, VCV Rack on the studio Mac, where two oscillators a fifth apart draw a curve on the Video Research Unit\'s Scope Trace and play it. OBS on the Mac sends the picture and the sound back as one stream to web:screen and web:speaker.',
+      desc: 'web:keys and any plugged MIDI keyboard send notes over the relay to m1:rack-20, MIDI to CV in VCV Rack on the studio Mac: two oscillators a fifth apart draw a curve on the Video Research Unit\'s Scope Trace while a key is held, its brightness from the velocity. web:knob-zoom, web:knob-rotate, web:knob-hue and web:knob-bend reach m1:rack-21 as MIDI CC and turn the Feedback and the Deflection Yoke, which Rack\'s own sound also bends. m1:rack-24, Syphon Out, is what OBS streams back to web:screen with the sound for web:speaker.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
+    params: KNOBS.map(([n]) => ({ id: n, label: n, type: 'abs', min: 0, max: 100, step: 1, def: 0, unit: '%' })),
     layers: [{ role: 'main', name: 'picture', aspect: '16 / 9' }],
     keys: { from: 36, count: 37 },
   });
-  const vstate = { params: {}, sources: {}, actions: { start: false } };
+  const vstate = { params: Object.fromEntries(KNOBS.map(([n]) => [n, 0])), sources: {}, actions: { start: false } };
   let pv = null;
   function face() { vstate.actions.start = on; pv?.sync(); }
   const viewCtx = () => ({
     state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
     parts: { main, keys: host },
-    set() {},
+    set(id, v) { vstate.params[id] = v; bay.send(ID(`knob-${id}`, 'value-out'), { of: 'param', name: id, v }); },
     act(id) { if (id === 'start') { if (on) stop(); else start(); } },
     pick() {},
   });

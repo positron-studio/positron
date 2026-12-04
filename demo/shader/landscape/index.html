@@ -7,22 +7,22 @@
 <meta name="theme-color" content="#0b0e14">
 <title>Scan landscape</title>
 <link rel="stylesheet" href="/shell/shell.css">
-<link rel="stylesheet" href="/shell/concept.css">
 <style>
-  .cc-pic canvas { display: block; width: 100%; height: 100%; }
-  .cc-top { display: flex; }
+  /* The picture is the main layer (page-views.mjs): the slide's background, a box on the desk and the phone */
+  html, body { background: #000; }
+  .sl-pic { display: block; width: 100%; height: 100%; background: #000; transition: filter 2.5s; }
+  /* How it works on the slide: the landscape dims, as /yleheli/ does (brightness, so the page does not show through) */
+  body.prl-open .sl-pic { filter: brightness(.12); }
 </style>
 <script type="module">
-  import { conceptNav } from '/shell/concept-nav.mjs';
   import { mount, el } from '/shell/shell.mjs';
   import { SELFCHECK } from '/shell/selfcheck.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { addNodes } from '/shell/nodes.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
-  import { createVideoPanel } from '/shell/video-panel.mjs';
-  import { createKnob } from '/shell/knob.mjs';
-  import { createKnobGrid } from '/shell/knob-grid.mjs';
-  import { createButtonGroup } from '/shell/button-group.mjs';
+  import { checkPage } from '/shell/page-data.mjs';
+  import { renderView } from '/shell/page-views.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
   import { bootScsynth } from '/shell/scsynth.mjs';
   import { compile } from '/shell/sclang-lite.mjs';
   import { createEnvFollower } from '/shell/pappus-mod.mjs';
@@ -36,8 +36,7 @@
   // Raadio 2 recording into it. Nothing opens on a visit: the standby field draws first.
   // See lessons/page-shader.md#shader-1
   const S = 'web';
-  const d = mount({ name: 'Scan landscape', what: '', readout: null, index: '/', indexLabel: 'positron' });
-  conceptNav('shader/landscape');
+  const d = mount({ name: 'Scan landscape', what: '', readout: null, showLog: false, chrome: false });
 
   const LOOK = LOOKS[DEFAULT_LOOK];
   const PATCH = PATCHES.find((p) => p.name === 'Cloud');
@@ -113,22 +112,23 @@
   hold(SH_OUT, SCREEN);
 
   // ── the picture ─────────────────────────────────────────────────────────
-  const canvas = el('canvas');
+  const canvas = el('canvas', 'sl-pic');
   canvas.width = FIELD_W; canvas.height = FIELD_H;
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
-  const name = el('span', 'cc-say', '');
-  const count = el('span', 'cc-say', '');
-  const panel = createVideoPanel({ media: canvas, left: name });
-  panel.el.classList.add('cc-pic');
-  panel.el.querySelector('.pos-vp-r')?.prepend(count);
-  let field = null, glErr = 0, frames = 0;
-  if (gl) {
-    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const r = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-    name.textContent = (r.match(/Renderer:\s*([^,)]+)/)?.[1] ?? r.replace(/^ANGLE \(|\)$/g, '')).trim().slice(0, 24);
-    try { field = createScanField(gl, { look: LOOK, live: true, canvas }); }
-    catch (e) { d.log(`the picture did not compile: ${e.message}`, 'bad'); }
-  } else d.log('this browser has no WebGL2, so there is no picture', 'bad');
+  let field = null, glErr = 0, frames = 0, fps = 0;
+  // Drawn at its box's own shape with the 960 by 540 field's pixel budget, as /yleheli/ does, and made again when the
+  // view changes; the knobs' values go back into the new field.
+  function makeField() {
+    if (!gl) return;
+    const r = canvas.getBoundingClientRect(), a = Math.max(0.3, Math.min(3.5, (r.width || innerWidth) / Math.max(1, r.height || innerHeight)));
+    const w = Math.round(Math.sqrt(FIELD_W * FIELD_H * a)), h = Math.round(Math.sqrt(FIELD_W * FIELD_H / a));
+    canvas.width = w; canvas.height = h;
+    try { field = createScanField(gl, { look: LOOK, live: true, canvas, w, h }); for (const c of K) field.set(c.name, vstate.params[c.name]); }
+    catch (e) { field = null; d.log(`the picture did not compile: ${e.message}`, 'bad'); }
+  }
+  if (!gl) d.log('this browser has no WebGL2, so there is no picture', 'bad');
+  let wasTall = innerHeight > innerWidth;
+  addEventListener('resize', () => { const tall = innerHeight > innerWidth; if (tall !== wasTall) { wasTall = tall; makeField(); } });
 
   // ── what reaches the shader's value inlet ───────────────────────────────
   let knobEvents = 0, grainEvents = 0;
@@ -144,7 +144,7 @@
   function knobIn(nm, ev) {
     if (ev?.of !== 'param' || !Number.isFinite(ev.v)) return;
     knobInEvents++;
-    knobs.get(nm)?.receive(ev.v, { from: 'wire' });
+    knobs.get(nm)?.receive(ev.v);
     field?.set(nm, ev.v);
   }
 
@@ -211,21 +211,24 @@
     tick(t);
     n++;
     if (!since) since = t;
-    else if (t - since >= 1000) { count.textContent = `${(n * 1000 / (t - since)).toFixed(1)} fps`; n = 0; since = t; }
+    else if (t - since >= 1000) { fps = n * 1000 / (t - since); n = 0; since = t; }
     requestAnimationFrame(frame);
   }
-  if (field) requestAnimationFrame(frame);
+  if (gl) requestAnimationFrame(frame);
 
   // ── the knobs, each its own node, a turn is one event on its wire ───────
-  const knobs = new Map();
+  // The view draws them from page data (a knob, a large knob or a slider); this map is the same six whichever view
+  // shows. set() is a turn by hand and sends on the knob's wire; receive() is a value from the knob's inlet, which
+  // moves the control and sends nothing.
+  const vstate = { params: Object.fromEntries(K.map((c) => [c.name, OPEN[c.name]])), sources: {}, actions: { play: false } };
   const send = (nm, v) => bay.send(KNOB_OUT(nm), { of: 'param', name: nm, v });
-  for (const c of K) {
-    // The invisible hand on every knob.
-    // See lessons/page-shader.md#shader-4
-    knobs.set(c.name, createKnob({ label: c.label, min: c.min, max: c.max, value: OPEN[c.name], hand: true,
-      ...(c.step ? { step: c.step } : {}), format: c.fmt, onInput: (v) => send(c.name, v) }));
-  }
-  const grid = createKnobGrid(knobs, { row: true });
+  let echo = false;
+  const redraw = () => { echo = true; try { view?.sync(); } finally { echo = false; } };
+  const knobs = new Map(K.map((c) => [c.name, {
+    value: () => vstate.params[c.name],
+    set: (v) => { const x = Math.min(c.max, Math.max(c.min, v)); vstate.params[c.name] = x; redraw(); send(c.name, x); return x; },
+    receive: (v) => { vstate.params[c.name] = Math.min(c.max, Math.max(c.min, v)); redraw(); },
+  }]));
 
   // ── the engine: 060's grain ring, booted on Play ────────────────────────
   const good = compile(PROGRAM, { name: DEF });
@@ -315,13 +318,7 @@
     if (eng) eng.send('/n_run', NODE, 0);
     route(); pb.refresh(); face();
   }
-  const transport = createButtonGroup({ buttons: [
-    { id: 'play', icon: 'play', label: 'play', onPress: () => (playing ? stop() : play()) },
-  ] });
-  function face() { transport.setIcon('play', playing ? 'stop' : 'play', playing ? 'stop' : 'play'); }
-  face();
-  const top = el('div', 'cc-top');
-  top.append(transport.el);
+  function face() { vstate.actions.play = playing; view?.sync(); }
 
   // The file wire is lit while the recording comes down, the audio wires while it plays, the
   // video wire while the shader draws; value wires pulse once per event.
@@ -335,12 +332,36 @@
     },
   });
 
-  d.stack.add(top, panel.el, grid.el, pb.el);
+  // ── the page as data, drawn by the view the device and the full screen button choose (page-views.mjs) ──
+  const PAGE = checkPage({
+    id: 'shader/landscape',
+    words: {
+      title: 'Scan landscape',
+      sub: 'A radio recording drawn as a scan landscape. Six knobs shape the ridges.',
+      desc: `${SRC.store}:${SRC.id} is our Raadio 2 recording. web:radio plays it into web:granulator, which sends its sound to web:speaker and to web:shader, and every grain it plays to web:shader as an event. Six knobs, web:knob-rows, web:knob-height, web:knob-loud, web:knob-swell, web:knob-counts and web:knob-heave, set the shader's numbers, and web:screen shows the landscape it draws.`,
+    },
+    actions: [{ id: 'play', label: ['play', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
+    // the invisible hand on every knob: lessons/page-shader.md#shader-4
+    params: K.map((c) => ({ id: c.name, label: c.label, type: 'abs', min: c.min, max: c.max, ...(c.step ? { step: c.step } : {}), def: OPEN[c.name], format: c.fmt })),
+    layers: [{ role: 'main', name: 'landscape', slide: 'fill' }],
+  });
+  let view = null;
+  const viewCtx = () => ({
+    state: vstate, patch: pb.el, chooser, parts: { main: canvas }, pages: [], onHow: (open) => { if (open) pb.refresh(); },
+    set(id, v) { vstate.params[id] = v; if (!echo) send(id, v); },
+    act(id) { if (id === 'play') return playing ? stop() : play(); },
+    pick() {},
+  });
+  function show(v) { view?.destroy(); view = renderView(v, PAGE, viewCtx()); makeField(); }
+  const chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
 
   // ── read only, for a check over CDP ─────────────────────────────────────
-  window.__demo.knobs = grid;
+  window.__demo.knobs = knobs;
+  window.__demo.how = (open) => view.setHow(open);
+  window.__demo.view = () => document.body.dataset.view;
   window.__demo.landscape = {
-    field: () => field, playing: () => playing, grains: () => grains, frames: () => frames,
+    field: () => field, playing: () => playing, grains: () => grains, frames: () => frames, fps: () => fps, set: (n, v) => viewCtx().set(n, v),
     events: () => ({ knob: knobEvents, knobIn: knobInEvents, grain: grainEvents }), params: () => ({ ...(field?.params() || {}), fade: FIXED.fade }),
     fetched: () => SOURCES.fetched(), context: () => ctx, knob: (nm) => knobs.get(nm),
   };

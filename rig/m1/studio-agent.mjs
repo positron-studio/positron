@@ -8,7 +8,8 @@
 
 import { spawn, execFile } from 'node:child_process';
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, appendFileSync, copyFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import dgram from 'node:dgram';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -36,7 +37,7 @@ const RATE = 48000, FRAME = RATE / 50, FRAME_MS = 20, CH = 1;
 const QUIET_MS = 20_000;
 // The patch Rack opens with is a file beside this one, never a path a page names: the Video Research Unit patch
 // /remote/curves/ plays (the OSC patch cv-music went with /remote/vcv/ to the archive, 2026-12-04).
-const RACK_PATCH = fileURLToPath(new URL('./vcv/vru/keys-that-draw.vcv', import.meta.url));
+const RACK_PATCH = fileURLToPath(new URL('./vcv/vru/curves.vcv', import.meta.url));
 const APPS = { live: { proc: 'Live', open: 'Ableton Live 11 Standard' }, obs: { proc: 'OBS', open: 'OBS' },
   rack: { proc: 'Rack', open: 'VCV Rack 2 Free', args: ['--args', RACK_PATCH] } };
 
@@ -324,13 +325,63 @@ function screenPath(m, reply) {
   return { key: 'relay', deliver: (f) => (ws?.readyState === 1 && ws.bufferedAmount < RELAY_BACKLOG ? send(f) : false) };
 }
 
+// ── Rack's patch, read from its own autosave, and a patch loaded by name (plans/plan-rack-agent.md section 4) ──
+const RACK_DIR = join(homedir(), 'Library', 'Application Support', 'Rack2');
+/** Only files beside the agent, by name: never a path a page sends. */
+function patchFile(name) {
+  if (!/^[a-z0-9-]{1,40}$/.test(String(name))) return null;
+  for (const dir of ['./vcv/vru/', './vcv/']) { const p = fileURLToPath(new URL(`${dir}${name}.vcv`, import.meta.url)); if (existsSync(p)) return p; }
+  return null;
+}
+function rackPatch() {
+  let raw = '';
+  try { raw = readFileSync(join(RACK_DIR, 'autosave', 'patch.json'), 'utf8'); } catch { return { ok: false, why: 'no autosave' }; }
+  let p; try { p = JSON.parse(raw); } catch { return { ok: false, why: 'the autosave did not parse' }; }
+  return { ok: true, state: appState.rack, hash: createHash('sha1').update(raw).digest('hex').slice(0, 12),
+    modules: (p.modules || []).map((m) => ({ id: m.id, plugin: m.plugin, model: m.model })),
+    cables: (p.cables || []).map((k) => ({ from: [k.outputModuleId, k.outputId], to: [k.inputModuleId, k.inputId] })) };
+}
+let rackBusy = false;
+async function rackLoad(file) {
+  if (appState.rack.state === 'stale') throw new Error('Rack is waiting on a dialog: a person answers that, not a quit');
+  if (running.rack) {
+    execFile('/usr/bin/osascript', ['-e', `tell application "${APPS.rack.open}" to quit`], () => {});
+    for (let i = 0; i < 40 && await isRunning(APPS.rack.proc); i++) await pause(500);
+    if (await isRunning(APPS.rack.proc)) throw new Error('Rack did not quit within 20 s');
+  }
+  // a quit that was not clean leaves Rack's crash question for the next start: keep the log, then mark it ended
+  const logFile = join(RACK_DIR, 'log.txt');
+  try {
+    if (!readFileSync(logFile, 'utf8').trimEnd().endsWith('END')) {
+      copyFileSync(logFile, join(homedir(), '.positron', `rack-crash-${Date.now()}.log`));
+      appendFileSync(logFile, 'END');
+      log('rack: log.txt did not end in END, kept a copy and marked it');
+    }
+  } catch { /* no log yet */ }
+  execFile('/usr/bin/open', ['-n', '-a', APPS.rack.open, '--args', file], (e) => { if (e) log('open rack:', e.message); });
+  for (let i = 0; i < 40 && !await isRunning(APPS.rack.proc); i++) await pause(500);
+  await pause(6000);
+  await look();
+  return appState.rack;
+}
+
+// ── who has OBS: a lease file another session writes before borrowing it (holder, until), honoured until it runs out ──
+const OBS_LEASE = join(homedir(), '.positron', 'obs-lease.json');
+function obsLeasedTo() {
+  try {
+    const l = JSON.parse(readFileSync(OBS_LEASE, 'utf8'));
+    if (l?.holder && Date.parse(l.until) > Date.now() && !/^positron/i.test(l.holder)) return l;
+  } catch { /* no lease */ }
+  return null;
+}
+
 // ── the wire ───────────────────────────────────────────────────────────────
 // screen.stats() counts frames as `sent`, a wire envelope field: renamed so a screen.state reply is not refused
 const screenStats = () => { const { sent: sentFrames, ...rest } = screen.stats(); return { ...rest, sentFrames }; };
 const hello = () => ({ type: 'board.hello', name: 'studio Mac', id: ID, since: SINCE, audioChannels: CH, frameMs: FRAME_MS,
   instruments: { live: running.live }, direct: !!mainDirect?.direct, graph: graph() });
 const alive = () => ({ type: 'board.alive', name: 'studio Mac', id: ID, upSec: Math.round((Date.now() - SINCE) / 1000),
-  audio: tap ? tapOf : null, frames: sent, apps: running, state: appState, obs: obsState, cv: cvUp ? cvPlay.stats() : null, screen: screen.stats(), graph: graph() });
+  audio: tap ? tapOf : null, frames: sent, apps: running, state: appState, obs: { ...obsState, lease: obsLeasedTo() }, rackPatch: rackPatch().hash ?? null, cv: cvUp ? cvPlay.stats() : null, screen: screen.stats(), graph: graph() });
 
 async function handle(m, reply) {
   switch (m.type) {
@@ -420,6 +471,8 @@ async function handle(m, reply) {
     case 'obs.start': case 'obs.stop': {
       const room = String(m.room || '');
       if (m.type === 'obs.start' && !ROOM_RE.test(room)) return reply('obs.state', { ...obsState, ok: false, why: 'not a room' });
+      const lease = m.type === 'obs.start' && obsLeasedTo();
+      if (lease) return reply('obs.state', { ...obsState, ok: false, why: `OBS is lent to ${lease.holder} until ${lease.until}` });
       const no = signedOk(m, m.type === 'obs.start' ? room : 'stop');
       if (no) return reply('obs.state', { ...obsState, ok: false, why: no });
       if (obsBusy) return reply('obs.state', { ...obsState, ok: false, why: 'OBS is busy with the last ask' });
@@ -440,10 +493,25 @@ async function handle(m, reply) {
     }
     case 'obs.scene': {
       const name = String(m.name || '').slice(0, 120);
+      const leased = obsLeasedTo();
+      if (leased) return reply('obs.state', { ...obsState, ok: false, why: `OBS is lent to ${leased.holder} until ${leased.until}` });
       const no = signedOk(m, name);
       if (no) return reply('obs.state', { ...obsState, ok: false, why: no });
       try { await obsScene(name); } catch (e) { return reply('obs.state', { ...obsState, ok: false, why: e.message }); }
       return reply('obs.state', { ...obsState, ok: true });
+    }
+    case 'rack.patch':
+      return reply('rack.patch', rackPatch());
+    case 'rack.load': {
+      const file = patchFile(m.name);
+      if (!file) return reply('rack.state', { ok: false, why: `no patch called ${m.name} beside the agent` });
+      const no = signedOk(m, String(m.name));
+      if (no) return reply('rack.state', { ok: false, why: no });
+      if (rackBusy) return reply('rack.state', { ok: false, why: 'Rack is busy with the last load' });
+      rackBusy = true;
+      try { const st = await rackLoad(file); log(`rack: loaded ${m.name}`, JSON.stringify(st)); return reply('rack.state', { ok: st.state === 'running', state: st, name: m.name }); }
+      catch (e) { log('rack.load:', e.message); return reply('rack.state', { ok: false, why: e.message }); }
+      finally { rackBusy = false; }
     }
     case 'app.open': {
       const app = APPS[m.app];
