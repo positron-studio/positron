@@ -419,6 +419,12 @@ export const NODES = {
     ports: { 'value-in': P(), 'audio-out': P() },
     pages: ['ambient/layers'],
   },
+  // grain layers in SuperCollider: each layer a cloud of grains from the ring of a recording, at the key's pitch
+  clouds: {
+    kind: 'engine', label: 'grain layers',
+    ports: { 'audio-in': P(), 'value-in': P(), 'audio-out': P() },
+    pages: ['ambient/layers'],
+  },
   // two echoes of unrelated length, 4.3 s and 6.7 s, so the repeats never line up
   echoes: {
     kind: 'engine', label: 'two echoes',
@@ -451,6 +457,13 @@ export const NODES = {
     kind: 'store', label: 'this browser',
     ports: { 'file-in': P(), 'file-out': P() },
     pages: ['video/recorder'],
+  },
+
+  // a recording kept in the repo (demo/ambient/material/), looped into a ring buffer for grains to read
+  material: {
+    kind: 'store', label: 'recording',
+    ports: { 'audio-out': P() },
+    pages: ['ambient/layers'],
   },
 
   // ── screens, speakers and cameras ───────────────────────────────────────
