@@ -353,6 +353,9 @@ export const DEMOS = [
   { name: 'videoharp', title: 'Videoharp', group: 'video', act: 0, created: '2026-12-01', built: true,
     one: 'strings plucked by your fingertips across your camera picture',
     tags: ['camera', 'WebAudio', 'relay'] },
+  { name: 'harp', title: 'Videoharp on the GPU', group: 'video', act: 0, created: '2026-12-04', built: true, unlisted: true,
+    one: 'Videoharp with its whole picture drawn on the graphics card, for testing',
+    tags: ['camera', 'WebGL2', 'relay'] },
   // why: lessons/page-radio1965.md#header
   { name: 'yleheli', title: 'Soundscape', group: 'radio', act: 0, created: '2026-10-23', built: true,
     one: 'the scan landscape, full screen, after the radio1965 broadcast',
