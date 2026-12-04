@@ -136,6 +136,8 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-mobile button { min-height: var(--pv-ctl); }
 /* a step grid's pads are buttons sized by the grid, square, never the phone's 48 px control height */
 .pv-mobile .pos-pg-pad { min-height: 0; }
+/* and the keyboard's own row (octave, notes off) keeps the kit's size: the keys are its touch surface */
+.pv-mobile .kbd button { min-height: 0; }
 .pv-mobile .pos-icobtn { width: var(--pv-ctl); height: var(--pv-ctl); }
 /* a group on a phone fills the row, its inner row and every cell at the phone height, so no border is cut */
 .pv.pv-mobile .pv-acts { flex-wrap: nowrap; }
