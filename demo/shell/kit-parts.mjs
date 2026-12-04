@@ -34,7 +34,7 @@ export const KIT_PARTS = [
     'oled-fonts',
   ] },
   { part: 'video', label: 'VIDEO', ids: [
-    'tape', 'weak-signal', 'scope-trace', 'feedback', 'deflection-yoke',
+    'scope-trace', 'feedback', 'deflection-yoke', 'weak-signal',
   ] },
   { part: 'diagram', label: 'DIAGRAM', ids: [
     'diagram', 'diagram-a-label-that-does-not-fit', 'diagram-containers',
