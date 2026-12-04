@@ -213,7 +213,6 @@ function tapePass(r) {
       gl.uniform3fv(pr.u.sky0, sc.sky[0]); gl.uniform3fv(pr.u.sky1, sc.sky[1]); gl.uniform3fv(pr.u.water, sc.water);
       gl.uniform3fv(pr.u.ridge, sc.ridge.flat());
       r.full();
-      if (out.mips) { gl.bindTexture(gl.TEXTURE_2D, out.tx); gl.generateMipmap(gl.TEXTURE_2D); }
     },
   };
 }
@@ -292,6 +291,7 @@ function weakPass(r, { block = 16, seed = 1 } = {}) {
       gl.bindTexture(gl.TEXTURE_2D, stateTx);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, model.bw, model.bh, gl.RGBA, gl.UNSIGNED_BYTE, model.state);
       const now = fresh[fi], before = fresh[1 - fi], last = shown[si], next = shown[1 - si];
+      gl.bindTexture(gl.TEXTURE_2D, now.tx); gl.generateMipmap(gl.TEXTURE_2D);   // the flat blocks read its average
       r.into(next); gl.useProgram(pr.p);
       r.bindTex(0, now.tx, pr.u.fresh); r.bindTex(1, before.tx, pr.u.before); r.bindTex(2, last.tx, pr.u.shown); r.bindTex(3, stateTx, pr.u.state);
       gl.uniform2f(pr.u.res, next.w, next.h); gl.uniform1f(pr.u.block, block);
