@@ -278,6 +278,8 @@ neither the group's name nor a slug used elsewhere. The kit parts stay where kit
 3. Video: `/ambient/cascade/` with base figure into feedback, here and on the Pi.
 4. One block per step on either track, each on both machines before the next.
 
+2026-12-04: the Pi is offline. Step 0 splits: its browser half (the shared GLSL module, the pass list, `passes.mjs` reading it) needs no Pi; `rig/vis/passes.c` is written and measured when the Pi is back, built on the Pi itself (this laptop kills locally compiled binaries). The sound track (step 2) runs in the tab on SuperSonic and needs no Pi either.
+
 ### 10.8 Not known
 
 Whether V3D renders half float; what each pass costs there (no pass of ours has run on the Pi); whether the trace's
