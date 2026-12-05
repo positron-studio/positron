@@ -73,7 +73,7 @@ export const CONCEPTS = [
   { id: 'video/moq', title: 'MoQ loopback', say: 'Your camera over MoQ to Cloudflare\'s relay and back beside the original, with the delay timed.' },
   // why: lessons/kit-concept-list.md#tv
   { id: 'ambient/layers', title: 'Layers', say: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to add a layer.' },
-  { id: 'ambient/cascade', title: 'Cascade', say: 'A picture made from a recording, drawn against itself and fed back.' },
+  { id: 'ambient/cascade', title: 'Cascade', say: 'The sea drawn against itself a moment later, and left to fade slowly.' },
   { id: 'shader/trace', title: 'Curves here', say: 'The studio Mac\'s video synth, redrawn by this browser. Each note draws its own curve.' },
   { id: 'shader/mirror', title: 'Mirror shader', say: 'A kaleidoscope shader with one knob for its mirrors, and code that recompiles as you edit.' },
   // shader/020 and not 010: 010's old address 404s on purpose, so it is not reused for a different page.

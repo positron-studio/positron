@@ -29,9 +29,10 @@ export const hsv = (h) => { const f = (n) => { const k = (n + h * 6) % 6; return
 export const UNIFORMS = {
   trace: ({ hue = 0, gain = 1, scale = 2.4 } = {}, { w, h }) =>
     ({ res: [w, h], scale, width: Math.max(2, h / 160), colour: hsv(((hue % 1) + 1) % 1), gain: 1.6 * gain }),
-  feedback: ({ zoom = 0, rotate = 0, shift = 0.02, decay = 0.88, dt = 1 / 60 } = {}, { w, h }, { float = true } = {}) => {
+  // drift and spin: the zoom and turn a frame with both knobs at 0, so a calm page can slow the whole tunnel down
+  feedback: ({ zoom = 0, rotate = 0, shift = 0.02, decay = 0.88, drift = 0.004, spin = 0.001, dt = 1 / 60 } = {}, { w, h }, { float = true } = {}) => {
     const k = dt * 60;
-    return { zoom: (1.004 + 0.05 * zoom) ** k, turn: (0.001 + 0.03 * rotate) * k, shift: shift * k,
+    return { zoom: (1 + drift + 0.05 * zoom) ** k, turn: (spin + 0.03 * rotate) * k, shift: shift * k,
       decay: (float ? decay : decay - 0.03) ** k, asp: [w / h, 1] };
   },
   yoke: ({ bend = 0 } = {}) => ({ depth: 0.12 * bend }),
