@@ -3695,11 +3695,25 @@ button.pos-linkbtn:active { background: none; }
   color: var(--dim2); margin-bottom: 8px;
 }
 .pos-fdr-row { display: flex; gap: var(--ctl-gap); overflow-x: auto; min-width: 0; padding-bottom: 2px; }
-/* A keyboard's wheels: two faders left of the keys, their lanes as tall as the keys. */
-.kbd-row { display: flex; gap: var(--ctl-gap); align-items: flex-end; margin-bottom: 10px; }
-.kbd-row .keys { flex: 1 1 auto; min-width: 0; margin-bottom: 0; margin-inline-start: 0; padding-inline-start: 0; }
-.pos-whl { display: flex; gap: 2px; flex: 0 0 auto; }
-.pos-whl .pos-fdr { --fdr-lane-h: var(--whl-lane-h, 96px); }
+/* A keyboard with wheels is a grid: the wheel lanes beside the keys, top and bottom on the keys' own edges, their names
+   beside the pad row under the keys, and a line between the wheels and the keys like a side panel's. The faders give up
+   their box (display: contents) so lane and name sit on the keyboard's two rows; the value head is not shown. */
+/* why: lessons/kit-wheels.md */
+.kbd.kbd-wheeled {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto;
+  column-gap: var(--ctl-gap); row-gap: 10px;
+}
+.kbd-wheeled > .keys { grid-column: 2; grid-row: 1; margin-bottom: 0; margin-inline-start: 0; padding-inline-start: 0; min-width: 0; }
+.kbd-wheeled > .kpad { grid-column: 2; grid-row: 2; }
+.kbd-wheeled > :not(.pos-whl):not(.keys):not(.kpad) { grid-column: 1 / -1; }
+.pos-whl {
+  grid-column: 1; grid-row: 1 / 3; display: grid; grid-template-rows: subgrid; grid-template-columns: auto auto;
+  column-gap: 2px; row-gap: 10px; padding-right: var(--ctl-gap); border-right: 1px solid var(--line);
+}
+.pos-whl .pos-fdr { display: contents; }
+.pos-whl .pos-fdr-v { display: none; }
+.pos-whl .pos-fdr-lane { grid-row: 1; height: auto; margin: 0; min-height: 0; }
+.pos-whl .pos-fdr-lab { grid-row: 2; align-self: center; }
 
 /* A row of controls whose working surfaces line up. Plain `flex-end` works
    because every control publishes `--ctl-head` and `--ctl-foot`. No per-page

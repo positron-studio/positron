@@ -241,7 +241,8 @@ export function createKeyboard(host, {
   }
   keysEl.style.setProperty('--k-cols', String(Math.max(1, whites)));
   const wheels = wantWheels ? createWheels(wantWheels === true ? {} : wantWheels) : null;
-  if (wheels) { const row = make('div', 'kbd-row'); row.append(wheels.el, keysEl); el.append(row); }
+  // with wheels the box is a grid: the lanes beside the keys top to bottom, their names beside the pad row under them
+  if (wheels) { el.classList.add('kbd-wheeled'); el.append(wheels.el, keysEl); }
   else el.append(keysEl);
 
   // Pointer capture is on the row so a slide is one gesture, hit-tested per move with
