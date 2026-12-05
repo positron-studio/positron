@@ -72,7 +72,6 @@ export const CONCEPTS = [
   { id: 'video/llhls', title: 'LL-HLS loopback', say: 'Your camera to Cloudflare Stream and back as LL-HLS beside the original, with the delay timed.' },
   { id: 'video/moq', title: 'MoQ loopback', say: 'Your camera over MoQ to Cloudflare\'s relay and back beside the original, with the delay timed.' },
   // why: lessons/kit-concept-list.md#tv
-  { id: 'ambient/glow', title: 'Glow', say: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to lift and layer it.' },
   { id: 'ambient/below', title: 'Below', say: 'The sea drawn against itself a moment later, and left to fade slowly.' },
   { id: 'shader/trace', title: 'Curves here', say: 'The studio Mac\'s video synth, redrawn by this browser. Each note draws its own curve.' },
   { id: 'shader/mirror', title: 'Mirror shader', say: 'A kaleidoscope shader with one knob for its mirrors, and code that recompiles as you edit.' },
@@ -134,6 +133,7 @@ export const DEMO_CARDS = {
   // concept like rows first, then use cases; archived rows are listed on /archive/.
   // why: lessons/kit-concept-list.md#archived-rows
   seaside: { group: 'latest', plain: true, title: 'Seaside', say: 'Realtime underwater microphones and a shortwave radio between Seattle and Vancouver. Granulate them.' },
+  glow: { group: 'latest', plain: true, title: 'Glow', say: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to lift and layer it.' },
   videoharp: { group: 'latest', plain: true, title: 'Videoharp', say: 'Your fingertips pluck strings across your camera picture, after Kurenniemi\'s 1971 video ballet.' },
   // its words are the page's (page-words.mjs); a card may still set title and say of its own, as seaside and videoharp do
   yleheli: { group: 'latest', plain: true, title: PAGE_WORDS.yleheli.title, say: PAGE_WORDS.yleheli.sub },

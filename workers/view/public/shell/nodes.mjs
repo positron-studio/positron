@@ -28,7 +28,7 @@ export const NODES = {
     variantPages: { cc: ['code/piano', 'remote/piano', 'remote/live'] },
     pages: ['synth/keyboard', 'synth/recorder', 'synth/timeline', 'synth/dots', 'synth/sound', 'code/faust',
       'code/collide', 'code/plaits', 'code/piano', 'remote/circuit', 'remote/collide', 'remote/piano',
-      'remote/plaits', 'radio/key', 'room/words', 'code/wish', 'remote/curves', 'shader/trace', 'archive/signal', 'ambient/glow'],
+      'remote/plaits', 'radio/key', 'room/words', 'code/wish', 'remote/curves', 'shader/trace', 'archive/signal', 'glow'],
   },
   typing: {
     node: 'keys', kind: 'person', label: 'keyboard',
@@ -52,7 +52,7 @@ export const NODES = {
     variantPages: { unshaped: ['shader/landscape'] },
     pages: ['synth/sound', 'code/faust', 'code/collide', 'code/plaits', 'granulator/grains', 'granulator/beat',
       'remote/circuit', 'remote/collide', 'remote/plaits', 'video/shader', 'shader/mirror', 'shader/landscape',
-      'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish', 'shader/trace', 'archive/signal', 'ambient/glow', 'ambient/below', 'archive/bands'],
+      'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish', 'shader/trace', 'archive/signal', 'glow', 'ambient/below', 'archive/bands'],
     labels: { 'remote/circuit': 'macro <n>', 'drums/machine': '<drum> <param>', 'granulator/grains': 'wet/dry (knob-mix)',
       'granulator/beat': 'wet/dry (knob-mix)' },
   },
@@ -411,32 +411,32 @@ export const NODES = {
   harmony: {
     kind: 'engine', label: 'chord',
     ports: { 'midi-in': P({ ...TAKES_NOTE }), 'midi-out': P({ ...NOTE }) },
-    pages: ['ambient/glow'],
+    pages: ['glow'],
   },
   // the keyboard read for how a key is played (demo/shell/gestures.mjs): a tap plucks, a hold sinks, a key
   // pressed again while it sounds adds a layer; value-out carries the layer events
   gestures: {
     kind: 'engine', label: 'keys as gestures',
     ports: { 'midi-in': P({ ...TAKES_NOTE }), 'value-out': P() },
-    pages: ['ambient/glow'],
+    pages: ['glow'],
   },
   // sine layers in SuperCollider, one synth per layer, started and released by layer events
   sines: {
     kind: 'engine', label: 'sine layers',
     ports: { 'value-in': P(), 'audio-out': P() },
-    pages: ['ambient/glow'],
+    pages: ['glow'],
   },
   // two echoes of unrelated length, 4.3 s and 6.7 s, so the repeats never line up
   echoes: {
     kind: 'engine', label: 'two echoes',
     ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'audio-out': P() },
-    pages: ['archive/signal', 'ambient/glow'],
+    pages: ['archive/signal', 'glow'],
   },
   // a room after the echoes (lspace, FreeVerb2); dry until its knob is turned
   space: {
     kind: 'engine', label: 'room',
     ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'audio-out': P() },
-    pages: ['ambient/glow'],
+    pages: ['glow'],
   },
 
   // ── stores in the tab ───────────────────────────────────────────────────
@@ -487,7 +487,7 @@ export const NODES = {
       'code/collide', 'code/plaits', 'code/piano', 'granulator/grains', 'granulator/beat', 'remote/circuit',
       'remote/collide', 'remote/piano', 'remote/plaits', 'radio/blend', 'radio/tuner', 'radio/tempo', 'radio/live', 'radio/key',
       'shader/landscape', 'radio/scenery', 'room/words', 'typist/typewriter', 'typist/machines', 'typist/playback', 'typist/score',
-      'drums/machine', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish', 'radio/world', 'shader/trace', 'archive/signal', 'ambient/glow', 'ambient/below'],
+      'drums/machine', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish', 'radio/world', 'shader/trace', 'archive/signal', 'glow', 'ambient/below'],
   },
   scope: {
     kind: 'screen', label: 'waveform', match: ['scope-<name>'],
@@ -516,22 +516,22 @@ export const NODES = {
     instance: 'screen; a second picture beside it is its own node: screen-pi (Pi picture), dither (dithered), playback, loopback (WebRTC), hls (LL-HLS), moq (MoQ), pixels',
     ports: { 'video-in': P(), 'value-in': P({ optional: true }), 'clock-out': P({ optional: true }) },
     pages: ['synth/dots', 'shader/mirror', 'shader/remote', 'shader/landscape', 'radio/scenery', 'shader/wish', 'video/camera', 'video/shader',
-      'video/recorder', 'video/webrtc', 'video/llhls', 'video/moq', 'drums/camera', 'remote/circuit', 'history/newsreels', 'shader/trace', 'archive/signal', 'ambient/below', 'archive/bands', 'ambient/glow'],
+      'video/recorder', 'video/webrtc', 'video/llhls', 'video/moq', 'drums/camera', 'remote/circuit', 'history/newsreels', 'shader/trace', 'archive/signal', 'ambient/below', 'archive/bands', 'glow'],
     // `original` where a second picture beside it needs telling apart; "here" pairs with the Pi's.
     labels: { 'video/shader': 'original', 'video/webrtc': 'original', 'video/llhls': 'original', 'video/moq': 'original',
       'drums/camera': 'original', 'shader/remote': 'picture here' },
   },
-  // the mod wheel on /ambient/glow/: every layer pulsing at its own rate, labelled with how far
+  // the mod wheel on /glow/: every layer pulsing at its own rate, labelled with how far
   pulse: {
     kind: 'engine', label: 'pulse',
     ports: { 'value-out': P() },
-    pages: ['ambient/glow'],
+    pages: ['glow'],
   },
-  // the pitch wheel on /ambient/glow/: a throw into the echoes, brighter up and darker down; labelled with how far
+  // the pitch wheel on /glow/: a throw into the echoes, brighter up and darker down; labelled with how far
   summon: {
     kind: 'engine', label: 'summon',
     ports: { 'value-out': P() },
-    pages: ['ambient/glow'],
+    pages: ['glow'],
   },
   // the picture cut into bands that slide, jump and smear (demo/shell/band-model.mjs, the bands pass in passes.mjs)
   bands: {
@@ -543,7 +543,7 @@ export const NODES = {
   cloud: {
     kind: 'engine', label: 'cloud',
     ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P() },
-    pages: ['ambient/glow'],
+    pages: ['glow'],
   },
   grid: {
     kind: 'screen', label: 'grid', place: 'site',

@@ -19,7 +19,7 @@ const VMIN = 0, VMAX = 127;
  * @param {string} [o.title]   hover text on the whole control
  * @param {boolean} [o.hand]   a button that moves the fader by itself, with hand.mjs's planner;
  *   its ⇄ glyph is rotated 90 degrees to match the gesture.
- * @param {number} [o.spring]  a value it springs back to when let go (a pitch wheel's middle), drawn as a line
+ * @param {number} [o.spring]  a value it springs back to when let go (a pitch wheel's middle); no line marks it, asked
  * @param {boolean} [o.relative]  a drag moves it from where it is rather than jumping to the finger, as a wheel rolls
  * @param {(v:number, from:string)=>void} [o.onInput]   every move
  * @param {(v:number, from:string)=>void} [o.onChange]  on release and on a key
@@ -70,10 +70,6 @@ export function createFader({
   const lab = el('div', 'pos-fdr-lab', label);
   const subEl = sub ? el('div', 'pos-fdr-sub', sub) : null;
 
-  if (spring != null) {
-    lane.classList.add('pos-fdr-sprung');
-    lane.style.setProperty('--fdr-home', String((spring - min) / span));
-  }
   root.append(num, lane, lab);
   if (subEl) root.append(subEl);
 

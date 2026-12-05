@@ -3695,12 +3695,6 @@ button.pos-linkbtn:active { background: none; }
   color: var(--dim2); margin-bottom: 8px;
 }
 .pos-fdr-row { display: flex; gap: var(--ctl-gap); overflow-x: auto; min-width: 0; padding-bottom: 2px; }
-/* A sprung fader draws its home as a line across the lane. */
-/* why: lessons/kit-wheels.md */
-.pos-fdr-sprung::before {
-  content: ''; position: absolute; left: 0; right: 0; height: 1px; background: var(--line2);
-  bottom: calc((100% - var(--fdr-knob)) * var(--fdr-home) + var(--fdr-knob) / 2);
-}
 /* A keyboard's wheels: two faders left of the keys, their lanes as tall as the keys. */
 .kbd-row { display: flex; gap: var(--ctl-gap); align-items: flex-end; margin-bottom: 10px; }
 .kbd-row .keys { flex: 1 1 auto; min-width: 0; margin-bottom: 0; margin-inline-start: 0; padding-inline-start: 0; }

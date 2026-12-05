@@ -350,6 +350,10 @@ export const DEMOS = [
   { name: 'seaside', title: 'Seaside', group: 'radio', act: 0, created: '2026-12-01', built: true,
     one: 'hydrophones and shortwave receivers by the Salish Sea, granulated live',
     tags: ['WebAudio', 'HLS', 'websocket'] },
+  // Glow: at the top level, asked 2026-12-05 as *"just /glow no ambinet"*.
+  { name: 'glow', title: 'Glow', group: 'radio', act: 0, created: '2026-12-05', built: true,
+    one: 'a drone built by hand on the keys, with pitch and mod wheels',
+    tags: ['WebAudio', 'WebGL2'] },
   { name: 'videoharp', title: 'Videoharp', group: 'video', act: 0, created: '2026-12-01', built: true,
     one: 'strings plucked by your fingertips across your camera picture',
     tags: ['camera', 'WebAudio', 'relay'] },
