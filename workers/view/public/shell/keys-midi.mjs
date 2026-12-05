@@ -5,11 +5,12 @@
 
 import { createMidiDevices } from './midi-devices.mjs';
 
-export function createKeysMidi({ site = 'web', to, log = () => {}, onChange = () => {} } = {}) {
+// `message` and `emits` go to createMidiDevices unchanged, for a page that reads more than notes (a wheel, a CC).
+export function createKeysMidi({ site = 'web', to, log = () => {}, onChange = () => {}, message = null, emits } = {}) {
   let access = null, dev = null;
   return {
     /** Put the devices on this bay (again, after a rebuild). */
-    bind(bay) { dev = createMidiDevices({ bay, site, to, onChange, log }); if (access) dev.attach(access); return dev; },
+    bind(bay) { dev = createMidiDevices({ bay, site, to, onChange, log, ...(message ? { message } : {}), ...(emits ? { emits } : {}) }); if (access) dev.attach(access); return dev; },
     /** Ask once; nothing is said when refused or absent. */
     ask() {
       if (!navigator.requestMIDIAccess) return Promise.resolve(null);
