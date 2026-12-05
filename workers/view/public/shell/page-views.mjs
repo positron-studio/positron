@@ -85,8 +85,8 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-layer.pv-layer-band[data-layer] { pointer-events: auto; }
 .prl.pv-banded { pointer-events: none; }
 .prl.pv-banded > * { pointer-events: auto; }
-/* under the top bar, not behind it, so the band's middle sits between the bar and the title */
-.pv-layer.pv-layer-band { top: calc(max(var(--pr-m), env(safe-area-inset-top)) + var(--ctl-lg)); height: calc(28dvh - var(--ctl-lg) - var(--pr-m) / 2); bottom: auto; }
+/* under the top bar, not behind it, and ending one margin above the title, so the wave never touches the words */
+.pv-layer.pv-layer-band { top: calc(max(var(--pr-m), env(safe-area-inset-top)) + var(--ctl-lg)); height: calc(28dvh - var(--ctl-lg) - var(--pr-m) * 1.5); bottom: auto; }
 .prl.pv-banded .prl-head, .prl.pv-banded .prl-main { margin-top: calc(28dvh - var(--ctl-lg) - var(--pr-m) / 2); }
 /* the keys at the foot: the full width on the desk, the slide's bottom row, a strip fixed to the phone's bottom edge */
 /* only the key width: the kit's own margin-inline is what lines the keys up with the pad row under them */
@@ -100,6 +100,7 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 /* a program with many controls: the knob row scrolls sideways inside the panel, never past it */
 .pv-codepanel > .pv-knobs { flex: none; overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .pv-codepanel > .pv-knobs > * { flex: none; }
+.pv-codepanel > .pv-choices { display: flex; flex-direction: column; align-items: flex-start; gap: var(--rows-gap, 16px); }
 .prl-main.prl-main { min-width: 0; }
 .prl-main.prl-main > .pv-codepanel { width: 100%; height: 100%; }
 .prl-main > .pv-codepanel > .pos-code { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -373,8 +374,8 @@ function codeBlock(page, ctx, folded = false, knobs = []) {
   return [d];
 }
 
-/** The code and the knobs that set its controls, one panel: knobs on top. */
-function codePanel(code, knobs) {
+/** The code and the knobs that set its controls, one panel: knobs on top, then the choices when they came along. */
+function codePanel(code, knobs, choices = []) {
   const b = el('div', `pv-codepanel${code ? ' pv-side' : ''}`);
   // as many rows as the panel's height holds and as many columns as that needs, so every knob shows without a scroll
   if (knobs.length) {
@@ -388,6 +389,7 @@ function codePanel(code, knobs) {
     };
     new ResizeObserver(fit).observe(b);
   }
+  if (choices.length) { const c = el('div', 'pv-choices'); c.append(...choices); b.append(c); }
   if (code) b.append(code);
   return b;
 }
@@ -426,8 +428,9 @@ function renderSlide(page, ctx) {
   // page.knobsBeside: the knob block between the words and the picture, the picture the full height (the drum pads)
   const beside = !withCode && !!ctx.main && !!page.knobsBeside && params.knobs.length > 0;
   if (beside) ctx.main.classList.add('pv-beside');
-  const row = el('div', 'pv-rows'); row.append(...controlRows(acts, withCode || knobsRight || beside ? { ...params, knobs: [] } : params));
-  const code = withCode ? codePanel(ctx.parts.code, params.knobs) : beside ? codePanel(ctx.main, params.knobs) : knobsRight ? codePanel(null, params.knobs) : null;
+  // with no picture the choices join the knobs on the right, so the words column holds only the words and the actions
+  const row = el('div', 'pv-rows'); row.append(...controlRows(acts, knobsRight ? { ...params, knobs: [], choices: [] } : withCode || beside ? { ...params, knobs: [] } : params));
+  const code = withCode ? codePanel(ctx.parts.code, params.knobs) : beside ? codePanel(ctx.main, params.knobs) : knobsRight ? codePanel(null, params.knobs, params.choices) : null;
   const lay = createPresentLayout({ title: page.words.title, sub: page.words.sub ?? '', desc: page.words.desc ?? '', main: beside ? code : ctx.main ?? code,
     ...(ctx.aspect ? { aspect: ctx.aspect, extra: '0px' } : {}), ...(page.gain ? { gain: page.gain } : {}),
     actions: [row], patch: ctx.patch, pages: ctx.pages ?? [], onHow: ctx.onHow, leave: ctx.leave });

@@ -80,7 +80,10 @@ const CSS = `
   .prl-acts .pos-knob-lab { font-size: 13px; }
   .prl-acts .pos-knob-hand { width: 34px; min-width: 34px; height: 34px; font-size: 18px; }
   .prl-foot { margin-top: var(--pr-m); }
-  .prl-head { grid-area: head; min-width: 0; }
+  /* the words and controls scroll inside their own row, so on a short screen they never paint over the keys or the
+     foot under them; the inset is room for a focus ring at the scroll edge */
+  .prl-head { grid-area: head; min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin;
+    --prl-ring: 4px; padding: var(--prl-ring); margin-inline: calc(-1 * var(--prl-ring)); }
   /* the box is the ink, so the capitals' tops meet the picture's top edge */
   .prl-head h1 { margin: 0; font: 600 clamp(34px, 4.4vw, 56px)/1.15 var(--mono); letter-spacing: 0; color: var(--fg); text-wrap: balance; text-box: trim-both cap alphabetic; white-space: pre-line; }
   .prl-head p { margin: 1em 0 0; font: 400 clamp(16px, 1.5vw, 20px)/1.45 var(--sans); color: var(--dim); text-wrap: balance; }
