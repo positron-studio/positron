@@ -34,11 +34,8 @@
   const S = 'web', ID = (n, p) => `${S}:${n}:${p}`;
   // noise and mod to play with (mod is the keyboard's mod wheel too); the echoes and the room are set once, wet
   const knob = { noise: 30, mod: 30 };
-  // the pitch wheel, -1 to 1: each layer bends by its own share of a whole tone, some up and some down, so a held
-  // chord spreads apart and closes again as the wheel springs back
+  // the pitch wheel, -1 to 1 and back to 0 when let go: up glitches, down drags (lsine in layer-voices.mjs)
   let wheel = 0;
-  const SPREAD = [1, -1, 0.5, -0.5, 1.5, -1.5];
-  const bendOf = (k) => 2 ** ((wheel * 200 * k) / 1200);
   const ECHO_S = 4.3, ECHO = 60, ROOM = 45;
   const harmony = createHarmony({ every: 20, seed: 5 });
 
@@ -47,15 +44,14 @@
   const voices = new Map();   // note -> [{ id, ringK }]
   const hz = (n) => 440 * 2 ** ((n - 69) / 12);
   const noiseNow = () => knob.noise / 100, modNow = () => knob.mod / 100;
-  let spreadAt = 0;
   function voice(note, f, amp, att, pan, ringK = 1) {
-    const id = nextId++, k = SPREAD[spreadAt++ % SPREAD.length];
-    sc.send('/s_new', 'lsine', id, 0, 0, 'freq', f, 'amp', amp, 'att', att, 'pan', pan, 'noise', noiseNow(), 'mod', modNow(), 'bend', bendOf(k), 'air', airOf(f));
-    (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK, k });
+    const id = nextId++;
+    sc.send('/s_new', 'lsine', id, 0, 0, 'freq', f, 'amp', amp, 'att', att, 'pan', pan, 'noise', noiseNow(), 'erode', modNow(), 'wheel', wheel, 'air', airOf(f));
+    (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK });
   }
-  /** Every layer sounding now, told something: a control, or its own bend. */
+  /** Every layer sounding now, told something. */
   const each = (fn) => { for (const list of voices.values()) for (const v of list) fn(v); };
-  function setWheel(v) { wheel = v; each((x) => sc?.send('/n_set', x.id, 'bend', bendOf(x.k))); }
+  function setWheel(v) { wheel = v; each((x) => sc?.send('/n_set', x.id, 'wheel', v)); }
   // what each gesture does to the synths
   const gestures = createGestures((e) => {
     if (!sc) return;
@@ -85,7 +81,7 @@
   // the noise and mod knobs reach the layers sounding now as well as the next ones
   const noiseTurn = (e) => {
     if (e?.name === 'noise') { knob.noise = e.v; each((v) => sc?.send('/n_set', v.id, 'noise', noiseNow())); }
-    else if (e?.name === 'mod') { knob.mod = e.v; each((v) => sc?.send('/n_set', v.id, 'mod', modNow())); }
+    else if (e?.name === 'mod') { knob.mod = e.v; each((v) => sc?.send('/n_set', v.id, 'erode', modNow())); }
   };
   // a key held through the chord: the note it snapped to on the way down is the one let go on the way up
   const snapped = new Map();
@@ -139,7 +135,7 @@
     words: {
       title: 'Layers',
       sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to add a layer.',
-      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings adds a layer, a slightly sharp copy, then the fifth, the octave and more. web:sines plays each layer in SuperCollider as a sine, a band of noise at the same pitch, or a blend, as web:knob-noise says. web:knob-mod, or a keyboard\'s mod wheel, opens the noise from a still whistle into wide air that wanders and flutters, and the pitch wheel bends the layers apart, some up and some down, until it springs back. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them, drawn on web:spectrogram behind the page.',
+      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings adds a layer, a slightly sharp copy, then the fifth, the octave and more. web:sines plays each layer in SuperCollider as a sine, a band of noise at the same pitch, or a blend, as web:knob-noise says. web:knob-mod, or a keyboard\'s mod wheel, erodes the sound where it is left: the pitch drifts, the noise widens and dropouts stutter it. The pitch wheel is a gesture that springs back: up, the layers hop in random semitone steps; down, they sag, wobble and darken. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them, drawn on web:spectrogram behind the page.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [
