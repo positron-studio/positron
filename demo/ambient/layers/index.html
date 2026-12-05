@@ -275,7 +275,9 @@
   spec.el.className = 'ly-spec';
   const gpu = createPasses(spec.el, { log: (l, k) => d.log(l, k) });
   const hist = createCloudHistory();
+  // glow follows the sound: a trace of the field in silence, full with a few layers sounding, up fast and down over ~3 s
   const look = { swell: 0.2, shimmer: 0, warm: 0 };
+  let glow = 0;
   if (gpu) {
     const cloud = gpu.cloud();
     let bins = null, rowAt = 0;
@@ -290,7 +292,9 @@
       if (m && now - rowAt > 33) { rowAt = now; if (!bins || bins.length !== m.frequencyBinCount) bins = new Uint8Array(m.frequencyBinCount); m.getByteFrequencyData(bins); hist.push(bins); }
       const want = { swell: 0.2 + 0.8 * knob.mod / 100, shimmer: knob.mod / 100, warm: wheel };
       for (const k in look) look[k] += (want[k] - look[k]) * 0.03;
-      cloud.run(hist, null, { t: now / 1000, ...look });
+      const lit = m ? Math.min(1, 0.03 + hist.level() * 9) : 0.03;
+      glow += (lit - glow) * (lit > glow ? 0.08 : 0.006);
+      cloud.run(hist, null, { t: now / 1000, ...look, glow });
     };
     requestAnimationFrame(frame);
   } else Object.assign(spec, createSpectrogram({ source: () => (on ? sc?.meter : null), className: 'ly-spec' }));

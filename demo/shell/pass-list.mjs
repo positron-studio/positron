@@ -41,9 +41,9 @@ export const UNIFORMS = {
   weak: ({ block = 16 } = {}, { w, h }) => ({ res: [w, h], block }),
   present: ({ lines = 1, bright = 1.15 } = {}) => ({ lines, bright }),
   // fit: the picture cover fitted into the output (its share of the picture per output unit, across and down)
-  // grid: the points across and deep; size: the history's columns and rows; warm -1 to 1 and shimmer 0 to 1 from the page
-  cloud: ({ t = 0, head = 0, size = [160, 72], grid = [240, 90], gain = 1, swell = 0.3, shimmer = 0, warm = 0 } = {}, { w, h }) =>
-    ({ res: [w, h], grid, size, t, head, gain, swell, shimmer, warm }),
+  // grid: the points across and deep; size: the history's columns and rows; warm -1 to 1, shimmer and glow 0 to 1 from the page
+  cloud: ({ t = 0, head = 0, size = [160, 72], grid = [240, 90], gain = 1, swell = 0.3, shimmer = 0, warm = 0, glow = 1 } = {}, { w, h }) =>
+    ({ res: [w, h], grid, size, t, head, gain, swell, shimmer, warm, glow }),
   bands: ({ rows = 1024, keep = 0, fit = [1, 1], t = 0 } = {}, { w, h }) => ({ rows, keep, t, res: [w, h], fit: [fit[0], fit[1], 0, 0] }),
 };
 

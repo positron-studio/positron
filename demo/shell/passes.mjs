@@ -182,12 +182,12 @@ function cloudPass(r) {
   let hist = null;
   return {
     /** history from createCloudHistory into out (null for the screen), cleared first. */
-    run(history, out, { t = 0, gain = 1, swell = 0.3, shimmer = 0, warm = 0, grid = [240, 90] } = {}) {
+    run(history, out, { t = 0, gain = 1, swell = 0.3, shimmer = 0, warm = 0, glow = 1, grid = [240, 90] } = {}) {
       if (!hist || hist.w !== history.cols || hist.h !== history.rows) hist = r.floatTex(history.cols, history.rows);
       hist.write(history.data);
       const w = out ? out.w : r.canvas.width, h = out ? out.h : r.canvas.height;
       r.draw(pr, { kind: 'points', points: vao, count: grid[0] * grid[1], out, clear: true, blend: 'add', tex: [['hist', hist.tx]],
-        uniforms: UNIFORMS.cloud({ t, head: history.head, size: [history.cols, history.rows], grid, gain, swell, shimmer, warm }, { w, h }) });
+        uniforms: UNIFORMS.cloud({ t, head: history.head, size: [history.cols, history.rows], grid, gain, swell, shimmer, warm, glow }, { w, h }) });
     },
   };
 }
