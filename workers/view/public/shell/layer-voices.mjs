@@ -18,11 +18,11 @@ export const PROGRAMS = {
   // twelfth on top), glide (up to a fifth up), trem (a fast flutter), sag (a fifth down and darker), smear (wobble and
   // blur), drop (stuttering dropouts), fold (an octave below). air is set by airOf()
   lsine: { bus: DRY, src: `{ var env = EnvGen.kr(Env.adsr(\\att.kr(0.005), 0.3, 0.8, \\rel.kr(1)), \\gate.kr(1), doneAction: 2);
-var g = Lag.kr(\\pulse.kr(0), 0.4);
-var ph = (LFSaw.ar(Lag.kr(\\prate.kr(0.5), 0.6) * (1 + (LFNoise2.kr(0.05 + (g * 0.4)) * (0.08 + (g * 0.3)))), \\pphase.kr(0)) + 1) * 0.5;
+var g = Lag.kr(\\pulse.kr(0), 2);
+var ph = (LFSaw.ar(Lag.kr(\\prate.kr(0.5), 2.5) * (1 + (LFNoise2.kr(0.05 + (g * 0.4)) * (0.08 + (g * 0.3)))), \\pphase.kr(0)) + 1) * 0.5;
 var swell = (((ph * 6.2832).sin * -1) + 1) * 0.5;
 var hard = swell.squared.squared;
-var chop = (1 - g) + (g * ((swell * (1 - g)) + (hard.squared * g)));
+var chop = (1 - g) + (g * ((swell * (1 - (g * g))) + (hard.squared * g * g)));
 var inpulse = (1 - g) + (g * swell);
 var hop = Lag.kr(\\hop.kr(0), 0.05);
 var sag = Lag.kr(\\sag.kr(0), 0.3) * inpulse;

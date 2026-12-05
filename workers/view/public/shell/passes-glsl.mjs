@@ -142,12 +142,12 @@ void main() {
   gl_PointSize = clamp(3.2 / p.z * res.y / 800.0, 1.2, 7.0);
 }
 `,
-  cloudFrag: FRAG + `in float vb; in float vtw; uniform float warm; out vec4 o;
+  cloudFrag: FRAG + `in float vb; in float vtw; uniform float warm, glow; out vec4 o;
 void main() {
   float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)), k = clamp(vb * vtw, 0.0, 1.0);
   vec3 gold = mix(vec3(0.42, 0.26, 0.07), vec3(1.0, 0.84, 0.46), k);
   gold = mix(gold, warm > 0.0 ? vec3(1.0, 0.96, 0.84) : vec3(0.55, 0.24, 0.1), abs(warm) * 0.55);
-  o = vec4(gold * pow(vb * vtw * 0.75, 0.75) * a * 0.7, 1.0);
+  o = vec4(gold * pow(vb * vtw * 0.75, 0.75) * a * 0.7 * glow, 1.0);
 }
 `,
   presentFrag: FRAG + `in vec2 uv; uniform sampler2D img; uniform float lines, bright; out vec4 o;
