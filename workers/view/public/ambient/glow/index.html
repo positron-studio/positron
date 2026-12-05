@@ -264,8 +264,8 @@
   const midiIn = (e, { send, hold }) => {
     const [b0, d1, d2 = 0] = e.data, st = b0 & 0xf0;
     if (st === 0x90 || st === 0x80) { const on = st === 0x90 && d2 > 0; hold(d1, on); send({ cls: 'note', ch: 1, d1, d2: on ? d2 : 0 }); }
-    else if (st === 0xb0 && d1 === 1) setPulse(Math.round(d2 / 127 * 100));
-    else if (st === 0xe0) setWheel((((d2 << 7) | d1) - 8192) / 8192);
+    else if (st === 0xb0 && d1 === 1) { setPulse(Math.round(d2 / 127 * 100)); kb?.wheels?.mod(d2 / 127); }
+    else if (st === 0xe0) { const v = (((d2 << 7) | d1) - 8192) / 8192; setWheel(v); kb?.wheels?.bend(v); }
   };
   const midi = createKeysMidi({ site: S, to: [ID('keys', 'midi-in')], message: midiIn, log: (l, k) => d.log(l, k), onChange: () => pb?.refresh() });
   midi.bind(bay);
@@ -276,6 +276,8 @@
     ...keyRange(36), base: 36,
     onDown: async (n, how) => { if (how === 'midi') return; if (!on) await start(); bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: 100 }); },
     onUp: (n, how) => { if (how === 'midi') return; bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: 0 }); },
+    // the on-screen wheels play as a keyboard's own: pitch throws and springs home, mod stays
+    wheels: { mod: knob.mod / 100, onBend: (v) => setWheel(v), onMod: (v) => setPulse(Math.round(v * 100)) },
   });
 
   // the picture: a field of gold points raised by the last few seconds of sound, newest at the front, with two slow

@@ -19,6 +19,8 @@ const VMIN = 0, VMAX = 127;
  * @param {string} [o.title]   hover text on the whole control
  * @param {boolean} [o.hand]   a button that moves the fader by itself, with hand.mjs's planner;
  *   its ⇄ glyph is rotated 90 degrees to match the gesture.
+ * @param {number} [o.spring]  a value it springs back to when let go (a pitch wheel's middle), drawn as a line
+ * @param {boolean} [o.relative]  a drag moves it from where it is rather than jumping to the finger, as a wheel rolls
  * @param {(v:number, from:string)=>void} [o.onInput]   every move
  * @param {(v:number, from:string)=>void} [o.onChange]  on release and on a key
  * @returns {{el:HTMLElement, set:Function, value:()=>number, source:()=>string,
@@ -28,6 +30,7 @@ const VMIN = 0, VMAX = 127;
 export function createFader({
   label, sub = '', min = VMIN, max = VMAX, value, title = '',
   onInput = () => {}, onChange = () => {}, disabled = false, hand = false,
+  spring = null, relative = false,
 } = {}) {
   if (!label) throw new Error('a fader needs a label: it is the only thing naming what it moves');
   const span = max - min;
@@ -67,6 +70,10 @@ export function createFader({
   const lab = el('div', 'pos-fdr-lab', label);
   const subEl = sub ? el('div', 'pos-fdr-sub', sub) : null;
 
+  if (spring != null) {
+    lane.classList.add('pos-fdr-sprung');
+    lane.style.setProperty('--fdr-home', String((spring - min) / span));
+  }
   root.append(num, lane, lab);
   if (subEl) root.append(subEl);
 
@@ -110,7 +117,20 @@ export function createFader({
   // ── the hand ──
   // Pointer events, captured on the lane, so a drag off a 34 px column keeps steering it.
   // why: lessons/kit-fader.md#the-hand
-  let dragging = false;
+  let dragging = false, y0 = 0, v0 = 0, springRaf = 0;
+  // home over about 90 ms, easing in, as a sprung wheel snaps back; every step is an ordinary move
+  const SPRING_MS = 90;
+  function springHome() {
+    if (spring == null) return;
+    cancelAnimationFrame(springRaf);
+    const fromV = v, t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / SPRING_MS);
+      set(spring + (fromV - spring) * (1 - k) ** 2, { from: 'hand' });
+      if (k < 1) springRaf = requestAnimationFrame(step);
+    };
+    springRaf = requestAnimationFrame(step);
+  }
 
   const fromY = (e) => {
     const r = lane.getBoundingClientRect();
@@ -121,17 +141,21 @@ export function createFader({
   lane.addEventListener('pointerdown', (e) => {
     if (off) return;
     dragging = true;
-    lane.setPointerCapture(e.pointerId);
-    set(fromY(e), { from: 'hand' });
+    cancelAnimationFrame(springRaf);
+    try { lane.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer */ }
+    y0 = e.clientY; v0 = v;
+    if (!relative) set(fromY(e), { from: 'hand' });
     e.preventDefault();
   });
   lane.addEventListener('pointermove', (e) => {
-    if (dragging) set(fromY(e), { from: 'hand' });
+    if (!dragging) return;
+    set(relative ? v0 + (y0 - e.clientY) / Math.max(1, lane.clientHeight) * span : fromY(e), { from: 'hand' });
   });
   const stop = (e) => {
     if (!dragging) return;
     dragging = false;
     try { lane.releasePointerCapture(e.pointerId); } catch { /* already gone */ }
+    springHome();
   };
   lane.addEventListener('pointerup', stop);
   lane.addEventListener('pointercancel', stop);
@@ -143,8 +167,11 @@ export function createFader({
                  Home: min - v, End: max - v }[e.key];
     if (go === undefined) return;
     e.preventDefault();
-    set(v + go, { from: 'hand' });
+    cancelAnimationFrame(springRaf);
+    // a sprung fader is held out by an arrow, to its end, and goes home when the key is let go
+    set(spring != null && (e.key === 'ArrowUp' || e.key === 'ArrowDown') ? (go > 0 ? max : min) : v + go, { from: 'hand' });
   });
+  lane.addEventListener('keyup', (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') springHome(); });
 
   /** See `pad.mjs`'s `enable`: disabling costs the checks behind a control,
    *  and is still right when the control genuinely cannot do its job. */

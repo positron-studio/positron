@@ -6,6 +6,7 @@
 // A white key's floor is 49 px, two thirds of 74, measured at 390 CSS px on `/knobs/`.
 // It clears Apple's 44 pt touch minimum by 5 px and Android's 48 dp by 1: there is no room below it.
 // why: lessons/kit-keyboard.md#key-floor
+import { createWheels } from './wheels.mjs';
 import { createToggle } from './toggle.mjs';
 // `numloop.mjs` owns which slot is doing what; this file owns what recording and looping mean.
 // why: lessons/kit-keyboard.md#numloop-import
@@ -156,6 +157,10 @@ export function createKeyboard(host, {
   // The box spans its host instead of sizing to the keys. See `full` below.
   // why: lessons/kit-keyboard.md#opt-full
   full = false,
+  // Pitch and mod wheels on the left: `{ onBend, onMod }` (or `true` for wheels that only move). Off by default, so a
+  // page whose sound has nothing to bend shows no control that does nothing.
+  // why: lessons/kit-wheels.md
+  wheels: wantWheels = false,
   swipeFrames = SWIPE_FRAMES, swipePx = SWIPE_PX,
 } = {}) {
   wakeAudioOnGesture();
@@ -235,7 +240,9 @@ export function createKeyboard(host, {
     keysEl.append(b);
   }
   keysEl.style.setProperty('--k-cols', String(Math.max(1, whites)));
-  el.append(keysEl);
+  const wheels = wantWheels ? createWheels(wantWheels === true ? {} : wantWheels) : null;
+  if (wheels) { const row = make('div', 'kbd-row'); row.append(wheels.el, keysEl); el.append(row); }
+  else el.append(keysEl);
 
   // Pointer capture is on the row so a slide is one gesture, hit-tested per move with
   // `elementFromPoint` (topmost wins, so the raised black key wins). Capture is wrapped: it throws on
@@ -924,6 +931,8 @@ export function createKeyboard(host, {
     }
   }
   const api = {
+    /** the pitch and mod wheels when built with `wheels`, else null: `bend(v)`, `mod(v)` mirror a hardware keyboard */
+    wheels,
     el, keysEl, pad, zones,
     // The page's own row inside the keyboard's box, or `null` without `foot: true`.
     // why: lessons/kit-keyboard.md#api-foot
