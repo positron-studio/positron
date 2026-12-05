@@ -34,16 +34,16 @@ var fold = Lag.kr(\\fold.kr(0), 0.3);
 var n = Lag.kr(\\noise.kr(0), 0.2) * inpulse;
 var step = TRand.kr(0, 1, Dust.kr(4 + (hop * 16))) * (12 * hop);
 var jump = (60 + (step - (step % 1))).midicps / 261.6256;
-var oct = Lag.kr(\\shift.kr(0), 0.4) / 12;
-var wob = 1 + (LFNoise2.kr(0.15 + (smear * 2)) * (0.003 + (0.005 * smear)));
+var up1 = Lag.kr(\\up1.kr(0), 0.5), up2 = Lag.kr(\\up2.kr(0), 0.5), dn1 = Lag.kr(\\dn1.kr(0), 0.5), dn2 = Lag.kr(\\dn2.kr(0), 0.5);
+var wob = 1 + (LFNoise2.kr(0.15 + (smear * 2)) * (0.003 + (0.025 * smear)));
 var f = \\freq.kr(220) * jump * wob;
 var rq = 0.04 + (smear * 0.3);
 var air = BPF.ar(WhiteNoise.ar, f, rq) * \\air.kr(20) * (0.05 / rq).sqrt;
-var tone = (((SinOsc.ar(f) * (1 - oct.abs)) + (SinOsc.ar(f * 2) * ((oct + oct.abs) * 0.5)) + (SinOsc.ar(f * 0.5) * ((oct.abs - oct) * 0.5))) * (1 - n)) + (air * n) + (SinOsc.ar(f * 2) * (shim * 0.6)) + (SinOsc.ar(f * 3) * (shim * 0.4)) + (SinOsc.ar(f * 0.5) * (fold * 0.9));
+var tone = ((SinOsc.ar(f) + (SinOsc.ar(f * 2) * (up1 * 0.55)) + (SinOsc.ar(f * 4) * (up2 * 0.35)) + (SinOsc.ar(f * 0.5) * (dn1 * 0.8)) + (SinOsc.ar(f * 0.25) * (dn2 * 0.7))) * (1 - n)) + (air * n) + (SinOsc.ar(f * 2) * (shim * 0.6)) + (SinOsc.ar(f * 3) * (shim * 0.4)) + (SinOsc.ar(f * 0.5) * (fold * 0.9));
 var flutter = 1 - (trem * 0.8 * ((SinOsc.kr(9 + (LFNoise2.kr(0.5) * 3)) + 1) * 0.5));
 var cut = (TRand.kr(0, 1, Dust.kr(2 + (drop * 18))) + 0.1) - (drop * 0.85);
 var open = Lag.kr(((cut + cut.abs) * 30).tanh, 0.006);
-var lp = 16000 * ((f * (1.5 + ((1 - sag) * 8) + (shim * 4))) / 16000).tanh;
+var lp = 16000 * ((f * (0.6 + ((1 - sag) * 8.9) + (shim * 4))) / 16000).tanh;
 Pan2.ar(LPF.ar(tone, lp) * chop * flutter * open * env * \\amp.kr(0.2), \\pan.kr(0)) }` },
   // the recording, round an 8 s ring the grain layers read. freeze 1 stops the writing and parks it on the last frame,
   // which the running ring never writes, so what is held stays whole

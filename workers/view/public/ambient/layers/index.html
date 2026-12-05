@@ -61,16 +61,17 @@
   const baseHz = () => (knob.mod <= 75 ? 0.1 * 43 ** (m75() ** 2) : 4.3 * (8 / 4.3) ** ((knob.mod - 75) / 25));
   // the pitch wheel throws, and springs back: the sound into the echoes, which spiral, and the further the wheel goes
   // the more joins it. Half of every throw is the same, so it is recognisable: the echoes close dark going down and
-  // open bright going up. The other half is new on every push: two of that side's three, at random and in random
-  // order, join over the second and the last third of the travel. Down: an octave down, a swell under the chord, a smear. Up,
-  // its mirror: a shimmer of octaves, air, an octave up. The throw moves pitch only by whole octaves
-  const EXTRAS = { up: ['shim', 'noise', 'glide'], down: ['sag', 'sub', 'smear'] };
-  const NAMES = { noise: 'air', shim: 'shimmer', glide: 'octave up', sag: 'octave down', sub: 'sub', smear: 'smear' };
+  // open bright going up, and the octaves join every layer, never replacing it: one and two above going up, one and two
+  // below going down. The other half is new on every push, in random order over the rest of the travel. Up, two of a
+  // shimmer, air and a flutter. Down goes further, three of a dark close, a sub, a smear and a stutter
+  const EXTRAS = { up: ['shim', 'noise', 'trem'], down: ['sag', 'sub', 'smear', 'drop'] };
+  const NAMES = { noise: 'air', shim: 'shimmer', trem: 'flutter', sag: 'dark', sub: 'sub', smear: 'smear', drop: 'stutter' };
   const SCALE = { noise: 0.6 };
   let wheel = 0, subId = null, extras = [];
   const stage = (a, k) => Math.min(1, Math.max(0, a * 3 - k));   // 0 to 1 over the k-th third of the travel
-  const pick = (dir) => [...EXTRAS[dir]].sort(() => Math.random() - 0.5).slice(0, 2);
-  const amountOf = (name) => { const i = extras.indexOf(name); return i < 0 ? 0 : stage(Math.abs(wheel), i + 1) * (SCALE[name] ?? 1); };
+  const pick = (dir) => [...EXTRAS[dir]].sort(() => Math.random() - 0.5).slice(0, dir === 'up' ? 2 : 3);
+  // two extras join over the second and last thirds; three start earlier and overlap
+  const amountOf = (name) => { const i = extras.indexOf(name); return i < 0 ? 0 : stage(Math.abs(wheel), extras.length === 2 ? i + 1 : 0.5 + i * 0.8) * (SCALE[name] ?? 1); };
   // air does not follow the wheel: while a bright throw holds it, noise is laid down slowly into a store (at most 0.6),
   // the layers ease towards it over about 2 s, and the store drains over about 20 s, so it stays a while after the throw
   let airBank = 0, airNow = 0, airAt = performance.now();
@@ -82,8 +83,8 @@
     airNow = next;
   }, 100);
   const throwArgs = () => ['shim', 'hop', 'trem', 'sag', 'smear', 'drop', 'fold'].flatMap((k) => [k, amountOf(k)]);
-  // an octave up or down once that extra is past half its stage of the throw; the voice crossfades to it, never glides
-  const shiftOf = () => (amountOf('glide') > 0.5 ? 12 : 0) - (amountOf('sag') > 0.5 ? 12 : 0);
+  // the octave layers added to every voice: the first third of the travel brings one octave, the second the next
+  const octaves = () => { const a = Math.abs(wheel), up = wheel > 0; return ['up1', up ? stage(a, 0) : 0, 'up2', up ? stage(a, 1) : 0, 'dn1', up ? 0 : stage(a, 0), 'dn2', up ? 0 : stage(a, 1)]; };
   const ECHO_S = 4.3, ECHO = 60, ROOM = 45;
   const harmony = createHarmony({ every: 20, seed: 5 });
 
@@ -94,7 +95,7 @@
   function voice(note, f, amp, att, pan, ringK = 1) {
     const id = nextId++, ratio = POLY[polyAt++ % POLY.length];
     sc.send('/s_new', 'lsine', id, 0, 0, 'freq', f, 'amp', amp, 'att', att, 'pan', pan, 'air', airOf(f),
-      'pulse', pulseNow(), 'prate', baseHz() * ratio * throwMul(), 'pphase', Math.random(), 'noise', airNow, 'shift', shiftOf(f), ...throwArgs());
+      'pulse', pulseNow(), 'prate', baseHz() * ratio * throwMul(), 'pphase', Math.random(), 'noise', airNow, ...octaves(), ...throwArgs());
     if (rush.from !== 1) sendPulse();
     (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK, ratio, amp, f });
   }
@@ -141,10 +142,11 @@
     const a = Math.abs(v);
     wheel = v;
     const args = throwArgs();
-    each((x) => sc?.send('/n_set', x.id, ...args, 'shift', shiftOf(x.f)));
+    const oct = octaves();
+    each((x) => sc?.send('/n_set', x.id, ...args, ...oct));
     sendPulse();
     // the echoes take the throw in both directions, open and bright up, closed and dark down
-    sc?.send('/n_set', ECHO_ID, 'feedback', 1.8 * stage(a, 0), 'tone', v >= 0 ? 3000 + 7000 * a : 3000 * (1 - 0.85 * a));
+    sc?.send('/n_set', ECHO_ID, 'feedback', (v >= 0 ? 1.8 : 2.6) * stage(a, 0), 'tone', v >= 0 ? 3000 + 7000 * a : 3000 * (1 - 0.94 * a));
     if (amountOf('sub') > 0) {
       // two octaves under the chord's root, as loud as its stage of the throw
       if (!subId) { subId = nextId++; const root = 36 + harmony.at(performance.now()).classes[0]; sc?.send('/s_new', 'lsine', subId, 0, 0, 'freq', hz(root - 12), 'amp', 0, 'att', 0.05, 'noise', 0.15, 'air', airOf(hz(root - 12))); }
@@ -315,7 +317,7 @@
     words: {
       title: 'Layers',
       sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to lift and layer it.',
-      desc: 'web:keys and a plugged MIDI keyboard go through web:harmony, which keeps every key on a chord that changes every 20 seconds, and web:gestures, which reads how each is played: tap to pluck, hold to sink an octave, press again to lift and layer. web:sines plays the layers in SuperCollider. web:pulse, the mod wheel, swells each layer at its own rate. web:summon, the pitch wheel, throws the sound into web:echoes, brighter up and darker down, with two changing effects on each push. web:space is the room, and web:cloud draws the sound on web:screen.',
+      desc: 'web:keys and a plugged MIDI keyboard go through web:harmony, which keeps every key on a chord that changes every 20 seconds, and web:gestures, which reads how each is played: tap to pluck, hold to sink an octave, press again to lift and layer. web:sines plays the layers in SuperCollider. web:pulse, the mod wheel, swells each layer at its own rate. web:summon, the pitch wheel, throws the sound into web:echoes and adds octaves, above and brighter going up, below and darker going down, with changing effects on each push. web:space is the room, and web:cloud draws the sound on web:screen.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [],
@@ -342,7 +344,7 @@
   window.__demo.how = (open) => pv.setHow(open);
   window.__demo.view = () => document.body.dataset.view;
   window.__demo.layers = { bay, knob, state: () => gestures.state(), voices: () => [...voices.values()].reduce((a, l) => a + l.length, 0), on: () => on, start, stop,
-    chord: () => harmony.at(performance.now()).name, set: (id, v) => viewCtx().set(id, v), wheel: (v) => setWheel(v), air: () => +airNow.toFixed(3), shift: (f = 220) => shiftOf(f), pulse: (v) => setPulse(v), rush: () => rush.from, extras: () => extras.map((x) => NAMES[x]).join(' '), tail: () => tail?.kind ?? null,
+    chord: () => harmony.at(performance.now()).name, set: (id, v) => viewCtx().set(id, v), wheel: (v) => setWheel(v), air: () => +airNow.toFixed(3), octaves: () => octaves(), pulse: (v) => setPulse(v), rush: () => rush.from, extras: () => extras.map((x) => NAMES[x]).join(' '), tail: () => tail?.kind ?? null,
     midi: (bytes) => midiIn({ data: bytes }, { send: (m) => bay.send(ID('keys', 'midi-out'), m), hold: () => {} }),
     down: (n, v = 100) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: v }), up: (n) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: 0 }),
     // the strongest frequency the meter hears, for a check that the wheel moves the pitch
