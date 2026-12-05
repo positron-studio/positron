@@ -18,39 +18,29 @@
   import { renderView } from '/shell/page-views.mjs';
   import { createViewChooser } from '/shell/view.mjs';
   import { createWaveBand } from '/shell/wave-band.mjs';
-  import { bootLayerVoices, grainSize as sizeOf, grainDensity as densityOf, roomOf, MATERIAL, RING_S, RING_ID, ECHO_ID, SPACE_ID } from '/shell/layer-voices.mjs';
+  import { bootLayerVoices, roomOf, airOf, ECHO_ID, SPACE_ID } from '/shell/layer-voices.mjs';
   import { createGestures } from '/shell/gestures.mjs';
   import { createHarmony } from '/shell/harmony.mjs';
 
-  // The sound track's build-up page (plans/plan-building-blocks.md sections 3.1, 9 and 11): a sine per layer, or grains
-  // of a recording (the Seaside beacon, the Sunset Bay hydrophone) at the key's pitch, into two echoes, in SuperCollider in this tab (the same programs run on the Pi's scsynth), played by the keyboard read as
-  // gestures. Blocks are added here one at a time, each listened to before the next.
+  // The sound track's build-up page (plans/plan-building-blocks.md sections 3.1 and 9): every layer a sine, or a band
+  // of noise at the same pitch, or both, into two echoes and a room, in SuperCollider in this tab (the same programs
+  // run on the Pi's scsynth), played by the keyboard read as gestures and kept on a chord.
   const d = mount({ name: 'Layers', what: '', readout: null, showLog: false, chrome: false });
   const S = 'web', ID = (n, p) => `${S}:${n}:${p}`;
-  // four controls that change what is heard; the rest of the blocks are on /kit/sound/. The room starts dry.
-  const knob = { echo: 40, source: 'sine', room: 0, freeze: 'off' };
-  const ECHO_S = 4.3;
-  // grains at the middle of Seaside's granulator, where it was best: 0.18 s and 24 a second
-  const grainSize = () => sizeOf(50), grainDensity = () => densityOf(50);
+  // one control to play with; the echoes and the room are set once, wet, since nobody turns them while playing
+  const knob = { noise: 30 };
+  const ECHO_S = 4.3, ECHO = 60, ROOM = 45;
   const harmony = createHarmony({ every: 20, seed: 5 });
 
   // ── the sound ──
-  let ctx = null, sc = null, on = false, nextId = 3000, input = null, player = null, loaded = {};
-  // how much of the ring the recording has written since it was chosen, not counting time frozen: grains read only that
-  let writtenS = 0, writtenAt = 0;
-  const written = () => { if (!ctx) return; if (knob.freeze !== 'on') writtenS += ctx.currentTime - writtenAt; writtenAt = ctx.currentTime; };
-  const fill = () => { if (!ctx) return 1; written(); return Math.min(1, Math.max(0.02, writtenS / RING_S)); };
-  setInterval(() => { if (sc && fill() < 1) for (const list of voices.values()) for (const v of list) if (v.grain) sc.send('/n_set', v.id, 'fill', fill()); }, 250);
-  const voices = new Map();   // note -> [{ id, ring }]
+  let ctx = null, sc = null, on = false, nextId = 3000;
+  const voices = new Map();   // note -> [{ id, ringK }]
   const hz = (n) => 440 * 2 ** ((n - 69) / 12);
-  const echoSet = () => sc?.send('/n_set', ECHO_ID, 'time', ECHO_S, 'decay', 2 + 0.38 * knob.echo, 'feedback', 0);
-  const roomSet = () => { const r = roomOf(knob.room); sc?.send('/n_set', SPACE_ID, 'mix', r.mix, 'room', r.room); };
+  const noiseNow = () => knob.noise / 100;
   function voice(note, f, amp, att, pan, ringK = 1) {
     const id = nextId++;
-    // a recording plays at the key's pitch against middle C, its own pitch; grains a little louder than a sine
-    if (knob.source === 'sine') sc.send('/s_new', 'lsine', id, 0, 0, 'freq', f, 'amp', amp, 'att', att, 'pan', pan);
-    else sc.send('/s_new', 'lgrain', id, 0, 0, 'rate', f / hz(60), 'amp', amp * 2.4, 'att', Math.max(att, 0.02), 'pan', pan, 'size', grainSize(), 'density', grainDensity(), 'fill', fill());
-    (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK, grain: knob.source !== 'sine' });
+    sc.send('/s_new', 'lsine', id, 0, 0, 'freq', f, 'amp', amp, 'att', att, 'pan', pan, 'noise', noiseNow(), 'air', airOf(f));
+    (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK });
   }
   // what each gesture does to the synths
   const gestures = createGestures((e) => {
@@ -70,37 +60,20 @@
   async function boot() {
     if (sc) return;
     ctx = new AudioContext();
-    input = ctx.createGain();
-    sc = await bootLayerVoices({ ctx, input, log: (m, k) => d.log(m, k) });
-    echoSet(); roomSet();
-    await source(knob.source);
-  }
-  /** Loop the chosen recording into the ring, or nothing for the sine; the patch follows. */
-  async function source(name) {
-    knob.source = name;
-    relink();
-    if (!ctx) return;
-    try { player?.stop(); } catch { /* stopped */ }
-    player = null;
-    if (!MATERIAL[name]) return;
-    try {
-      loaded[name] ||= await ctx.decodeAudioData(await (await fetch(MATERIAL[name])).arrayBuffer());
-      player = ctx.createBufferSource(); player.buffer = loaded[name]; player.loop = true;
-      // the ring starts again with the recording, so nothing of the last one or of silence is read
-      // and a new recording is heard, so a frozen ring lets go
-      if (knob.freeze === 'on') { knob.freeze = vstate.params.freeze = 'off'; pv?.sync(); }
-      sc.send('/n_free', RING_ID); sc.send('/s_new', 'lring', RING_ID, 0, 0);
-      player.connect(input); player.start(); writtenS = 0; writtenAt = ctx.currentTime;
-      d.log(`${name} loops into the ring, ${loaded[name].duration.toFixed(1)} s`);
-    } catch (e) { d.log(`${name} did not load: ${e.message}`, 'bad'); }
+    sc = await bootLayerVoices({ ctx, input: ctx.createGain(), log: (m, k) => d.log(m, k) });
+    const r = roomOf(ROOM);
+    sc.send('/n_set', ECHO_ID, 'time', ECHO_S, 'decay', 2 + 0.38 * ECHO, 'feedback', 0);
+    sc.send('/n_set', SPACE_ID, 'mix', r.mix, 'room', r.room);
   }
 
   // ── the bay ──
   const bay = createBay();
-  const turn = (e) => { if (e?.name !== 'echo') return; knob.echo = e.v; echoSet(); };
-  const roomTurn = (e) => { if (e?.name !== 'room') return; knob.room = e.v; roomSet(); };
-  // freeze holds what the ring has: it stops writing, and fill stops growing with it
-  const freezeTurn = (e) => { if (e?.name !== 'freeze') return; written(); knob.freeze = e.v; sc?.send('/n_set', RING_ID, 'freeze', e.v === 'on' ? 1 : 0); };
+  // the noise knob reaches the layers sounding now as well as the next ones
+  const noiseTurn = (e) => {
+    if (e?.name !== 'noise') return;
+    knob.noise = e.v;
+    for (const list of voices.values()) for (const v of list) sc?.send('/n_set', v.id, 'noise', noiseNow());
+  };
   // a key held through the chord: the note it snapped to on the way down is the one let go on the way up
   const snapped = new Map();
   const toChord = (e) => {
@@ -109,38 +82,21 @@
     if (e.d2) { d1 = harmony.snap(e.d1, performance.now()); snapped.set(e.d1, d1); } else { d1 = snapped.get(e.d1) ?? e.d1; snapped.delete(e.d1); }
     bay.send(ID('harmony', 'midi-out'), { ...e, d1 });
   };
-  addNodes(bay, S, ['keys', { name: 'knob', as: 'knob-echo', label: 'echo' }, { name: 'knob', as: 'knob-room', label: 'room' },
-    { name: 'knob', as: 'knob-freeze', label: 'freeze' }, 'harmony', 'gestures', 'sines', 'material', 'ring', 'clouds', 'echoes', 'space', 'scope', 'speaker'], {
+  addNodes(bay, S, ['keys', { name: 'knob', as: 'knob-noise', label: 'noise' }, 'harmony', 'gestures', 'sines', 'echoes', 'space', 'scope', 'speaker'], {
     portLabel: 'node:port',
-    // a plugged keyboard arrives here and leaves as the keys do, so it takes the same road (chord or not)
+    // a plugged keyboard arrives here and leaves as the keys do, so it takes the same road through the chord
     deliver: { 'keys:midi-in': (e) => { kb?.lightNote(e.d1, !!e.d2); if (e?.cls === 'note') bay.send(ID('keys', 'midi-out'), e); },
       'gestures:midi-in': (e) => { if (e?.cls !== 'note') return; if (e.d2) gestures.noteOn(e.d1, e.d2, performance.now()); else gestures.noteOff(e.d1, performance.now()); },
-      'harmony:midi-in': toChord, 'sines:value-in': () => {}, 'clouds:value-in': () => {}, 'echoes:value-in': turn,
-      'space:value-in': roomTurn, 'ring:value-in': freezeTurn } });
+      'harmony:midi-in': toChord, 'sines:value-in': noiseTurn, 'echoes:value-in': () => {}, 'space:value-in': () => {} } });
   const lay = (from, to) => { const r = bay.link(from, to, [], { site: S }); if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn'); };
-  // the source decides which voice the gestures play: sines, or grains of the recording
-  let srcLinks = [];
-  function relink() {
-    for (const id of srcLinks) bay.unlink(id);
-    srcLinks = [];
-    const keep = (a, b) => { const r = bay.link(a, b, [], { site: S }); if (r.ok) srcLinks.push(r.id); else d.log(`${a} -> ${b} refused: ${r.why}`, 'warn'); };
-    const grains = knob.source !== 'sine';
-    if (grains) relabel(bay, `${S}:material`, knob.source === 'beacon' ? 'beacon 381.9 kHz' : 'Sunset Bay hydrophone');
-    keep(ID('gestures', 'value-out'), ID(grains ? 'clouds' : 'sines', 'value-in'));
-    keep(ID(grains ? 'clouds' : 'sines', 'audio-out'), ID('echoes', 'audio-in'));
-    if (grains) { keep(ID('material', 'audio-out'), ID('ring', 'audio-in')); keep(ID('ring', 'audio-out'), ID('clouds', 'audio-in')); }
-    queueMicrotask(() => pb.refresh());   // pb is made further down
-  }
+  lay(ID('keys', 'midi-out'), ID('harmony', 'midi-in'));
+  lay(ID('harmony', 'midi-out'), ID('gestures', 'midi-in'));
+  lay(ID('gestures', 'value-out'), ID('sines', 'value-in'));
+  lay(ID('knob-noise', 'value-out'), ID('sines', 'value-in'));
+  lay(ID('sines', 'audio-out'), ID('echoes', 'audio-in'));
   lay(ID('echoes', 'audio-out'), ID('space', 'audio-in'));
   lay(ID('space', 'audio-out'), ID('speaker', 'audio-in'));
   lay(ID('space', 'audio-out'), ID('scope', 'audio-in'));
-  lay(ID('knob-room', 'value-out'), ID('space', 'value-in'));
-  lay(ID('knob-freeze', 'value-out'), ID('ring', 'value-in'));
-  lay(ID('knob-echo', 'value-out'), ID('echoes', 'value-in'));
-  // the keys always through the chord, so no key is wrong
-  lay(ID('keys', 'midi-out'), ID('harmony', 'midi-in'));
-  lay(ID('harmony', 'midi-out'), ID('gestures', 'midi-in'));
-  relink();
   const midi = createKeysMidi({ site: S, to: [ID('keys', 'midi-in')], log: (l, k) => d.log(l, k), onChange: () => pb?.refresh() });
   midi.bind(bay);
 
@@ -162,15 +118,10 @@
     words: {
       title: 'Layers',
       sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to add a layer.',
-      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings adds a layer, a slightly sharp copy, then the fifth, the octave and more. web:sines plays each layer as a sine in SuperCollider. With the source on a recording, web:clouds plays it as grains at the key\'s pitch from web:ring, the last 8 seconds of web:material (the Seaside beacon or the Sunset Bay hydrophone). web:knob-freeze stops the ring writing, so it holds what it has. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, as long as web:knob-echo says. web:space is the room after them, dry until web:knob-room is turned.',
+      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings adds a layer, a slightly sharp copy, then the fifth, the octave and more. web:sines plays each layer in SuperCollider as a sine, a band of noise at the same pitch, or a blend, as web:knob-noise says. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
-    params: [
-      { id: 'source', label: 'source', type: 'enum', options: ['sine', 'beacon', 'sea'], def: 'sine' },
-      { id: 'echo', label: 'echo', type: 'abs', min: 0, max: 100, step: 1, def: knob.echo, unit: '%' },
-      { id: 'room', label: 'room', type: 'abs', min: 0, max: 100, step: 1, def: knob.room, unit: '%' },
-      { id: 'freeze', label: 'freeze', type: 'enum', options: ['off', 'on'], def: 'off' },
-    ],
+    params: [{ id: 'noise', label: 'noise', type: 'abs', min: 0, max: 100, step: 1, def: knob.noise, unit: '%' }],
     layers: [{ role: 'ground', name: 'wave', slide: 'band' }],
     keys: { from: 36, count: 37 },
   });
@@ -182,8 +133,7 @@
   const viewCtx = () => ({
     state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
     parts: { ground: band.el, keys: host },
-    set(id, v) { vstate.params[id] = v; if (id === 'source') { source(v); return; }
-      bay.send(ID(`knob-${id}`, 'value-out'), { of: 'param', name: id, v }); },
+    set(id, v) { vstate.params[id] = v; bay.send(ID(`knob-${id}`, 'value-out'), { of: 'param', name: id, v }); },
     act(id) { if (id === 'start') { if (on) stop(); else start(); } },
     pick() {},
   });
@@ -194,7 +144,8 @@
 
   window.__demo.how = (open) => pv.setHow(open);
   window.__demo.view = () => document.body.dataset.view;
-  window.__demo.layers = { bay, knob, state: () => gestures.state(), voices: () => [...voices.values()].reduce((a, l) => a + l.length, 0), on: () => on, start, stop, source, loaded: () => Object.keys(loaded), chord: () => harmony.at(performance.now()).name, fill, set: (id, v) => viewCtx().set(id, v),
+  window.__demo.layers = { bay, knob, state: () => gestures.state(), voices: () => [...voices.values()].reduce((a, l) => a + l.length, 0), on: () => on, start, stop,
+    chord: () => harmony.at(performance.now()).name, set: (id, v) => viewCtx().set(id, v),
     down: (n, v = 100) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: v }), up: (n) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: 0 }),
     level: () => { const m = sc?.meter; if (!m) return null; const b = new Float32Array(m.fftSize); m.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return +(20 * Math.log10(Math.sqrt(s / b.length) || 1e-9)).toFixed(1); } };
   d.ready();

@@ -12,8 +12,13 @@ export const BUF = 10, RING_S = 8, RING_ID = 2001;
 export const MATERIAL = { beacon: '/ambient/material/beacon.mp3', sea: '/seaside/sunset.mp3' };
 export const PROGRAMS = {
   // one layer: a sine with an envelope the page opens and closes; its release time is set as it is let go
+  // noise 0 is the sine alone, 1 a band of noise at the same pitch (narrow, so it still has a note), between them both;
+  // air is the band's gain, which airOf() sets per pitch so the band is as loud as the sine at any note
   lsine: { bus: DRY, src: `{ var env = EnvGen.kr(Env.adsr(\\att.kr(0.005), 0.3, 0.8, \\rel.kr(1)), \\gate.kr(1), doneAction: 2);
-Pan2.ar(SinOsc.ar(\\freq.kr(220)) * env * \\amp.kr(0.2), \\pan.kr(0)) }` },
+var f = \\freq.kr(220);
+var n = Lag.kr(\\noise.kr(0), 0.2);
+var air = BPF.ar(WhiteNoise.ar, f, 0.05) * \\air.kr(20);
+Pan2.ar(((SinOsc.ar(f) * (1 - n)) + (air * n)) * env * \\amp.kr(0.2), \\pan.kr(0)) }` },
   // the recording, round an 8 s ring the grain layers read. freeze 1 stops the writing and parks it on the last frame,
   // which the running ring never writes, so what is held stays whole
   lring: { bus: 30, src: `{ var buf = \\buf.kr(${BUF});
@@ -55,6 +60,8 @@ Limiter.ar(v, 0.8, 0.01) }` },
 export const ECHO_ID = 2099, SPACE_ID = 2100;
 
 /** Grain size in seconds and grains a second from a 0 to 100 knob; 50 is 0.18 s and 24, where Seaside's granulator was best. */
+/** The noise band's gain at `f` Hz: white noise (RMS 0.577) through a band 0.05 x f wide of 24 kHz, brought to a sine's RMS. */
+export const airOf = (f) => 0.707 / (0.577 * Math.sqrt((f * 0.05) / 24000));
 export const grainSize = (v) => 0.18 * 2 ** ((v - 50) / 25);
 export const grainDensity = (v) => 24 * 2 ** ((v - 50) / 33);
 /** The room's mix and size from a 0 to 100 knob: 0 is dry, as the page sounded before it had one. */
