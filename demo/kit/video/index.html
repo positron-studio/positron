@@ -109,5 +109,6 @@
     d.assert('every block has a WebGL2 picture', blocks.length === 4, `${blocks.length} of 4`);
   }
   window.__demo.video = { blocks: () => blocks.length };
+  window.__demo.gl = { renderer: blocks[0]?.gpu.renderer ?? null };
   d.ready();
 </script>

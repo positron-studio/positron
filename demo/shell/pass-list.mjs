@@ -1,0 +1,143 @@
+// demo/shell/pass-list.mjs: the pass list both runners read (passes.mjs in the browser, rig/vis/passes.c on the Pi),
+// and the CPU half of each pass: uniform maths and the weak block model. Plain JS, no DOM, importable by node.
+// plans/plan-building-blocks.md section 10.2.
+//
+// A list:  { screen: { w, h }, targets, data, steps }
+//   target  { name, w, h, format: 'half' | '8', pingpong, mips }   half falls back to 8 bit where it cannot be drawn
+//   data    { name, kind: 'line' (1 x n float texture) | 'block' (w x h RGBA8 texture) | 'points' (n vec2 vertices), n | w, h }
+//   step    { program, kind: 'full' | 'lines', inputs: { sampler: ref }, output: target name | 'screen',
+//             uniforms: [names], clear, blend: 'add', points: data name (lines only) }
+// A ref is a target name (the buffer written last), `name^` (a ping-pong target's other buffer) or a data name.
+// Writing a ping-pong target writes its other buffer and makes it the last written; a mips target regrows its chain.
+// A frame: { uniforms: [ { name: value } per step ], data: { name: typed array }, count: { points: n }, off: [step] }
+//   a step in `off` clears its output and draws nothing.
+
+export const TRACE_N = 2048, LINE_N = 1024;
+
+/** Programs by name: one vertex body, one fragment body (passes-glsl.mjs), the attribute slots. */
+export const PROGRAMS = {
+  trace: { vert: 'traceVert', frag: 'traceFrag', attrs: { corner: 0, p0: 1, p1: 2 } },
+  feedback: { vert: 'fullVert', frag: 'feedbackFrag', attrs: { a: 0 } },
+  yoke: { vert: 'fullVert', frag: 'yokeFrag', attrs: { a: 0 } },
+  weak: { vert: 'fullVert', frag: 'weakFrag', attrs: { a: 0 } },
+  present: { vert: 'fullVert', frag: 'presentFrag', attrs: { a: 0 } },
+};
+
+export const hsv = (h) => { const f = (n) => { const k = (n + h * 6) % 6; return 1 - Math.max(0, Math.min(k, 4 - k, 1)); }; return [f(5), f(3), f(1)]; };
+
+/** Uniform values per program from a pass's knobs and its output size; `float` says whether half float is drawn. */
+export const UNIFORMS = {
+  trace: ({ hue = 0, gain = 1, scale = 2.4 } = {}, { w, h }) =>
+    ({ res: [w, h], scale, width: Math.max(2, h / 160), colour: hsv(((hue % 1) + 1) % 1), gain: 1.6 * gain }),
+  feedback: ({ zoom = 0, rotate = 0, shift = 0.02, decay = 0.88, dt = 1 / 60 } = {}, { w, h }, { float = true } = {}) => {
+    const k = dt * 60;
+    return { zoom: (1.004 + 0.05 * zoom) ** k, turn: (0.001 + 0.03 * rotate) * k, shift: shift * k,
+      decay: (float ? decay : decay - 0.03) ** k, asp: [w / h, 1] };
+  },
+  yoke: ({ bend = 0 } = {}) => ({ depth: 0.12 * bend }),
+  weak: ({ block = 16 } = {}, { w, h }) => ({ res: [w, h], block }),
+  present: ({ lines = 1, bright = 1.15 } = {}) => ({ lines, bright }),
+};
+
+// ── weak: weak.c's weak digital signal. Per frame a seeded block model decides, for each 16 px block, what arrives:
+// the new picture (clean), the last one kept (stale), the last one moved by one wrong motion vector per burst
+// (smear), the block's average (flat), a tint, or only the change since the last frame on top of a damaged block
+// (residual), which is how an old scene shows through a new one until a key frame heals it.
+// why: lessons/rig-pico-weak.md
+export const WEAK = { clean: 0, stale: 1, smear: 2, flat: 3, tint: 4, residual: 5 };
+export function createWeakModel({ bw, bh, seed = 1, gop = 50 }) {
+  const nb = bw * bh, state = new Uint8Array(nb * 4), damaged = new Uint8Array(nb);
+  let rng = (seed >>> 0) || 1, frame = 0;
+  const rnd = () => { let x = rng; x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; rng = x; return x / 4294967296; };
+  return {
+    state, bw, bh,
+    /** One frame at signal `s` 0 to 1; `cut` when the picture jumped to another place. Returns what it did. */
+    step(s, cut = false) {
+      frame++;
+      const counts = { lost: 0, bursts: 0, healed: false, frozen: s < 0.06, cutLost: false };
+      // a key frame comes with every cut and every gop frames; it arrives with probability s, and heals all
+      if (cut || frame % gop === 0) {
+        if (rnd() < s) { damaged.fill(0); counts.healed = true; } else if (cut) { damaged.fill(1); counts.cutLost = true; }
+      }
+      for (let b = 0; b < nb; b++) { state[b * 4] = counts.frozen ? WEAK.stale : damaged[b] ? WEAK.residual : WEAK.clean; state[b * 4 + 1] = 128; state[b * 4 + 2] = 128; }
+      if (counts.frozen) { counts.lost = nb; return counts; }
+      // up to six bursts, likelier as the signal falls, each running on in raster order
+      for (let k = 0; k < 6; k++) {
+        if (rnd() >= (1 - s) ** 2 * 0.55) continue;
+        counts.bursts++;
+        const start = Math.floor(rnd() * nb), len = 1 + Math.floor(rnd() * bw * 4 * (1 - s));
+        const m = rnd(), mode = m < 0.55 ? WEAK.stale : m < 0.85 ? WEAK.smear : m < 0.98 ? WEAK.flat : WEAK.tint;
+        const dx = Math.round((rnd() - 0.5) * 24), dy = Math.round((rnd() - 0.5) * 24), tint = rnd() < 0.5 ? 40 : 220;
+        for (let j = 0; j < len; j++) {
+          const b = (start + j) % nb;
+          state[b * 4] = mode; state[b * 4 + 1] = 128 + dx; state[b * 4 + 2] = 128 + dy; state[b * 4 + 3] = tint;
+          damaged[b] = 1; counts.lost++;
+        }
+      }
+      return counts;
+    },
+  };
+}
+
+/** The base figure /kit/video/ draws: two sines a fifth apart at time `t` s, as points (x, y interleaved) and a line. */
+export function twoSines(t, ratio = 1.5, points = new Float32Array(TRACE_N * 2), line = new Float32Array(LINE_N)) {
+  for (let i = 0; i < TRACE_N; i++) {
+    const p = t * 2 + i / 48000 * 2 * Math.PI * 110;
+    points[2 * i] = 0.3 * Math.sin(p); points[2 * i + 1] = 0.3 * Math.sin(p * ratio + 0.4);
+  }
+  for (let i = 0; i < LINE_N; i++) line[i] = points[2 * (TRACE_N - LINE_N + i)] + points[2 * (TRACE_N - LINE_N + i) + 1];
+  return { points, line };
+}
+
+// ── two lists, the first two blocks of /ambient/cascade/ (section 10.7 step 0), and their frames ──
+
+/** Base figure into feedback, onto the screen. */
+export function figureFeedbackList({ w = 640, h = 360 } = {}) {
+  return {
+    screen: { w, h },
+    targets: [{ name: 'fig', w, h, format: 'half' }, { name: 'fb', w, h, format: 'half', pingpong: true }],
+    data: [{ name: 'points', kind: 'points', n: TRACE_N }],
+    steps: [
+      { program: 'trace', kind: 'lines', points: 'points', inputs: {}, output: 'fig', clear: true, blend: 'add', uniforms: ['res', 'scale', 'width', 'colour', 'gain'] },
+      { program: 'feedback', kind: 'full', inputs: { prev: 'fb', fresh: 'fig' }, output: 'fb', uniforms: ['zoom', 'turn', 'shift', 'decay', 'asp'] },
+      { program: 'present', kind: 'full', inputs: { img: 'fb' }, output: 'screen', uniforms: ['lines', 'bright'] },
+    ],
+  };
+}
+/** Frame `i` of figureFeedbackList at 60 fps. */
+export function figureFeedbackFrame(list, i, { hue = 0.78, zoom = 0.3, rotate = 0.2, float = true } = {}) {
+  const { w, h } = list.screen, { points } = twoSines(i / 60);
+  return {
+    uniforms: [UNIFORMS.trace({ hue }, { w, h }), UNIFORMS.feedback({ zoom, rotate, dt: 1 / 60 }, { w, h }, { float }), UNIFORMS.present({})],
+    data: { points }, count: { points: TRACE_N }, off: [],
+  };
+}
+
+/** Base figure through the weak signal, onto the screen. One frame here is one broadcast frame. */
+export function weakList({ w = 640, h = 360, block = 16 } = {}) {
+  const bw = Math.ceil(w / block), bh = Math.ceil(h / block);
+  return {
+    screen: { w, h }, block,
+    targets: [{ name: 'fresh', w, h, format: '8', pingpong: true, mips: true }, { name: 'shown', w, h, format: '8', pingpong: true }],
+    data: [{ name: 'points', kind: 'points', n: TRACE_N }, { name: 'state', kind: 'block', w: bw, h: bh }],
+    steps: [
+      { program: 'trace', kind: 'lines', points: 'points', inputs: {}, output: 'fresh', clear: true, blend: 'add', uniforms: ['res', 'scale', 'width', 'colour', 'gain'] },
+      { program: 'weak', kind: 'full', inputs: { fresh: 'fresh', before: 'fresh^', shown: 'shown', state: 'state' }, output: 'shown', uniforms: ['res', 'block'] },
+      { program: 'present', kind: 'full', inputs: { img: 'shown' }, output: 'screen', uniforms: ['lines', 'bright'] },
+    ],
+  };
+}
+/** A frame source for weakList: the model is stateful, so frames are made in order. A cut at `cutAt` changes the figure. */
+export function weakFrames(list, { seed = 7, signal = 0.4, hue = 0.78, cutAt = 30 } = {}) {
+  const { w, h } = list.screen, st = list.data.find((d) => d.name === 'state');
+  const model = createWeakModel({ bw: st.w, bh: st.h, seed });
+  let i = 0;
+  return () => {
+    const cut = i === cutAt, ratio = i >= cutAt ? 4 / 3 : 1.5, { points } = twoSines(i / 25, ratio);
+    model.step(signal, cut); i++;
+    return {
+      uniforms: [UNIFORMS.trace({ hue }, { w, h }), UNIFORMS.weak({ block: list.block }, { w, h }), UNIFORMS.present({})],
+      data: { points, state: model.state }, count: { points: TRACE_N }, off: [],
+    };
+  };
+}

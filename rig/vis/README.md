@@ -73,3 +73,40 @@ BCM2712 — encode *and* decode — and Raspberry Pi's own docs say the Pi 5 use
 software encoders whose latency "can sometimes be an issue for real-time
 streaming applications". `plan-hardware` §4 recommends a Pi 5; for visuals that
 is the wrong board.
+
+## passes.c: the pass list runner, and its container
+
+`passes.c` is the C twin of `demo/shell/passes.mjs`: it reads a pass list
+(`demo/shell/pass-list.mjs`) and the GLSL bodies (`demo/shell/passes-glsl.mjs`,
+compiled here as `#version 310 es`) on stdin, renders every frame headless and
+writes raw RGBA on stdout, rows bottom first. `pass-feed.mjs` makes the list and
+the per frame data from the same modules the browser runs, so the uniforms, the
+2048 trace points and the weak model's block state are the same numbers on both.
+It uses GBM on the render node when there is one (the Pi, as `v3dbench.c`) and
+Mesa's surfaceless platform when there is not.
+
+This laptop kills locally compiled macOS binaries, so it is built and run in an
+arm64 Debian container (OrbStack) on Mesa's llvmpipe:
+
+    docker build -t positron-passes rig/vis
+    docker run --rm positron-passes --caps            # renderer, GLES version, whether RGBA16F is drawn
+    node rig/vis/pass-feed.mjs figure 90 | docker run --rm -i positron-passes > figure.rgba
+    node rig/vis/pass-feed.mjs weak 60   | docker run --rm -i positron-passes > weak.rgba
+
+On the Pi: `gcc -O2 -o passes passes.c -lEGL -lGLESv2 -lgbm -lm`, then the same
+pipe without docker. Pass `--float 0` to the feed when `--caps` says half float
+is not drawn, which is still UNCONFIRMED on V3D.
+
+MEASURED 2026-12-05, 640x360, against the browser running the same list
+(`createPasses(canvas).list(list)`, Chrome on ANGLE Metal): figure into feedback,
+mean channel difference 0.001 to 0.011 of 255, at most 13, under 0.001 % of pixels over 8 in any
+compared frame; through the weak signal, mean 0.005 to 0.029, at most 39 on
+0.002 % of pixels. Never byte for byte, and not meant to be
+(`plans/plan-vru-browser.md` section 8.1).
+
+⚠️ **llvmpipe proves the API and the shaders, not V3D speed.** It is a CPU
+rasteriser on an M2 Pro (4.7 ms a frame for figure into feedback at 640x360). The
+V3D numbers are the ones above: about 50 Mpix/s for a heavy generative pass
+(18.3 ms at 720p), a flat fill 400 to 460 Mpix/s, about 5.7 ms per extra blur
+pass at 720p. No pass of ours has been timed on V3D yet; `passes` prints its own
+draw and readback time per frame on stderr when it runs there.
