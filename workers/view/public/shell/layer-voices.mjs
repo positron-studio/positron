@@ -30,8 +30,8 @@ var f = \\freq.kr(220) * jump * (1 - (sag * 0.33)) * wob;
 var rq = 0.04 + (smear * 0.3);
 var air = BPF.ar(WhiteNoise.ar, f, rq) * \\air.kr(20) * (0.05 / rq).sqrt;
 var tone = (SinOsc.ar(f) * (1 - n)) + (air * n) + (SinOsc.ar(f * 2) * (shim * 0.5)) + (SinOsc.ar(f * 3) * (shim * 0.3));
-var ph = (LFSaw.ar(Lag.kr(\\prate.kr(0.5), 2) * (1 + (LFNoise2.kr(0.05) * 0.08)), \\pphase.kr(0)) + 1) * 0.5;
-var x = (0.55 - (g * 0.3)) - ph;
+var ph = (LFSaw.ar(Lag.kr(\\prate.kr(0.5), 0.6) * (1 + (LFNoise2.kr(0.05) * 0.08)), \\pphase.kr(0)) + 1) * 0.5;
+var x = (0.55 - (g * 0.42)) - ph;
 var chop = (1 - g) + (g * ((x + x.abs) * 12).tanh);
 var cut = 16000 * ((f * (1.5 + ((1 - sag) * 8) + (shim * 4))) / 16000).tanh;
 Pan2.ar(LPF.ar(tone, cut) * chop * env * \\amp.kr(0.2), \\pan.kr(0)) }` },
@@ -62,7 +62,7 @@ g * env * \\amp.kr(0.3) }` },
   lecho: { bus: WET, src: `{ var t = Lag.kr(\\time.kr(4.3), 4);
 var back = LocalIn.ar(2);
 var fb = Lag.kr(\\feedback.kr(0), 1).tanh * 0.7;
-var x = LPF.ar((Mix(In.ar(${DRY}, 2)) * 0.5) + (Mix(back) * 0.5 * fb), 3000);
+var x = LPF.ar((Mix(In.ar(${DRY}, 2)) * 0.5) + (Mix(back) * 0.5 * fb), Lag.kr(\\tone.kr(3000), 0.4));
 var l = In.ar(${DRY}, 1) + CombC.ar(x, 9, t, Lag.kr(\\decay.kr(17), 1));
 var r = In.ar(${DRY + 1}, 1) + CombC.ar(x, 14, t * 1.5581, Lag.kr(\\decay.kr(17), 1));
 var o = Limiter.ar([l, r], 0.8, 0.01);
