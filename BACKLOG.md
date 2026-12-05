@@ -1,5 +1,7 @@
 ## Open
 
+- **Wheels on the phone: a mess, no separation, the bar under the keys wraps, the line top to bottom (side panel, third ask); keys do not fade on mobile; less height on mobile** (2026-12-05). Asked with an iPhone screenshot: *"A mess. No srparation? Avoid keyb sub button wrap. Lien from top to botyom. Asking side panel 3rd time"*, *"Min mob key does not fade"*, *"Less h on mobile"*. DONE: the wheel column runs the box edge to edge with its line, the bar is one line (nowrap), mobile keys 64 px (the strip 182 to 137 px at 402 px). OPEN: the fade works in an emulated phone (opacity 1 to 0 after 4 s) and could not be reproduced; asked the owner.
+
 - **Glow How it works: shorten 2x and simplify** (2026-12-05). Asked with the text quoted, *"shorten 2x and simplify"*. DONE: 592 to 316 characters.
 
 - **Wheels: a dividing line like a side panel, the keys full height, + and - under the keys, lanes on the keys' top and bottom** (2026-12-05). Asked *"add line to sepaarate (like side panel). what happent to top part of keys??"* and *"move + - under keys. align slider top and bottom to keys"*. The wheel column was taller than the keys and set the row height. DONE: .kbd-wheeled grid, lanes 649 to 748 against keys 649 to 748 at 375 px, names beside the pad row, value head hidden, 1 px line.
