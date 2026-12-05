@@ -14,3 +14,7 @@ too. behave like real ones"*, then *"Use existing sliders, add features if neede
 - `kb.wheels.bend(v)` and `.mod(v)` mirror a plugged keyboard's wheels without calling back, marked `from: 'hardware'`
   (the cap turns green, as on any fader).
 - An arrow key holds the pitch wheel at its end and it springs home on key up.
+- With wheels the keyboard box is a grid (.kbd-wheeled): lanes on row 1 beside the keys, their top and bottom on the
+  keys' edges, names on row 2 beside the pad row, the value head hidden, a 1 px line between wheels and keys. The faders
+  give up their box (display: contents) so their parts sit on the keyboard's rows (asked *"move + - under keys. align
+  slider top and bottom to keys"*, *"add line to sepaarate (like side panel)"*).
