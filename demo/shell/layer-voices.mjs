@@ -12,29 +12,36 @@ export const BUF = 10, RING_S = 8, RING_ID = 2001;
 export const MATERIAL = { beacon: '/ambient/material/beacon.mp3', sea: '/seaside/sunset.mp3' };
 export const PROGRAMS = {
   // one layer: a sine with an envelope the page opens and closes; its release time is set as it is let go
-  // noise 0 is the sine alone, 1 a band of noise at the same pitch, between them both. pulse 0 to 1: the layer
-  // breathes at its own rate prate (the page gives each layer its own ratio, so layers drift in and out of phase, no
-  // shared beat). Four summons, each 0 to 1 while the pitch wheel holds it: hop (random semitone steps), sag (sinks
-  // a fifth and darkens), shim (an octave and a twelfth on top), smear (wobble and blur). air is set by airOf()
+  // noise 0 is the sine alone, 1 a band of noise at the same pitch. pulse 0 to 1: the layer breathes at its own rate
+  // prate. The throws, each 0 to 1 while the pitch wheel holds it: hop (random semitone steps), shim (an octave and a
+  // twelfth on top), glide (up to a fifth up), trem (a fast flutter), sag (a fifth down and darker), smear (wobble and
+  // blur), drop (stuttering dropouts), fold (an octave below). air is set by airOf()
   lsine: { bus: DRY, src: `{ var env = EnvGen.kr(Env.adsr(\\att.kr(0.005), 0.3, 0.8, \\rel.kr(1)), \\gate.kr(1), doneAction: 2);
 var hop = Lag.kr(\\hop.kr(0), 0.05);
 var sag = Lag.kr(\\sag.kr(0), 0.3);
 var shim = Lag.kr(\\shim.kr(0), 0.2);
 var smear = Lag.kr(\\smear.kr(0), 0.3);
+var glide = Lag.kr(\\glide.kr(0), 0.4);
+var trem = Lag.kr(\\trem.kr(0), 0.1);
+var drop = Lag.kr(\\drop.kr(0), 0.1);
+var fold = Lag.kr(\\fold.kr(0), 0.3);
 var g = Lag.kr(\\pulse.kr(0), 0.4);
 var n = Lag.kr(\\noise.kr(0), 0.2);
 var step = TRand.kr(0, 1, Dust.kr(4 + (hop * 16))) * (12 * hop);
-var jump = (60 + (step - (step % 1))).midicps / 261.6256;
+var jump = (60 + (step - (step % 1)) + (glide * 7)).midicps / 261.6256;
 var wob = 1 + (LFNoise2.kr(0.15 + (smear * 2)) * (0.004 + (0.04 * smear) + (0.02 * sag)));
 var f = \\freq.kr(220) * jump * (1 - (sag * 0.33)) * wob;
 var rq = 0.04 + (smear * 0.3);
 var air = BPF.ar(WhiteNoise.ar, f, rq) * \\air.kr(20) * (0.05 / rq).sqrt;
-var tone = (SinOsc.ar(f) * (1 - n)) + (air * n) + (SinOsc.ar(f * 2) * (shim * 0.5)) + (SinOsc.ar(f * 3) * (shim * 0.3));
+var tone = (SinOsc.ar(f) * (1 - n)) + (air * n) + (SinOsc.ar(f * 2) * (shim * 0.6)) + (SinOsc.ar(f * 3) * (shim * 0.4)) + (SinOsc.ar(f * 0.5) * (fold * 0.9));
 var ph = (LFSaw.ar(Lag.kr(\\prate.kr(0.5), 0.6) * (1 + (LFNoise2.kr(0.05) * 0.08)), \\pphase.kr(0)) + 1) * 0.5;
 var x = (0.55 - (g * 0.42)) - ph;
 var chop = (1 - g) + (g * ((x + x.abs) * 12).tanh);
-var cut = 16000 * ((f * (1.5 + ((1 - sag) * 8) + (shim * 4))) / 16000).tanh;
-Pan2.ar(LPF.ar(tone, cut) * chop * env * \\amp.kr(0.2), \\pan.kr(0)) }` },
+var flutter = 1 - (trem * 0.8 * ((SinOsc.kr(9 + (LFNoise2.kr(0.5) * 3)) + 1) * 0.5));
+var cut = (TRand.kr(0, 1, Dust.kr(2 + (drop * 18))) + 0.1) - (drop * 0.85);
+var open = Lag.kr(((cut + cut.abs) * 30).tanh, 0.006);
+var lp = 16000 * ((f * (1.5 + ((1 - sag) * 8) + (shim * 4))) / 16000).tanh;
+Pan2.ar(LPF.ar(tone, lp) * chop * flutter * open * env * \\amp.kr(0.2), \\pan.kr(0)) }` },
   // the recording, round an 8 s ring the grain layers read. freeze 1 stops the writing and parks it on the last frame,
   // which the running ring never writes, so what is held stays whole
   lring: { bus: 30, src: `{ var buf = \\buf.kr(${BUF});
