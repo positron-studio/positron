@@ -1,5 +1,8 @@
 ## Open
 
+- **How it works: 4x shorter, with a limit** (2026-12-05). Asked *"How it works - 4x sorter. have a lmit"*, on Layers. The Layers desc cut to a quarter, and a length limit on words.desc in demo/shell/page-data.mjs checkPage. DONE: DESC_MAX 650 characters (refuses 651, passes 600), Layers 2188 to 549, Bands 812 to 463; every other page measured under it (longest archive/signal 640).
+- **Layers: no shift; pitch up adds layers, pitch down goes more extreme** (2026-12-05). Asked *"no nto shift. just add layers on pich up. down shoud go ore extreme"*. demo/shell/layer-voices.mjs lsine (octave layers added above and below, never a replaced note), demo/ambient/layers/index.html EXTRAS and applyThrow.
+
 - **Layers: the pitch wheel has a weird duck sound** (2026-12-05). Asked *"pich has weird duck soud..."*. Likely the octave as a 50 ms glide of 12 semitones (a quack) and the echoes' filter swept by the wheel (a wah). The octave becomes a crossfade to the octave over 0.4 s, and the echo tone glides over 1.5 s. Then *"when mod 0"*: with no pulse the throw goes straight into the filters, so the shimmer and the dark close glide too (0.8 s and 1 s).
 
 - **Layers cloud: the mod video effects still too fast, 2x or 4x slower** (2026-12-05). Asked *"mod video fx still too faast. 2x or 4x slower?"*. DONE: about 3x slower everywhere in cloudVert (waves, crests, twinkle) and mod now adds at most half again rather than four times.
