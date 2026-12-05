@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="sound">
+<meta property="og:description" content="The sound blocks of the ambient pages, each on its own and wired to nothing">
+<meta property="og:url" content="https://positron.studio/kit/sound/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>POSITRON kit/sound</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<link rel="stylesheet" href="/shell/kit-page.css">
+<style>
+  .snd-set { display: flex; flex-wrap: wrap; gap: var(--rows-gap, 12px) 22px; align-items: center; }
+</style>
+<script type="module">
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { createKitPage } from '/shell/kit-page.mjs';
+  import { el } from '/shell/shell.mjs';
+  import { createSlider } from '/shell/slider.mjs';
+  import { createIconButton } from '/shell/icon-button.mjs';
+  import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
+  import { bootLayerVoices, grainSize, grainDensity, MATERIAL, RING_ID, ECHO_ID } from '/shell/layer-voices.mjs';
+  import { createGestures } from '/shell/gestures.mjs';
+  import { createHarmony } from '/shell/harmony.mjs';
+
+  const { d, section, land, checkPage, out } = createKitPage({
+    part: 'sound',
+    what: 'The sound blocks of the ambient pages, each on its own and wired to nothing: press to hear one.',
+  });
+
+  // One SuperCollider for the page, booted by the first press (nothing sounds or loads on a visit).
+  let ctx = null, sc = null, input = null, beacon = null, nextId = 5000;
+  async function engine() {
+    if (!sc) {
+      ctx = new AudioContext(); input = ctx.createGain();
+      sc = await bootLayerVoices({ ctx, input, log: (m, k) => d.log(m, k) });
+      sc.send('/n_set', ECHO_ID, 'decay', 0.01);   // the echoes stay quiet until their own block asks
+    }
+    await ctx.resume();
+    return sc;
+  }
+  /** One layer for `secs`, then let go over `rel` seconds. */
+  function layer(def, args, secs, rel) {
+    const id = nextId++;
+    sc.send('/s_new', def, id, 0, 0, ...args);
+    setTimeout(() => sc.send('/n_set', id, 'rel', rel, 'gate', 0), secs * 1000);
+  }
+  const set = (box) => { const s = el('div', 'snd-set'); box.append(s); return s; };
+  const slider = (s, label, min, max, value, step, onInput, unit = '') => s.append(createSlider({ label, min, max, step, value, unit, onInput }).el);
+  const play = (s, label, onPress) => s.append(createIconButton({ icon: 'play', label, onPress }).el);
+
+  section('SINE LAYER', 'One layer: a sine with an envelope that opens on the key and closes over a release set as it is let go.',
+    `sc.send('/s_new', 'lsine', id, 0, 0, 'freq', 220, 'amp', 0.15, 'att', 0.005)\nsc.send('/n_set', id, 'rel', 3, 'gate', 0)`,
+    (box) => {
+      const k = { rel: 3 }, s = set(box);
+      play(s, 'play', async () => { await engine(); layer('lsine', ['freq', 220, 'amp', 0.15, 'att', 0.005], 1.5, k.rel); });
+      slider(s, 'release', 0.2, 14, k.rel, 0.1, (v) => { k.rel = v; }, 's');
+    });
+
+  section('GRAIN LAYER', 'One layer of grains from the 8 s ring a recording loops into, here the Seaside beacon at its own pitch.',
+    `sc.send('/s_new', 'lgrain', id, 0, 0, 'rate', 1, 'size', 0.18, 'density', 24, 'fill', 1)`,
+    (box) => {
+      const k = { size: 50, density: 50 }, s = set(box);
+      play(s, 'play', async () => {
+        await engine();
+        if (!beacon) {
+          const b = await ctx.decodeAudioData(await (await fetch(MATERIAL.beacon)).arrayBuffer());
+          beacon = ctx.createBufferSource(); beacon.buffer = b; beacon.loop = true;
+          sc.send('/n_free', RING_ID); sc.send('/s_new', 'lring', RING_ID, 0, 0);
+          beacon.connect(input); beacon.start();
+          await new Promise((r) => setTimeout(r, 1500));   // a little of the ring written before the grains read it
+        }
+        layer('lgrain', ['rate', 1, 'amp', 0.5, 'att', 0.05, 'size', grainSize(k.size), 'density', grainDensity(k.density), 'fill', 0.15], 3, 2);
+      });
+      slider(s, 'size', 0, 100, k.size, 1, (v) => { k.size = v; }, '%');
+      slider(s, 'density', 0, 100, k.density, 1, (v) => { k.density = v; }, '%');
+    });
+
+  section('ECHOES', 'Two echoes of unrelated length, 4.3 s and 6.7 s at rest, one each side, darker each time round, so the repeats never line up.',
+    `sc.send('/n_set', ECHO_ID, 'time', 4.3, 'decay', 17)`,
+    (box) => {
+      const k = { length: 4.3, echo: 40 }, s = set(box);
+      const echo = () => sc?.send('/n_set', ECHO_ID, 'time', k.length, 'decay', 2 + 0.38 * k.echo);
+      play(s, 'pluck', async () => { await engine(); echo(); layer('lsine', ['freq', 440, 'amp', 0.15, 'att', 0.005], 0.08, 0.6); });
+      slider(s, 'echo', 0, 100, k.echo, 1, (v) => { k.echo = v; echo(); }, '%');
+      slider(s, 'length', 2, 8.6, k.length, 0.1, (v) => { k.length = v; echo(); }, 's');
+    });
+
+  section('GESTURES', 'The keyboard read for how a key is played: a tap plucks, a hold sinks, a key pressed again while it rings adds a layer. Silent here: the events it sends are listed.',
+    `const g = createGestures((e) => ...);\ng.noteOn(note, vel, t); g.noteOff(note, t); g.tick(t)`,
+    (box) => {
+      const log = out('play a key'), lines = [];
+      const g = createGestures((e) => {
+        lines.unshift(`${e.type} ${e.note}${e.k ? ` layer ${e.k}` : ''}${e.depth ? ` depth ${e.depth}` : ''}${e.ring ? ` ring ${e.ring.toFixed(1)} s` : ''}`);
+        log.textContent = lines.slice(0, 6).join('\n');
+      });
+      setInterval(() => g.tick(performance.now()), 50);
+      const host = el('div');
+      createKeyboard(host, { ...keyRange(8), base: 60, onDown: (n) => g.noteOn(n, 100, performance.now()), onUp: (n) => g.noteOff(n, performance.now()) });
+      box.append(host, log);
+    });
+
+  section('HARMONY', 'Keys onto a slowly moving chord: each key goes to the nearest tone of the chord sounding now, which changes every 20 s.',
+    `const h = createHarmony({ every: 20 });\nh.snap(note, t); h.at(t).name`,
+    (box) => {
+      const o = out(''), h = createHarmony({ every: 20, seed: 5 }), names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      const show = () => { const t = performance.now(); o.textContent = `${h.at(t).name}\n` + names.map((n, i) => `${n} > ${names[h.snap(60 + i, t) % 12]}`.padEnd(9) + (i % 4 === 3 ? '\n' : '')).join(''); };
+      show(); setInterval(show, 1000);
+      box.append(o);
+    });
+
+  land();
+  if (SELFCHECK) checkPage();
+  window.__demo.sound = { engine: () => engine().then(() => true), level: () => { const m = sc?.meter; if (!m) return null; const b = new Float32Array(m.fftSize); m.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return +(20 * Math.log10(Math.sqrt(s / b.length) || 1e-9)).toFixed(1); } };
+  d.ready();
+</script>

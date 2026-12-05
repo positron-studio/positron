@@ -52,7 +52,7 @@ export const NODES = {
     variantPages: { unshaped: ['shader/landscape'] },
     pages: ['synth/sound', 'code/faust', 'code/collide', 'code/plaits', 'granulator/grains', 'granulator/beat',
       'remote/circuit', 'remote/collide', 'remote/plaits', 'video/shader', 'shader/mirror', 'shader/landscape',
-      'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish', 'shader/trace', 'archive/signal', 'ambient/layers'],
+      'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish', 'shader/trace', 'archive/signal', 'ambient/layers', 'ambient/cascade'],
     labels: { 'remote/circuit': 'macro <n>', 'drums/machine': '<drum> <param>', 'granulator/grains': 'wet/dry (knob-mix)',
       'granulator/beat': 'wet/dry (knob-mix)' },
   },
@@ -381,12 +381,12 @@ export const NODES = {
   trace: {
     kind: 'engine', label: 'scope trace',
     ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P() },
-    pages: ['shader/trace'],
+    pages: ['shader/trace', 'ambient/cascade'],
   },
   feedback: {
     kind: 'engine', label: 'feedback',
     ports: { 'video-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P() },
-    pages: ['shader/trace'],
+    pages: ['shader/trace', 'ambient/cascade'],
   },
   yoke: {
     kind: 'engine', label: 'deflection yoke',
@@ -406,7 +406,14 @@ export const NODES = {
     ports: { 'midi-in': P({ ...TAKES_NOTE }), 'value-in': P(), 'audio-out': P() },
     pages: ['archive/signal'],
   },
-  // the keyboard read for how a key is played (demo/ambient/layers/gestures.mjs): a tap plucks, a hold sinks, a key
+  // keys onto a slowly moving chord (demo/shell/harmony.mjs): a note in, the nearest chord tone out; its label
+  // names the chord sounding now
+  harmony: {
+    kind: 'engine', label: 'chord',
+    ports: { 'midi-in': P({ ...TAKES_NOTE }), 'midi-out': P({ ...NOTE }) },
+    pages: ['ambient/layers'],
+  },
+  // the keyboard read for how a key is played (demo/shell/gestures.mjs): a tap plucks, a hold sinks, a key
   // pressed again while it sounds adds a layer; value-out carries the layer events
   gestures: {
     kind: 'engine', label: 'keys as gestures',
@@ -422,7 +429,7 @@ export const NODES = {
   // grain layers in SuperCollider: each layer a cloud of grains from the ring of a recording, at the key's pitch
   clouds: {
     kind: 'engine', label: 'grain layers',
-    ports: { 'audio-in': P(), 'value-in': P(), 'audio-out': P() },
+    ports: { 'audio-in': P(), 'value-in': P(), 'value-in-2': P({ ...PARAM }), 'audio-out': P() },
     pages: ['ambient/layers'],
   },
   // two echoes of unrelated length, 4.3 s and 6.7 s, so the repeats never line up
@@ -463,7 +470,7 @@ export const NODES = {
   material: {
     kind: 'store', label: 'recording',
     ports: { 'audio-out': P() },
-    pages: ['ambient/layers'],
+    pages: ['ambient/layers', 'ambient/cascade'],
   },
 
   // ── screens, speakers and cameras ───────────────────────────────────────
@@ -474,7 +481,7 @@ export const NODES = {
       'code/collide', 'code/plaits', 'code/piano', 'granulator/grains', 'granulator/beat', 'remote/circuit',
       'remote/collide', 'remote/piano', 'remote/plaits', 'radio/blend', 'radio/tuner', 'radio/tempo', 'radio/live', 'radio/key',
       'shader/landscape', 'radio/scenery', 'room/words', 'typist/typewriter', 'typist/machines', 'typist/playback', 'typist/score',
-      'drums/machine', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish', 'radio/world', 'shader/trace', 'archive/signal', 'ambient/layers'],
+      'drums/machine', 'drums/samples', 'drums/camera', 'drums/remote', 'history/newsreels', 'code/wish', 'radio/world', 'shader/trace', 'archive/signal', 'ambient/layers', 'ambient/cascade'],
   },
   scope: {
     kind: 'screen', label: 'waveform', match: ['scope-<name>'],
@@ -503,7 +510,7 @@ export const NODES = {
     instance: 'screen; a second picture beside it is its own node: screen-pi (Pi picture), dither (dithered), playback, loopback (WebRTC), hls (LL-HLS), moq (MoQ), pixels',
     ports: { 'video-in': P(), 'value-in': P({ optional: true }), 'clock-out': P({ optional: true }) },
     pages: ['synth/dots', 'shader/mirror', 'shader/remote', 'shader/landscape', 'radio/scenery', 'shader/wish', 'video/camera', 'video/shader',
-      'video/recorder', 'video/webrtc', 'video/llhls', 'video/moq', 'drums/camera', 'remote/circuit', 'history/newsreels', 'shader/trace', 'archive/signal'],
+      'video/recorder', 'video/webrtc', 'video/llhls', 'video/moq', 'drums/camera', 'remote/circuit', 'history/newsreels', 'shader/trace', 'archive/signal', 'ambient/cascade'],
     // `original` where a second picture beside it needs telling apart; "here" pairs with the Pi's.
     labels: { 'video/shader': 'original', 'video/webrtc': 'original', 'video/llhls': 'original', 'video/moq': 'original',
       'drums/camera': 'original', 'shader/remote': 'picture here' },
