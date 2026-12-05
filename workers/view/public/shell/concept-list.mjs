@@ -72,8 +72,7 @@ export const CONCEPTS = [
   { id: 'video/llhls', title: 'LL-HLS loopback', say: 'Your camera to Cloudflare Stream and back as LL-HLS beside the original, with the delay timed.' },
   { id: 'video/moq', title: 'MoQ loopback', say: 'Your camera over MoQ to Cloudflare\'s relay and back beside the original, with the delay timed.' },
   // why: lessons/kit-concept-list.md#tv
-  { id: 'video/bands', title: 'Bands', say: 'A picture cut into bands that slide, jump and smear. Drop in a photo and push them.' },
-  { id: 'ambient/layers', title: 'Layers', say: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to lift and layer it.' },
+  { id: 'ambient/glow', title: 'Glow', say: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to lift and layer it.' },
   { id: 'ambient/below', title: 'Below', say: 'The sea drawn against itself a moment later, and left to fade slowly.' },
   { id: 'shader/trace', title: 'Curves here', say: 'The studio Mac\'s video synth, redrawn by this browser. Each note draws its own curve.' },
   { id: 'shader/mirror', title: 'Mirror shader', say: 'A kaleidoscope shader with one knob for its mirrors, and code that recompiles as you edit.' },
