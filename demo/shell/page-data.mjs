@@ -36,7 +36,8 @@ export function checkPage(page) {
   const bad = (why) => { throw new Error(`page data ${page?.id ?? '?'}: ${why}`); };
   if (!page?.id || !/^[a-z0-9/-]+$/.test(page.id)) bad('id is the slug, lowercase');
   if (!page.words?.title) bad('words.title is required');
-  if ((page.words.desc ?? '').length > DESC_MAX) bad(`words.desc is ${page.words.desc.length} characters, the limit is ${DESC_MAX}`);
+  // a long text is a warning, never a broken page; demo/check-html.mjs refuses it before a deploy
+  if ((page.words.desc ?? '').length > DESC_MAX) console.warn(`page data ${page.id}: words.desc is ${page.words.desc.length} characters, the limit is ${DESC_MAX}`);
   const ids = new Set();
   const once = (id, what) => { if (!id) bad(`${what} without an id`); if (ids.has(id)) bad(`id ${id} used twice`); ids.add(id); };
   for (const s of page.sources ?? []) { once(s.id, 'a source'); if (!s.label) bad(`source ${s.id} has no label`); }

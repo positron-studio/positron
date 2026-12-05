@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, rmSync, mkdtempSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DESC_MAX } from './shell/page-data.mjs';
 
 const files = process.argv.slice(2);
 if (!files.length) {
@@ -40,6 +41,10 @@ for (const file of files) {
         (_, n) => `${file}:${Number(n) + offset}`));
     }
   }
+  // How it works over the limit: page-data.mjs only warns in the browser, so this is where it is refused
+  const desc = src.match(/desc: (?:'((?:[^'\\]|\\.)*)'|\`([^\`]*)\`)/);
+  const len = desc ? (desc[1] ?? desc[2]).replace(/\\(.)/g, '$1').length : 0;
+  if (len > DESC_MAX) { bad++; console.log(`${file}: words.desc is ${len} characters, the limit is ${DESC_MAX}`); }
 }
 rmSync(dir, { recursive: true, force: true });
 // Say the block count: a renamed script tag would check zero blocks and pass.
