@@ -419,6 +419,9 @@ export const DEMOS = [
     tags: ['shell', 'no network'] },
   // `gl: true` for verify-gl.mjs. settleMs covers the page's own checks, which step the count
   // before the harness's later presses can move it.
+  { name: 'kit/sound', title: 'sound', group: 'kit', act: 0, created: '2026-12-05', built: true, unlisted: true,
+    one: 'the sound blocks of the ambient pages, each on its own and wired to nothing',
+    tags: ['shell', 'SuperCollider', 'no network'] },
   { name: 'kit/video', title: 'video', group: 'kit', act: 0, created: '2026-12-04', built: true, unlisted: true, gl: true,
     one: 'the video nodes as GPU passes, each on its own picture and wired to nothing',
     tags: ['shell', 'WebGL2', 'no network'] },

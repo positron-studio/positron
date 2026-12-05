@@ -33,6 +33,9 @@ export const KIT_PARTS = [
     'key-labels-without-header', 'key-labels-with-header', 'header', 'link', 'activity', 'hold', 'text', 'router-firmware',
     'oled-fonts',
   ] },
+  { part: 'sound', label: 'SOUND', ids: [
+    'sine-layer', 'grain-layer', 'echoes', 'gestures', 'harmony',
+  ] },
   { part: 'video', label: 'VIDEO', ids: [
     'scope-trace', 'feedback', 'deflection-yoke', 'weak-signal',
   ] },
