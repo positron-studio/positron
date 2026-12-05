@@ -12,18 +12,27 @@ export const BUF = 10, RING_S = 8, RING_ID = 2001;
 export const MATERIAL = { beacon: '/ambient/material/beacon.mp3', sea: '/seaside/sunset.mp3' };
 export const PROGRAMS = {
   // one layer: a sine with an envelope the page opens and closes; its release time is set as it is let go
-  // noise 0 is the sine alone, 1 a band of noise at the same pitch, between them both; mod moves the noise from a
-  // still, narrow band (it whistles the note) to wide air that wanders and flutters; bend is a pitch ratio the page
-  // sets from the wheel; air is the band's gain, which airOf() sets per pitch so the band is as loud as the sine
+  // noise 0 is the sine alone, 1 a band of noise at the same pitch, between them both. wheel (the pitch wheel, -1 to
+  // 1, back to 0 when let go): up hops the pitch in random semitone steps, up to an octave, faster the further; down
+  // drags it, sagging up to a fifth, wobbling and darkening. erode (the mod wheel, stays put): the pitch drifts, the
+  // noise band widens and random dropouts stutter the sound, none at 0. air is the band's gain, set by airOf()
   lsine: { bus: DRY, src: `{ var env = EnvGen.kr(Env.adsr(\\att.kr(0.005), 0.3, 0.8, \\rel.kr(1)), \\gate.kr(1), doneAction: 2);
-var m = Lag.kr(\\mod.kr(0), 0.3);
+var w = Lag.kr(\\wheel.kr(0), 0.05);
+var up = (w + w.abs) * 0.5;
+var dn = (w.abs - w) * 0.5;
+var e = Lag.kr(\\erode.kr(0), 0.3);
 var n = Lag.kr(\\noise.kr(0), 0.2);
-var wob = 1 + (LFNoise2.kr(0.3 + (m * 3)) * (0.03 * m));
-var f = \\freq.kr(220) * Lag.kr(\\bend.kr(1), 0.08) * wob;
-var rq = 0.03 + (m * 0.5);
-var flutter = 1 + (LFNoise2.kr(0.5 + (m * 4)) * (0.6 * m));
-var air = BPF.ar(WhiteNoise.ar, f, rq) * \\air.kr(20) * (0.05 / rq).sqrt * flutter;
-Pan2.ar(((SinOsc.ar(f) * (1 - n)) + (air * n)) * env * \\amp.kr(0.2), \\pan.kr(0)) }` },
+var hop = TRand.kr(0, 1, Dust.kr(4 + (up * 16))) * (12 * up);
+var jump = (60 + (hop - (hop % 1))).midicps / 261.6256;
+var sag = Lag.kr(1 - (dn * 0.33), 0.3);
+var wob = 1 + (LFNoise2.kr(0.1 + (e * 0.5)) * ((0.06 * e) + (0.03 * dn)));
+var f = \\freq.kr(220) * jump * sag * wob;
+var cut = (TRand.kr(0, 1, Dust.kr(1 + (e * 14))) + 0.1) - (e * 0.8);
+var open = Lag.kr(((cut + cut.abs) * 30).tanh, 0.006);
+var rq = 0.03 + (e * 0.3);
+var air = BPF.ar(WhiteNoise.ar, f, rq) * \\air.kr(20) * (0.05 / rq).sqrt;
+var tone = (SinOsc.ar(f) * (1 - n)) + (air * n);
+Pan2.ar(LPF.ar(tone, f * (1.5 + ((1 - dn) * 14))) * open * env * \\amp.kr(0.2), \\pan.kr(0)) }` },
   // the recording, round an 8 s ring the grain layers read. freeze 1 stops the writing and parks it on the last frame,
   // which the running ring never writes, so what is held stays whole
   lring: { bus: 30, src: `{ var buf = \\buf.kr(${BUF});
