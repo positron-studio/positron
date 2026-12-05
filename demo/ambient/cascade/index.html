@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>Cascade</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<style>
+  .cs-main { position: relative; background: #000; aspect-ratio: 16 / 9; width: 100%; }
+  .cs-main canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .cs-say { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; font: 400 13px/1.4 var(--sans); color: var(--dim); }
+</style>
+<script type="module">
+  import { mount, el } from '/shell/shell.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { addNodes, relabel } from '/shell/nodes.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { checkPage } from '/shell/page-data.mjs';
+  import { renderView } from '/shell/page-views.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
+  import { createPasses } from '/shell/passes.mjs';
+  import { MATERIAL } from '/shell/layer-voices.mjs';
+
+  // The video track's build-up page (plans/plan-building-blocks.md sections 3.2 and 11.3): a picture made from sound,
+  // since there is no footage. A recording (the Seaside beacon, the Sunset Bay hydrophone) is drawn as a scope against
+  // itself a moment later, then fed back. Silent unless asked: the sound is the source here, not the subject. Blocks
+  // are added one at a time, each looked at before the next.
+  const d = mount({ name: 'Cascade', what: '', readout: null, showLog: false, chrome: false });
+  const S = 'web', ID = (n, p) => `${S}:${n}:${p}`;
+  const knob = { source: 'beacon', hear: 'off', delay: 40, hue: 30, zoom: 30, rotate: 20 };
+
+  // ── the sound: a recording looped into an analyser, to the speakers only when asked ──
+  let ctx = null, an = null, out = null, player = null, on = false;
+  const loaded = {};
+  async function source(name) {
+    knob.source = name;
+    relabel(bay, `${S}:material`, name === 'beacon' ? 'beacon 381.9 kHz' : 'Sunset Bay hydrophone');
+    if (!ctx) return;
+    try { player?.stop(); } catch { /* stopped */ }
+    loaded[name] ||= await ctx.decodeAudioData(await (await fetch(MATERIAL[name])).arrayBuffer());
+    player = ctx.createBufferSource(); player.buffer = loaded[name]; player.loop = true;
+    player.connect(an); player.connect(out); player.start();
+  }
+  const hear = () => out?.gain.setTargetAtTime(knob.hear === 'on' ? 0.8 : 0, ctx.currentTime, 0.1);
+  async function start() {
+    if (!ctx) {
+      ctx = new AudioContext();
+      an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0;
+      out = ctx.createGain(); out.gain.value = 0; out.connect(ctx.destination);
+      await source(knob.source);
+    }
+    await ctx.resume(); hear(); on = true; face(); relink();
+  }
+  function stop() { ctx?.suspend(); on = false; face(); relink(); }
+
+  // ── the picture: scope, then feedback (passes.mjs) ──
+  const main = el('div', 'cs-main'), canvas = el('canvas');
+  main.append(canvas);
+  const gpu = createPasses(canvas, { log: (l, k) => d.log(l, k) });
+  let W = 0, H = 0, frames = 0, peak = 0.05;
+  if (gpu) picture(); else main.append(el('p', 'cs-say', 'This browser has no WebGL2, so there is no picture.'));
+  function picture() {
+    const trace = gpu.trace(), feedback = gpu.feedback(), present = gpu.present();
+    const N = 2048, buf = new Float32Array(N), xs = new Float32Array(N), ys = new Float32Array(N);
+    let fresh = null, last = 0;
+    new ResizeObserver(() => {
+      const w = Math.min(1920, Math.round(main.getBoundingClientRect().width * Math.min(2, devicePixelRatio || 1)));
+      if (!w || w === W) return;
+      W = canvas.width = w; H = canvas.height = Math.round(w * 9 / 16);
+      fresh?.free(); fresh = gpu.target(W, H, { hdr: true });
+    }).observe(main);
+    function frame(now) {
+      requestAnimationFrame(frame);
+      if (!W) return;
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now; frames++;
+      // the signal against itself `delay` samples later: a phase portrait, a figure from one channel
+      let gain = 0;
+      if (on && an) {
+        an.getFloatTimeDomainData(buf);
+        // scaled by its average loudness, so a steady tone and a noise draw figures of one size
+        let p = 0; for (let i = 0; i < N; i++) p += buf[i] * buf[i];
+        peak += (Math.max(Math.sqrt(p / N), 0.003) - peak) * 0.05;
+        const k = 1 + Math.round(knob.delay / 100 * 240), s = 0.22 / peak;
+        for (let i = 0; i < N; i++) { xs[i] = buf[i] * s; ys[i] = buf[(i + N - k) % N] * s; }
+        gain = 0.45;
+      }
+      trace.run(fresh, xs, ys, { hue: knob.hue / 100, gain });
+      present.run(feedback.run(fresh, { zoom: knob.zoom / 100, rotate: knob.rotate / 100, dt }));
+    }
+    requestAnimationFrame(frame);
+  }
+
+  // ── the bay ──
+  const bay = createBay();
+  const turn = (e) => { if (e?.name in knob) knob[e.name] = e.v; };
+  addNodes(bay, S, [...['delay', 'hue', 'zoom', 'rotate'].map((n) => ({ name: 'knob', as: `knob-${n}`, label: n })), 'material', 'trace', 'feedback', 'screen', 'speaker'], {
+    portLabel: 'node:port', deliver: { 'trace:value-in': turn, 'feedback:value-in': turn } });
+  const lay = (from, to) => { const r = bay.link(from, to, [], { site: S }); if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn'); return r; };
+  lay(ID('material', 'audio-out'), ID('trace', 'audio-in'));
+  lay(ID('trace', 'video-out'), ID('feedback', 'video-in'));
+  lay(ID('feedback', 'video-out'), ID('screen', 'video-in'));
+  lay(ID('knob-delay', 'value-out'), ID('trace', 'value-in'));
+  lay(ID('knob-hue', 'value-out'), ID('trace', 'value-in'));
+  lay(ID('knob-zoom', 'value-out'), ID('feedback', 'value-in'));
+  lay(ID('knob-rotate', 'value-out'), ID('feedback', 'value-in'));
+  // the speakers only while the sound is asked for
+  let heard = null;
+  function relink() {
+    if (heard) { bay.unlink(heard); heard = null; }
+    if (knob.hear === 'on') { const r = lay(ID('material', 'audio-out'), ID('speaker', 'audio-in')); if (r.ok) heard = r.id; }
+    pb?.refresh();
+  }
+  relabel(bay, `${S}:material`, 'beacon 381.9 kHz');
+  const pb = createPatchbay({ nodes: () => bay.nodes(), ports: () => bay.ports(), links: () => bay.links() }, { room: S, flowing: () => on });
+  setInterval(() => pb.refresh?.(), 500);
+
+  const PAGE = checkPage({
+    id: 'cascade',
+    words: {
+      title: 'Cascade',
+      sub: 'A picture made from a recording, drawn against itself and fed back.',
+      desc: 'web:material loops a recording, the Seaside beacon keying its name or the Sunset Bay hydrophone. web:trace draws it against itself a moment later, which turns one channel into a figure, as long as web:knob-delay says and coloured by web:knob-hue. web:feedback keeps the last picture under the new one, zoomed and turned by web:knob-zoom and web:knob-rotate, on its way to web:screen. The sound reaches web:speaker only when hear is on.',
+    },
+    actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
+    params: [
+      { id: 'source', label: 'source', type: 'enum', options: ['beacon', 'sea'], def: 'beacon' },
+      { id: 'hear', label: 'hear', type: 'enum', options: ['off', 'on'], def: 'off' },
+      ...['delay', 'hue', 'zoom', 'rotate'].map((n) => ({ id: n, label: n, type: 'abs', min: 0, max: 100, step: 1, def: knob[n], unit: '%' })),
+    ],
+    layers: [{ role: 'main', name: 'picture', aspect: '16 / 9' }],
+  });
+  const vstate = { params: { ...knob }, sources: {}, actions: { start: false } };
+  let pv = null;
+  function face() { vstate.actions.start = on; pv?.sync(); }
+  const viewCtx = () => ({
+    state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
+    parts: { main },
+    set(id, v) {
+      vstate.params[id] = v;
+      if (id === 'source') { source(v); return; }
+      if (id === 'hear') { knob.hear = v; hear(); relink(); return; }
+      bay.send(ID(`knob-${id}`, 'value-out'), { of: 'param', name: id, v });
+    },
+    act(id) { if (id === 'start') { if (on) stop(); else start(); } },
+    pick() {},
+  });
+  function show(v) { pv?.destroy(); pv = renderView(v, PAGE, viewCtx()); }
+  const chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
+
+  window.__demo.how = (open) => pv.setHow(open);
+  window.__demo.view = () => document.body.dataset.view;
+  window.__demo.cascade = { bay, knob, start, stop, on: () => on, frames: () => frames, peak: () => +peak.toFixed(3), set: (id, v) => viewCtx().set(id, v), heard: () => out?.gain.value ?? 0 };
+  d.ready();
+</script>
