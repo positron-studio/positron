@@ -1,4 +1,4 @@
-// demo/shell/layer-voices.mjs: the sound blocks of /ambient/glow/ and /kit/sound/ as sclang-lite programs, one text
+// demo/shell/layer-voices.mjs: the sound blocks of /glow/ and /kit/sound/ as sclang-lite programs, one text
 // for SuperSonic in the tab and for the Pi's scsynth (plans/plan-building-blocks.md section 10.4): a sine layer, a ring
 // a recording loops into (it can freeze), a grain layer reading it, a read head moving through it, two echoes that can
 // feed back, and a room after them. bootLayerVoices loads them all.

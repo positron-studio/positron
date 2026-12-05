@@ -3,8 +3,8 @@
 Asked 2026-12-05: *"add pichbend and mod vert sliders to left to onscreen keyboard (side panel). global feature, to kit
 too. behave like real ones"*, then *"Use existing sliders, add features if needed"*.
 
-- Two `createFader`s, not a new control. fader.mjs gained `spring` (a value it returns to when let go, drawn as a line
-  across the lane, about 90 ms home with an ease) and `relative` (a drag moves it from where it is, as a wheel rolls,
+- Two `createFader`s, not a new control. fader.mjs gained `spring` (a value it returns to when let go, about 90 ms home
+  with an ease; no line marks home, asked *"middle line is not needed on pich control"*) and `relative` (a drag moves it from where it is, as a wheel rolls,
   instead of jumping to the finger).
 - Pitch springs, mod stays: that is what the two wheels on a hardware keyboard do. The spring home is ordinary moves,
   so a page sees a let-go the way it sees a real wheel snapping back (Glow's spill gesture reads it).
