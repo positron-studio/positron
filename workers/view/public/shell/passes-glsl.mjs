@@ -132,12 +132,12 @@ void main() {
   float u = clamp(gx / (grid.x - 1.0) + (h11(id) - 0.5) / grid.x, 0.0, 1.0), w = clamp(gz / (grid.y - 1.0) + (h11(id + 7.1) - 0.5) / grid.y, 0.0, 1.0);
   int col = int(u * (size.x - 1.0)), row = int(mod(head - 1.0 - floor(w * (size.y - 1.0)) + size.y, size.y));
   float e = texelFetch(hist, ivec2(col, row), 0).r;
-  float wave = sin(u * 7.0 - t * 0.6 + w * 4.0) * 0.6 + sin(u * 13.0 + t * 0.35 - w * 9.0) * 0.4;
+  float wave = sin(u * 7.0 - t * 0.2 + w * 4.0) * 0.6 + sin(u * 13.0 + t * 0.12 - w * 9.0) * 0.4;
   float y = e * gain * 0.22 + wave * (0.06 + swell * 0.12) + (h11(id + 3.3) - 0.5) * 0.02 * (1.0 + e * 4.0);
   vec3 p = vec3((u - 0.5) * 3.4, y - 0.3, 0.7 + w * 2.6);
   gl_Position = vec4(p.x / (p.z * 0.55 * res.x / res.y), p.y / (p.z * 0.55) + 0.1, 0.0, 1.0);
-  float tw = h11(id + 1.7), crest = smoothstep(0.55, 1.0, sin(u * 5.0 + w * 7.0 - t * (0.9 + shimmer * 1.5)));
-  vtw = 0.3 + 0.7 * pow(0.5 + 0.5 * sin(t * (0.8 + tw * 2.5) * (1.0 + shimmer * 3.0) + tw * 60.0), 3.0) + crest * 0.9;
+  float tw = h11(id + 1.7), crest = smoothstep(0.55, 1.0, sin(u * 5.0 + w * 7.0 - t * (0.3 + shimmer * 0.15)));
+  vtw = 0.3 + 0.7 * pow(0.5 + 0.5 * sin(t * (0.27 + tw * 0.8) * (1.0 + shimmer * 0.5) + tw * 60.0), 3.0) + crest * 0.9;
   vb = (0.6 + e * 1.4) * (1.0 - w * 0.55);
   gl_PointSize = clamp(3.2 / p.z * res.y / 800.0, 1.2, 7.0);
 }
