@@ -34,7 +34,7 @@ export const KIT_PARTS = [
     'oled-fonts',
   ] },
   { part: 'sound', label: 'SOUND', ids: [
-    'sine-layer', 'grain-layer', 'echoes', 'gestures', 'harmony',
+    'sine-layer', 'grain-layer', 'read-head', 'freeze', 'echoes', 'feedback', 'room', 'slow-signals', 'gestures', 'harmony',
   ] },
   { part: 'video', label: 'VIDEO', ids: [
     'scope-trace', 'feedback', 'deflection-yoke', 'weak-signal',

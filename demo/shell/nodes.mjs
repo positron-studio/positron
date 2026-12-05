@@ -438,6 +438,25 @@ export const NODES = {
     ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'audio-out': P() },
     pages: ['archive/signal', 'ambient/layers'],
   },
+  // one long voice through the ring (lhead in demo/shell/layer-voices.mjs): grains following a head that moves at its
+  // own speed, slower or faster than the writing, or backwards
+  head: {
+    kind: 'engine', label: 'read head',
+    ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'audio-out': P() },
+    pages: ['ambient/layers'],
+  },
+  // a room after the echoes (lspace, FreeVerb2); dry until its knob is turned
+  space: {
+    kind: 'engine', label: 'room',
+    ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'audio-out': P() },
+    pages: ['ambient/layers'],
+  },
+  // a seeded random walk (demo/shell/slow-signals.mjs), slow enough to drive a parameter over tens of seconds
+  walk: {
+    kind: 'engine', label: 'random walk',
+    ports: { 'value-out': P({ ...PARAM }) },
+    pages: ['ambient/layers'],
+  },
 
   // ── stores in the tab ───────────────────────────────────────────────────
   rec: {
@@ -471,6 +490,12 @@ export const NODES = {
     kind: 'store', label: 'recording',
     ports: { 'audio-out': P() },
     pages: ['ambient/layers', 'ambient/cascade'],
+  },
+  // the 8 s ring a recording loops into (lring), read by grains and by the read head; value-in freezes it
+  ring: {
+    kind: 'store', label: 'ring',
+    ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'audio-out': P() },
+    pages: ['ambient/layers'],
   },
 
   // ── screens, speakers and cameras ───────────────────────────────────────
