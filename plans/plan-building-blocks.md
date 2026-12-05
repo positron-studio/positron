@@ -264,7 +264,7 @@ chain's budget follows from it: the heavy shader above is about 18 ms at 720p, s
 ### 10.6 One folder, and its two pages
 
 Both build-up pages in `ambient`, which exists in `CONCEPT_DIRS`: **`/ambient/layers/`** for sound (layers is what
-the keyboard builds) and **`/ambient/cascade/`** for video (effects cascading one into the next). One plain word each,
+the keyboard builds) and **`/ambient/below/` (named /ambient/cascade/ until 2026-12-05)** for video (effects cascading one into the next). One plain word each,
 neither the group's name nor a slug used elsewhere. The kit parts stay where kit parts live (`/kit/video/`, and
 `/kit/sound/`).
 
@@ -275,7 +275,7 @@ neither the group's name nor a slug used elsewhere. The kit parts stay where kit
    both blocks there. Without this, every video block written now is browser only and has to be redone.
 1. The tear-down, when agreed (section 2).
 2. Sound: sine and echo as SynthDefs, `/kit/sound/`, then `/ambient/layers/` with the keyboard gestures (9.3).
-3. Video: `/ambient/cascade/` with base figure into feedback, here and on the Pi.
+3. Video: `/ambient/below/` (named /ambient/cascade/ until 2026-12-05) with base figure into feedback, here and on the Pi.
 4. One block per step on either track, each on both machines before the next.
 
 2026-12-04: the Pi is offline. Step 0 splits: its browser half (the shared GLSL module, the pass list, `passes.mjs` reading it) needs no Pi; `rig/vis/passes.c` is written and measured when the Pi is back, built on the Pi itself (this laptop kills locally compiled binaries). The sound track (step 2) runs in the tab on SuperSonic and needs no Pi either.
@@ -321,14 +321,14 @@ picture tied to what is heard without illustrating it. Candidates, all built on 
 | raster | the signal painted line by line, so a keyed Morse carrier becomes bars and gaps down the picture | VRU's Raster module, read in `plan-vru-browser.md` section 3 |
 | envelope | loudness as one slow number, driving a video block's parameter rather than drawing anything | `plan-visuals.md` section 4.2: drive texture from the analysis |
 
-The first video source on `/ambient/cascade/` is the scope of the recording (the base figure `/kit/video/` already
+The first video source on `/ambient/below/` (named /ambient/cascade/ until 2026-12-05) is the scope of the recording (the base figure `/kit/video/` already
 uses, fed by real sound instead of two sines). The spectrogram and the raster follow as blocks of their own, each
 portable as section 10 asks: a GLSL pass fed by a texture of samples or of spectrum bins, which node on the Pi computes
 the same way as the page.
 
 ### 11.4 Decisions this section records
 
-- Folder: `ambient` (`/ambient/layers/`, `/ambient/cascade/`), confirmed.
+- Folder: `ambient` (`/ambient/layers/`, `/ambient/below/` (named /ambient/cascade/ until 2026-12-05)), confirmed.
 - Footswitch: optional.
 - Sound material: `sunset.mp3` now; the Morse recording on the owner's go.
 - Video material: none recorded; every source is made from the sound.

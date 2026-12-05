@@ -27,8 +27,8 @@ export const hsv = (h) => { const f = (n) => { const k = (n + h * 6) % 6; return
 
 /** Uniform values per program from a pass's knobs and its output size; `float` says whether half float is drawn. */
 export const UNIFORMS = {
-  trace: ({ hue = 0, gain = 1, scale = 2.4 } = {}, { w, h }) =>
-    ({ res: [w, h], scale, width: Math.max(2, h / 160), colour: hsv(((hue % 1) + 1) % 1), gain: 1.6 * gain }),
+  trace: ({ hue = 0, sat = 1, gain = 1, scale = 2.4 } = {}, { w, h }) =>
+    ({ res: [w, h], scale, width: Math.max(2, h / 160), colour: hsv(((hue % 1) + 1) % 1).map((c) => 1 - sat * (1 - c)), gain: 1.6 * gain }),
   // drift and spin: the zoom and turn a frame with both knobs at 0, so a calm page can slow the whole tunnel down
   feedback: ({ zoom = 0, rotate = 0, shift = 0.02, decay = 0.88, drift = 0.004, spin = 0.001, dt = 1 / 60 } = {}, { w, h }, { float = true } = {}) => {
     const k = dt * 60;
@@ -90,7 +90,7 @@ export function twoSines(t, ratio = 1.5, points = new Float32Array(TRACE_N * 2),
   return { points, line };
 }
 
-// ── two lists, the first two blocks of /ambient/cascade/ (section 10.7 step 0), and their frames ──
+// ── two lists, the first two blocks of /ambient/below/ (section 10.7 step 0), and their frames ──
 
 /** Base figure into feedback, onto the screen. */
 export function figureFeedbackList({ w = 640, h = 360 } = {}) {
