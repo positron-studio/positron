@@ -12,12 +12,17 @@ export const BUF = 10, RING_S = 8, RING_ID = 2001;
 export const MATERIAL = { beacon: '/ambient/material/beacon.mp3', sea: '/seaside/sunset.mp3' };
 export const PROGRAMS = {
   // one layer: a sine with an envelope the page opens and closes; its release time is set as it is let go
-  // noise 0 is the sine alone, 1 a band of noise at the same pitch (narrow, so it still has a note), between them both;
-  // air is the band's gain, which airOf() sets per pitch so the band is as loud as the sine at any note
+  // noise 0 is the sine alone, 1 a band of noise at the same pitch, between them both; mod moves the noise from a
+  // still, narrow band (it whistles the note) to wide air that wanders and flutters; bend is a pitch ratio the page
+  // sets from the wheel; air is the band's gain, which airOf() sets per pitch so the band is as loud as the sine
   lsine: { bus: DRY, src: `{ var env = EnvGen.kr(Env.adsr(\\att.kr(0.005), 0.3, 0.8, \\rel.kr(1)), \\gate.kr(1), doneAction: 2);
-var f = \\freq.kr(220);
+var m = Lag.kr(\\mod.kr(0), 0.3);
 var n = Lag.kr(\\noise.kr(0), 0.2);
-var air = BPF.ar(WhiteNoise.ar, f, 0.05) * \\air.kr(20);
+var wob = 1 + (LFNoise2.kr(0.3 + (m * 3)) * (0.03 * m));
+var f = \\freq.kr(220) * Lag.kr(\\bend.kr(1), 0.08) * wob;
+var rq = 0.03 + (m * 0.5);
+var flutter = 1 + (LFNoise2.kr(0.5 + (m * 4)) * (0.6 * m));
+var air = BPF.ar(WhiteNoise.ar, f, rq) * \\air.kr(20) * (0.05 / rq).sqrt * flutter;
 Pan2.ar(((SinOsc.ar(f) * (1 - n)) + (air * n)) * env * \\amp.kr(0.2), \\pan.kr(0)) }` },
   // the recording, round an 8 s ring the grain layers read. freeze 1 stops the writing and parks it on the last frame,
   // which the running ring never writes, so what is held stays whole
