@@ -1,5 +1,7 @@
 ## Open
 
+- **Archive Bands; free disk (caches: docker, npm, next, inactive node_modules), asap** (2026-12-05). Asked *"arhvie bands. free disc (caches) docker, npm, next. inactiev node modules. asap"*. Disk DONE: 3 GB free to 20 GB (every .next under ~/personal and ~/projects, the npm cache, Spotify, pnpm and node-gyp caches, stopped containers, node_modules of nine projects untouched since before 2026-11-05 incl. rig/containers-next). Bands DONE: /archive/bands/, a card on /archive/, off the front page, history entry.
+
 - **Rename Layers to Glow** (2026-12-05). Asked *"renma layers to glow"*. /ambient/layers/ to /ambient/glow/, every reference, positron-history. DONE: git mv, title Glow, nodes.mjs, concept-list.mjs, the history entry; plans/ and HANDOFF keep the old address as a record.
 - **Bands on a video** (2026-12-05). Asked *"video cuts demo?"*, chose *Bands on a video*: the Bands collage on a dropped video or the camera instead of a still photo.
 

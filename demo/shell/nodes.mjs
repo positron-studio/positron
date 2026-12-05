@@ -52,7 +52,7 @@ export const NODES = {
     variantPages: { unshaped: ['shader/landscape'] },
     pages: ['synth/sound', 'code/faust', 'code/collide', 'code/plaits', 'granulator/grains', 'granulator/beat',
       'remote/circuit', 'remote/collide', 'remote/plaits', 'video/shader', 'shader/mirror', 'shader/landscape',
-      'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish', 'shader/trace', 'archive/signal', 'ambient/glow', 'ambient/below', 'video/bands'],
+      'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish', 'shader/trace', 'archive/signal', 'ambient/glow', 'ambient/below', 'archive/bands'],
     labels: { 'remote/circuit': 'macro <n>', 'drums/machine': '<drum> <param>', 'granulator/grains': 'wet/dry (knob-mix)',
       'granulator/beat': 'wet/dry (knob-mix)' },
   },
@@ -470,7 +470,7 @@ export const NODES = {
   photo: {
     kind: 'store', label: 'photo',
     ports: { 'video-out': P() },
-    pages: ['video/bands'],
+    pages: ['archive/bands'],
   },
   // a recording kept in the repo (demo/ambient/material/), looped into a ring buffer for grains to read
   material: {
@@ -516,7 +516,7 @@ export const NODES = {
     instance: 'screen; a second picture beside it is its own node: screen-pi (Pi picture), dither (dithered), playback, loopback (WebRTC), hls (LL-HLS), moq (MoQ), pixels',
     ports: { 'video-in': P(), 'value-in': P({ optional: true }), 'clock-out': P({ optional: true }) },
     pages: ['synth/dots', 'shader/mirror', 'shader/remote', 'shader/landscape', 'radio/scenery', 'shader/wish', 'video/camera', 'video/shader',
-      'video/recorder', 'video/webrtc', 'video/llhls', 'video/moq', 'drums/camera', 'remote/circuit', 'history/newsreels', 'shader/trace', 'archive/signal', 'ambient/below', 'video/bands', 'ambient/glow'],
+      'video/recorder', 'video/webrtc', 'video/llhls', 'video/moq', 'drums/camera', 'remote/circuit', 'history/newsreels', 'shader/trace', 'archive/signal', 'ambient/below', 'archive/bands', 'ambient/glow'],
     // `original` where a second picture beside it needs telling apart; "here" pairs with the Pi's.
     labels: { 'video/shader': 'original', 'video/webrtc': 'original', 'video/llhls': 'original', 'video/moq': 'original',
       'drums/camera': 'original', 'shader/remote': 'picture here' },
@@ -537,7 +537,7 @@ export const NODES = {
   bands: {
     kind: 'engine', label: 'bands',
     ports: { 'video-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P() },
-    pages: ['video/bands'],
+    pages: ['archive/bands'],
   },
   // a field of gold points raised by the recent spectrum and two slow waves (cloud-history.mjs, the cloud pass)
   cloud: {
