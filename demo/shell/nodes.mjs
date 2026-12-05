@@ -489,7 +489,7 @@ export const NODES = {
     ports: { 'audio-in': P(), 'audio-in-2': P({ optional: true }), 'midi-in': P({ ...TAKES_NOTE, optional: true }),
       'value-in': P({ optional: true }) },
     pages: ['synth/sound', 'code/faust', 'code/collide', 'code/plaits', 'remote/circuit', 'remote/collide',
-      'remote/piano', 'remote/plaits', 'drums/remote', 'room/words', 'ambient/layers'],
+      'remote/piano', 'remote/plaits', 'drums/remote', 'room/words'],
     // "here" pairs it with the Pi's waveform beside it.
     labels: { 'remote/collide': 'waveform here' },
   },
@@ -514,6 +514,12 @@ export const NODES = {
     // `original` where a second picture beside it needs telling apart; "here" pairs with the Pi's.
     labels: { 'video/shader': 'original', 'video/webrtc': 'original', 'video/llhls': 'original', 'video/moq': 'original',
       'drums/camera': 'original', 'shader/remote': 'picture here' },
+  },
+  // a spectrogram scrolling left, low at the bottom (demo/shell/spectro.mjs): the page's background on the slide
+  spectrogram: {
+    kind: 'screen', label: 'spectrogram',
+    ports: { 'audio-in': P() },
+    pages: ['ambient/layers'],
   },
   grid: {
     kind: 'screen', label: 'grid', place: 'site',
