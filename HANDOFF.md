@@ -1,3 +1,38 @@
+# Handoff, 2026-12-05, session 109: Layers played and reshaped, Below, Bands after elfilter, the gold cloud, a How it works limit
+
+Last deploy BUILD 7eb49169-151212-76f3, confirmed. Everything committed and pushed on main. No headless Chrome left. The
+Pi is offline. `research/ref-elfilter-a-timeless-tttransition-2026-12-05.md` is another session's file, left untracked.
+
+- **Layers: https://positron.studio/ambient/layers/** (no knobs on the page; the owner plays it on a MIDI keyboard).
+  - Keys go through harmony (a chord every 20 s) and gestures: tap plucks, hold sinks, press again lifts first, then
+    same-pitch copies, then slow chord tones.
+  - Pitch wheel (summon) is a throw that springs back. No pitch shift (asked twice): up adds one and two octaves above
+    plus two of shimmer, air, flutter; down adds one and two octaves below plus three of dark, sub, smear, stutter, and
+    the echoes close harder. Flip is a stab, let go is a spill. Air is laid down slowly and lingers about 20 s.
+  - Mod wheel (pulse) stays: slow below 75 %, and 75 % is the place the owner liked with pitch up (4.3 a second, depth
+    0.75), 8 a second at the top; onset glides about 2 s; near the top the echoes pulse too, the sub always.
+  - The quack at mod 0 was answered with slower filter glides (octave crossfade, echo tone 1.5 s, shimmer 0.8 s, dark
+    1 s); the owner has not confirmed it is gone.
+  - Picture: the cloud (below), gold, a little silver up and bronze down, nearly dark in silence, about 3x slower than
+    first shipped.
+- **The cloud pass:** `demo/shell/cloud-history.mjs` (spectrum rows, 4 of 4 in its test), cloudVert and cloudFrag in
+  passes-glsl, `cloud` in pass-list and passes.mjs (21,600 points from gl_VertexID, additive, glow, warm, shimmer), a
+  `cloud` node in nodes.mjs (replaced `spectrogram`). Not on /kit/video/ yet, not in rig/vis/passes.c.
+- **Bands: https://positron.studio/video/bands/** after the elfilter reference (watched frame by frame in Chrome):
+  square, no default image, a dropped photo kept in localStorage, `band-model.mjs` a collage of cells (slices that
+  glide, stretch, stepped colour, mark fields, dither, dark bars), runs of bands as one block, bursts. 11 of 11 in its
+  test. The owner has not reacted to this version; the reference is busier (more mark fields).
+- **Below: https://positron.studio/ambient/below/** (was Cascade): the sea only, memory and density knobs, muted blue,
+  full screen ground. /kit/sound/ shows the sound blocks.
+- **How it works has a limit:** `DESC_MAX` 650 in page-data.mjs warns in the browser; `demo/check-html.mjs` refuses a
+  longer text. Learned the hard way: a throw in checkPage took Layers down for an hour (BUILD 93a27c5f to 7eb49169)
+  because a text edit went to 656 and only a parse check ran before the deploy. Load a changed page headless before
+  deploying, not only parse it.
+- **Open (BACKLOG):** the owner to confirm the quack is gone and judge silver and bronze; Bands busier or not; the
+  cloud on /kit/video/ and the Pi; the spectrogram's hard slabs (now moot on Layers); the elfilter plan decisions; the
+  CV wire reconciliation (plans/plan-cv-wire.md); the beacon picture; "rename to below, improve desc" was asked and then
+  set aside by the owner (answered "ignore"); nodes-test's one failure (keys cc remote/live) predates this.
+
 # Handoff, 2026-12-04, session 108: GPU passes as reusable nodes, Videoharp on the GPU, Weak signal built and torn down, building blocks planned, Layers
 
 Last deploy BUILD fca502fa-211717-da5e, confirmed. Everything committed and pushed on main. No headless Chrome left. The
