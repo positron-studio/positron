@@ -96,6 +96,26 @@
    * xfadeSpec is declared above its block.
    * See lessons/page-kit-input.md#kit-input-9
    */
+  // Asked 2026-12-05: *"add pichbend and mod vert sliders to left to onscreen keyboard (side panel). global feature,
+  // to kit too. behave like real ones"*, then *"Use existing sliders, add features if needed"*: two faders with
+  // fader.mjs's new spring and relative options.
+  let whlSpec = null;
+  section('KEYBOARD WHEELS',
+    'Pitch and mod wheels left of the keys. Pitch springs back to the middle when let go, mod stays where it is left.',
+    `createKeyboard(parent, { wheels: { onBend, onMod } })   // onBend -1 to 1, onMod 0 to 1
+kb.wheels.bend(v), kb.wheels.mod(v)                        // a hardware keyboard's own wheels`,
+    (box) => {
+      box.classList.add('kit-wide');
+      const o = out('');
+      const holder = el('div', '', null); holder.style.width = '100%';
+      const heard = { bend: [], mod: [] };
+      const kb = createKeyboard(holder, { base: 60, letters: false, pad: false,
+        wheels: { onBend: (v) => { heard.bend.push(v); o.textContent = `pitch ${v.toFixed(2)}`; },
+                  onMod: (v) => { heard.mod.push(v); o.textContent = `mod ${v.toFixed(2)}`; } } });
+      box.append(holder, o);
+      whlSpec = { kb, heard };
+    });
+
   let xfadeSpec = null;
   section('CROSSFADER',
     'A slider between two sources, with each source named inside its end of the lane.',
@@ -920,12 +940,37 @@ createKeyboard(parent, { letters: false })   // a second one on the same page`,
      See lessons/page-kit-input.md#kit-input-37 */
   if (SELFCHECK) {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    if (whlSpec) {
+      const lane = (f) => f.el.querySelector('.pos-fdr-lane');
+      const push = (f, dy) => {
+        const l = lane(f), rc = l.getBoundingClientRect(), x = rc.left + rc.width / 2, y = rc.top + rc.height / 2;
+        l.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 7, clientX: x, clientY: y, bubbles: true }));
+        l.dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, clientX: x, clientY: y - dy, bubbles: true }));
+      };
+      const lift = (f) => lane(f).dispatchEvent(new PointerEvent('pointerup', { pointerId: 7, bubbles: true }));
+      const { kb, heard } = whlSpec, P = kb.wheels.pitch, M = kb.wheels.modFader;
+      push(P, 30); const held = P.value(); lift(P);
+      await new Promise((r) => setTimeout(r, 250));
+      d.assert('KEYBOARD WHEELS: pitch follows a push up, then springs back to the middle by itself when let go',
+        held > 0 && P.value() === 0 && heard.bend.at(-1) === 0 && heard.bend.length > 2, `held ${held}, after ${P.value()}, ${heard.bend.length} moves`);
+      const m0 = M.value(); push(M, 20); lift(M);
+      await new Promise((r) => setTimeout(r, 250));
+      d.assert('KEYBOARD WHEELS: mod rolls from where it was and stays where it is left',
+        M.value() > m0 && heard.mod.at(-1) > 0, `from ${m0} to ${M.value()}`);
+      const before = heard.bend.length; kb.wheels.bend(0.5);
+      d.assert('KEYBOARD WHEELS: a hardware wheel moves the on-screen one without calling back',
+        P.value() === 4096 && heard.bend.length === before, `value ${P.value()}`);
+      kb.wheels.bend(0);
+      const pr = lane(P).getBoundingClientRect(), kr = kb.keysEl.getBoundingClientRect();
+      d.assert('KEYBOARD WHEELS sit left of the keys', pr.right <= kr.left + 0.5, `lane right ${pr.right.toFixed(1)}, keys left ${kr.left.toFixed(1)}`);
+    }
   checkPage();
   {
     // CROSSFADER: both names inside the lane's rect, centred on its height, one
     // line each, taking no pointer; the lane as tall as a plain slider's; and a
     // press on a name lands on the lane.
     const sp = xfadeSpec;
+    sp?.mid.el.scrollIntoView({ block: 'center' });
     const rows = sp ? [sp.mid, sp.left].map((s) => {
       const lane = s.el.querySelector('.sld-lane').getBoundingClientRect();
       const names = s.ends.map((e) => {
