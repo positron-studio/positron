@@ -406,7 +406,14 @@ export const NODES = {
     ports: { 'midi-in': P({ ...TAKES_NOTE }), 'value-in': P(), 'audio-out': P() },
     pages: ['archive/signal'],
   },
-  // the keyboard read for how a key is played (demo/ambient/layers/gestures.mjs): a tap plucks, a hold sinks, a key
+  // keys onto a slowly moving chord (demo/shell/harmony.mjs): a note in, the nearest chord tone out; its label
+  // names the chord sounding now
+  harmony: {
+    kind: 'engine', label: 'chord',
+    ports: { 'midi-in': P({ ...TAKES_NOTE }), 'midi-out': P({ ...NOTE }) },
+    pages: ['ambient/layers'],
+  },
+  // the keyboard read for how a key is played (demo/shell/gestures.mjs): a tap plucks, a hold sinks, a key
   // pressed again while it sounds adds a layer; value-out carries the layer events
   gestures: {
     kind: 'engine', label: 'keys as gestures',
@@ -422,7 +429,7 @@ export const NODES = {
   // grain layers in SuperCollider: each layer a cloud of grains from the ring of a recording, at the key's pitch
   clouds: {
     kind: 'engine', label: 'grain layers',
-    ports: { 'audio-in': P(), 'value-in': P(), 'audio-out': P() },
+    ports: { 'audio-in': P(), 'value-in': P(), 'value-in-2': P({ ...PARAM }), 'audio-out': P() },
     pages: ['ambient/layers'],
   },
   // two echoes of unrelated length, 4.3 s and 6.7 s, so the repeats never line up

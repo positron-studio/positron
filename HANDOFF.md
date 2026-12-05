@@ -24,7 +24,7 @@ Pi is offline (plan step 0's Pi half waits for it).
 - **Material:** `demo/ambient/material/beacon.mp3`, 120.9 s of the 381.9 kHz beacon keying AW, recorded once from
   Lynnwood SDR through /kiwi/ (`record-kiwi.mjs`); 9334.7 kHz was off air, not kept. Not deployed until a page uses it.
 - **Layers: https://positron.studio/ambient/layers/**, the first sound build-up page: keys as gestures
-  (`demo/ambient/layers/gestures.mjs`, plain JS, 8 of 8 in gestures-test.mjs) into sine layers and two echoes in
+  (`demo/shell/gestures.mjs`, plain JS, 8 of 8 in gestures-test.mjs) into sine layers and two echoes in
   SuperCollider in the tab. MEASURED headless: scsynth up in 620 ms; tap 1 voice; a 7.6 s hold sank two octaves; three
   presses again added three layers. Not listened to by anyone yet.
 - **Open (BACKLOG):** the owner to listen to Layers; keys onto a chord or not; a sampler block on the beacon and

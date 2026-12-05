@@ -1,4 +1,4 @@
-// node demo/ambient/layers/gestures-test.mjs: the three gestures from note times alone, no browser, no sound.
+// node demo/shell/gestures-test.mjs: the three gestures from note times alone, no browser, no sound.
 import { createGestures, LAYERS } from './gestures.mjs';
 
 let fails = 0, n = 0;

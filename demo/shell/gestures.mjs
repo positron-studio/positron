@@ -1,4 +1,4 @@
-// demo/ambient/layers/gestures.mjs: keys as gestures, the keyboard read for how a key is played rather than only which
+// demo/shell/gestures.mjs: keys as gestures, the keyboard read for how a key is played rather than only which
 // one (plans/plan-building-blocks.md section 9). Notes and times in, layer events out; no DOM and no audio, so node runs
 // it on the Pi as the page does. Three gestures: a tap plucks, a hold sinks (an octave below, then two), and a key
 // pressed again while it still sounds adds a layer to it instead of starting over.

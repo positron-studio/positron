@@ -1,0 +1,54 @@
+// demo/shell/layer-voices.mjs: the sound blocks of /ambient/layers/ and /kit/sound/ as sclang-lite programs, one text
+// for SuperSonic in the tab and for the Pi's scsynth (plans/plan-building-blocks.md section 10.4): a sine layer, a ring
+// a recording loops into, a grain layer reading it, and two echoes. bootLayerVoices loads them all.
+import { bootScsynth } from './scsynth.mjs';
+import { compile } from './sclang-lite.mjs';
+
+export const DRY = 10;   // the private stereo bus the layers write and the echoes read
+export const BUF = 10, RING_S = 8, RING_ID = 2001;
+// the material, all in this repository: nothing is fetched until a recording is chosen and the sound is on
+export const MATERIAL = { beacon: '/ambient/material/beacon.mp3', sea: '/seaside/sunset.mp3' };
+export const PROGRAMS = {
+  // one layer: a sine with an envelope the page opens and closes; its release time is set as it is let go
+  lsine: { bus: DRY, src: `{ var env = EnvGen.kr(Env.adsr(\\att.kr(0.005), 0.3, 0.8, \\rel.kr(1)), \\gate.kr(1), doneAction: 2);
+Pan2.ar(SinOsc.ar(\\freq.kr(220)) * env * \\amp.kr(0.2), \\pan.kr(0)) }` },
+  // the recording, round an 8 s ring the grain layers read
+  lring: { bus: 30, src: `{ var buf = \\buf.kr(${BUF});
+var input = Mix(In.ar(2, 2)) * 0.5;
+BufWr.ar(input, buf, Phasor.ar(0, 1, 0, BufFrames.kr(buf)));
+input }` },
+  // one layer of grains: a cloud from anywhere in the part of the ring written so far (fill, 0 to 1), at the key's rate, with the same envelope as a sine
+  lgrain: { bus: DRY, src: `{ var env = EnvGen.kr(Env.adsr(\\att.kr(0.005), 0.3, 0.8, \\rel.kr(1)), \\gate.kr(1), doneAction: 2);
+var trig = Dust.ar(\\density.kr(24));
+var spread = \\spread.kr(0.5);
+var g = GrainBuf.ar(2, trig, \\size.kr(0.18), \\buf.kr(${BUF}), \\rate.kr(1), TRand.ar(0, 1, trig) * \\fill.kr(1), 2, TRand.ar(spread.neg, spread, trig) + \\pan.kr(0));
+g * env * \\amp.kr(0.25) }` },
+  // two echoes, 4.3 s and 6.7 s at rest, one each side, darkened; their length glides
+  lecho: { bus: 0, src: `{ var t = Lag.kr(\\time.kr(4.3), 4);
+var x = LPF.ar(Mix(In.ar(${DRY}, 2)) * 0.5, 3000);
+var l = In.ar(${DRY}, 1) + CombC.ar(x, 9, t, Lag.kr(\\decay.kr(17), 1));
+var r = In.ar(${DRY + 1}, 1) + CombC.ar(x, 14, t * 1.5581, Lag.kr(\\decay.kr(17), 1));
+Limiter.ar([l, r], 0.8, 0.01) }` },
+};
+export const ECHO_ID = 2099;
+
+/** Grain size in seconds and grains a second from a 0 to 100 knob; 50 is 0.18 s and 24, where Seaside's granulator was best. */
+export const grainSize = (v) => 0.18 * 2 ** ((v - 50) / 25);
+export const grainDensity = (v) => 24 * 2 ** ((v - 50) / 33);
+
+/** scsynth up on `ctx` with `input` as its input (a recording goes in there), every program loaded, the ring allocated
+ *  and started, the echoes at the tail. */
+export async function bootLayerVoices({ ctx, input, log = () => {} }) {
+  const sc = await bootScsynth({ audioContext: ctx, input, log });
+  const alloc = await sc.sendAndWait((m) => (m[0] === '/done' || m[0] === '/fail') && (m[1] === '/b_alloc' || m[1] === '/b_allocPtr'), 5000, '/b_alloc', BUF, RING_S * ctx.sampleRate, 1);
+  if (!alloc || alloc[0] !== '/done') log('the ring buffer was not allocated', 'bad');
+  for (const [name, p] of Object.entries(PROGRAMS)) {
+    const r = compile(p.src, { name, bus: p.bus });
+    if (!r.ok) { log(`${name} did not compile: ${r.message}`, 'bad'); continue; }
+    const done = await sc.sendAndWait((m) => (m[0] === '/done' && m[1] === '/d_recv') || m[0] === '/fail', 5000, '/d_recv', r.bytes);
+    if (!done || done[0] !== '/done') log(`${name} was not taken: ${done?.[2] || 'no answer'}`, 'bad');
+  }
+  sc.send('/s_new', 'lring', RING_ID, 0, 0);
+  sc.send('/s_new', 'lecho', ECHO_ID, 1, 0);
+  return sc;
+}
