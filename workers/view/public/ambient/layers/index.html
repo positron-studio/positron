@@ -279,8 +279,8 @@
   });
 
   // the picture: a field of gold points raised by the last few seconds of sound, newest at the front, with two slow
-  // waves through it. The mod wheel swells the waves and quickens the shimmer, a bright throw whitens the gold and a
-  // dark one browns it, each eased over about a second. No WebGL2: the spectrogram instead
+  // waves through it. The mod wheel swells the waves and quickens the shimmer, a throw up tints the gold a little silver
+  // and down a little bronze, each eased over about a second. No WebGL2: the spectrogram instead
   const spec = { el: document.createElement('canvas') };
   spec.el.className = 'ly-spec';
   const gpu = createPasses(spec.el, { log: (l, k) => d.log(l, k) });
@@ -317,7 +317,7 @@
     words: {
       title: 'Layers',
       sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to lift and layer it.',
-      desc: 'web:keys and a plugged MIDI keyboard go through web:harmony, which keeps every key on a chord that changes every 20 seconds, and web:gestures, which reads how each is played: tap to pluck, hold to sink an octave, press again to lift and layer. web:sines plays the layers in SuperCollider. web:pulse, the mod wheel, swells each layer at its own rate. web:summon, the pitch wheel, throws the sound into web:echoes and adds octaves, above and brighter going up, below and darker going down, with changing effects on each push. web:space is the room, and web:cloud draws the sound on web:screen.',
+      desc: 'web:keys and a plugged MIDI keyboard go through web:harmony, which keeps every key on a chord that changes every 20 seconds, and web:gestures, which reads how each is played: tap to pluck, hold to sink an octave, press again to lift and layer. web:sines plays the layers in SuperCollider. web:pulse, the mod wheel, swells each layer at its own rate. web:summon, the pitch wheel, throws the sound into web:echoes and adds octaves, above and brighter going up, below and darker going down, with changing effects on each push. web:space is the room, and web:cloud draws the sound on web:screen in gold, a little silver going up and a little bronze going down.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [],

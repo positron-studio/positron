@@ -146,7 +146,9 @@ void main() {
 void main() {
   float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)), k = clamp(vb * vtw, 0.0, 1.0);
   vec3 gold = mix(vec3(0.42, 0.26, 0.07), vec3(1.0, 0.84, 0.46), k);
-  gold = mix(gold, warm > 0.0 ? vec3(1.0, 0.96, 0.84) : vec3(0.55, 0.24, 0.1), abs(warm) * 0.55);
+  // gold, a little silver as the throw goes up and a little bronze as it goes down
+  vec3 metal = warm > 0.0 ? mix(vec3(0.34, 0.37, 0.42), vec3(0.9, 0.93, 1.0), k) : mix(vec3(0.36, 0.17, 0.06), vec3(0.85, 0.52, 0.26), k);
+  gold = mix(gold, metal, abs(warm) * 0.4);
   o = vec4(gold * pow(vb * vtw * 0.75, 0.75) * a * 0.7 * glow, 1.0);
 }
 `,
