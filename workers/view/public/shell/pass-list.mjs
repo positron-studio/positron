@@ -40,7 +40,7 @@ export const UNIFORMS = {
   weak: ({ block = 16 } = {}, { w, h }) => ({ res: [w, h], block }),
   present: ({ lines = 1, bright = 1.15 } = {}) => ({ lines, bright }),
   // fit: the picture cover fitted into the output (its share of the picture per output unit, across and down)
-  bands: ({ rows = 1024, keep = 0, fit = [1, 1] } = {}) => ({ rows, keep, fit: [fit[0], fit[1], 0, 0] }),
+  bands: ({ rows = 1024, keep = 0, fit = [1, 1], t = 0 } = {}, { w, h }) => ({ rows, keep, t, res: [w, h], fit: [fit[0], fit[1], 0, 0] }),
 };
 
 // ── weak: weak.c's weak digital signal. Per frame a seeded block model decides, for each 16 px block, what arrives:

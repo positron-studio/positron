@@ -66,7 +66,17 @@
   const stage = (a, k) => Math.min(1, Math.max(0, a * 3 - k));   // 0 to 1 over the k-th third of the travel
   const pick = (dir) => [...EXTRAS[dir]].sort(() => Math.random() - 0.5).slice(0, 2);
   const amountOf = (name) => { const i = extras.indexOf(name); return i < 0 ? 0 : stage(Math.abs(wheel), i + 1) * (SCALE[name] ?? 1); };
-  const throwArgs = () => ['noise', 'shim', 'hop', 'glide', 'trem', 'sag', 'smear', 'drop', 'fold'].flatMap((k) => [k, amountOf(k)]);
+  // air does not follow the wheel: while a bright throw holds it, noise is laid down slowly into a store (at most 0.6),
+  // the layers ease towards it over about 2 s, and the store drains over about 20 s, so it stays a while after the throw
+  let airBank = 0, airNow = 0, airAt = performance.now();
+  setInterval(() => {
+    const now = performance.now(), dt = (now - airAt) / 1000; airAt = now;
+    airBank = Math.min(0.6, airBank * Math.exp(-dt / 20) + amountOf('noise') * dt * 0.25);
+    const next = airNow + (airBank - airNow) * (1 - Math.exp(-dt / 2));
+    if (Math.abs(next - airNow) > 0.004) each((x) => sc?.send('/n_set', x.id, 'noise', next));
+    airNow = next;
+  }, 100);
+  const throwArgs = () => ['shim', 'hop', 'glide', 'trem', 'sag', 'smear', 'drop', 'fold'].flatMap((k) => [k, amountOf(k)]);
   const ECHO_S = 4.3, ECHO = 60, ROOM = 45;
   const harmony = createHarmony({ every: 20, seed: 5 });
 
@@ -77,7 +87,7 @@
   function voice(note, f, amp, att, pan, ringK = 1) {
     const id = nextId++, ratio = POLY[polyAt++ % POLY.length];
     sc.send('/s_new', 'lsine', id, 0, 0, 'freq', f, 'amp', amp, 'att', att, 'pan', pan, 'air', airOf(f),
-      'pulse', pulseNow(), 'prate', baseHz() * ratio * throwMul(), 'pphase', Math.random(), ...throwArgs());
+      'pulse', pulseNow(), 'prate', baseHz() * ratio * throwMul(), 'pphase', Math.random(), 'noise', airNow, ...throwArgs());
     if (rush.from !== 1) sendPulse();
     (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK, ratio, amp });
   }
@@ -274,7 +284,7 @@
     words: {
       title: 'Layers',
       sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to lift and layer it.',
-      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings first lifts, then grows fuller with copies at its own pitch, and only then reaches up, slowly, to the fifth, the octave and the twelfth. web:sines plays each layer in SuperCollider as a sine. A keyboard\'s mod wheel is web:pulse, the vibe that stays: each layer pulses at its own rate, from a still drone to blips, drifting in and out of phase with no shared beat. Each layer swells rather than switches, deeper and sharper the further the wheel. The two wheels hear each other: a bright throw speeds the pulses up and a dark one slows them, and the higher the pulse, the more a throw arrives in its swells. A medium sweep of it surges the pulses for a moment, a quick flick sets off a flurry. The pitch wheel is web:summon, a throw that springs back: the sound into the echoes, which spiral, and the further it goes the more joins, up brighter and down darker. Half of every throw is the same, the echoes closing dark going down and opening bright going up; the other half is new each time, two of a sag, a swell under the chord and a smear going down, two of a shimmer of octaves, a breath of air and a gentle glide going up. Moved steadily it follows the hand; flipped out and back fast it is a stab that dies away by itself; held and let go, so it snaps back, it spills and fades slowly. web:spectrogram takes their colours within its blues, a muted teal for the pulse, ice up and indigo down. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them, drawn on web:spectrogram behind the page.',
+      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings first lifts, then grows fuller with copies at its own pitch, and only then reaches up, slowly, to the fifth, the octave and the twelfth. web:sines plays each layer in SuperCollider as a sine. A keyboard\'s mod wheel is web:pulse, the vibe that stays: each layer pulses at its own rate, from a still drone to blips, drifting in and out of phase with no shared beat. Each layer swells rather than switches, deeper and sharper the further the wheel. The two wheels hear each other: a bright throw speeds the pulses up and a dark one slows them, and the higher the pulse, the more a throw arrives in its swells. A medium sweep of it surges the pulses for a moment, a quick flick sets off a flurry. The pitch wheel is web:summon, a throw that springs back: the sound into the echoes, which spiral, and the further it goes the more joins, up brighter and down darker. Half of every throw is the same, the echoes closing dark going down and opening bright going up; the other half is new each time, two of a sag, a swell under the chord and a smear going down, two of a shimmer of octaves, air and a gentle glide going up, the air laid down slowly and staying a while after. Moved steadily it follows the hand; flipped out and back fast it is a stab that dies away by itself; held and let go, so it snaps back, it spills and fades slowly. web:spectrogram takes their colours within its blues, a muted teal for the pulse, ice up and indigo down. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them, drawn on web:spectrogram behind the page.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [],
@@ -301,7 +311,7 @@
   window.__demo.how = (open) => pv.setHow(open);
   window.__demo.view = () => document.body.dataset.view;
   window.__demo.layers = { bay, knob, state: () => gestures.state(), voices: () => [...voices.values()].reduce((a, l) => a + l.length, 0), on: () => on, start, stop,
-    chord: () => harmony.at(performance.now()).name, set: (id, v) => viewCtx().set(id, v), wheel: (v) => setWheel(v), pulse: (v) => setPulse(v), rush: () => rush.from, extras: () => extras.map((x) => NAMES[x]).join(' '), tail: () => tail?.kind ?? null,
+    chord: () => harmony.at(performance.now()).name, set: (id, v) => viewCtx().set(id, v), wheel: (v) => setWheel(v), air: () => +airNow.toFixed(3), pulse: (v) => setPulse(v), rush: () => rush.from, extras: () => extras.map((x) => NAMES[x]).join(' '), tail: () => tail?.kind ?? null,
     midi: (bytes) => midiIn({ data: bytes }, { send: (m) => bay.send(ID('keys', 'midi-out'), m), hold: () => {} }),
     down: (n, v = 100) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: v }), up: (n) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: 0 }),
     // the strongest frequency the meter hears, for a check that the wheel moves the pitch
