@@ -79,17 +79,47 @@ void main() {
   // top), then the picture (cover fitted by fit, v 0 at its top): 0 shift (the clamped edge streaks), 1 smear (one
   // column stretched across), 2 repeat (twice across), 3 flat (the band's average). keep 0 is colour, 1 greys all but
   // the reds
-  bandsFrag: FRAG + `in vec2 uv; uniform sampler2D img, dx, dy, md; uniform float rows, keep; uniform vec4 fit; out vec4 o;
+  // the cell table of band-model.mjs: per row the splits, then per cell mode, dx, dy, p and its block's top and height
+  bandsFrag: FRAG + `in vec2 uv; uniform sampler2D img, cells; uniform float rows, keep, t; uniform vec4 fit; uniform vec2 res; out vec4 o;
+float F(int r, int k) { return texelFetch(cells, ivec2(r, k), 0).r; }
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec3 pic(vec2 p, float lod) { return textureLod(img, (p - 0.5) * fit.xy + 0.5, lod).rgb; }
+float lum(vec3 c) { return dot(c, vec3(0.3, 0.55, 0.15)); }
 void main() {
-  int r = int(clamp((1.0 - uv.y) * rows, 0.0, rows - 1.0));
-  float sx = texelFetch(dx, ivec2(r, 0), 0).r, sy = texelFetch(dy, ivec2(r, 0), 0).r, m = texelFetch(md, ivec2(r, 0), 0).r;
-  vec2 p = vec2(uv.x + sx, (1.0 - uv.y) + sy);
-  if (m > 0.5 && m < 1.5) p.x = 0.5 + sx;
-  if (m > 1.5 && m < 2.5) p.x = fract(uv.x * 2.0 + sx);
-  vec2 q = (p - 0.5) * fit.xy + 0.5;
-  vec3 c = m > 2.5 ? textureLod(img, vec2(0.5, q.y), 7.0).rgb : texture(img, q).rgb;
-  float l = dot(c, vec3(0.3, 0.55, 0.15)), red = clamp((c.r - max(c.g, c.b)) * 4.0, 0.0, 1.0);
-  o = vec4(mix(c, mix(vec3(l), c, red), keep), 1.0);
+  float yy = 1.0 - uv.y, sc = res.y / 1350.0;
+  int r = int(clamp(yy * rows, 0.0, rows - 1.0));
+  int c = uv.x < F(r, 0) ? 0 : uv.x < F(r, 1) ? 1 : 2, b = 2 + c * 6;
+  float m = F(r, b), dx = F(r, b + 1), dy = F(r, b + 2), pr = F(r, b + 3), y0 = F(r, b + 4), bh = max(F(r, b + 5), 1e-4);
+  vec2 p = vec2(fract(uv.x + dx), clamp(yy + dy, 0.0, 1.0)), fc = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
+  vec3 col;
+  if (m < 0.5) col = pic(p, 0.0);
+  else if (m < 1.5) col = pic(vec2(pr, p.y), 0.0);
+  else if (m < 2.5) {
+    // stepped colour: the band's column of picture in pr flat steps, saturated and deepened downwards
+    float k = floor((yy - y0) / bh * pr) / pr;
+    col = pic(vec2(fract(0.37 + dx + float(c) * 0.21), y0 + k * bh), 4.0);
+    col = clamp(mix(vec3(lum(col)), col, 1.9), 0.0, 1.0) * (1.05 - 0.35 * k);
+  } else if (m < 3.5) {
+    // a pale field of marks: a grid read off the picture, an ink mark where it is dark or red
+    vec2 cell = vec2(22.0, 30.0) * sc, g = floor(fc / cell), f = fract(fc / cell);
+    vec3 s = pic((g + 0.5) * cell / res, 3.0);
+    col = mix(pic(p, 3.0), vec3(0.93, 0.93, 0.9), 0.84);
+    vec2 sub = floor(f * vec2(3.0, 3.0)), sf = fract(f * vec2(3.0, 3.0));
+    float ink = clamp((0.7 - lum(s)) * 1.6 + (s.r - max(s.g, s.b)) * 3.0, 0.0, 1.0);
+    bool on = h21(g * 1.7 + sub * 0.37 + floor(t * 0.5 + pr) * 3.1) > 0.45 && sf.x > 0.2 && sf.x < 0.62 && sf.y > 0.12 && sf.y < 0.88
+      && f.x > 0.15 && f.x < 0.85 && f.y > 0.1 && f.y < 0.9 && h21(g) < ink;
+    if (on) col = mix(s, vec3(0.74, 0.1, 0.13), 0.75);
+  } else if (m < 4.5) {
+    // dither: the picture's light against noise in short horizontal dashes, navy on pale
+    float n = h21(vec2(floor(fc.x / (3.0 * sc)), floor(fc.y / max(1.0, sc))) + floor(t * 8.0) * 0.13);
+    col = lum(pic(p, 1.0)) > n ? vec3(0.9, 0.9, 0.87) : vec3(0.07, 0.11, 0.33);
+  } else {
+    // a dark bar with thin pale lines in it
+    float line = step(0.9, h21(vec2(floor(fc.y / max(1.0, 2.0 * sc)), float(r / 3))));
+    col = mix(vec3(0.03, 0.035, 0.05), pic(vec2(pr, p.y), 1.0) * 0.4 + 0.5, line * step(0.3, h21(vec2(floor(fc.x / (40.0 * sc)), fc.y))));
+  }
+  float l = lum(col), red = clamp((col.r - max(col.g, col.b)) * 4.0, 0.0, 1.0);
+  o = vec4(mix(col, mix(vec3(l), col, red), keep), 1.0);
 }
 `,
   presentFrag: FRAG + `in vec2 uv; uniform sampler2D img; uniform float lines, bright; out vec4 o;

@@ -6,6 +6,7 @@
 
 import { GLSL, withVersion } from './passes-glsl.mjs';
 import { PROGRAMS, UNIFORMS, TRACE_N, LINE_N, createWeakModel } from './pass-list.mjs';
+import { TABLE_H } from './band-model.mjs';
 
 export { WEAK, createWeakModel } from './pass-list.mjs';
 
@@ -69,6 +70,12 @@ export function createPasses(canvas, { log = () => {} } = {}) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, n, 1, 0, gl.RED, gl.FLOAT, null);
     return { tx, n, write(a) { gl.bindTexture(gl.TEXTURE_2D, tx); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, 1, gl.RED, gl.FLOAT, a); } };
   }
+  /** A w x h R32F table, nearest, rewritten each frame (the band model's cells). */
+  function floatTex(w, h) {
+    const tx = gl.createTexture(); params(tx, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, w, h, 0, gl.RED, gl.FLOAT, null);
+    return { tx, w, h, write(a) { gl.bindTexture(gl.TEXTURE_2D, tx); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RED, gl.FLOAT, a); } };
+  }
   /** A w x h RGBA8 texture, nearest, rewritten each frame (the weak model's block state). */
   function blockTex(w, h) {
     const tx = gl.createTexture(); params(tx, gl.NEAREST);
@@ -114,7 +121,7 @@ export function createPasses(canvas, { log = () => {} } = {}) {
     if (blend) gl.disable(gl.BLEND);
   }
 
-  const r = { gl, float, renderer, canvas, target, into, bindTex, full, program, sampleTex, blockTex, pointsBuf, imageTex, named, draw };
+  const r = { gl, float, renderer, canvas, target, into, bindTex, full, program, sampleTex, floatTex, blockTex, pointsBuf, imageTex, named, draw };
   return { ...r,
     trace: () => tracePass(r), feedback: () => feedbackPass(r), yoke: () => yokePass(r), bands: () => bandsPass(r),
     weak: (o) => weakPass(r, o), present: () => presentPass(r), list: (l) => listRunner(r, l) };
@@ -155,15 +162,15 @@ function feedbackPass(r) {
 // ── yoke: Deflection Yoke. Each scan line moved sideways by the sound, one sample per line; tone mapped, so it can be
 // the last pass before the screen.
 function bandsPass(r) {
-  const pr = r.named('bands'), t = { dx: r.sampleTex(LINE_N), dy: r.sampleTex(LINE_N), md: r.sampleTex(LINE_N) };
+  const pr = r.named('bands'), cells = r.floatTex(LINE_N, TABLE_H);
   return {
-    /** A picture (from imageTex) through the band tables (band-model.mjs tables(), LINE_N rows) into out, null for the
-     *  screen, cover fitted to out; keep 0 is colour, 1 greys all but the reds. */
-    run(pic, out, tables, { keep = 0 } = {}) {
-      for (const k of ['dx', 'dy', 'md']) t[k].write(tables[k]);
+    /** A picture (from imageTex) through the cell table (band-model.mjs tables(), LINE_N wide) into out, null for the
+     *  screen, cover fitted to out; keep 0 is colour, 1 greys all but the reds; t seconds moves the marks and dither. */
+    run(pic, out, table, { keep = 0, t = 0 } = {}) {
+      cells.write(table);
       const w = out ? out.w : r.canvas.width, h = out ? out.h : r.canvas.height, a = (w / h) / (pic.w / pic.h);
       const fit = a > 1 ? [1, 1 / a] : [a, 1];
-      r.draw(pr, { out, tex: [['img', pic.tx], ['dx', t.dx.tx], ['dy', t.dy.tx], ['md', t.md.tx]], uniforms: UNIFORMS.bands({ rows: LINE_N, keep, fit }) });
+      r.draw(pr, { out, tex: [['img', pic.tx], ['cells', cells.tx]], uniforms: UNIFORMS.bands({ rows: LINE_N, keep, fit, t }, { w, h }) });
     },
   };
 }
