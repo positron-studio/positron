@@ -16,12 +16,14 @@ r = run([[0, 'on', 60], [1000, 'tick'], [3000, 'tick'], [8000, 'tick'], [9000, '
 ok(types(r.got) === 'start sink sink release', 'a hold sinks twice, at 2.5 s and 7 s');
 ok(r.got.at(-1).ring > 0.6 && !r.got.at(-1).tap, 'a hold rings longer than a tap');
 r = run([[0, 'on', 60], [100, 'off', 60], [300, 'on', 60]]);
-ok(types(r.got) === 'start release layer' && r.got[2].ratio === LAYERS[0], 'pressed again while ringing adds the first layer');
+ok(types(r.got) === 'start release lift', 'pressed again while ringing lifts the note first');
+r = run([[0, 'on', 60], [100, 'off', 60], [300, 'on', 60], [400, 'off', 60], [500, 'on', 60]]);
+ok(types(r.got) === 'start release lift release layer' && r.got[4].ratio === LAYERS[0], 'pressed again after the lift adds the first layer');
 r = run([[0, 'on', 60], [100, 'off', 60], [2000, 'tick'], [2100, 'on', 60]]);
 ok(types(r.got) === 'start release start', 'NEGATIVE CONTROL: after the ring has gone, the key starts afresh');
 const many = [[0, 'on', 60]]; for (let i = 1; i <= 7; i++) many.push([i * 100, 'off', 60], [i * 100 + 50, 'on', 60]);
 r = run(many);
-ok(r.got.filter((e) => e.type === 'layer').length === LAYERS.length && r.got.at(-1).type === 'hold', 'layers stop at the list, then a press only holds');
+ok(r.got.filter((e) => e.type === 'lift').length === 1 && r.got.filter((e) => e.type === 'layer').length === LAYERS.length && r.got.at(-1).type === 'hold', 'one lift, a layer a press up to the list, then a press only holds');
 r = run([[0, 'on', 60], [0, 'on', 64], [100, 'off', 60], [3000, 'tick'], [3100, 'off', 64]]);
 ok(types(r.got) === 'start start release sink release', 'two keys keep their own gestures');
 
