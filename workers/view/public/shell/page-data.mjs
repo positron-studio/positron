@@ -29,10 +29,14 @@ const ACTION_KINDS = new Set(['latch', 'momentary']);
 export const LAYER_ROLES = ['ground', 'marks', 'main'];
 
 /** Throws on the first thing wrong, naming it; returns the page. */
+/** How it works reads in one go: about a hundred words at most. */
+export const DESC_MAX = 650;
+
 export function checkPage(page) {
   const bad = (why) => { throw new Error(`page data ${page?.id ?? '?'}: ${why}`); };
   if (!page?.id || !/^[a-z0-9/-]+$/.test(page.id)) bad('id is the slug, lowercase');
   if (!page.words?.title) bad('words.title is required');
+  if ((page.words.desc ?? '').length > DESC_MAX) bad(`words.desc is ${page.words.desc.length} characters, the limit is ${DESC_MAX}`);
   const ids = new Set();
   const once = (id, what) => { if (!id) bad(`${what} without an id`); if (ids.has(id)) bad(`id ${id} used twice`); ids.add(id); };
   for (const s of page.sources ?? []) { once(s.id, 'a source'); if (!s.label) bad(`source ${s.id} has no label`); }

@@ -122,7 +122,7 @@
     words: {
       title: 'Bands',
       sub: 'A photo cut into a slow collage of slices, steps, marks and dither. Drop one in and push it by hand.',
-      desc: 'web:photo is a photo dropped anywhere on the page, read in this tab, never sent, and kept in this browser for the next visit. web:bands cuts it into horizontal bands of 1 to 8 per cent of its height, splits each into one to three cells and draws every cell its own way: the picture, a slice from elsewhere gliding sideways, one column stretched across, flat steps of deepened colour, a pale field with a grid of ink marks where the picture is dark or red, dither, or a dark bar. Cells change, bands are cut and joined, and now and then many change at once. web:knob-glitch sets how much of it is treated and how often it changes, web:knob-drift how fast the slices glide, and web:knob-colour greys everything but the reds. A hand dragged across web:screen pushes the cell under it. Scramble cuts all of it again.',
+      desc: 'web:photo is a photo dropped on the page, read in this tab, never sent and kept for the next visit. web:bands cuts it into bands and cells and draws each its own way: the picture, a gliding slice, a stretched column, stepped colour, a field of marks, dither or a dark bar. web:knob-glitch sets how much changes, web:knob-drift how fast the slices glide and web:knob-colour greys all but the reds. Drag across web:screen to push a cell. Scramble cuts it all again.',
     },
     actions: [{ id: 'scramble', label: 'scramble', kind: 'momentary', icon: 'shuffle' }],
     params: Object.keys(knob).map((n) => ({ id: n, label: n, type: 'abs', min: 0, max: 100, step: 1, def: knob[n], unit: '%' })),
