@@ -30,8 +30,10 @@
   import { el } from '/shell/shell.mjs';
   import { createSlider } from '/shell/slider.mjs';
   import { createIconButton } from '/shell/icon-button.mjs';
+  import { createToggle } from '/shell/toggle.mjs';
   import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
-  import { bootLayerVoices, grainSize, grainDensity, MATERIAL, RING_ID, ECHO_ID } from '/shell/layer-voices.mjs';
+  import { bootLayerVoices, grainSize, grainDensity, roomOf, feedbackOf, MATERIAL, RING_ID, ECHO_ID, SPACE_ID } from '/shell/layer-voices.mjs';
+  import { createLfo, createWalk } from '/shell/slow-signals.mjs';
   import { createGestures } from '/shell/gestures.mjs';
   import { createHarmony } from '/shell/harmony.mjs';
 
@@ -46,10 +48,23 @@
     if (!sc) {
       ctx = new AudioContext(); input = ctx.createGain();
       sc = await bootLayerVoices({ ctx, input, log: (m, k) => d.log(m, k) });
-      sc.send('/n_set', ECHO_ID, 'decay', 0.01);   // the echoes stay quiet until their own block asks
     }
     await ctx.resume();
     return sc;
+  }
+  /** Each block on its own: the echoes, their feedback and the room are set by the block that plays, quiet otherwise. */
+  function alone({ echo = 0, length = 4.3, feedback = 0, room = 0 } = {}) {
+    sc.send('/n_set', ECHO_ID, 'time', length, 'decay', echo ? 2 + 0.38 * echo : 0.01, 'feedback', feedbackOf(feedback));
+    const r = roomOf(room); sc.send('/n_set', SPACE_ID, 'mix', r.mix, 'room', r.room);
+  }
+  /** The Seaside beacon looping into the ring, started once, with a little of the ring written before it is read. */
+  async function material() {
+    if (beacon) return;
+    const b = await ctx.decodeAudioData(await (await fetch(MATERIAL.beacon)).arrayBuffer());
+    beacon = ctx.createBufferSource(); beacon.buffer = b; beacon.loop = true;
+    sc.send('/n_free', RING_ID); sc.send('/s_new', 'lring', RING_ID, 0, 0);
+    beacon.connect(input); beacon.start();
+    await new Promise((r) => setTimeout(r, 1500));
   }
   /** One layer for `secs`, then let go over `rel` seconds. */
   function layer(def, args, secs, rel) {
@@ -57,6 +72,7 @@
     sc.send('/s_new', def, id, 0, 0, ...args);
     setTimeout(() => sc.send('/n_set', id, 'rel', rel, 'gate', 0), secs * 1000);
   }
+  const knobs = {};   // each block's knob values by section id, for the harness
   const set = (box) => { const s = el('div', 'snd-set'); box.append(s); return s; };
   const slider = (s, label, min, max, value, step, onInput, unit = '') => s.append(createSlider({ label, min, max, step, value, unit, onInput }).el);
   const play = (s, label, onPress) => s.append(createIconButton({ icon: 'play', label, onPress }).el);
@@ -64,38 +80,76 @@
   section('SINE LAYER', 'One layer: a sine with an envelope that opens on the key and closes over a release set as it is let go.',
     `sc.send('/s_new', 'lsine', id, 0, 0, 'freq', 220, 'amp', 0.15, 'att', 0.005)\nsc.send('/n_set', id, 'rel', 3, 'gate', 0)`,
     (box) => {
-      const k = { rel: 3 }, s = set(box);
-      play(s, 'play', async () => { await engine(); layer('lsine', ['freq', 220, 'amp', 0.15, 'att', 0.005], 1.5, k.rel); });
+      const k = knobs['sine-layer'] = { rel: 3 }, s = set(box);
+      play(s, 'play', async () => { await engine(); alone(); layer('lsine', ['freq', 220, 'amp', 0.15, 'att', 0.005], 1.5, k.rel); });
       slider(s, 'release', 0.2, 14, k.rel, 0.1, (v) => { k.rel = v; }, 's');
     });
 
   section('GRAIN LAYER', 'One layer of grains from the 8 s ring a recording loops into, here the Seaside beacon at its own pitch.',
     `sc.send('/s_new', 'lgrain', id, 0, 0, 'rate', 1, 'size', 0.18, 'density', 24, 'fill', 1)`,
     (box) => {
-      const k = { size: 50, density: 50 }, s = set(box);
+      const k = knobs['grain-layer'] = { size: 50, density: 50 }, s = set(box);
       play(s, 'play', async () => {
-        await engine();
-        if (!beacon) {
-          const b = await ctx.decodeAudioData(await (await fetch(MATERIAL.beacon)).arrayBuffer());
-          beacon = ctx.createBufferSource(); beacon.buffer = b; beacon.loop = true;
-          sc.send('/n_free', RING_ID); sc.send('/s_new', 'lring', RING_ID, 0, 0);
-          beacon.connect(input); beacon.start();
-          await new Promise((r) => setTimeout(r, 1500));   // a little of the ring written before the grains read it
-        }
+        await engine(); alone(); await material();
         layer('lgrain', ['rate', 1, 'amp', 0.5, 'att', 0.05, 'size', grainSize(k.size), 'density', grainDensity(k.density), 'fill', 0.15], 3, 2);
       });
       slider(s, 'size', 0, 100, k.size, 1, (v) => { k.size = v; }, '%');
       slider(s, 'density', 0, 100, k.density, 1, (v) => { k.density = v; }, '%');
     });
 
+  section('READ HEAD', 'One long voice through the same ring, read from a place that moves at its own speed: slower or faster than the writing, or backwards.',
+    `sc.send('/s_new', 'lhead', id, 0, 0, 'speed', 0.5, 'fill', 1)`,
+    (box) => {
+      const k = knobs['read-head'] = { speed: 0.5 }, s = set(box);
+      play(s, 'play', async () => { await engine(); alone(); await material(); layer('lhead', ['speed', k.speed, 'fill', 0.15, 'amp', 0.5], 5, 2); });
+      slider(s, 'speed', -2, 2, k.speed, 0.05, (v) => { k.speed = v; }, 'x');
+    });
+
+  section('FREEZE', 'The ring stops writing and holds what it has, so the grains keep reading the same few seconds while the recording goes on.',
+    `sc.send('/n_set', RING_ID, 'freeze', 1)`,
+    (box) => {
+      const s = set(box);
+      play(s, 'play', async () => { await engine(); alone(); await material(); layer('lgrain', ['rate', 1, 'amp', 0.5, 'att', 0.05, 'size', 0.18, 'density', 24, 'fill', 0.15], 3, 2); });
+      const t = createToggle({ label: 'Freeze', onChange: async (v) => { await engine(); await material(); sc.send('/n_set', RING_ID, 'freeze', v ? 1 : 0); } });
+      s.append(t.el);
+    });
+
   section('ECHOES', 'Two echoes of unrelated length, 4.3 s and 6.7 s at rest, one each side, darker each time round, so the repeats never line up.',
     `sc.send('/n_set', ECHO_ID, 'time', 4.3, 'decay', 17)`,
     (box) => {
-      const k = { length: 4.3, echo: 40 }, s = set(box);
-      const echo = () => sc?.send('/n_set', ECHO_ID, 'time', k.length, 'decay', 2 + 0.38 * k.echo);
+      const k = knobs['echoes'] = { length: 4.3, echo: 40 }, s = set(box);
+      const echo = () => sc && alone({ echo: k.echo, length: k.length });
       play(s, 'pluck', async () => { await engine(); echo(); layer('lsine', ['freq', 440, 'amp', 0.15, 'att', 0.005], 0.08, 0.6); });
       slider(s, 'echo', 0, 100, k.echo, 1, (v) => { k.echo = v; echo(); }, '%');
       slider(s, 'length', 2, 8.6, k.length, 0.1, (v) => { k.length = v; echo(); }, 's');
+    });
+
+  section('FEEDBACK', 'What leaves the echoes goes back into them, its gain held under 0.7 and a limiter inside the loop, so repeats pile up without running away.',
+    `sc.send('/n_set', ECHO_ID, 'feedback', 0.75)`,
+    (box) => {
+      const k = knobs['feedback'] = { feedback: 50 }, s = set(box);
+      const fb = () => sc && alone({ echo: 40, feedback: k.feedback });
+      play(s, 'pluck', async () => { await engine(); fb(); layer('lsine', ['freq', 440, 'amp', 0.15, 'att', 0.005], 0.08, 0.6); });
+      slider(s, 'feedback', 0, 100, k.feedback, 1, (v) => { k.feedback = v; fb(); }, '%');
+    });
+
+  section('ROOM', 'A room after the echoes, dry at 0 and larger and wetter as it turns up.',
+    `const r = roomOf(60);\nsc.send('/n_set', SPACE_ID, 'mix', r.mix, 'room', r.room)`,
+    (box) => {
+      const k = knobs['room'] = { room: 60 }, s = set(box);
+      const room = () => sc && alone({ room: k.room });
+      play(s, 'pluck', async () => { await engine(); room(); layer('lsine', ['freq', 440, 'amp', 0.15, 'att', 0.005], 0.08, 0.6); });
+      slider(s, 'room', 0, 100, k.room, 1, (v) => { k.room = v; room(); }, '%');
+    });
+
+  section('SLOW SIGNALS', 'A slow LFO and a seeded random walk, each a value from 0 to 1 that can drive any knob. Silent here: both are drawn.',
+    `const lfo = createLfo({ period: 40 }), walk = createWalk({ seed: 3 });\nlfo.at(t); walk.at(t)`,
+    (box) => {
+      const o = out(''), lfo = createLfo({ period: 40 }), walk = createWalk({ seed: 3, every: 4, step: 0.08 });
+      const bar = (x) => '#'.repeat(Math.round(x * 24)).padEnd(24, '.');
+      const show = () => { const t = performance.now(); o.textContent = `lfo  ${bar(lfo.at(t))} ${lfo.at(t).toFixed(2)}\nwalk ${bar(walk.at(t))} ${walk.at(t).toFixed(2)}`; };
+      show(); setInterval(show, 250);
+      box.append(o);
     });
 
   section('GESTURES', 'The keyboard read for how a key is played: a tap plucks, a hold sinks, a key pressed again while it rings adds a layer. Silent here: the events it sends are listed.',
@@ -123,6 +177,6 @@
 
   land();
   if (SELFCHECK) checkPage();
-  window.__demo.sound = { engine: () => engine().then(() => true), level: () => { const m = sc?.meter; if (!m) return null; const b = new Float32Array(m.fftSize); m.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return +(20 * Math.log10(Math.sqrt(s / b.length) || 1e-9)).toFixed(1); } };
+  window.__demo.sound = { engine: () => engine().then(() => true), sc: () => sc, knobs, level: () => { const m = sc?.meter; if (!m) return null; const b = new Float32Array(m.fftSize); m.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return +(20 * Math.log10(Math.sqrt(s / b.length) || 1e-9)).toFixed(1); } };
   d.ready();
 </script>

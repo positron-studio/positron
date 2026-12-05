@@ -1,17 +1,23 @@
-// demo/shell/passes.mjs: GPU passes, one shader each, for the video nodes in nodes.mjs (trace, feedback, yoke,
-// weak). A video port is a texture; a page builds the passes it needs on one WebGL2 canvas and runs them in its own
-// order each frame. After the Video Research Unit's modules and weak.c, written from their documented behaviour
-// (plans/plan-vru-browser.md). No DOM beyond the canvas it is given.
+// demo/shell/passes.mjs: the browser runner of the video passes (trace, feedback, yoke, weak, present) on one WebGL2
+// canvas. The shader bodies are in passes-glsl.mjs and the uniform maths, the weak model and the pass list format in
+// pass-list.mjs, shared with the Pi's rig/vis/passes.c. A page either runs passes one by one in its own order (trace(),
+// feedback(), ...) or hands over a whole list (list()). After the Video Research Unit's modules and weak.c
+// (plans/plan-vru-browser.md, plans/plan-building-blocks.md section 10). No DOM beyond the canvas it is given.
 
-const FULL = `#version 300 es
-in vec2 a; out vec2 uv; void main() { uv = a * 0.5 + 0.5; gl_Position = vec4(a, 0.0, 1.0); }`;
+import { GLSL, withVersion } from './passes-glsl.mjs';
+import { PROGRAMS, UNIFORMS, TRACE_N, LINE_N, createWeakModel } from './pass-list.mjs';
+
+export { WEAK, createWeakModel } from './pass-list.mjs';
 
 /** The runtime: a WebGL2 context on `canvas`, render targets, and the passes. Null when there is no WebGL2. */
 export function createPasses(canvas, { log = () => {} } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: false });
   if (!gl) return null;
   const float = !!gl.getExtension('EXT_color_buffer_float');
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
 
+  /** A program from full sources (with their #version line); `u` holds every active uniform's location. */
   function program(vs, fs, attrs = { a: 0 }) {
     const p = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
@@ -25,6 +31,10 @@ export function createPasses(canvas, { log = () => {} } = {}) {
     for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); u[name] = gl.getUniformLocation(p, name); }
     return { p, u };
   }
+  const compiled = {};
+  /** A program of PROGRAMS by name, compiled once per context. */
+  const named = (name) => compiled[name] ||= (({ vert, frag, attrs }) => program(withVersion(GLSL[vert]), withVersion(GLSL[frag]), attrs))(PROGRAMS[name]);
+
   const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const fullVao = gl.createVertexArray(); gl.bindVertexArray(fullVao);
@@ -59,55 +69,63 @@ export function createPasses(canvas, { log = () => {} } = {}) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, n, 1, 0, gl.RED, gl.FLOAT, null);
     return { tx, n, write(a) { gl.bindTexture(gl.TEXTURE_2D, tx); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n, 1, gl.RED, gl.FLOAT, a); } };
   }
+  /** A w x h RGBA8 texture, nearest, rewritten each frame (the weak model's block state). */
+  function blockTex(w, h) {
+    const tx = gl.createTexture(); params(tx, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    return { tx, w, h, write(a) { gl.bindTexture(gl.TEXTURE_2D, tx); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); } };
+  }
+  /** n points (x, y interleaved) as instanced segments for a `lines` step: a unit quad per segment p0 to p1. */
+  function pointsBuf(n) {
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+    const cb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cb);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 0, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, n * 8, gl.DYNAMIC_DRAW);
+    for (const [i, off] of [[1, 0], [2, 8]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 8, off); gl.vertexAttribDivisor(i, 1); }
+    gl.bindVertexArray(null);
+    return { vao, n, write(a, count) { gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, a, 0, count * 2); } };
+  }
+  function uniform(loc, v) {
+    if (loc == null) return;
+    if (typeof v === 'number') gl.uniform1f(loc, v);
+    else if (v.length === 2) gl.uniform2f(loc, v[0], v[1]);
+    else if (v.length === 3) gl.uniform3f(loc, v[0], v[1], v[2]);
+    else gl.uniform4f(loc, v[0], v[1], v[2], v[3]);
+  }
+  /** One step, the same for every pass and for list(): textures by sampler name, the output (null for the screen),
+   *  uniform values, and for `lines` the points and how many. `off` clears and draws nothing. */
+  function draw(pr, { kind = 'full', tex = [], out = null, uniforms = {}, points = null, count = 0, clear = false, blend = null, off = false }) {
+    into(out);
+    if (clear || off) { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    if (off) return;
+    gl.useProgram(pr.p);
+    tex.forEach(([name, tx], unit) => bindTex(unit, tx, pr.u[name]));
+    for (const [k, v] of Object.entries(uniforms)) uniform(pr.u[k], v);
+    if (blend === 'add') { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); }
+    if (kind === 'lines') { gl.bindVertexArray(points.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count - 1); gl.bindVertexArray(null); }
+    else full();
+    if (blend) gl.disable(gl.BLEND);
+  }
 
-  return { gl, float, canvas, target, into, bindTex, full, program, sampleTex,
-    trace: () => tracePass(api()), feedback: () => feedbackPass(api()), yoke: () => yokePass(api()),
-    weak: (o) => weakPass(api(), o), present: () => presentPass(api()) };
-  function api() { return { gl, float, canvas, target, into, bindTex, full, program, sampleTex }; }
+  const r = { gl, float, renderer, canvas, target, into, bindTex, full, program, sampleTex, blockTex, pointsBuf, named, draw };
+  return { ...r,
+    trace: () => tracePass(r), feedback: () => feedbackPass(r), yoke: () => yokePass(r),
+    weak: (o) => weakPass(r, o), present: () => presentPass(r), list: (l) => listRunner(r, l) };
 }
-
-const hsv = (h) => { const f = (n) => { const k = (n + h * 6) % 6; return 1 - Math.max(0, Math.min(k, 4 - k, 1)); }; return [f(5), f(3), f(1)]; };
 
 // ── trace: Scope Trace. x and y from two sample arrays, each segment a quad whose brightness falls with its length,
 // so a fast figure spreads the same energy along a longer path (VRU's energy per pixel of travel). Additive.
 function tracePass(r) {
-  const { gl } = r, N = 2048;
-  const pr = r.program(`#version 300 es
-    in vec2 corner; in vec2 p0; in vec2 p1;
-    uniform vec2 res; uniform float scale, width;
-    out float across; out float energy;
-    void main() {
-      vec2 k = vec2(res.y / res.x, 1.0) * scale, a = p0 * k, b = p1 * k;
-      vec2 dpx = (b - a) * res * 0.5; float L = length(dpx);
-      vec2 dir = L > 0.001 ? dpx / L : vec2(1.0, 0.0), n = vec2(-dir.y, dir.x);
-      vec2 off = (n * corner.y * width + dir * (corner.x * 2.0 - 1.0) * width * 0.5) * 2.0 / res;
-      gl_Position = vec4(mix(a, b, corner.x) + off, 0.0, 1.0);
-      across = corner.y; energy = 1.0 / max(L, 1.0);
-    }`, `#version 300 es
-    precision highp float; in float across; in float energy;
-    uniform vec3 colour; uniform float gain; out vec4 o;
-    void main() { o = vec4(colour * gain * energy * exp(-across * across * 2.5), 1.0); }`, { corner: 0, p0: 1, p1: 2 });
-  const pts = new Float32Array(N * 2), vao = gl.createVertexArray(); gl.bindVertexArray(vao);
-  const cb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, cb);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, -1, 1, -1, 0, 1, 0, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
-  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, pts.byteLength, gl.DYNAMIC_DRAW);
-  for (const [i, off] of [[1, 0], [2, 8]]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 2, gl.FLOAT, false, 8, off); gl.vertexAttribDivisor(i, 1); }
-  gl.bindVertexArray(null);
+  const pr = r.named('trace'), pts = new Float32Array(TRACE_N * 2), buf = r.pointsBuf(TRACE_N);
   return {
     /** Draw x[i], y[i] (equal length, at most 2048) into `out`, cleared first. hue 0 to 1, gain 0 to 1. */
     run(out, xs, ys, { hue = 0, gain = 1, scale = 2.4 } = {}) {
-      r.into(out); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-      if (gain <= 0) return;
-      const n = Math.min(N, xs.length);
+      if (gain <= 0) { r.draw(pr, { out, off: true }); return; }
+      const n = Math.min(TRACE_N, xs.length);
       for (let i = 0; i < n; i++) { pts[2 * i] = xs[i]; pts[2 * i + 1] = ys[i]; }
-      gl.useProgram(pr.p); gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pts, 0, n * 2);
-      gl.uniform2f(pr.u.res, out.w, out.h); gl.uniform1f(pr.u.scale, scale); gl.uniform1f(pr.u.width, Math.max(2, out.h / 160));
-      gl.uniform3fv(pr.u.colour, hsv(((hue % 1) + 1) % 1)); gl.uniform1f(pr.u.gain, 1.6 * gain);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n - 1);
-      gl.disable(gl.BLEND); gl.bindVertexArray(null);
+      buf.write(pts, n);
+      r.draw(pr, { kind: 'lines', out, points: buf, count: n, clear: true, blend: 'add', uniforms: UNIFORMS.trace({ hue, gain, scale }, out) });
     },
   };
 }
@@ -115,29 +133,14 @@ function tracePass(r) {
 // ── feedback: the last picture zoomed, turned and hue shifted, under the new one. Two buffers in turn; frame rate
 // independent through dt (seconds).
 function feedbackPass(r) {
-  const { gl } = r;
-  const pr = r.program(FULL, `#version 300 es
-    precision highp float; in vec2 uv; uniform sampler2D prev, fresh; uniform float zoom, turn, shift, decay; uniform vec2 asp; out vec4 o;
-    vec3 hueTurn(vec3 c, float a) { const vec3 k = vec3(0.57735); float cs = cos(a); return c * cs + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cs); }
-    void main() {
-      vec2 p = (uv - 0.5) * asp; float c = cos(turn), s = sin(turn);
-      p = mat2(c, -s, s, c) * p / zoom; vec2 q = p / asp + 0.5;
-      vec3 f = all(greaterThanEqual(q, vec2(0.0))) && all(lessThanEqual(q, vec2(1.0))) ? texture(prev, q).rgb : vec3(0.0);
-      o = vec4(max(hueTurn(f, shift), 0.0) * decay + texture(fresh, uv).rgb, 1.0);
-    }`);
+  const pr = r.named('feedback');
   let buf = [], flip = 0;
   return {
     /** The fed back picture of `input` (a target), w x h; returns the target holding it. zoom, rotate 0 to 1. */
-    run(input, { zoom = 0, rotate = 0, shift = 0.02, decay = 0.88, dt = 1 / 60 } = {}) {
+    run(input, opts = {}) {
       if (!buf.length || buf[0].w !== input.w || buf[0].h !== input.h) { buf.forEach((b) => b.free()); buf = [r.target(input.w, input.h, { hdr: true }), r.target(input.w, input.h, { hdr: true })]; }
       const [a, b] = [buf[flip], buf[1 - flip]]; flip ^= 1;
-      const k = dt * 60;
-      r.into(b); gl.useProgram(pr.p);
-      r.bindTex(0, a.tx, pr.u.prev); r.bindTex(1, input.tx, pr.u.fresh);
-      gl.uniform1f(pr.u.zoom, (1.004 + 0.05 * zoom) ** k); gl.uniform1f(pr.u.turn, (0.001 + 0.03 * rotate) * k);
-      gl.uniform1f(pr.u.shift, shift * k); gl.uniform1f(pr.u.decay, (r.float ? decay : decay - 0.03) ** k);
-      gl.uniform2f(pr.u.asp, b.w / b.h, 1);
-      r.full();
+      r.draw(pr, { out: b, tex: [['prev', a.tx], ['fresh', input.tx]], uniforms: UNIFORMS.feedback(opts, b, { float: r.float }) });
       return b;
     },
   };
@@ -146,90 +149,27 @@ function feedbackPass(r) {
 // ── yoke: Deflection Yoke. Each scan line moved sideways by the sound, one sample per line; tone mapped, so it can be
 // the last pass before the screen.
 function yokePass(r) {
-  const { gl } = r, line = r.sampleTex(1024);
-  const pr = r.program(FULL, `#version 300 es
-    precision highp float; in vec2 uv; uniform sampler2D img, line; uniform float depth; out vec4 o;
-    void main() {
-      float s = texture(line, vec2(1.0 - uv.y, 0.5)).r;
-      vec3 c = texture(img, vec2(uv.x + depth * s, uv.y)).rgb;
-      o = vec4(1.0 - exp(-c * 1.6), 1.0);
-    }`);
+  const pr = r.named('yoke'), line = r.sampleTex(LINE_N);
   return {
     /** `input` bent by `samples` (1024 of them, -1 to 1) by `bend` 0 to 1, into `out` (null for the screen). */
-    run(input, out, samples, { bend = 0 } = {}) {
+    run(input, out, samples, opts = {}) {
       line.write(samples);
-      r.into(out); gl.useProgram(pr.p);
-      r.bindTex(0, input.tx, pr.u.img); r.bindTex(1, line.tx, pr.u.line);
-      gl.uniform1f(pr.u.depth, 0.12 * bend);
-      r.full();
+      r.draw(pr, { out, tex: [['img', input.tx], ['line', line.tx]], uniforms: UNIFORMS.yoke(opts) });
     },
   };
 }
 
-// ── weak: weak.c's weak digital signal on the GPU. Per frame a seeded block model decides, for each 16 px block,
-// what arrives: the new picture (clean), the last one kept (stale), the last one moved by one wrong motion vector
-// per burst (smear), the block's average (flat), a tint, or only the change since the last frame on top of a
-// damaged block (residual), which is how an old scene shows through a new one until a key frame heals it.
-// why: lessons/rig-pico-weak.md
-export const WEAK = { clean: 0, stale: 1, smear: 2, flat: 3, tint: 4, residual: 5 };
-export function createWeakModel({ bw, bh, seed = 1, gop = 50 }) {
-  const nb = bw * bh, state = new Uint8Array(nb * 4), damaged = new Uint8Array(nb);
-  let rng = (seed >>> 0) || 1, frame = 0;
-  const rnd = () => { let x = rng; x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; rng = x; return x / 4294967296; };
-  return {
-    state, bw, bh,
-    /** One frame at signal `s` 0 to 1; `cut` when the picture jumped to another place. Returns what it did. */
-    step(s, cut = false) {
-      frame++;
-      const counts = { lost: 0, bursts: 0, healed: false, frozen: s < 0.06, cutLost: false };
-      // a key frame comes with every cut and every gop frames; it arrives with probability s, and heals all
-      if (cut || frame % gop === 0) {
-        if (rnd() < s) { damaged.fill(0); counts.healed = true; } else if (cut) { damaged.fill(1); counts.cutLost = true; }
-      }
-      for (let b = 0; b < nb; b++) { state[b * 4] = counts.frozen ? WEAK.stale : damaged[b] ? WEAK.residual : WEAK.clean; state[b * 4 + 1] = 128; state[b * 4 + 2] = 128; }
-      if (counts.frozen) { counts.lost = nb; return counts; }
-      // up to six bursts, likelier as the signal falls, each running on in raster order
-      for (let k = 0; k < 6; k++) {
-        if (rnd() >= (1 - s) ** 2 * 0.55) continue;
-        counts.bursts++;
-        const start = Math.floor(rnd() * nb), len = 1 + Math.floor(rnd() * bw * 4 * (1 - s));
-        const m = rnd(), mode = m < 0.55 ? WEAK.stale : m < 0.85 ? WEAK.smear : m < 0.98 ? WEAK.flat : WEAK.tint;
-        const dx = Math.round((rnd() - 0.5) * 24), dy = Math.round((rnd() - 0.5) * 24), tint = rnd() < 0.5 ? 40 : 220;
-        for (let j = 0; j < len; j++) {
-          const b = (start + j) % nb;
-          state[b * 4] = mode; state[b * 4 + 1] = 128 + dx; state[b * 4 + 2] = 128 + dy; state[b * 4 + 3] = tint;
-          damaged[b] = 1; counts.lost++;
-        }
-      }
-      return counts;
-    },
-  };
-}
+// ── weak: weak.c's weak digital signal on the GPU, the block model (pass-list.mjs createWeakModel) deciding per frame
+// what each 16 px block shows. why: lessons/rig-pico-weak.md
 function weakPass(r, { block = 16, seed = 1 } = {}) {
-  const { gl } = r;
-  const pr = r.program(FULL, `#version 300 es
-    precision highp float; in vec2 uv; uniform sampler2D fresh, before, shown, state; uniform vec2 res; uniform float block; out vec4 o;
-    void main() {
-      vec2 px = gl_FragCoord.xy, b = floor(px / block);
-      vec4 st = texelFetch(state, ivec2(b), 0);
-      int mode = int(st.r * 255.0 + 0.5);
-      vec3 c;
-      if (mode == 0) c = texture(fresh, uv).rgb;
-      else if (mode == 1) c = texture(shown, uv).rgb;
-      else if (mode == 2) c = texture(shown, uv + (st.gb * 255.0 - 128.0) / res).rgb;
-      else if (mode == 3) c = textureLod(fresh, (b + 0.5) * block / res, log2(block)).rgb;
-      else if (mode == 4) c = texture(shown, uv).rgb * (st.a > 0.5 ? vec3(0.7, 1.15, 0.7) : vec3(1.15, 0.7, 1.1));
-      else c = texture(shown, uv).rgb + texture(fresh, uv).rgb - texture(before, uv).rgb;
-      o = vec4(clamp(c, 0.0, 1.0), 1.0);
-    }`);
-  let shown = [], model = null, stateTx = gl.createTexture(), fresh = [], fi = 0, si = 0;
+  const { gl } = r, pr = r.named('weak');
+  let shown = [], model = null, state = null, fresh = [], fi = 0, si = 0;
   const alloc = (w, h) => {
     [...shown, ...fresh].forEach((t) => t.free());
     shown = [r.target(w, h), r.target(w, h)]; fresh = [r.target(w, h, { mips: true }), r.target(w, h, { mips: true })];
     model = createWeakModel({ bw: Math.ceil(w / block), bh: Math.ceil(h / block), seed });
-    gl.bindTexture(gl.TEXTURE_2D, stateTx);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, model.bw, model.bh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    if (state) gl.deleteTexture(state.tx);
+    state = r.blockTex(model.bw, model.bh);
   };
   return {
     /** The target the picture to send should be drawn into this frame (it keeps a mip chain for the flat blocks). */
@@ -237,14 +177,10 @@ function weakPass(r, { block = 16, seed = 1 } = {}) {
     /** Send the picture drawn into input() through the signal at `signal` 0 to 1; returns { out, ...what the model did }. */
     run({ signal = 1, cut = false } = {}) {
       const did = model.step(signal, cut);
-      gl.bindTexture(gl.TEXTURE_2D, stateTx);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, model.bw, model.bh, gl.RGBA, gl.UNSIGNED_BYTE, model.state);
+      state.write(model.state);
       const now = fresh[fi], before = fresh[1 - fi], last = shown[si], next = shown[1 - si];
       gl.bindTexture(gl.TEXTURE_2D, now.tx); gl.generateMipmap(gl.TEXTURE_2D);   // the flat blocks read its average
-      r.into(next); gl.useProgram(pr.p);
-      r.bindTex(0, now.tx, pr.u.fresh); r.bindTex(1, before.tx, pr.u.before); r.bindTex(2, last.tx, pr.u.shown); r.bindTex(3, stateTx, pr.u.state);
-      gl.uniform2f(pr.u.res, next.w, next.h); gl.uniform1f(pr.u.block, block);
-      r.full();
+      r.draw(pr, { out: next, tex: [['fresh', now.tx], ['before', before.tx], ['shown', last.tx], ['state', state.tx]], uniforms: UNIFORMS.weak({ block }, next) });
       fi ^= 1; si ^= 1;
       return { out: next, lostShare: did.lost / (model.bw * model.bh), ...did };
     },
@@ -255,20 +191,40 @@ function weakPass(r, { block = 16, seed = 1 } = {}) {
 
 // ── present: a target to the screen with scan lines and a vignette, a tube's face without the bulge.
 function presentPass(r) {
-  const { gl } = r;
-  const pr = r.program(FULL, `#version 300 es
-    precision highp float; in vec2 uv; uniform sampler2D img; uniform float lines, bright; out vec4 o;
-    void main() {
-      vec3 c = texture(img, uv).rgb * bright;
-      c *= 1.0 - lines * 0.18 * (0.5 + 0.5 * sin(gl_FragCoord.y * 3.14159));
-      vec2 d = uv - 0.5; c *= 1.0 - dot(d, d) * 0.6;
-      o = vec4(c, 1.0);
-    }`);
+  const pr = r.named('present');
+  return { run(input, opts = {}) { r.draw(pr, { tex: [['img', input.tx]], uniforms: UNIFORMS.present(opts) }); } };
+}
+
+// ── list: a whole pass list (pass-list.mjs), the way rig/vis/passes.c runs it on the Pi.
+function listRunner(r, list) {
+  const { gl, canvas } = r;
+  canvas.width = list.screen.w; canvas.height = list.screen.h;
+  const T = {}, D = {};
+  for (const t of list.targets) {
+    const make = () => r.target(t.w, t.h, { hdr: t.format === 'half', mips: !!t.mips });
+    T[t.name] = { bufs: t.pingpong ? [make(), make()] : [make()], cur: 0, dirty: false, mips: !!t.mips };
+  }
+  for (const d of list.data) D[d.name] = d.kind === 'line' ? r.sampleTex(d.n) : d.kind === 'block' ? r.blockTex(d.w, d.h) : r.pointsBuf(d.n);
+  const read = (ref) => {
+    if (D[ref]) return D[ref].tx;
+    const other = ref.endsWith('^'), t = T[other ? ref.slice(0, -1) : ref], b = t.bufs[other ? (t.bufs.length - 1 - t.cur) : t.cur];
+    if (t.mips && t.dirty && !other) { gl.bindTexture(gl.TEXTURE_2D, b.tx); gl.generateMipmap(gl.TEXTURE_2D); t.dirty = false; }
+    return b.tx;
+  };
+  const programs = list.steps.map((s) => r.named(s.program));
   return {
-    run(input, { lines = 1, bright = 1.15 } = {}) {
-      r.into(null); gl.useProgram(pr.p); r.bindTex(0, input.tx, pr.u.img);
-      gl.uniform1f(pr.u.lines, lines); gl.uniform1f(pr.u.bright, bright);
-      r.full();
+    float: r.float,
+    /** Run every step once with this frame's uniforms and data. */
+    frame(f) {
+      for (const [name, a] of Object.entries(f.data || {})) D[name].write(a, f.count?.[name]);
+      list.steps.forEach((s, i) => {
+        const tex = Object.entries(s.inputs).map(([k, ref]) => [k, read(ref)]);
+        let out = null, t = null;
+        if (s.output !== 'screen') { t = T[s.output]; out = t.bufs[t.bufs.length - 1 - t.cur]; }
+        r.draw(programs[i], { kind: s.kind, tex, out, uniforms: f.uniforms[i], points: s.points && D[s.points], count: f.count?.[s.points] ?? 0,
+          clear: s.clear, blend: s.blend, off: (f.off || []).includes(i) });
+        if (t) { t.cur = t.bufs.length - 1 - t.cur; t.dirty = true; }
+      });
     },
   };
 }
