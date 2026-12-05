@@ -4,7 +4,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Layers">
-<meta property="og:description" content="A drone built by hand on the keys. Tap to pluck, hold to sink, press again to add a layer.">
+<meta property="og:description" content="A drone built by hand on the keys. Tap to pluck, hold to sink, press again to lift and layer it.">
 <meta property="og:url" content="https://positron.studio/ambient/layers/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -79,7 +79,7 @@
     sc.send('/s_new', 'lsine', id, 0, 0, 'freq', f, 'amp', amp, 'att', att, 'pan', pan, 'air', airOf(f),
       'pulse', pulseNow(), 'prate', baseHz() * ratio * throwMul(), 'pphase', Math.random(), ...throwArgs());
     if (rush.from !== 1) sendPulse();
-    (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK, ratio });
+    (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK, ratio, amp });
   }
   /** Every layer sounding now, told something. */
   // The mod wheel stays where it is left, and how it got there matters too. A slow move sets the pulse. A medium sweep
@@ -186,9 +186,12 @@
     if (!sc) return;
     const f = hz(e.note), list = voices.get(e.note) || [];
     if (e.type === 'start') { voices.set(e.note, []); voice(e.note, f, 0.04 + 0.14 * e.vel / 127, 0.005, 0); }
+    // pressed again: first the note lifts (its layers about 3 dB up), then same-pitch copies fade in over 0.8 s, and
+    // only after them the chord tones above it, slowly, over 2.5 s
+    else if (e.type === 'lift') for (const v of list) { v.amp = Math.min(0.3, v.amp * 1.4); sc.send('/n_set', v.id, 'gate', 1, 'amp', v.amp); }
     else if (e.type === 'layer') {
       for (const v of list) sc.send('/n_set', v.id, 'gate', 1);
-      voice(e.note, f * e.ratio, (0.03 + 0.1 * e.vel / 127), 0.4, e.k % 2 ? 0.45 : -0.45, 1 + 0.3 * e.k);
+      voice(e.note, f * e.ratio, (0.03 + 0.1 * e.vel / 127), Math.abs(e.ratio - 1) < 0.01 ? 0.8 : 2.5, e.k % 2 ? 0.45 : -0.45, 1 + 0.3 * e.k);
     } else if (e.type === 'hold') for (const v of list) sc.send('/n_set', v.id, 'gate', 1);
     else if (e.type === 'sink') voice(e.note, f / 2 ** e.depth, 0.12, 3, 0, 1.2);
     // each layer lets go at its own rate, so a chord thins out unevenly
@@ -270,8 +273,8 @@
     id: 'layers',
     words: {
       title: 'Layers',
-      sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to add a layer.',
-      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings adds a layer, a slightly sharp copy, then the fifth, the octave and more. web:sines plays each layer in SuperCollider as a sine. A keyboard\'s mod wheel is web:pulse, the vibe that stays: each layer pulses at its own rate, from a still drone to blips, drifting in and out of phase with no shared beat. Each layer swells rather than switches, deeper and sharper the further the wheel. The two wheels hear each other: a bright throw speeds the pulses up and a dark one slows them, and the higher the pulse, the more a throw arrives in its swells. A medium sweep of it surges the pulses for a moment, a quick flick sets off a flurry. The pitch wheel is web:summon, a throw that springs back: the sound into the echoes, which spiral, and the further it goes the more joins, up brighter and down darker. Half of every throw is the same, the echoes closing dark going down and opening bright going up; the other half is new each time, two of a sag, a swell under the chord and a smear going down, two of a shimmer of octaves, a breath of air and a gentle glide going up. Moved steadily it follows the hand; flipped out and back fast it is a stab that dies away by itself; held and let go, so it snaps back, it spills and fades slowly. web:spectrogram takes their colours within its blues, a muted teal for the pulse, ice up and indigo down. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them, drawn on web:spectrogram behind the page.',
+      sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to lift and layer it.',
+      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings first lifts, then grows fuller with copies at its own pitch, and only then reaches up, slowly, to the fifth, the octave and the twelfth. web:sines plays each layer in SuperCollider as a sine. A keyboard\'s mod wheel is web:pulse, the vibe that stays: each layer pulses at its own rate, from a still drone to blips, drifting in and out of phase with no shared beat. Each layer swells rather than switches, deeper and sharper the further the wheel. The two wheels hear each other: a bright throw speeds the pulses up and a dark one slows them, and the higher the pulse, the more a throw arrives in its swells. A medium sweep of it surges the pulses for a moment, a quick flick sets off a flurry. The pitch wheel is web:summon, a throw that springs back: the sound into the echoes, which spiral, and the further it goes the more joins, up brighter and down darker. Half of every throw is the same, the echoes closing dark going down and opening bright going up; the other half is new each time, two of a sag, a swell under the chord and a smear going down, two of a shimmer of octaves, a breath of air and a gentle glide going up. Moved steadily it follows the hand; flipped out and back fast it is a stab that dies away by itself; held and let go, so it snaps back, it spills and fades slowly. web:spectrogram takes their colours within its blues, a muted teal for the pulse, ice up and indigo down. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them, drawn on web:spectrogram behind the page.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [],
