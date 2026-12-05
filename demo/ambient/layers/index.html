@@ -18,8 +18,7 @@
   import { renderView } from '/shell/page-views.mjs';
   import { createViewChooser } from '/shell/view.mjs';
   import { createWaveBand } from '/shell/wave-band.mjs';
-  import { bootLayerVoices, grainSize as sizeOf, grainDensity as densityOf, roomOf, feedbackOf, MATERIAL, RING_S, RING_ID, ECHO_ID, SPACE_ID } from '/shell/layer-voices.mjs';
-  import { createWalk, span } from '/shell/slow-signals.mjs';
+  import { bootLayerVoices, grainSize as sizeOf, grainDensity as densityOf, roomOf, MATERIAL, RING_S, RING_ID, ECHO_ID, SPACE_ID } from '/shell/layer-voices.mjs';
   import { createGestures } from '/shell/gestures.mjs';
   import { createHarmony } from '/shell/harmony.mjs';
 
@@ -28,39 +27,24 @@
   // gestures. Blocks are added here one at a time, each listened to before the next.
   const d = mount({ name: 'Layers', what: '', readout: null, showLog: false, chrome: false });
   const S = 'web', ID = (n, p) => `${S}:${n}:${p}`;
-  // every knob added after the first build rests where the page sounded before it: room dry, no feedback, head and drift off
-  const knob = { echo: 40, length: 4.3, source: 'sine', keys: 'chord', size: 50, density: 50, room: 0, feedback: 0, head: 'off', speed: 0.5, freeze: 'off', drift: 'off' };
-  // grain size and density, the middle of each knob where Seaside's granulator was best: 0.18 s and 24 a second
-  const grainSize = () => sizeOf(knob.size), grainDensity = () => densityOf(knob.density);
+  // four controls that change what is heard; the rest of the blocks are on /kit/sound/. The room starts dry.
+  const knob = { echo: 40, source: 'sine', room: 0, freeze: 'off' };
+  const ECHO_S = 4.3;
+  // grains at the middle of Seaside's granulator, where it was best: 0.18 s and 24 a second
+  const grainSize = () => sizeOf(50), grainDensity = () => densityOf(50);
   const harmony = createHarmony({ every: 20, seed: 5 });
-  // the random walk that moves the echo length up to 0.8 s either side of its knob, a step every 4 s
-  const walk = createWalk({ seed: 3, every: 4, step: 0.08 });
-  let drift = 0;
 
   // ── the sound ──
-  let ctx = null, sc = null, on = false, nextId = 3000, input = null, player = null, loaded = {}, headId = null;
+  let ctx = null, sc = null, on = false, nextId = 3000, input = null, player = null, loaded = {};
   // how much of the ring the recording has written since it was chosen, not counting time frozen: grains read only that
   let writtenS = 0, writtenAt = 0;
   const written = () => { if (!ctx) return; if (knob.freeze !== 'on') writtenS += ctx.currentTime - writtenAt; writtenAt = ctx.currentTime; };
   const fill = () => { if (!ctx) return 1; written(); return Math.min(1, Math.max(0.02, writtenS / RING_S)); };
-  setInterval(() => {
-    if (sc && fill() < 1) {
-      for (const list of voices.values()) for (const v of list) if (v.grain) sc.send('/n_set', v.id, 'fill', fill());
-      if (headId) sc.send('/n_set', headId, 'fill', fill());
-    }
-    if (knob.drift === 'on') bay.send(ID('walk', 'value-out'), { of: 'param', name: 'drift', v: span(walk.at(performance.now()), -0.8, 0.8) });
-  }, 250);
+  setInterval(() => { if (sc && fill() < 1) for (const list of voices.values()) for (const v of list) if (v.grain) sc.send('/n_set', v.id, 'fill', fill()); }, 250);
   const voices = new Map();   // note -> [{ id, ring }]
   const hz = (n) => 440 * 2 ** ((n - 69) / 12);
-  const echoSet = () => sc?.send('/n_set', ECHO_ID, 'time', Math.min(8.6, Math.max(2, knob.length + drift)), 'decay', 2 + 0.38 * knob.echo, 'feedback', feedbackOf(knob.feedback));
+  const echoSet = () => sc?.send('/n_set', ECHO_ID, 'time', ECHO_S, 'decay', 2 + 0.38 * knob.echo, 'feedback', 0);
   const roomSet = () => { const r = roomOf(knob.room); sc?.send('/n_set', SPACE_ID, 'mix', r.mix, 'room', r.room); };
-  /** The read head: one long voice through the ring while it is on and the sound is on. */
-  function headSet() {
-    if (!sc) return;
-    if (on && knob.head === 'on' && !headId) { headId = nextId++; sc.send('/s_new', 'lhead', headId, 0, 0, 'speed', knob.speed, 'fill', fill()); }
-    else if (headId && !(on && knob.head === 'on')) { sc.send('/n_set', headId, 'gate', 0); headId = null; }
-    else if (headId) sc.send('/n_set', headId, 'speed', knob.speed);
-  }
   function voice(note, f, amp, att, pan, ringK = 1) {
     const id = nextId++;
     // a recording plays at the key's pitch against middle C, its own pitch; grains a little louder than a sine
@@ -113,17 +97,10 @@
 
   // ── the bay ──
   const bay = createBay();
-  const turn = (e) => { if (e?.name === 'drift') drift = e.v; else if (e?.name in knob) knob[e.name] = e.v; else return; echoSet(); };
+  const turn = (e) => { if (e?.name !== 'echo') return; knob.echo = e.v; echoSet(); };
   const roomTurn = (e) => { if (e?.name !== 'room') return; knob.room = e.v; roomSet(); };
-  const speedTurn = (e) => { if (e?.name !== 'speed') return; knob.speed = e.v; headSet(); };
   // freeze holds what the ring has: it stops writing, and fill stops growing with it
   const freezeTurn = (e) => { if (e?.name !== 'freeze') return; written(); knob.freeze = e.v; sc?.send('/n_set', RING_ID, 'freeze', e.v === 'on' ? 1 : 0); };
-  // the grain knobs reach the clouds sounding now as well as the next ones
-  const grainTurn = (e) => {
-    if (!(e?.name in knob)) return;
-    knob[e.name] = e.v;
-    for (const list of voices.values()) for (const v of list) if (v.grain) sc?.send('/n_set', v.id, 'size', grainSize(), 'density', grainDensity());
-  };
   // a key held through the chord: the note it snapped to on the way down is the one let go on the way up
   const snapped = new Map();
   const toChord = (e) => {
@@ -132,17 +109,14 @@
     if (e.d2) { d1 = harmony.snap(e.d1, performance.now()); snapped.set(e.d1, d1); } else { d1 = snapped.get(e.d1) ?? e.d1; snapped.delete(e.d1); }
     bay.send(ID('harmony', 'midi-out'), { ...e, d1 });
   };
-  addNodes(bay, S, ['keys', { name: 'knob', as: 'knob-echo', label: 'echo' }, { name: 'knob', as: 'knob-length', label: 'length' },
-    { name: 'knob', as: 'knob-size', label: 'size' }, { name: 'knob', as: 'knob-density', label: 'density' },
-    { name: 'knob', as: 'knob-freeze', label: 'freeze' }, { name: 'knob', as: 'knob-speed', label: 'speed' },
-    { name: 'knob', as: 'knob-feedback', label: 'feedback' }, { name: 'knob', as: 'knob-room', label: 'room' },
-    'harmony', 'gestures', 'sines', 'material', 'ring', 'clouds', 'head', 'walk', 'echoes', 'space', 'scope', 'speaker'], {
+  addNodes(bay, S, ['keys', { name: 'knob', as: 'knob-echo', label: 'echo' }, { name: 'knob', as: 'knob-room', label: 'room' },
+    { name: 'knob', as: 'knob-freeze', label: 'freeze' }, 'harmony', 'gestures', 'sines', 'material', 'ring', 'clouds', 'echoes', 'space', 'scope', 'speaker'], {
     portLabel: 'node:port',
     // a plugged keyboard arrives here and leaves as the keys do, so it takes the same road (chord or not)
     deliver: { 'keys:midi-in': (e) => { kb?.lightNote(e.d1, !!e.d2); if (e?.cls === 'note') bay.send(ID('keys', 'midi-out'), e); },
       'gestures:midi-in': (e) => { if (e?.cls !== 'note') return; if (e.d2) gestures.noteOn(e.d1, e.d2, performance.now()); else gestures.noteOff(e.d1, performance.now()); },
-      'harmony:midi-in': toChord, 'sines:value-in': () => {}, 'clouds:value-in': () => {}, 'clouds:value-in-2': grainTurn, 'echoes:value-in': turn,
-      'space:value-in': roomTurn, 'head:value-in': speedTurn, 'ring:value-in': freezeTurn } });
+      'harmony:midi-in': toChord, 'sines:value-in': () => {}, 'clouds:value-in': () => {}, 'echoes:value-in': turn,
+      'space:value-in': roomTurn, 'ring:value-in': freezeTurn } });
   const lay = (from, to) => { const r = bay.link(from, to, [], { site: S }); if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn'); };
   // the source decides which voice the gestures play: sines, or grains of the recording
   let srcLinks = [];
@@ -150,30 +124,22 @@
     for (const id of srcLinks) bay.unlink(id);
     srcLinks = [];
     const keep = (a, b) => { const r = bay.link(a, b, [], { site: S }); if (r.ok) srcLinks.push(r.id); else d.log(`${a} -> ${b} refused: ${r.why}`, 'warn'); };
-    const grains = knob.source !== 'sine', head = knob.head === 'on';
-    // the keys straight to the gestures, or through the chord
-    if (knob.keys === 'chord') { keep(ID('keys', 'midi-out'), ID('harmony', 'midi-in')); keep(ID('harmony', 'midi-out'), ID('gestures', 'midi-in')); }
-    else keep(ID('keys', 'midi-out'), ID('gestures', 'midi-in'));
+    const grains = knob.source !== 'sine';
     if (grains) relabel(bay, `${S}:material`, knob.source === 'beacon' ? 'beacon 381.9 kHz' : 'Sunset Bay hydrophone');
     keep(ID('gestures', 'value-out'), ID(grains ? 'clouds' : 'sines', 'value-in'));
     keep(ID(grains ? 'clouds' : 'sines', 'audio-out'), ID('echoes', 'audio-in'));
     if (grains) { keep(ID('material', 'audio-out'), ID('ring', 'audio-in')); keep(ID('ring', 'audio-out'), ID('clouds', 'audio-in')); }
-    // the read head through the same ring, beside the keys' voices
-    if (head) { keep(ID('ring', 'audio-out'), ID('head', 'audio-in')); keep(ID('head', 'audio-out'), ID('echoes', 'audio-in')); }
-    if (knob.drift === 'on') keep(ID('walk', 'value-out'), ID('echoes', 'value-in'));
     queueMicrotask(() => pb.refresh());   // pb is made further down
   }
   lay(ID('echoes', 'audio-out'), ID('space', 'audio-in'));
   lay(ID('space', 'audio-out'), ID('speaker', 'audio-in'));
   lay(ID('space', 'audio-out'), ID('scope', 'audio-in'));
   lay(ID('knob-room', 'value-out'), ID('space', 'value-in'));
-  lay(ID('knob-feedback', 'value-out'), ID('echoes', 'value-in'));
-  lay(ID('knob-speed', 'value-out'), ID('head', 'value-in'));
   lay(ID('knob-freeze', 'value-out'), ID('ring', 'value-in'));
   lay(ID('knob-echo', 'value-out'), ID('echoes', 'value-in'));
-  lay(ID('knob-length', 'value-out'), ID('echoes', 'value-in'));
-  lay(ID('knob-size', 'value-out'), ID('clouds', 'value-in-2'));
-  lay(ID('knob-density', 'value-out'), ID('clouds', 'value-in-2'));
+  // the keys always through the chord, so no key is wrong
+  lay(ID('keys', 'midi-out'), ID('harmony', 'midi-in'));
+  lay(ID('harmony', 'midi-out'), ID('gestures', 'midi-in'));
   relink();
   const midi = createKeysMidi({ site: S, to: [ID('keys', 'midi-in')], log: (l, k) => d.log(l, k), onChange: () => pb?.refresh() });
   midi.bind(bay);
@@ -196,22 +162,14 @@
     words: {
       title: 'Layers',
       sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to add a layer.',
-      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds (keys on pitch leaves them as they are), then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings adds a layer, a slightly sharp copy, then the fifth, the octave and more. web:sines plays each layer as a sine in SuperCollider. With the source on a recording, web:clouds plays it as grains at the key\'s pitch from web:ring, the last 8 seconds of web:material (the Seaside beacon or the Sunset Bay hydrophone), as long and as many as web:knob-size and web:knob-density say. web:knob-freeze stops the ring writing, so it holds what it has. With the read head on, web:head plays the ring as one long voice whose place in it moves at web:knob-speed times the recording, backwards below 0. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, set by web:knob-echo and web:knob-length, and sends some of it back into itself by web:knob-feedback. With drift on, web:walk moves the echo length slowly up and down. web:space is the room after them, dry until web:knob-room is turned.',
+      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings adds a layer, a slightly sharp copy, then the fifth, the octave and more. web:sines plays each layer as a sine in SuperCollider. With the source on a recording, web:clouds plays it as grains at the key\'s pitch from web:ring, the last 8 seconds of web:material (the Seaside beacon or the Sunset Bay hydrophone). web:knob-freeze stops the ring writing, so it holds what it has. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, as long as web:knob-echo says. web:space is the room after them, dry until web:knob-room is turned.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [
-      { id: 'echo', label: 'echo', type: 'abs', min: 0, max: 100, step: 1, def: knob.echo, unit: '%' },
-      { id: 'length', label: 'length', type: 'abs', min: 2, max: 8.6, step: 0.1, def: knob.length, unit: 's' },
       { id: 'source', label: 'source', type: 'enum', options: ['sine', 'beacon', 'sea'], def: 'sine' },
-      { id: 'keys', label: 'keys', type: 'enum', options: ['chord', 'pitch'], def: 'chord' },
-      { id: 'size', label: 'size', type: 'abs', min: 0, max: 100, step: 1, def: knob.size, unit: '%' },
-      { id: 'density', label: 'density', type: 'abs', min: 0, max: 100, step: 1, def: knob.density, unit: '%' },
+      { id: 'echo', label: 'echo', type: 'abs', min: 0, max: 100, step: 1, def: knob.echo, unit: '%' },
       { id: 'room', label: 'room', type: 'abs', min: 0, max: 100, step: 1, def: knob.room, unit: '%' },
-      { id: 'feedback', label: 'feedback', type: 'abs', min: 0, max: 100, step: 1, def: knob.feedback, unit: '%' },
-      { id: 'speed', label: 'speed', type: 'bi', min: -2, max: 2, step: 0.05, def: knob.speed, unit: 'x' },
-      { id: 'head', label: 'read head', type: 'enum', options: ['off', 'on'], def: 'off' },
       { id: 'freeze', label: 'freeze', type: 'enum', options: ['off', 'on'], def: 'off' },
-      { id: 'drift', label: 'drift', type: 'enum', options: ['off', 'on'], def: 'off' },
     ],
     layers: [{ role: 'ground', name: 'wave', slide: 'band' }],
     keys: { from: 36, count: 37 },
@@ -219,14 +177,12 @@
   const vstate = { params: { ...knob }, sources: {}, actions: { start: false } };
   let pv = null;
   function face() { vstate.actions.start = on; pv?.sync(); }
-  async function start() { await boot(); await ctx.resume(); on = true; headSet(); face(); }
-  async function stop() { for (const list of voices.values()) for (const v of list) sc?.send('/n_set', v.id, 'rel', 1.5, 'gate', 0); on = false; headSet(); face(); }
+  async function start() { await boot(); await ctx.resume(); on = true; face(); }
+  async function stop() { for (const list of voices.values()) for (const v of list) sc?.send('/n_set', v.id, 'rel', 1.5, 'gate', 0); on = false; face(); }
   const viewCtx = () => ({
     state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
     parts: { ground: band.el, keys: host },
-    set(id, v) { vstate.params[id] = v; if (id === 'source') { source(v); return; } if (id === 'keys') { knob.keys = v; relink(); return; }
-      if (id === 'head') { knob.head = v; relink(); headSet(); return; }
-      if (id === 'drift') { knob.drift = v; if (v !== 'on') { drift = 0; echoSet(); } relink(); return; }
+    set(id, v) { vstate.params[id] = v; if (id === 'source') { source(v); return; }
       bay.send(ID(`knob-${id}`, 'value-out'), { of: 'param', name: id, v }); },
     act(id) { if (id === 'start') { if (on) stop(); else start(); } },
     pick() {},
@@ -238,7 +194,7 @@
 
   window.__demo.how = (open) => pv.setHow(open);
   window.__demo.view = () => document.body.dataset.view;
-  window.__demo.layers = { bay, knob, state: () => gestures.state(), voices: () => [...voices.values()].reduce((a, l) => a + l.length, 0), on: () => on, start, stop, source, loaded: () => Object.keys(loaded), chord: () => harmony.at(performance.now()).name, head: () => headId, fill, drift: () => drift, set: (id, v) => viewCtx().set(id, v),
+  window.__demo.layers = { bay, knob, state: () => gestures.state(), voices: () => [...voices.values()].reduce((a, l) => a + l.length, 0), on: () => on, start, stop, source, loaded: () => Object.keys(loaded), chord: () => harmony.at(performance.now()).name, fill, set: (id, v) => viewCtx().set(id, v),
     down: (n, v = 100) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: v }), up: (n) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: 0 }),
     level: () => { const m = sc?.meter; if (!m) return null; const b = new Float32Array(m.fftSize); m.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return +(20 * Math.log10(Math.sqrt(s / b.length) || 1e-9)).toFixed(1); } };
   d.ready();
