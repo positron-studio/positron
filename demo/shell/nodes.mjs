@@ -515,8 +515,13 @@ export const NODES = {
     labels: { 'video/shader': 'original', 'video/webrtc': 'original', 'video/llhls': 'original', 'video/moq': 'original',
       'drums/camera': 'original', 'shader/remote': 'picture here' },
   },
-  // the pitch wheel as a summoner on /ambient/layers/: up and down each call one thing, rotating on every push; its
-  // label names the thing called now
+  // the mod wheel on /ambient/layers/: every layer pulsing at its own rate, labelled with how far
+  pulse: {
+    kind: 'engine', label: 'pulse',
+    ports: { 'value-out': P() },
+    pages: ['ambient/layers'],
+  },
+  // the pitch wheel on /ambient/layers/: a throw into the echoes, brighter up and darker down; labelled with how far
   summon: {
     kind: 'engine', label: 'summon',
     ports: { 'value-out': P() },

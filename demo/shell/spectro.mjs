@@ -9,8 +9,9 @@ const ink = (v) => {
   return TONE[i].map((c, j) => Math.round(c + (TONE[i + 1][j] - c) * k));
 };
 
-/** `source()` returns an AnalyserNode, or null while nothing plays; the picture holds still until it returns one. */
-export function createSpectrogram({ source = () => null, px = 2, className = '' } = {}) {
+/** `source()` returns an AnalyserNode, or null while nothing plays; the picture holds still until it returns one.
+ *  `tint()` may return { c: [r, g, b], k: 0 to 1 }: the energy of the columns drawn now is coloured towards c by k. */
+export function createSpectrogram({ source = () => null, px = 2, className = '', tint = () => null } = {}) {
   const el = document.createElement('canvas');
   if (className) el.className = className;
   el.width = innerWidth; el.height = innerHeight;
@@ -31,10 +32,12 @@ export function createSpectrogram({ source = () => null, px = 2, className = '' 
     if (!bins || bins.length !== an.frequencyBinCount) bins = new Uint8Array(an.frequencyBinCount);
     an.getByteFrequencyData(bins);
     g.drawImage(el, px, 0, W - px, H, 0, 0, W - px, H);
-    const N = bins.length;
+    const N = bins.length, t = tint();
     for (let y = 0; y < H; y += 2) {
       const b = Math.min(N - 1, Math.floor(2 * N ** (1 - y / H)));   // log frequency, low at the bottom
-      const [r, gg, bb] = ink(bins[b] / 240);
+      const v = bins[b] / 240;
+      let [r, gg, bb] = ink(v);
+      if (t?.k > 0) { const m = t.k * Math.min(1, v * 1.4); r = Math.round(r + (t.c[0] - r) * m); gg = Math.round(gg + (t.c[1] - gg) * m); bb = Math.round(bb + (t.c[2] - bb) * m); }
       g.fillStyle = `rgb(${r} ${gg} ${bb})`; g.fillRect(W - px, y, px, 2);
     }
   }
