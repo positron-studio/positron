@@ -22,6 +22,8 @@
 <link rel="stylesheet" href="/shell/shell.css">
 <link rel="stylesheet" href="/shell/kit-page.css">
 <style>
+  /* text that is the specimen itself, not the strip under one: its own lines kept */
+  .snd-text { margin: 0; font: 500 12px/1.6 var(--mono); color: var(--dim); white-space: pre; }
   .snd-set { display: flex; flex-wrap: wrap; gap: var(--rows-gap, 12px) 22px; align-items: center; }
 </style>
 <script type="module">
@@ -36,6 +38,7 @@
   import { createLfo, createWalk } from '/shell/slow-signals.mjs';
   import { createGestures } from '/shell/gestures.mjs';
   import { createHarmony } from '/shell/harmony.mjs';
+  import { createLineChart } from '/shell/line-chart.mjs';
 
   const { d, section, land, checkPage, out } = createKitPage({
     part: 'sound',
@@ -142,14 +145,22 @@
       slider(s, 'room', 0, 100, k.room, 1, (v) => { k.room = v; room(); }, '%');
     });
 
-  section('SLOW SIGNALS', 'A slow LFO and a seeded random walk, each a value from 0 to 1 that can drive any knob. Silent here: both are drawn.',
+  section('SLOW SIGNALS', 'A slow LFO and a seeded random walk, each a value from 0 to 1 that can drive any knob. Silent here: the last two minutes of both are drawn.',
     `const lfo = createLfo({ period: 40 }), walk = createWalk({ seed: 3 });\nlfo.at(t); walk.at(t)`,
     (box) => {
-      const o = out(''), lfo = createLfo({ period: 40 }), walk = createWalk({ seed: 3, every: 4, step: 0.08 });
-      const bar = (x) => '#'.repeat(Math.round(x * 24)).padEnd(24, '.');
-      const show = () => { const t = performance.now(); o.textContent = `lfo  ${bar(lfo.at(t))} ${lfo.at(t).toFixed(2)}\nwalk ${bar(walk.at(t))} ${walk.at(t).toFixed(2)}`; };
-      show(); setInterval(show, 250);
-      box.append(o);
+      box.classList.add('kit-wide');
+      const lfo = createLfo({ period: 40 }), walk = createWalk({ seed: 3, every: 4, step: 0.08 });
+      const chart = createLineChart({ label: 'slow signals', unit: '%' });
+      box.append(chart.el);
+      // two minutes back from now, a reading every half second, so the chart is full from the first frame
+      const draw = () => {
+        const to = Date.now(), from = to - 120000, lp = [], wp = [];
+        // the signals run on page time (the walk counts its steps from 0), two minutes ahead, so the chart is full at once
+        const off = Date.now() - performance.now() - 120000, at = (t) => Math.max(0, t - off);
+        for (let t = from; t <= to; t += 500) { lp.push([t, Math.round(lfo.at(at(t)) * 100)]); wp.push([t, Math.round(walk.at(at(t)) * 100)]); }
+        chart.set({ from, to, series: [{ name: 'lfo', points: lp }, { name: 'walk', points: wp }] });
+      };
+      draw(); setInterval(draw, 500);
     });
 
   section('GESTURES', 'The keyboard read for how a key is played: a tap plucks, a hold sinks, a key pressed again while it rings adds a layer. Silent here: the events it sends are listed.',
@@ -169,7 +180,7 @@
   section('HARMONY', 'Keys onto a slowly moving chord: each key goes to the nearest tone of the chord sounding now, which changes every 20 s.',
     `const h = createHarmony({ every: 20 });\nh.snap(note, t); h.at(t).name`,
     (box) => {
-      const o = out(''), h = createHarmony({ every: 20, seed: 5 }), names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      const o = el('p', 'snd-text'), h = createHarmony({ every: 20, seed: 5 }), names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
       const show = () => { const t = performance.now(); o.textContent = `${h.at(t).name}\n` + names.map((n, i) => `${n} > ${names[h.snap(60 + i, t) % 12]}`.padEnd(9) + (i % 4 === 3 ? '\n' : '')).join(''); };
       show(); setInterval(show, 1000);
       box.append(o);
