@@ -116,14 +116,15 @@ export function createPasses(canvas, { log = () => {} } = {}) {
     tex.forEach(([name, tx], unit) => bindTex(unit, tx, pr.u[name]));
     for (const [k, v] of Object.entries(uniforms)) uniform(pr.u[k], v);
     if (blend === 'add') { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); }
-    if (kind === 'lines') { gl.bindVertexArray(points.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count - 1); gl.bindVertexArray(null); }
+    if (kind === 'points') { gl.bindVertexArray(points); gl.drawArrays(gl.POINTS, 0, count); gl.bindVertexArray(null); }
+    else if (kind === 'lines') { gl.bindVertexArray(points.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count - 1); gl.bindVertexArray(null); }
     else full();
     if (blend) gl.disable(gl.BLEND);
   }
 
   const r = { gl, float, renderer, canvas, target, into, bindTex, full, program, sampleTex, floatTex, blockTex, pointsBuf, imageTex, named, draw };
   return { ...r,
-    trace: () => tracePass(r), feedback: () => feedbackPass(r), yoke: () => yokePass(r), bands: () => bandsPass(r),
+    trace: () => tracePass(r), feedback: () => feedbackPass(r), yoke: () => yokePass(r), bands: () => bandsPass(r), cloud: () => cloudPass(r),
     weak: (o) => weakPass(r, o), present: () => presentPass(r), list: (l) => listRunner(r, l) };
 }
 
@@ -171,6 +172,22 @@ function bandsPass(r) {
       const w = out ? out.w : r.canvas.width, h = out ? out.h : r.canvas.height, a = (w / h) / (pic.w / pic.h);
       const fit = a > 1 ? [1, 1 / a] : [a, 1];
       r.draw(pr, { out, tex: [['img', pic.tx], ['cells', cells.tx]], uniforms: UNIFORMS.bands({ rows: LINE_N, keep, fit, t }, { w, h }) });
+    },
+  };
+}
+
+// ── cloud: a field of points raised by the spectrum history (cloud-history.mjs) and two slow waves, gold, additive.
+function cloudPass(r) {
+  const pr = r.named('cloud'), vao = r.gl.createVertexArray();
+  let hist = null;
+  return {
+    /** history from createCloudHistory into out (null for the screen), cleared first. */
+    run(history, out, { t = 0, gain = 1, swell = 0.3, shimmer = 0, warm = 0, grid = [240, 90] } = {}) {
+      if (!hist || hist.w !== history.cols || hist.h !== history.rows) hist = r.floatTex(history.cols, history.rows);
+      hist.write(history.data);
+      const w = out ? out.w : r.canvas.width, h = out ? out.h : r.canvas.height;
+      r.draw(pr, { kind: 'points', points: vao, count: grid[0] * grid[1], out, clear: true, blend: 'add', tex: [['hist', hist.tx]],
+        uniforms: UNIFORMS.cloud({ t, head: history.head, size: [history.cols, history.rows], grid, gain, swell, shimmer, warm }, { w, h }) });
     },
   };
 }

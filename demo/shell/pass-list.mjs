@@ -22,6 +22,7 @@ export const PROGRAMS = {
   weak: { vert: 'fullVert', frag: 'weakFrag', attrs: { a: 0 } },
   present: { vert: 'fullVert', frag: 'presentFrag', attrs: { a: 0 } },
   bands: { vert: 'fullVert', frag: 'bandsFrag', attrs: { a: 0 } },
+  cloud: { vert: 'cloudVert', frag: 'cloudFrag', attrs: {} },
 };
 
 export const hsv = (h) => { const f = (n) => { const k = (n + h * 6) % 6; return 1 - Math.max(0, Math.min(k, 4 - k, 1)); }; return [f(5), f(3), f(1)]; };
@@ -40,6 +41,9 @@ export const UNIFORMS = {
   weak: ({ block = 16 } = {}, { w, h }) => ({ res: [w, h], block }),
   present: ({ lines = 1, bright = 1.15 } = {}) => ({ lines, bright }),
   // fit: the picture cover fitted into the output (its share of the picture per output unit, across and down)
+  // grid: the points across and deep; size: the history's columns and rows; warm -1 to 1 and shimmer 0 to 1 from the page
+  cloud: ({ t = 0, head = 0, size = [160, 72], grid = [240, 90], gain = 1, swell = 0.3, shimmer = 0, warm = 0 } = {}, { w, h }) =>
+    ({ res: [w, h], grid, size, t, head, gain, swell, shimmer, warm }),
   bands: ({ rows = 1024, keep = 0, fit = [1, 1], t = 0 } = {}, { w, h }) => ({ rows, keep, t, res: [w, h], fit: [fit[0], fit[1], 0, 0] }),
 };
 
