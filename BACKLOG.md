@@ -1,5 +1,7 @@
 ## Open
 
+- **Glow How it works: shorten 2x and simplify** (2026-12-05). Asked with the text quoted, *"shorten 2x and simplify"*. DONE: 592 to 316 characters.
+
 - **Wheels: a dividing line like a side panel, the keys full height, + and - under the keys, lanes on the keys' top and bottom** (2026-12-05). Asked *"add line to sepaarate (like side panel). what happent to top part of keys??"* and *"move + - under keys. align slider top and bottom to keys"*. The wheel column was taller than the keys and set the row height. DONE: .kbd-wheeled grid, lanes 649 to 748 against keys 649 to 748 at 375 px, names beside the pad row, value head hidden, 1 px line.
 
 - **Glow at /glow/, no ambient; no middle line on the pitch wheel** (2026-12-05). Asked *"just "/glow" no ambinet"* and *"middle line is not needed on pich control"*. demo/glow/ with a manifest row and a Latest card like Seaside; the sprung fader draws no home line.
