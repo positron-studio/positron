@@ -119,13 +119,13 @@ export function createPasses(canvas, { log = () => {} } = {}) {
 function tracePass(r) {
   const pr = r.named('trace'), pts = new Float32Array(TRACE_N * 2), buf = r.pointsBuf(TRACE_N);
   return {
-    /** Draw x[i], y[i] (equal length, at most 2048) into `out`, cleared first. hue 0 to 1, gain 0 to 1. */
-    run(out, xs, ys, { hue = 0, gain = 1, scale = 2.4 } = {}) {
+    /** Draw x[i], y[i] (equal length, at most 2048) into `out`, cleared first. hue 0 to 1, sat 0 (white) to 1, gain 0 to 1. */
+    run(out, xs, ys, { hue = 0, sat = 1, gain = 1, scale = 2.4 } = {}) {
       if (gain <= 0) { r.draw(pr, { out, off: true }); return; }
       const n = Math.min(TRACE_N, xs.length);
       for (let i = 0; i < n; i++) { pts[2 * i] = xs[i]; pts[2 * i + 1] = ys[i]; }
       buf.write(pts, n);
-      r.draw(pr, { kind: 'lines', out, points: buf, count: n, clear: true, blend: 'add', uniforms: UNIFORMS.trace({ hue, gain, scale }, out) });
+      r.draw(pr, { kind: 'lines', out, points: buf, count: n, clear: true, blend: 'add', uniforms: UNIFORMS.trace({ hue, sat, gain, scale }, out) });
     },
   };
 }
