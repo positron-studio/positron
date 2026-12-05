@@ -21,6 +21,7 @@ export const PROGRAMS = {
   yoke: { vert: 'fullVert', frag: 'yokeFrag', attrs: { a: 0 } },
   weak: { vert: 'fullVert', frag: 'weakFrag', attrs: { a: 0 } },
   present: { vert: 'fullVert', frag: 'presentFrag', attrs: { a: 0 } },
+  bands: { vert: 'fullVert', frag: 'bandsFrag', attrs: { a: 0 } },
 };
 
 export const hsv = (h) => { const f = (n) => { const k = (n + h * 6) % 6; return 1 - Math.max(0, Math.min(k, 4 - k, 1)); }; return [f(5), f(3), f(1)]; };
@@ -38,6 +39,8 @@ export const UNIFORMS = {
   yoke: ({ bend = 0 } = {}) => ({ depth: 0.12 * bend }),
   weak: ({ block = 16 } = {}, { w, h }) => ({ res: [w, h], block }),
   present: ({ lines = 1, bright = 1.15 } = {}) => ({ lines, bright }),
+  // fit: the picture cover fitted into the output (its share of the picture per output unit, across and down)
+  bands: ({ rows = 1024, keep = 0, fit = [1, 1] } = {}) => ({ rows, keep, fit: [fit[0], fit[1], 0, 0] }),
 };
 
 // ── weak: weak.c's weak digital signal. Per frame a seeded block model decides, for each 16 px block, what arrives:

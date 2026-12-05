@@ -75,6 +75,23 @@ void main() {
 `,
 
   // present: scan lines and a vignette, a tube's face without the bulge
+  // bands: each output row reads its band's offset across, source row offset and mode from three row tables (0 at the
+  // top), then the picture (cover fitted by fit, v 0 at its top): 0 shift (the clamped edge streaks), 1 smear (one
+  // column stretched across), 2 repeat (twice across), 3 flat (the band's average). keep 0 is colour, 1 greys all but
+  // the reds
+  bandsFrag: FRAG + `in vec2 uv; uniform sampler2D img, dx, dy, md; uniform float rows, keep; uniform vec4 fit; out vec4 o;
+void main() {
+  int r = int(clamp((1.0 - uv.y) * rows, 0.0, rows - 1.0));
+  float sx = texelFetch(dx, ivec2(r, 0), 0).r, sy = texelFetch(dy, ivec2(r, 0), 0).r, m = texelFetch(md, ivec2(r, 0), 0).r;
+  vec2 p = vec2(uv.x + sx, (1.0 - uv.y) + sy);
+  if (m > 0.5 && m < 1.5) p.x = 0.5 + sx;
+  if (m > 1.5 && m < 2.5) p.x = fract(uv.x * 2.0 + sx);
+  vec2 q = (p - 0.5) * fit.xy + 0.5;
+  vec3 c = m > 2.5 ? textureLod(img, vec2(0.5, q.y), 7.0).rgb : texture(img, q).rgb;
+  float l = dot(c, vec3(0.3, 0.55, 0.15)), red = clamp((c.r - max(c.g, c.b)) * 4.0, 0.0, 1.0);
+  o = vec4(mix(c, mix(vec3(l), c, red), keep), 1.0);
+}
+`,
   presentFrag: FRAG + `in vec2 uv; uniform sampler2D img; uniform float lines, bright; out vec4 o;
 void main() {
   vec3 c = texture(img, uv).rgb * bright;

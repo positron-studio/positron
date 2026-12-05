@@ -75,6 +75,12 @@ export function createPasses(canvas, { log = () => {} } = {}) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     return { tx, w, h, write(a) { gl.bindTexture(gl.TEXTURE_2D, tx); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, a); } };
   }
+  /** A picture (an ImageBitmap, image or canvas) as a texture with a mip chain, clamped at its edges, v 0 at its top. */
+  function imageTex(src) {
+    const tx = gl.createTexture(); params(tx, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.generateMipmap(gl.TEXTURE_2D);
+    return { tx, w: src.width, h: src.height, free() { gl.deleteTexture(tx); } };
+  }
   /** n points (x, y interleaved) as instanced segments for a `lines` step: a unit quad per segment p0 to p1. */
   function pointsBuf(n) {
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -108,9 +114,9 @@ export function createPasses(canvas, { log = () => {} } = {}) {
     if (blend) gl.disable(gl.BLEND);
   }
 
-  const r = { gl, float, renderer, canvas, target, into, bindTex, full, program, sampleTex, blockTex, pointsBuf, named, draw };
+  const r = { gl, float, renderer, canvas, target, into, bindTex, full, program, sampleTex, blockTex, pointsBuf, imageTex, named, draw };
   return { ...r,
-    trace: () => tracePass(r), feedback: () => feedbackPass(r), yoke: () => yokePass(r),
+    trace: () => tracePass(r), feedback: () => feedbackPass(r), yoke: () => yokePass(r), bands: () => bandsPass(r),
     weak: (o) => weakPass(r, o), present: () => presentPass(r), list: (l) => listRunner(r, l) };
 }
 
@@ -148,6 +154,20 @@ function feedbackPass(r) {
 
 // ── yoke: Deflection Yoke. Each scan line moved sideways by the sound, one sample per line; tone mapped, so it can be
 // the last pass before the screen.
+function bandsPass(r) {
+  const pr = r.named('bands'), t = { dx: r.sampleTex(LINE_N), dy: r.sampleTex(LINE_N), md: r.sampleTex(LINE_N) };
+  return {
+    /** A picture (from imageTex) through the band tables (band-model.mjs tables(), LINE_N rows) into out, null for the
+     *  screen, cover fitted to out; keep 0 is colour, 1 greys all but the reds. */
+    run(pic, out, tables, { keep = 0 } = {}) {
+      for (const k of ['dx', 'dy', 'md']) t[k].write(tables[k]);
+      const w = out ? out.w : r.canvas.width, h = out ? out.h : r.canvas.height, a = (w / h) / (pic.w / pic.h);
+      const fit = a > 1 ? [1, 1 / a] : [a, 1];
+      r.draw(pr, { out, tex: [['img', pic.tx], ['dx', t.dx.tx], ['dy', t.dy.tx], ['md', t.md.tx]], uniforms: UNIFORMS.bands({ rows: LINE_N, keep, fit }) });
+    },
+  };
+}
+
 function yokePass(r) {
   const pr = r.named('yoke'), line = r.sampleTex(LINE_N);
   return {
