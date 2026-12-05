@@ -93,7 +93,8 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 .pv-keys .keys { --k-max: 1fr; }
 /* keys fade with no pointer activity and return on the next one (watchIdle) */
 .pv-keys.pv-fades { transition: opacity .4s; }
-body.pv-idle .pv-keys.pv-fades { opacity: 0; transition: opacity 1.5s; }
+/* not on a phone: there the keys are a panel fixed to the bottom edge and are what the thumbs play (asked 2026-12-05) */
+body.pv-idle .pv:not(.pv-mobile) .pv-keys.pv-fades { opacity: 0; transition: opacity 1.5s; }
 .prl-foot > .pv-keys, .prl-foot > .pv-keys > div, .prl-foot > .pv-keys .kbd { width: 100%; max-width: none; }
 .prl-foot > .pv-keys .keys { --k-h: 12dvh; --k-hs: 7.5dvh; }
 .pv-mobile .pv-keys { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px var(--pv-m) max(8px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }

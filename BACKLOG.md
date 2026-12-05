@@ -1,6 +1,6 @@
 ## Open
 
-- **Wheels on the phone: a mess, no separation, the bar under the keys wraps, the line top to bottom (side panel, third ask); keys do not fade on mobile; less height on mobile** (2026-12-05). Asked with an iPhone screenshot: *"A mess. No srparation? Avoid keyb sub button wrap. Lien from top to botyom. Asking side panel 3rd time"*, *"Min mob key does not fade"*, *"Less h on mobile"*. DONE: the wheel column runs the box edge to edge with its line, the bar is one line (nowrap), mobile keys 64 px (the strip 182 to 137 px at 402 px). OPEN: the fade works in an emulated phone (opacity 1 to 0 after 4 s) and could not be reproduced; asked the owner.
+- **Wheels on the phone: a mess, no separation, the bar under the keys wraps, the line top to bottom (side panel, third ask); keys do not fade on mobile; less height on mobile** (2026-12-05). Asked with an iPhone screenshot: *"A mess. No srparation? Avoid keyb sub button wrap. Lien from top to botyom. Asking side panel 3rd time"*, *"Min mob key does not fade"*, *"Less h on mobile"*. DONE: the wheel column runs the box edge to edge with its line, the bar is one line (nowrap), mobile keys 64 px (the strip 182 to 137 px at 402 px). Then *"I meannkeyboard oanel shold bit fade"*: the panel should NOT fade on a phone. DONE: the fade skips the mobile view.
 
 - **Glow How it works: shorten 2x and simplify** (2026-12-05). Asked with the text quoted, *"shorten 2x and simplify"*. DONE: 592 to 316 characters.
 
