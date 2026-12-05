@@ -1,5 +1,7 @@
 ## Open
 
+- **Layers cloud: the mod video effects still too fast, 2x or 4x slower** (2026-12-05). Asked *"mod video fx still too faast. 2x or 4x slower?"*. DONE: about 3x slower everywhere in cloudVert (waves, crests, twinkle) and mod now adds at most half again rather than four times.
+
 - **Layers: no pitch shift on the pitch bend, only octaves and effects** (2026-12-05). Asked *"rm pitch shift from pichbend. just work on octves and fx"*. The climb and the fall become an octave up and an octave down, past half of their stage. DONE, MEASURED muted: up "air octave up" shift 12, down "octave down sub" shift -12.
 
 - **Layers: mod is very fast, starts fast, too robust and obvious** (2026-12-05). Asked *"mod is very fast , fast startign and robust and obvious"*. Slower curve (slow over most of the wheel, the extreme only near the top), slower onset in the synth, gentler surges, the echoes pulse only past 60 %. Then *"mod on 75% pich up was very goof! good"*: the curve is slow below 75 % and meets the old one there (4.3 a second, depth 0.75), so that place is kept. DONE.
