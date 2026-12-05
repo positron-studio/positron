@@ -62,10 +62,42 @@
     const id = nextId++, ratio = POLY[polyAt++ % POLY.length];
     sc.send('/s_new', 'lsine', id, 0, 0, 'freq', f, 'amp', amp, 'att', att, 'pan', pan, 'air', airOf(f),
       'pulse', pulseNow(), 'prate', baseHz() * ratio, 'pphase', Math.random(), ...throwArgs());
+    if (rush.from !== 1) sendPulse();
     (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK, ratio });
   }
   /** Every layer sounding now, told something. */
-  function setPulse(v) { knob.mod = v; each((x) => sc?.send('/n_set', x.id, 'pulse', pulseNow(), 'prate', baseHz() * x.ratio)); relabel(bay, `${S}:pulse`, `pulse ${v} %`); }
+  // The mod wheel stays where it is left, and how it got there matters too. A slow move sets the pulse. A medium sweep
+  // (a fifth of a second to under a second) surges: the pulses race at up to twice their rate and glide back over
+  // 2.5 s. A quick flick of a third or more of the travel is a flurry: every layer pulses fully and fast, settling over
+  // 1.2 s. The kind is known when the wheel stops (no change for MOVE_GAP ms)
+  const MOVE_GAP = 150;
+  let rush = { mul: 1, depth: 0, at: 0, tau: 1, from: 1, fromDepth: 0 }, rushTimer = 0, move = null, moveTimer = 0;
+  const sendPulse = () => {
+    const k = Math.exp(-(performance.now() - rush.at) / rush.tau);
+    const mul = 1 + (rush.from - 1) * k, depth = Math.max(pulseNow(), rush.fromDepth * k);
+    each((x) => sc?.send('/n_set', x.id, 'pulse', depth, 'prate', baseHz() * x.ratio * mul));
+    return k;
+  };
+  function surge(kind) {
+    rush = kind === 'flurry' ? { at: performance.now(), tau: 400, from: 4, fromDepth: 1 } : { at: performance.now(), tau: 850, from: 2, fromDepth: 0 };
+    relabel(bay, `${S}:pulse`, `pulse ${knob.mod} % ${kind}`);
+    clearInterval(rushTimer);
+    rushTimer = setInterval(() => { if (sendPulse() < 0.02) { clearInterval(rushTimer); rush = { at: 0, tau: 1, from: 1, fromDepth: 0 }; sendPulse(); relabel(bay, `${S}:pulse`, `pulse ${knob.mod} %`); } }, 40);
+  }
+  function setPulse(v) {
+    const now = performance.now();
+    if (!move) move = { at: now, from: knob.mod };
+    knob.mod = v;
+    sendPulse();
+    if (!rushTimer || rush.from === 1) relabel(bay, `${S}:pulse`, `pulse ${v} %`);
+    clearTimeout(moveTimer);
+    moveTimer = setTimeout(() => {
+      const took = performance.now() - move.at - MOVE_GAP, by = Math.abs(knob.mod - move.from);
+      move = null;
+      if (took < 200 && by >= 33) surge('flurry');
+      else if (took < 900 && by >= 15) surge('surge');
+    }, MOVE_GAP);
+  }
   const each = (fn) => { for (const list of voices.values()) for (const v of list) fn(v); };
   /** The throw at a wheel value: what every layer, the echoes and the sub are set to. */
   function applyThrow(v) {
@@ -186,11 +218,14 @@
 
   // the wheels in the picture: the pulse greens the blues towards teal, a bright throw warms them to gold, a dark one
   // deepens them to violet, each as far as its wheel
-  const TINT = { pulse: [90, 210, 190], bright: [255, 200, 110], dark: [150, 70, 220] };
+  // the colour eases towards where the wheels are over about half a second, and never covers the blues
+  const TINT = { pulse: [110, 180, 190], bright: [215, 232, 255], dark: [36, 44, 118] };   // within the blues: muted teal, ice, indigo
+  const tinted = { c: [...TINT.pulse], k: 0 };
   const spec = createSpectrogram({ source: () => (on ? sc?.meter : null), className: 'ly-spec', tint: () => {
-    const a = Math.abs(wheel);
-    if (a > 0.04) return { c: wheel > 0 ? TINT.bright : TINT.dark, k: 0.35 + 0.6 * a };
-    return knob.mod > 0 ? { c: TINT.pulse, k: 0.7 * knob.mod / 100 } : null;
+    const a = Math.abs(wheel), want = a > 0.04 ? { c: wheel > 0 ? TINT.bright : TINT.dark, k: 0.45 * a } : { c: TINT.pulse, k: 0.3 * knob.mod / 100 };
+    for (let i = 0; i < 3; i++) tinted.c[i] += (want.c[i] - tinted.c[i]) * 0.04;
+    tinted.k += (want.k - tinted.k) * 0.04;
+    return tinted;
   } });
   const pb = createPatchbay({ nodes: () => bay.nodes().filter((n) => midi.shown(n.id)), ports: () => bay.ports().filter((p) => midi.shown(p.id)), links: () => bay.links() },
     { room: S, flowing: () => on });
@@ -201,7 +236,7 @@
     words: {
       title: 'Layers',
       sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to add a layer.',
-      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings adds a layer, a slightly sharp copy, then the fifth, the octave and more. web:sines plays each layer in SuperCollider as a sine. A keyboard\'s mod wheel is web:pulse, the vibe that stays: each layer pulses at its own rate, from a still drone to blips, drifting in and out of phase with no shared beat. The pitch wheel is web:summon, a throw that springs back: the sound into the echoes, which spiral, and the further it goes the more joins, up brighter and down darker. Half of every throw is the same, the echoes opening bright or closing dark; the other half is new each time, two of air, a shimmer of octaves and sparkling hops going up, two of a sag, a swell under the chord and a smear going down. Moved steadily it follows the hand; flipped out and back fast it is a stab that dies away by itself; held and let go, so it snaps back, it spills and fades slowly. web:spectrogram takes their colours, teal for the pulse, gold up and violet down. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them, drawn on web:spectrogram behind the page.',
+      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings adds a layer, a slightly sharp copy, then the fifth, the octave and more. web:sines plays each layer in SuperCollider as a sine. A keyboard\'s mod wheel is web:pulse, the vibe that stays: each layer pulses at its own rate, from a still drone to blips, drifting in and out of phase with no shared beat. A medium sweep of it surges the pulses for a moment, a quick flick sets off a flurry. The pitch wheel is web:summon, a throw that springs back: the sound into the echoes, which spiral, and the further it goes the more joins, up brighter and down darker. Half of every throw is the same, the echoes opening bright or closing dark; the other half is new each time, two of air, a shimmer of octaves and sparkling hops going up, two of a sag, a swell under the chord and a smear going down. Moved steadily it follows the hand; flipped out and back fast it is a stab that dies away by itself; held and let go, so it snaps back, it spills and fades slowly. web:spectrogram takes their colours within its blues, a muted teal for the pulse, ice up and indigo down. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them, drawn on web:spectrogram behind the page.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [],
@@ -228,7 +263,7 @@
   window.__demo.how = (open) => pv.setHow(open);
   window.__demo.view = () => document.body.dataset.view;
   window.__demo.layers = { bay, knob, state: () => gestures.state(), voices: () => [...voices.values()].reduce((a, l) => a + l.length, 0), on: () => on, start, stop,
-    chord: () => harmony.at(performance.now()).name, set: (id, v) => viewCtx().set(id, v), wheel: (v) => setWheel(v), pulse: (v) => setPulse(v), extras: () => extras.join(' '), tail: () => tail?.kind ?? null,
+    chord: () => harmony.at(performance.now()).name, set: (id, v) => viewCtx().set(id, v), wheel: (v) => setWheel(v), pulse: (v) => setPulse(v), rush: () => rush.from, extras: () => extras.join(' '), tail: () => tail?.kind ?? null,
     midi: (bytes) => midiIn({ data: bytes }, { send: (m) => bay.send(ID('keys', 'midi-out'), m), hold: () => {} }),
     down: (n, v = 100) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: v }), up: (n) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: 0 }),
     // the strongest frequency the meter hears, for a check that the wheel moves the pitch

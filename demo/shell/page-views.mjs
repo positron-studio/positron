@@ -91,6 +91,9 @@ body.prl-open .pos-vp.pv-layer .pos-vp-stage { filter: brightness(.12); }
 /* the keys at the foot: the full width on the desk, the slide's bottom row, a strip fixed to the phone's bottom edge */
 /* only the key width: the kit's own margin-inline is what lines the keys up with the pad row under them */
 .pv-keys .keys { --k-max: 1fr; }
+/* keys fade with no pointer activity and return on the next one (watchIdle) */
+.pv-keys.pv-fades { transition: opacity .4s; }
+body.pv-idle .pv-keys.pv-fades { opacity: 0; transition: opacity 1.5s; }
 .prl-foot > .pv-keys, .prl-foot > .pv-keys > div, .prl-foot > .pv-keys .kbd { width: 100%; max-width: none; }
 .prl-foot > .pv-keys .keys { --k-h: 12dvh; --k-hs: 7.5dvh; }
 .pv-mobile .pv-keys { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px var(--pv-m) max(8px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
@@ -399,8 +402,22 @@ function keysBlock(page, ctx, root = null) {
   const keys = page.keys ? ctx.parts?.keys : page.grid ? ctx.parts?.grid : null;
   if (!keys) return [];
   root?.classList.add('pv-has-keys');
-  const b = el('div', 'pv-keys'); b.append(keys);
+  const b = el('div', `pv-keys${page.keys ? ' pv-fades' : ''}`); b.append(keys);
+  if (page.keys) watchIdle();
   return [b];
+}
+
+/** On-screen keys fade out after IDLE_MS with no pointer, key or touch, and come back on the next one: a played page is
+ *  the picture and the sound, and a MIDI keyboard does the playing. Watched once per page. */
+const IDLE_MS = 4000;
+let idleWatched = false;
+function watchIdle() {
+  if (idleWatched) return;
+  idleWatched = true;
+  let timer = 0;
+  const wake = () => { document.body.classList.remove('pv-idle'); clearTimeout(timer); timer = setTimeout(() => document.body.classList.add('pv-idle'), IDLE_MS); };
+  for (const ev of ['pointermove', 'pointerdown', 'keydown', 'touchstart', 'wheel']) addEventListener(ev, wake, { passive: true });
+  wake();
 }
 
 function renderDesktop(page, ctx) {
