@@ -22,7 +22,9 @@
 <link rel="stylesheet" href="/shell/shell.css">
 <style>
   .cs-main { position: relative; background: #000; aspect-ratio: 16 / 9; width: 100%; }
-  .cs-main canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .cs-main canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transition: filter 2.5s; }
+  /* on the slide the picture is the whole background; How it works dims it, as on /shader/landscape/ */
+  body.prl-open .cs-main canvas { filter: brightness(.12); }
   .cs-say { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; font: 400 13px/1.4 var(--sans); color: var(--dim); }
 </style>
 <script type="module">
@@ -47,7 +49,7 @@
   // memory: how long the picture remembers, from a tenth of a second to about three (0.85 to 0.994 a frame, 0.97 in the middle);
   // density: how much light each frame adds (0.015 to 0.15, 0.05 in the middle)
   const decayOf = (v) => 1 - 0.05 * 0.04 ** (v / 100) / 0.04 ** 0.5 * 0.6, gainOf = (v) => 0.05 * 3 ** ((v - 50) / 50);
-  const LOOK = { delay: 241, hue: 0.3, drift: 0.0006, spin: 0.0003, shift: 0.004 };
+  const LOOK = { delay: 241, hue: 0.58, drift: 0.0006, spin: 0.0003, shift: 0.004 };
 
   // ── the sound: a recording looped into an analyser, to the speakers only when asked ──
   let ctx = null, an = null, out = null, player = null, on = false;
@@ -82,9 +84,11 @@
     const N = 2048, buf = new Float32Array(N), xs = new Float32Array(N), ys = new Float32Array(N);
     let fresh = null, last = 0;
     new ResizeObserver(() => {
-      const w = Math.min(1920, Math.round(main.getBoundingClientRect().width * Math.min(2, devicePixelRatio || 1)));
-      if (!w || w === W) return;
-      W = canvas.width = w; H = canvas.height = Math.round(w * 9 / 16);
+      // the box its own shape: 16:9 on the desk and the phone, the whole screen on the slide
+      const r = main.getBoundingClientRect(), k = Math.min(1920 / Math.max(1, r.width), Math.min(2, devicePixelRatio || 1));
+      const w = Math.round(r.width * k), h = Math.round(r.height * k);
+      if (!w || !h || (w === W && h === H)) return;
+      W = canvas.width = w; H = canvas.height = h;
       fresh?.free(); fresh = gpu.target(W, H, { hdr: true });
     }).observe(main);
     function frame(now) {
@@ -137,7 +141,7 @@
       { id: 'memory', label: 'memory', type: 'abs', min: 0, max: 100, step: 1, def: knob.memory, unit: '%' },
       { id: 'density', label: 'density', type: 'abs', min: 0, max: 100, step: 1, def: knob.density, unit: '%' },
     ],
-    layers: [{ role: 'main', name: 'picture', aspect: '16 / 9' }],
+    layers: [{ role: 'main', name: 'picture', aspect: '16 / 9', slide: 'fill' }],
   });
   const vstate = { params: { ...knob }, sources: {}, actions: { start: false } };
   let pv = null;
