@@ -516,7 +516,7 @@ export const NODES = {
     instance: 'screen; a second picture beside it is its own node: screen-pi (Pi picture), dither (dithered), playback, loopback (WebRTC), hls (LL-HLS), moq (MoQ), pixels',
     ports: { 'video-in': P(), 'value-in': P({ optional: true }), 'clock-out': P({ optional: true }) },
     pages: ['synth/dots', 'shader/mirror', 'shader/remote', 'shader/landscape', 'radio/scenery', 'shader/wish', 'video/camera', 'video/shader',
-      'video/recorder', 'video/webrtc', 'video/llhls', 'video/moq', 'drums/camera', 'remote/circuit', 'history/newsreels', 'shader/trace', 'archive/signal', 'ambient/below', 'video/bands'],
+      'video/recorder', 'video/webrtc', 'video/llhls', 'video/moq', 'drums/camera', 'remote/circuit', 'history/newsreels', 'shader/trace', 'archive/signal', 'ambient/below', 'video/bands', 'ambient/layers'],
     // `original` where a second picture beside it needs telling apart; "here" pairs with the Pi's.
     labels: { 'video/shader': 'original', 'video/webrtc': 'original', 'video/llhls': 'original', 'video/moq': 'original',
       'drums/camera': 'original', 'shader/remote': 'picture here' },
@@ -539,10 +539,10 @@ export const NODES = {
     ports: { 'video-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P() },
     pages: ['video/bands'],
   },
-  // a spectrogram scrolling left, low at the bottom (demo/shell/spectro.mjs): the page's background on the slide
-  spectrogram: {
-    kind: 'screen', label: 'spectrogram',
-    ports: { 'audio-in': P() },
+  // a field of gold points raised by the recent spectrum and two slow waves (cloud-history.mjs, the cloud pass)
+  cloud: {
+    kind: 'engine', label: 'cloud',
+    ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P() },
     pages: ['ambient/layers'],
   },
   grid: {

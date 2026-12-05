@@ -122,6 +122,34 @@ void main() {
   o = vec4(mix(col, mix(vec3(l), col, red), keep), 1.0);
 }
 `,
+  // the cloud: one point per vertex id over a grid laid on the floor, raised by the spectrum history (newest row at the
+  // front) and by two slow waves; every point twinkles, and the wave crests run through it as bands of gold
+  cloudVert: VERT + `precision highp sampler2D;
+uniform sampler2D hist; uniform vec2 res, grid, size; uniform float t, head, gain, swell, shimmer; out float vb; out float vtw;
+float h11(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+void main() {
+  float id = float(gl_VertexID), gx = mod(id, grid.x), gz = floor(id / grid.x);
+  float u = clamp(gx / (grid.x - 1.0) + (h11(id) - 0.5) / grid.x, 0.0, 1.0), w = clamp(gz / (grid.y - 1.0) + (h11(id + 7.1) - 0.5) / grid.y, 0.0, 1.0);
+  int col = int(u * (size.x - 1.0)), row = int(mod(head - 1.0 - floor(w * (size.y - 1.0)) + size.y, size.y));
+  float e = texelFetch(hist, ivec2(col, row), 0).r;
+  float wave = sin(u * 7.0 - t * 0.6 + w * 4.0) * 0.6 + sin(u * 13.0 + t * 0.35 - w * 9.0) * 0.4;
+  float y = e * gain * 0.22 + wave * (0.06 + swell * 0.12) + (h11(id + 3.3) - 0.5) * 0.02 * (1.0 + e * 4.0);
+  vec3 p = vec3((u - 0.5) * 3.4, y - 0.3, 0.7 + w * 2.6);
+  gl_Position = vec4(p.x / (p.z * 0.55 * res.x / res.y), p.y / (p.z * 0.55) + 0.1, 0.0, 1.0);
+  float tw = h11(id + 1.7), crest = smoothstep(0.55, 1.0, sin(u * 5.0 + w * 7.0 - t * (0.9 + shimmer * 1.5)));
+  vtw = 0.3 + 0.7 * pow(0.5 + 0.5 * sin(t * (0.8 + tw * 2.5) * (1.0 + shimmer * 3.0) + tw * 60.0), 3.0) + crest * 0.9;
+  vb = (0.6 + e * 1.4) * (1.0 - w * 0.55);
+  gl_PointSize = clamp(3.2 / p.z * res.y / 800.0, 1.2, 7.0);
+}
+`,
+  cloudFrag: FRAG + `in float vb; in float vtw; uniform float warm; out vec4 o;
+void main() {
+  float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5)), k = clamp(vb * vtw, 0.0, 1.0);
+  vec3 gold = mix(vec3(0.42, 0.26, 0.07), vec3(1.0, 0.84, 0.46), k);
+  gold = mix(gold, warm > 0.0 ? vec3(1.0, 0.96, 0.84) : vec3(0.55, 0.24, 0.1), abs(warm) * 0.55);
+  o = vec4(gold * pow(vb * vtw * 0.75, 0.75) * a * 0.7, 1.0);
+}
+`,
   presentFrag: FRAG + `in vec2 uv; uniform sampler2D img; uniform float lines, bright; out vec4 o;
 void main() {
   vec3 c = texture(img, uv).rgb * bright;
