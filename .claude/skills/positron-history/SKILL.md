@@ -370,6 +370,7 @@ the owner's words in the `DEMO_CARDS` comments in `demo/shell/concept-list.mjs`.
   being the camera harp now, and `signal` (was /ambient/signal/, Weak signal) 2026-12-04, torn down for
   plans/plan-building-blocks.md, its landscape tape carried inside the page and out of passes.mjs and the catalogue (`ls demo/archive/`).
 - `/ambient/cascade/` is `/ambient/below/` since 2026-12-05 (asked *"rename to below"*); the old address answers 404.
+- `/ambient/layers/` is `/ambient/glow/` (title Glow) since 2026-12-05 (asked *"renma layers to glow"*); the old address answers 404. Its modules keep their names (`layer-voices.mjs`, `__demo.layers`), and plans/ and HANDOFF keep the old address as a record.
 - **Concept pages kept only as a note** (`archive/concepts/*.md`, read on
   `/archive/note.html?f=...`): clock-040, effects, misc-000, misc-010,
   remote-000 (Yoshimi), sampler-015.

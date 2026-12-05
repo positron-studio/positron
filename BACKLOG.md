@@ -1,5 +1,8 @@
 ## Open
 
+- **Rename Layers to Glow** (2026-12-05). Asked *"renma layers to glow"*. /ambient/layers/ to /ambient/glow/, every reference, positron-history. DONE: git mv, title Glow, nodes.mjs, concept-list.mjs, the history entry; plans/ and HANDOFF keep the old address as a record.
+- **Bands on a video** (2026-12-05). Asked *"video cuts demo?"*, chose *Bands on a video*: the Bands collage on a dropped video or the camera instead of a still photo.
+
 - **Layers cloud: gold by default, silver up, bronze down** (2026-12-05). Asked *"Deafil ofls up silvery down brozey?"*. Then *"Default gold. Just a bit"*: at most 40 % towards silver or bronze. cloudFrag in passes-glsl. DONE.
 
 - **How it works: 4x shorter, with a limit** (2026-12-05). Asked *"How it works - 4x sorter. have a lmit"*, on Layers. The Layers desc cut to a quarter, and a length limit on words.desc in demo/shell/page-data.mjs checkPage. DONE: DESC_MAX 650 characters (refuses 651, passes 600), Layers 2188 to 549, Bands 812 to 463; every other page measured under it (longest archive/signal 640).

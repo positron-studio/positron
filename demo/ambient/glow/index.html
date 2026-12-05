@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0e14">
-<title>Layers</title>
+<title>Glow</title>
 <link rel="stylesheet" href="/shell/shell.css">
 <style>
   /* the cloud is the slide's ground, dimmed so the words read over it, darker under How it works */
@@ -32,7 +32,7 @@
   // The sound track's build-up page (plans/plan-building-blocks.md sections 3.1 and 9): every layer a sine, or a band
   // of noise at the same pitch, or both, into two echoes and a room, in SuperCollider in this tab (the same programs
   // run on the Pi's scsynth), played by the keyboard read as gestures and kept on a chord.
-  const d = mount({ name: 'Layers', what: '', readout: null, showLog: false, chrome: false });
+  const d = mount({ name: 'Glow', what: '', readout: null, showLog: false, chrome: false });
   const S = 'web', ID = (n, p) => `${S}:${n}:${p}`;
   // nothing to turn on the page: the mod wheel is the pulse, the pitch wheel the throw (noise is part of the bright one).
   // The echoes and the room are set once, wet
@@ -300,9 +300,9 @@
   setInterval(() => { relabel(bay, `${S}:harmony`, `chord ${harmony.at(performance.now()).name}`); pb.refresh?.(); }, 500);
 
   const PAGE = checkPage({
-    id: 'layers',
+    id: 'glow',
     words: {
-      title: 'Layers',
+      title: 'Glow',
       sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to lift and layer it.',
       desc: 'web:keys and a plugged MIDI keyboard go through web:harmony, which keeps every key on a chord that changes every 20 seconds, and web:gestures, which reads how each is played: tap to pluck, hold to sink an octave, press again to lift and layer. web:sines plays the layers in SuperCollider. web:pulse, the mod wheel, swells each layer at its own rate. web:summon, the pitch wheel, throws the sound into web:echoes and adds octaves, above and brighter going up, below and darker going down, with changing effects on each push. web:space is the room, and web:cloud draws it in gold on web:screen.',
     },
