@@ -97,7 +97,10 @@ body.pv-idle .pv-keys.pv-fades { opacity: 0; transition: opacity 1.5s; }
 .prl-foot > .pv-keys, .prl-foot > .pv-keys > div, .prl-foot > .pv-keys .kbd { width: 100%; max-width: none; }
 .prl-foot > .pv-keys .keys { --k-h: 12dvh; --k-hs: 7.5dvh; }
 .pv-mobile .pv-keys { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px var(--pv-m) max(8px, env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
-.pv-mobile.pv-has-keys { padding-bottom: calc(var(--pv-m) + 150px); }
+/* shorter keys on a phone: the strip fixed to the bottom edge takes less of the picture */
+.pv-mobile .pv-keys .keys { --k-h: 64px; --k-hs: 40px; }
+.pv-mobile .pv-keys .kbd { margin-bottom: 0; }
+.pv-mobile.pv-has-keys { padding-bottom: calc(var(--pv-m) + 130px); }
 /* a code page's knobs are the program's own controls: they sit on top of the code, in one panel */
 .pv-codepanel { display: flex; flex-direction: column; gap: 16px; min-height: 0; min-width: 0; }
 /* a program with many controls: the knob row scrolls sideways inside the panel, never past it */
