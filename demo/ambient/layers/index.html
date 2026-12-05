@@ -41,16 +41,18 @@
   // of phase with no shared beat; 0 is a still drone
   const POLY = [1, 4 / 3, 3 / 2, 5 / 3, 7 / 4, 5 / 4, 9 / 8, 7 / 5];
   let polyAt = 0;
-  // from a still drone at 0 to short blips twelve times a second at the top; past a third the echoes pulse too
-  const pulseNow = () => knob.mod / 100, baseHz = () => 0.2 * 60 ** (knob.mod / 100);
+  // slow over most of the wheel: a breath every ten seconds at 0, one every two seconds halfway, then at three quarters
+  // the pulse liked with a bright throw (4.3 a second, depth 0.75), to blips eight times a second at the top
+  const m75 = () => Math.min(1, knob.mod / 75);
+  const pulseNow = () => (knob.mod <= 75 ? 0.75 * m75() ** 2 : knob.mod / 100);
+  const baseHz = () => (knob.mod <= 75 ? 0.1 * 43 ** (m75() ** 2) : 4.3 * (8 / 4.3) ** ((knob.mod - 75) / 25));
   // the pitch wheel throws, and springs back: the sound into the echoes, which spiral, and the further the wheel goes
   // the more joins it. Half of every throw is the same, so it is recognisable: the echoes close dark going down and
   // open bright going up. The other half is new on every push: two of that side's three, at random and in random
-  // order, join over the second and the last third of the travel. Down: a fall, a swell under the chord, a smear. Up,
-  // its mirror: a shimmer of octaves, air, a climb. The climb and the fall step every layer through the chord's tones,
-  // up to three, so a throw never leaves the key
+  // order, join over the second and the last third of the travel. Down: an octave down, a swell under the chord, a smear. Up,
+  // its mirror: a shimmer of octaves, air, an octave up. The throw moves pitch only by whole octaves
   const EXTRAS = { up: ['shim', 'noise', 'glide'], down: ['sag', 'sub', 'smear'] };
-  const NAMES = { noise: 'air', shim: 'shimmer', glide: 'climb', sag: 'fall', sub: 'sub', smear: 'smear' };
+  const NAMES = { noise: 'air', shim: 'shimmer', glide: 'octave up', sag: 'octave down', sub: 'sub', smear: 'smear' };
   const SCALE = { noise: 0.6 };
   let wheel = 0, subId = null, extras = [];
   const stage = (a, k) => Math.min(1, Math.max(0, a * 3 - k));   // 0 to 1 over the k-th third of the travel
@@ -67,15 +69,8 @@
     airNow = next;
   }, 100);
   const throwArgs = () => ['shim', 'hop', 'trem', 'sag', 'smear', 'drop', 'fold'].flatMap((k) => [k, amountOf(k)]);
-  // a voice at f moved by whole chord tones: the climb up, the fall down, in semitones from its own nearest note
-  const shiftOf = (f) => {
-    const k = Math.round(amountOf('glide') * 3) - Math.round(amountOf('sag') * 3);
-    if (!k) return 0;
-    const m = Math.round(69 + 12 * Math.log2(f / 440)), cl = harmony.at(performance.now()).classes;
-    let n = m, left = Math.abs(k);
-    while (left > 0) { n += Math.sign(k); if (cl.includes(((n % 12) + 12) % 12)) left--; }
-    return n - m;
-  };
+  // an octave up or down, in semitones, once that extra is past half its stage of the throw
+  const shiftOf = () => (amountOf('glide') > 0.5 ? 12 : 0) - (amountOf('sag') > 0.5 ? 12 : 0);
   const ECHO_S = 4.3, ECHO = 60, ROOM = 45;
   const harmony = createHarmony({ every: 20, seed: 5 });
 
@@ -104,11 +99,11 @@
     const mul = (1 + (rush.from - 1) * k) * throwMul(), depth = Math.max(pulseNow(), rush.fromDepth * k);
     each((x) => sc?.send('/n_set', x.id, 'pulse', depth, 'prate', baseHz() * x.ratio * mul));
     if (subId) sc?.send('/n_set', subId, 'pulse', depth, 'prate', baseHz() * 0.5 * mul);
-    sc?.send('/n_set', ECHO_ID, 'pulse', Math.max(0, depth - 0.33) * 1.5, 'prate', baseHz() * 0.5 * mul);
+    sc?.send('/n_set', ECHO_ID, 'pulse', Math.max(0, depth - 0.6) * 2, 'prate', baseHz() * 0.5 * mul);
     return k;
   };
   function surge(kind) {
-    rush = kind === 'flurry' ? { at: performance.now(), tau: 400, from: 6, fromDepth: 1 } : { at: performance.now(), tau: 850, from: 2, fromDepth: 0 };
+    rush = kind === 'flurry' ? { at: performance.now(), tau: 900, from: 2.5, fromDepth: 0.8 } : { at: performance.now(), tau: 1500, from: 1.5, fromDepth: 0 };
     relabel(bay, `${S}:pulse`, `pulse ${knob.mod} % ${kind}`);
     clearInterval(rushTimer);
     rushTimer = setInterval(() => { if (sendPulse() < 0.02) { clearInterval(rushTimer); rush = { at: 0, tau: 1, from: 1, fromDepth: 0 }; sendPulse(); relabel(bay, `${S}:pulse`, `pulse ${knob.mod} %`); } }, 40);
@@ -307,7 +302,7 @@
     words: {
       title: 'Layers',
       sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to lift and layer it.',
-      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings first lifts, then grows fuller with copies at its own pitch, and only then reaches up, slowly, to the fifth, the octave and the twelfth. web:sines plays each layer in SuperCollider as a sine. A keyboard\'s mod wheel is web:pulse, the vibe that stays: each layer pulses at its own rate, from a still drone to short blips twelve times a second, drifting further out of phase the higher it goes, with no shared beat. Each layer swells rather than switches, deeper and sharper the further the wheel, and past a third the sub and the echoes pulse with it. The two wheels hear each other: a bright throw speeds the pulses up and a dark one slows them, and the higher the pulse, the more a throw arrives in its swells. A medium sweep of it surges the pulses for a moment, a quick flick sets off a flurry. The pitch wheel is web:summon, a throw that springs back: the sound into the echoes, which spiral, and the further it goes the more joins, up brighter and down darker. Half of every throw is the same, the echoes closing dark going down and opening bright going up; the other half is new each time, two of a fall, a swell under the chord and a smear going down, two of a shimmer of octaves, air and a climb going up. The climb and the fall step every layer through the chord\'s tones, up to three, so a throw stays in key, and the air is laid down slowly and stays a while after. Moved steadily it follows the hand; flipped out and back fast it is a stab that dies away by itself; held and let go, so it snaps back, it spills and fades slowly. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them. web:cloud draws the last few seconds of it behind the page as a field of gold points on web:screen, the newest at the front, with slow waves through it that the pulse swells and quickens, paler up and browner down.',
+      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings first lifts, then grows fuller with copies at its own pitch, and only then reaches up, slowly, to the fifth, the octave and the twelfth. web:sines plays each layer in SuperCollider as a sine. A keyboard\'s mod wheel is web:pulse, the vibe that stays: each layer pulses at its own rate, from a still drone, slow over most of the wheel, to blips eight times a second only near the top, drifting further out of phase the higher it goes, with no shared beat. Each layer swells in slowly rather than switches, deeper and sharper the further the wheel, the sub pulses with them and near the top the echoes do too. The two wheels hear each other: a bright throw speeds the pulses up and a dark one slows them, and the higher the pulse, the more a throw arrives in its swells. A medium sweep of it surges the pulses for a moment, a quick flick sets off a flurry. The pitch wheel is web:summon, a throw that springs back: the sound into the echoes, which spiral, and the further it goes the more joins, up brighter and down darker. Half of every throw is the same, the echoes closing dark going down and opening bright going up; the other half is new each time, two of an octave down, a swell under the chord and a smear going down, two of a shimmer of octaves, air and an octave up going up. Pitch moves only by whole octaves, and the air is laid down slowly and stays a while after. Moved steadily it follows the hand; flipped out and back fast it is a stab that dies away by itself; held and let go, so it snaps back, it spills and fades slowly. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them. web:cloud draws the last few seconds of it behind the page as a field of gold points on web:screen, the newest at the front, with slow waves through it that the pulse swells and quickens, paler up and browner down.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [],

@@ -1,6 +1,10 @@
 ## Open
 
-- **Layers cloud: almost nothing when there is no sound** (2026-12-05). Asked *"when no sound / signal, almist show nada?"*. A glow uniform on the cloud pass that follows the level. DONE in the same change.
+- **Layers: no pitch shift on the pitch bend, only octaves and effects** (2026-12-05). Asked *"rm pitch shift from pichbend. just work on octves and fx"*. The climb and the fall become an octave up and an octave down, past half of their stage. DONE, MEASURED muted: up "air octave up" shift 12, down "octave down sub" shift -12.
+
+- **Layers: mod is very fast, starts fast, too robust and obvious** (2026-12-05). Asked *"mod is very fast , fast startign and robust and obvious"*. Slower curve (slow over most of the wheel, the extreme only near the top), slower onset in the synth, gentler surges, the echoes pulse only past 60 %. Then *"mod on 75% pich up was very goof! good"*: the curve is slow below 75 % and meets the old one there (4.3 a second, depth 0.75), so that place is kept. DONE.
+
+- **Layers cloud: almost nothing when there is no sound** (2026-12-05). Asked *"when no sound / signal, almist show nada?"*. A glow uniform on the cloud pass that follows the level. DONE, MEASURED: mean brightness 0.05 of 255 stopped, 0.03 started with no keys, 2.5 with four keys.
 
 - **Layers picture: a point cloud in the background with golden shimmer like waves, new video boxes if needed** (2026-12-05). Asked *"viz: can you do "point cloud" fx in bg, have golden shimmer like waves. build new video boxes if needed"*. A cloud pass in passes.mjs (points from gl_VertexID over a spectrum history), a cloud node in nodes.mjs, replacing the spectrogram background on demo/ambient/layers/index.html. DONE: demo/shell/cloud-history.mjs (4 of 4 in its test), cloudVert and cloudFrag in passes-glsl, cloud in pass-list and passes.mjs (a points draw from gl_VertexID, 21,600 points, additive), a cloud node in nodes.mjs replacing spectrogram, the bay keys to cloud to screen. MEASURED headless: idle, playing and mod 90 draw, no warnings.
 
