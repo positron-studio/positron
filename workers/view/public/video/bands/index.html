@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Bands">
+<meta property="og:description" content="A picture cut into bands that slide, jump and smear. Drop in a photo and push them.">
+<meta property="og:url" content="https://positron.studio/video/bands/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>Bands</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<style>
+  .bd-main { position: relative; background: #000; aspect-ratio: 4 / 5; width: 100%; }
+  .bd-main canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: ew-resize; }
+  .bd-open { position: absolute; left: 10px; bottom: 10px; }
+  .bd-say { position: absolute; left: 12px; right: 12px; bottom: 10px; margin: 0; font: 400 13px/1.4 var(--sans); color: var(--dim); }
+</style>
+<script type="module">
+  import { mount, el } from '/shell/shell.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { addNodes, relabel } from '/shell/nodes.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { checkPage } from '/shell/page-data.mjs';
+  import { renderView } from '/shell/page-views.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
+  import { createDrop } from '/shell/drop.mjs';
+  import { createPasses } from '/shell/passes.mjs';
+  import { createBandModel } from '/shell/band-model.mjs';
+
+  // A picture cut into horizontal bands that slide, jump, smear and flatten (plans/plan-elfilter-playback.md, our own
+  // take, no type and nothing laid over it). A photo dropped anywhere on the page is read in the tab and never sent;
+  // until then a picture drawn here stands in. A hand dragged across the picture pushes the band under it.
+  const d = mount({ name: 'Bands', what: '', readout: null, showLog: false, chrome: false });
+  const S = 'web', ID = (n, p) => `${S}:${n}:${p}`;
+  const knob = { glitch: 45, drift: 40, colour: 0 };
+
+  // ── the stand-in: a horizon, girders, carriages in reds and oranges, trees at the edges, all drawn, seeded ──
+  function standIn() {
+    const w = 1080, h = 1350, c = new OffscreenCanvas(w, h), g = c.getContext('2d');
+    let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    const sky = g.createLinearGradient(0, 0, 0, h * 0.55); sky.addColorStop(0, '#e9edf2'); sky.addColorStop(1, '#c9d2dc');
+    g.fillStyle = sky; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 9; i++) { g.fillStyle = `rgb(${60 + rnd() * 30} ${70 + rnd() * 30} ${80 + rnd() * 30})`; g.fillRect(0, h * (0.08 + i * 0.035), w, 3 + rnd() * 5); }
+    for (let x = 0; x < w; x += 90 + rnd() * 60) { g.fillStyle = '#3c4450'; g.fillRect(x, h * 0.05, 8, h * 0.32); }
+    for (let k = 0; k < 3; k++) {
+      const y = h * (0.3 + k * 0.07), hh = h * 0.05;
+      for (let x = -rnd() * 200; x < w; x += 230) {
+        g.fillStyle = ['#c8372d', '#e0662c', '#b8322e', '#d94f2a'][Math.floor(rnd() * 4)]; g.fillRect(x, y, 220, hh);
+        g.fillStyle = '#20262e'; for (let wx = x + 18; wx < x + 200; wx += 34) g.fillRect(wx, y + hh * 0.2, 20, hh * 0.35);
+      }
+    }
+    const ground = g.createLinearGradient(0, h * 0.55, 0, h); ground.addColorStop(0, '#8a8f94'); ground.addColorStop(1, '#4b5056');
+    g.fillStyle = ground; g.fillRect(0, h * 0.55, w, h * 0.45);
+    for (let i = 0; i < 7; i++) { g.strokeStyle = '#d7dadd'; g.lineWidth = 6; g.beginPath(); g.moveTo(-100 + i * 60, h); g.lineTo(w * 0.5 + i * 80, h * 0.55); g.stroke(); }
+    for (let i = 0; i < 40; i++) { const side = rnd() < 0.5 ? rnd() * w * 0.18 : w - rnd() * w * 0.18; g.fillStyle = `rgb(${40 + rnd() * 30} ${80 + rnd() * 40} ${45 + rnd() * 25})`; g.beginPath(); g.arc(side, h * (0.2 + rnd() * 0.45), 30 + rnd() * 50, 0, 7); g.fill(); }
+    return c;
+  }
+
+  // ── the picture: photo, bands, screen (passes.mjs) ──
+  const main = el('div', 'bd-main'), canvas = el('canvas');
+  main.append(canvas);
+  const gpu = createPasses(canvas, { log: (l, k) => d.log(l, k) });
+  const model = createBandModel({ seed: 5 });
+  let pic = null, W = 0, H = 0, last = 0;
+  async function usePicture(src, label) {
+    pic?.free(); pic = gpu.imageTex(src);
+    relabel(bay, `${S}:photo`, label);
+    model.scramble(0.6);
+  }
+  if (gpu) {
+    const bands = gpu.bands();
+    new ResizeObserver(() => {
+      const r = main.getBoundingClientRect(), k = Math.min(1440 / Math.max(1, r.width), Math.min(2, devicePixelRatio || 1));
+      W = canvas.width = Math.round(r.width * k); H = canvas.height = Math.round(r.height * k);
+    }).observe(main);
+    const frame = (now) => {
+      requestAnimationFrame(frame);
+      if (!W || !pic) return;
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60; last = now;
+      model.step(dt, { glitch: knob.glitch / 100, drift: knob.drift / 100 });
+      bands.run(pic, null, model.tables(), { keep: knob.colour / 100 });
+    };
+    requestAnimationFrame(frame);
+  } else main.append(el('p', 'bd-say', 'This browser has no WebGL2, so there is no picture.'));
+
+  // a hand across the picture pushes the band under it sideways
+  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!e.buttons) return;
+    const r = canvas.getBoundingClientRect();
+    model.push((e.clientY - r.top) / r.height, e.movementX / r.width);
+  });
+
+  // ── a photo of your own: dropped anywhere, or opened with the button; read here, never sent ──
+  const drop = createDrop({ accept: ['.jpg', '.jpeg', '.png', '.webp'], area: false, empty: '', label: 'open a photo', says: (m, k) => d.log(m, k),
+    onOpen: async (files) => {
+      const f = files[0]; if (!f) return;
+      try { await usePicture(await createImageBitmap(new Blob([f.bytes])), f.name); } catch (e) { d.log(`${f.name} did not open: ${e.message}`, 'bad'); }
+    } });
+  const openEl = drop.el; openEl.classList.add('bd-open'); main.append(openEl);
+
+  // ── the bay ──
+  const bay = createBay();
+  const turn = (e) => { if (e?.name in knob) knob[e.name] = e.v; };
+  addNodes(bay, S, [...Object.keys(knob).map((n) => ({ name: 'knob', as: `knob-${n}`, label: n })), 'photo', 'bands', 'screen'], {
+    portLabel: 'node:port', deliver: { 'bands:value-in': turn } });
+  const lay = (from, to) => { const r = bay.link(from, to, [], { site: S }); if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn'); };
+  lay(ID('photo', 'video-out'), ID('bands', 'video-in'));
+  lay(ID('bands', 'video-out'), ID('screen', 'video-in'));
+  for (const n of Object.keys(knob)) lay(ID(`knob-${n}`, 'value-out'), ID('bands', 'value-in'));
+  const pb = createPatchbay({ nodes: () => bay.nodes(), ports: () => bay.ports(), links: () => bay.links() }, { room: S, flowing: () => true });
+  if (gpu) usePicture(standIn(), 'drawn stand-in');
+
+  const PAGE = checkPage({
+    id: 'bands',
+    words: {
+      title: 'Bands',
+      sub: 'A picture cut into bands that slide, jump and smear. Drop in a photo and push the bands by hand.',
+      desc: 'web:photo is a picture dropped anywhere on the page, read in this tab and never sent, or until then one drawn here. web:bands cuts it into horizontal bands of 1 to 8 per cent of its height: some slide sideways, some jump to another place, some smear into streaks, repeat or flatten into their own colour, and now and then a band is cut again. web:knob-glitch sets how many are out of place and how often one jumps, web:knob-drift how fast they slide, and web:knob-colour greys everything but the reds. A hand dragged across web:screen pushes the band under it. Scramble cuts all of it again.',
+    },
+    actions: [{ id: 'scramble', label: 'scramble', kind: 'momentary', icon: 'shuffle' }],
+    params: Object.keys(knob).map((n) => ({ id: n, label: n, type: 'abs', min: 0, max: 100, step: 1, def: knob[n], unit: '%' })),
+    layers: [{ role: 'main', name: 'picture', aspect: '4 / 5' }],
+  });
+  const vstate = { params: { ...knob }, sources: {}, actions: {} };
+  let pv = null;
+  const viewCtx = () => ({
+    state: vstate, patch: pb.el, chooser, pages: [], onHow: (open) => { if (open) pb.refresh(); },
+    parts: { main },
+    set(id, v) { vstate.params[id] = v; bay.send(ID(`knob-${id}`, 'value-out'), { of: 'param', name: id, v }); },
+    act(id) { if (id === 'scramble') model.scramble(1); },
+    pick() {},
+  });
+  function show(v) { pv?.destroy(); pv = renderView(v, PAGE, viewCtx()); }
+  const chooser = createViewChooser((v) => show(v));
+  show(chooser.view());
+
+  window.__demo.how = (open) => pv.setHow(open);
+  window.__demo.view = () => document.body.dataset.view;
+  window.__demo.bands = { model, knob, set: (id, v) => viewCtx().set(id, v), scramble: () => model.scramble(1), counts: () => model.counts, hasPic: () => !!pic,
+    open: async (url) => { const b = await (await fetch(url)).blob(); await usePicture(await createImageBitmap(b), url.split('/').pop()); return true; } };
+  d.ready();
+</script>
