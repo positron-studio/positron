@@ -47,8 +47,18 @@
   const S = 'web', ID = (n, p) => `${S}:${n}:${p}`;
   // noise and mod to play with (mod is the keyboard's mod wheel too); the echoes and the room are set once, wet
   const knob = { noise: 30, mod: 30 };
-  // the pitch wheel, -1 to 1 and back to 0 when let go: up glitches, down drags (lsine in layer-voices.mjs)
-  let wheel = 0;
+  // mod is the vibe that stays: each layer pulses at its own slow rate, a ratio of one base, so they drift in and out
+  // of phase with no shared beat; 0 is a still drone
+  const POLY = [1, 4 / 3, 3 / 2, 5 / 3, 7 / 4, 5 / 4, 9 / 8, 7 / 5];
+  let polyAt = 0;
+  const pulseNow = () => knob.mod / 100, baseHz = () => 0.3 * 4 ** (knob.mod / 100);
+  // the pitch wheel summons, and springs back: up and down each call one thing from a set, and every new push rotates
+  // to the next. Four of them are voice controls, throw raises the echoes' feedback, sub is a swell under the chord
+  const SUMMON = { up: ['throw', 'shimmer', 'hop'], down: ['dive', 'sub', 'smear'] };
+  const VOICE_OF = { shimmer: 'shim', hop: 'hop', dive: 'sag', smear: 'smear' };
+  const turnAt = { up: -1, down: -1 };
+  let wheel = 0, summoned = null, subId = null;
+  const summonArgs = () => ['shim', 'hop', 'sag', 'smear'].flatMap((k) => [k, VOICE_OF[summoned] === k ? Math.abs(wheel) : 0]);
   const ECHO_S = 4.3, ECHO = 60, ROOM = 45;
   const harmony = createHarmony({ every: 20, seed: 5 });
 
@@ -56,15 +66,31 @@
   let ctx = null, sc = null, on = false, nextId = 3000;
   const voices = new Map();   // note -> [{ id, ringK }]
   const hz = (n) => 440 * 2 ** ((n - 69) / 12);
-  const noiseNow = () => knob.noise / 100, modNow = () => knob.mod / 100;
+  const noiseNow = () => knob.noise / 100;
   function voice(note, f, amp, att, pan, ringK = 1) {
-    const id = nextId++;
-    sc.send('/s_new', 'lsine', id, 0, 0, 'freq', f, 'amp', amp, 'att', att, 'pan', pan, 'noise', noiseNow(), 'erode', modNow(), 'wheel', wheel, 'air', airOf(f));
-    (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK });
+    const id = nextId++, ratio = POLY[polyAt++ % POLY.length];
+    sc.send('/s_new', 'lsine', id, 0, 0, 'freq', f, 'amp', amp, 'att', att, 'pan', pan, 'noise', noiseNow(), 'air', airOf(f),
+      'pulse', pulseNow(), 'prate', baseHz() * ratio, 'pphase', Math.random(), ...summonArgs());
+    (voices.get(note) || voices.set(note, []).get(note)).push({ id, ringK, ratio });
   }
   /** Every layer sounding now, told something. */
   const each = (fn) => { for (const list of voices.values()) for (const v of list) fn(v); };
-  function setWheel(v) { wheel = v; each((x) => sc?.send('/n_set', x.id, 'wheel', v)); }
+  function setWheel(v) {
+    const a = Math.abs(v), dir = v > 0 ? 'up' : 'down', was = Math.abs(wheel);
+    wheel = v;
+    // a new push past a little travel rotates to the next summon of that side
+    if (was < 0.12 && a >= 0.12) { turnAt[dir] = (turnAt[dir] + 1) % SUMMON[dir].length; summoned = SUMMON[dir][turnAt[dir]]; }
+    if (a < 0.04) summoned = null;
+    const args = summonArgs();
+    each((x) => sc?.send('/n_set', x.id, ...args));
+    sc?.send('/n_set', ECHO_ID, 'feedback', summoned === 'throw' ? 1.6 * a : 0);
+    if (summoned === 'sub' && a >= 0.12) {
+      // two octaves under the chord's root, as loud as the wheel is far
+      if (!subId) { subId = nextId++; const root = 36 + harmony.at(performance.now()).classes[0]; sc?.send('/s_new', 'lsine', subId, 0, 0, 'freq', hz(root - 12), 'amp', 0, 'att', 1.5, 'noise', 0.15, 'air', airOf(hz(root - 12))); }
+      sc?.send('/n_set', subId, 'amp', 0.28 * a);
+    } else if (subId) { sc?.send('/n_set', subId, 'rel', 3, 'gate', 0); subId = null; }
+    relabel(bay, `${S}:summon`, summoned ? `summon ${summoned}` : 'summon');
+  }
   // what each gesture does to the synths
   const gestures = createGestures((e) => {
     if (!sc) return;
@@ -94,7 +120,7 @@
   // the noise and mod knobs reach the layers sounding now as well as the next ones
   const noiseTurn = (e) => {
     if (e?.name === 'noise') { knob.noise = e.v; each((v) => sc?.send('/n_set', v.id, 'noise', noiseNow())); }
-    else if (e?.name === 'mod') { knob.mod = e.v; each((v) => sc?.send('/n_set', v.id, 'erode', modNow())); }
+    else if (e?.name === 'mod') { knob.mod = e.v; each((v) => sc?.send('/n_set', v.id, 'pulse', pulseNow(), 'prate', baseHz() * v.ratio)); }
   };
   // a key held through the chord: the note it snapped to on the way down is the one let go on the way up
   const snapped = new Map();
@@ -104,7 +130,7 @@
     if (e.d2) { d1 = harmony.snap(e.d1, performance.now()); snapped.set(e.d1, d1); } else { d1 = snapped.get(e.d1) ?? e.d1; snapped.delete(e.d1); }
     bay.send(ID('harmony', 'midi-out'), { ...e, d1 });
   };
-  addNodes(bay, S, ['keys', { name: 'knob', as: 'knob-noise', label: 'noise' }, { name: 'knob', as: 'knob-mod', label: 'mod' }, 'harmony', 'gestures', 'sines', 'echoes', 'space', 'spectrogram', 'speaker'], {
+  addNodes(bay, S, ['keys', { name: 'knob', as: 'knob-noise', label: 'noise' }, { name: 'knob', as: 'knob-mod', label: 'pulse' }, 'summon', 'harmony', 'gestures', 'sines', 'echoes', 'space', 'spectrogram', 'speaker'], {
     portLabel: 'node:port',
     // a plugged keyboard arrives here and leaves as the keys do, so it takes the same road through the chord
     deliver: { 'keys:midi-in': (e) => { kb?.lightNote(e.d1, !!e.d2); if (e?.cls === 'note') bay.send(ID('keys', 'midi-out'), e); },
@@ -116,6 +142,8 @@
   lay(ID('gestures', 'value-out'), ID('sines', 'value-in'));
   lay(ID('knob-noise', 'value-out'), ID('sines', 'value-in'));
   lay(ID('knob-mod', 'value-out'), ID('sines', 'value-in'));
+  lay(ID('summon', 'value-out'), ID('sines', 'value-in'));
+  lay(ID('summon', 'value-out'), ID('echoes', 'value-in'));
   lay(ID('sines', 'audio-out'), ID('echoes', 'audio-in'));
   lay(ID('echoes', 'audio-out'), ID('space', 'audio-in'));
   lay(ID('space', 'audio-out'), ID('speaker', 'audio-in'));
@@ -148,12 +176,12 @@
     words: {
       title: 'Layers',
       sub: 'A drone built by hand on the keys. Tap to pluck, hold to sink, press again to add a layer.',
-      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings adds a layer, a slightly sharp copy, then the fifth, the octave and more. web:sines plays each layer in SuperCollider as a sine, a band of noise at the same pitch, or a blend, as web:knob-noise says. web:knob-mod, or a keyboard\'s mod wheel, erodes the sound where it is left: the pitch drifts, the noise widens and dropouts stutter it. The pitch wheel is a gesture that springs back: up, the layers hop in random semitone steps; down, they sag, wobble and darken. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them, drawn on web:spectrogram behind the page.',
+      desc: 'web:keys and any plugged MIDI keyboard go through web:harmony, which moves each key to the nearest tone of a chord that changes every 20 seconds, then to web:gestures, which reads how each key is played. A tap is a short pluck. A held key sinks an octave below after a few seconds, later two. A key pressed again while it rings adds a layer, a slightly sharp copy, then the fifth, the octave and more. web:sines plays each layer in SuperCollider as a sine, a band of noise at the same pitch, or a blend, as web:knob-noise says. web:knob-mod, or a keyboard\'s mod wheel, is the vibe that stays: each layer pulses at its own slow rate, so they drift in and out of phase with no shared beat. The pitch wheel summons and springs back: web:summon calls one thing up and one thing down, and each new push rotates to the next, up through an echo throw, a shimmer of octaves and random hops, down through a dive, a sub swell under the chord and a smear. web:echoes repeats it all 4.3 and 6.7 seconds later, one each side, and web:space is the room after them, drawn on web:spectrogram behind the page.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [
       { id: 'noise', label: 'noise', type: 'abs', min: 0, max: 100, step: 1, def: knob.noise, unit: '%' },
-      { id: 'mod', label: 'mod', type: 'abs', min: 0, max: 100, step: 1, def: knob.mod, unit: '%' },
+      { id: 'mod', label: 'pulse', type: 'abs', min: 0, max: 100, step: 1, def: knob.mod, unit: '%' },
     ],
     layers: [{ role: 'ground', name: 'spectrogram' }],
     keys: { from: 36, count: 37 },
@@ -178,7 +206,7 @@
   window.__demo.how = (open) => pv.setHow(open);
   window.__demo.view = () => document.body.dataset.view;
   window.__demo.layers = { bay, knob, state: () => gestures.state(), voices: () => [...voices.values()].reduce((a, l) => a + l.length, 0), on: () => on, start, stop,
-    chord: () => harmony.at(performance.now()).name, set: (id, v) => viewCtx().set(id, v), wheel: (v) => setWheel(v),
+    chord: () => harmony.at(performance.now()).name, set: (id, v) => viewCtx().set(id, v), wheel: (v) => setWheel(v), summoned: () => summoned,
     midi: (bytes) => midiIn({ data: bytes }, { send: (m) => bay.send(ID('keys', 'midi-out'), m), hold: () => {} }),
     down: (n, v = 100) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: v }), up: (n) => bay.send(ID('keys', 'midi-out'), { cls: 'note', ch: 1, d1: n, d2: 0 }),
     // the strongest frequency the meter hears, for a check that the wheel moves the pitch
