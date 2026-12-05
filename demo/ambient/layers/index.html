@@ -69,7 +69,7 @@
     airNow = next;
   }, 100);
   const throwArgs = () => ['shim', 'hop', 'trem', 'sag', 'smear', 'drop', 'fold'].flatMap((k) => [k, amountOf(k)]);
-  // an octave up or down, in semitones, once that extra is past half its stage of the throw
+  // an octave up or down once that extra is past half its stage of the throw; the voice crossfades to it, never glides
   const shiftOf = () => (amountOf('glide') > 0.5 ? 12 : 0) - (amountOf('sag') > 0.5 ? 12 : 0);
   const ECHO_S = 4.3, ECHO = 60, ROOM = 45;
   const harmony = createHarmony({ every: 20, seed: 5 });
