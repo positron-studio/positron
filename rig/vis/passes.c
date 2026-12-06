@@ -1,22 +1,26 @@
 // passes.c: the Pi's runner of a pass list (demo/shell/pass-list.mjs), the C twin of demo/shell/passes.mjs.
 // Headless GLES 3.1 through EGL: GBM on the render node (the real V3D, as v3dbench.c), or Mesa's surfaceless
 // platform when there is no render node (llvmpipe in the container, rig/vis/Dockerfile).
-//   gcc -O2 -o passes passes.c -lEGL -lGLESv2 -lgbm -lm
+//   gcc -O2 -o passes passes.c kms.c -I/usr/include/libdrm -lEGL -lGLESv2 -lgbm -ldrm -lm
 //   node rig/vis/pass-feed.mjs figure 60 | ./passes > frames.rgba      raw RGBA, rows bottom first, one per frame
 //   ./passes --caps                                                     renderer, and whether half float is drawn
+//   node rig/vis/pass-feed.mjs cloud 600 | ./passes --kms [/dev/dri/card1]   on the screen instead, fitted, vsynced (kms.c)
 // stdin: one line of JSON, the list with its programs' GLSL bodies (no #version line, this adds `310 es`); then per
-// frame one line of JSON { u: [ {uniform: value} per step ], d: [[data name, bytes]], n: {name: count}, off: [step] }
-// followed by the data bytes in that order. A blank line or end of input ends the run.
+// frame one line of JSON { u: [ {uniform: value} per step ], d: [[data name, bytes, row?]], n: {name: count}, off: [step] }
+// followed by the data bytes in that order. A blank line or end of input ends the run. A `table` entry with a row index
+// carries that one row; without one, the whole table. A `points` step draws its `n` points on an empty VAO.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <time.h>
+#include <signal.h>
 #include <gbm.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl31.h>
+#include "kms.h"
 
 static void die(const char *m) { fprintf(stderr, "passes: %s\n", m); exit(2); }
 static double now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec / 1e6; }
@@ -87,13 +91,13 @@ static GLuint shader(GLenum type, const char *body, const char *name) {
 }
 
 typedef struct { GLuint tex[2], fbo[2]; int n, cur, w, h, mips, dirty; char *name; } Target;
-typedef struct { char *name; int kind; GLuint tex, buf, vao; int n, w, h; } Data;   // kind 0 line, 1 block, 2 points
-typedef struct { GLuint p; int kind, clear, add, out, points, nin; char **in_sampler, **in_ref; } Step;
+typedef struct { char *name; int kind; GLuint tex, buf, vao; int n, w, h; } Data;   // kind 0 line, 1 block, 2 points, 3 table
+typedef struct { GLuint p; int kind, clear, add, out, points, n, nin; char **in_sampler, **in_ref; } Step;   // kind 0 full, 1 lines, 2 points
 
 static Target T[32]; static int nT;
 static Data D[16]; static int nD;
 static Step S[32]; static int nS;
-static GLuint screenTex, screenFbo, fullVao;
+static GLuint screenTex, screenFbo, fullVao, emptyVao;
 static int SW, SH;
 
 static void params(GLenum minf) {
@@ -135,6 +139,7 @@ static void setup(J *list) {
   glBindBuffer(GL_ARRAY_BUFFER, qb); glBufferData(GL_ARRAY_BUFFER, sizeof quad, quad, GL_STATIC_DRAW);
   glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, 0);
   glBindVertexArray(0);
+  glGenVertexArrays(1, &emptyVao);
 
   J *ts = jget(list, "targets");
   for (int i = 0; ts && i < ts->len; i++) {
@@ -158,7 +163,8 @@ static void setup(J *list) {
       glBindVertexArray(0);
     } else {
       glGenTextures(1, &o->tex); glBindTexture(GL_TEXTURE_2D, o->tex); params(GL_NEAREST);
-      if (!strcmp(kind, "block")) { o->kind = 1; glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, o->w, o->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); }
+      if (!strcmp(kind, "table")) { o->kind = 3; glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, o->w, o->h, 0, GL_RED, GL_FLOAT, NULL); }
+      else if (!strcmp(kind, "block")) { o->kind = 1; glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, o->w, o->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); }
       else { o->kind = 0; glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, o->n, 1, 0, GL_RED, GL_FLOAT, NULL); }
     }
   }
@@ -173,7 +179,8 @@ static void setup(J *list) {
     for (int a = 0; at && a < at->len; a++) glBindAttribLocation(p, (GLuint)at->v[a]->n, at->k[a]);
     glLinkProgram(p); GLint ok = 0; glGetProgramiv(p, GL_LINK_STATUS, &ok);
     if (!ok) { char log[4096]; glGetProgramInfoLog(p, sizeof log, NULL, log); fprintf(stderr, "passes: link %s: %s\n", pn, log); exit(2); }
-    o->p = p; o->kind = !strcmp(jtext(jget(s, "kind"), "full"), "lines");
+    const char *sk = jtext(jget(s, "kind"), "full");
+    o->p = p; o->kind = !strcmp(sk, "lines") ? 1 : !strcmp(sk, "points") ? 2 : 0; o->n = (int)jnum(jget(s, "n"), 0);
     o->clear = (int)jnum(jget(s, "clear"), 0); o->add = !strcmp(jtext(jget(s, "blend"), ""), "add");
     const char *out = jtext(jget(s, "output"), "screen");
     o->out = strcmp(out, "screen") ? (int)(target(out) - T) : -1;
@@ -197,7 +204,11 @@ static void frame(J *hdr, unsigned char **blobs) {
     Data *d = data(jtext(ds->v[i]->v[0], "")); if (!d) die("frame names unknown data");
     if (d->kind == 2) { glBindBuffer(GL_ARRAY_BUFFER, d->buf); glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)ds->v[i]->v[1]->n, blobs[i]); }
     else { glBindTexture(GL_TEXTURE_2D, d->tex);
-      if (d->kind == 1) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, d->w, d->h, GL_RGBA, GL_UNSIGNED_BYTE, blobs[i]);
+      if (d->kind == 3) {
+        J *row = ds->v[i]->len > 2 ? ds->v[i]->v[2] : NULL;
+        if (row && row->t == JNUM) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, (int)row->n, d->w, 1, GL_RED, GL_FLOAT, blobs[i]);
+        else glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, d->w, d->h, GL_RED, GL_FLOAT, blobs[i]);
+      } else if (d->kind == 1) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, d->w, d->h, GL_RGBA, GL_UNSIGNED_BYTE, blobs[i]);
       else glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, d->n, 1, GL_RED, GL_FLOAT, blobs[i]); }
   }
   J *us = jget(hdr, "u"), *off = jget(hdr, "off"), *cnt = jget(hdr, "n");
@@ -221,12 +232,27 @@ static void frame(J *hdr, unsigned char **blobs) {
       if (s->kind == 1) {
         Data *d = &D[s->points]; int n = (int)jnum(jget(cnt, d->name), d->n);
         glBindVertexArray(d->vao); glDrawArraysInstanced(GL_TRIANGLES, 0, 6, n - 1);
+      } else if (s->kind == 2) { glBindVertexArray(emptyVao); glDrawArrays(GL_POINTS, 0, s->n);
       } else { glBindVertexArray(fullVao); glDrawArrays(GL_TRIANGLE_STRIP, 0, 4); }
       glBindVertexArray(0);
       if (s->add) glDisable(GL_BLEND);
     }
     if (t) { t->cur = ob; t->dirty = 1; }
   }
+}
+
+static volatile sig_atomic_t stop;
+static void on_sig(int sg) { (void)sg; stop = 1; }
+
+// the screen target fitted into the KMS mode, black bars, linear
+static void show(void) {
+  float k = (float)kms_w / SW < (float)kms_h / SH ? (float)kms_w / SW : (float)kms_h / SH;
+  int w = (int)(SW * k), h = (int)(SH * k), x = (kms_w - w) / 2, y = (kms_h - h) / 2;
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0); glViewport(0, 0, kms_w, kms_h);
+  glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, screenFbo);
+  glBlitFramebuffer(0, 0, SW, SH, x, y, x + w, y + h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+  kms_present();
 }
 
 static char *readline_all(void) {
@@ -236,24 +262,34 @@ static char *readline_all(void) {
 }
 
 int main(int argc, char **argv) {
-  int caps = 0, quiet = 0;
-  for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--caps")) caps = 1; if (!strcmp(argv[i], "--quiet")) quiet = 1; }
+  int caps = 0, quiet = 0; const char *kms = NULL;
+  for (int i = 1; i < argc; i++) {
+    if (!strcmp(argv[i], "--caps")) caps = 1;
+    if (!strcmp(argv[i], "--quiet")) quiet = 1;
+    if (!strcmp(argv[i], "--kms")) kms = i + 1 < argc && argv[i + 1][0] == '/' ? argv[++i] : "/dev/dri/card1";
+  }
   const char *node = getenv("NODE") ? getenv("NODE") : "/dev/dri/renderD128";
   PFNEGLGETPLATFORMDISPLAYEXTPROC gpd = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
   EGLDisplay dpy = EGL_NO_DISPLAY; const char *platform = "gbm";
-  int fd = open(node, O_RDWR | O_CLOEXEC);
-  if (fd >= 0) { struct gbm_device *g = gbm_create_device(fd); if (g) dpy = gpd(EGL_PLATFORM_GBM_KHR, g, NULL); }
+  int fd = kms ? -1 : open(node, O_RDWR | O_CLOEXEC);
   EGLint maj, min;
-  if (dpy == EGL_NO_DISPLAY || !eglInitialize(dpy, &maj, &min)) {
+  if (kms) {
+    kms_open(kms); dpy = kms_egl(3, 1); platform = "kms";
+    signal(SIGINT, on_sig); signal(SIGTERM, on_sig); signal(SIGPIPE, SIG_IGN);
+  }
+  if (fd >= 0) { struct gbm_device *g = gbm_create_device(fd); if (g) dpy = gpd(EGL_PLATFORM_GBM_KHR, g, NULL); }
+  if (!kms && (dpy == EGL_NO_DISPLAY || !eglInitialize(dpy, &maj, &min))) {
     platform = "surfaceless";
     dpy = gpd(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
     if (dpy == EGL_NO_DISPLAY || !eglInitialize(dpy, &maj, &min)) { fprintf(stderr, "passes: eglInitialize failed 0x%x\n", eglGetError()); return 1; }
   }
-  eglBindAPI(EGL_OPENGL_ES_API);
-  EGLint ca[] = { EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 1, EGL_NONE };
-  EGLContext ctx = eglCreateContext(dpy, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, ca);
-  if (ctx == EGL_NO_CONTEXT) { fprintf(stderr, "passes: eglCreateContext(3.1) failed 0x%x\n", eglGetError()); return 1; }
-  if (!eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx)) { fprintf(stderr, "passes: eglMakeCurrent(surfaceless) failed 0x%x\n", eglGetError()); return 1; }
+  if (!kms) {
+    eglBindAPI(EGL_OPENGL_ES_API);
+    EGLint ca[] = { EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 1, EGL_NONE };
+    EGLContext ctx = eglCreateContext(dpy, EGL_NO_CONFIG_KHR, EGL_NO_CONTEXT, ca);
+    if (ctx == EGL_NO_CONTEXT) { fprintf(stderr, "passes: eglCreateContext(3.1) failed 0x%x\n", eglGetError()); return 1; }
+    if (!eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx)) { fprintf(stderr, "passes: eglMakeCurrent(surfaceless) failed 0x%x\n", eglGetError()); return 1; }
+  }
 
   { GLuint t, f; HALF = mktarget(4, 4, 1, 0, &t, &f); glDeleteFramebuffers(1, &f); glDeleteTextures(1, &t); while (glGetError()) {} }
   if (caps) {
@@ -270,7 +306,7 @@ int main(int argc, char **argv) {
 
   unsigned char *px = malloc((size_t)SW * SH * 4);
   double tDraw = 0, tRead = 0; long frames = 0;
-  while ((line = readline_all()) && line[0] != '\n') {
+  while (!stop && (line = readline_all()) && line[0] != '\n') {
     p = line; J *hdr = jparse(&p);
     J *ds = jget(hdr, "d"); int nb = ds ? ds->len : 0;
     unsigned char *blobs[16];
@@ -281,16 +317,17 @@ int main(int argc, char **argv) {
     double t0 = now_ms();
     frame(hdr, blobs); glFinish();
     double t1 = now_ms();
-    glBindFramebuffer(GL_FRAMEBUFFER, screenFbo);
-    glReadPixels(0, 0, SW, SH, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    if (kms) show();
+    else { glBindFramebuffer(GL_FRAMEBUFFER, screenFbo); glReadPixels(0, 0, SW, SH, GL_RGBA, GL_UNSIGNED_BYTE, px); }
     double t2 = now_ms();
-    fwrite(px, 1, (size_t)SW * SH * 4, stdout);
+    if (!kms) fwrite(px, 1, (size_t)SW * SH * 4, stdout);
     tDraw += t1 - t0; tRead += t2 - t1; frames++;
     for (int i = 0; i < nb; i++) free(blobs[i]);
     jfree(hdr);
-    GLenum e = glGetError(); if (e) { fprintf(stderr, "passes: GL error 0x%x on frame %ld\n", e, frames); return 3; }
+    GLenum e = glGetError(); if (e) { fprintf(stderr, "passes: GL error 0x%x on frame %ld\n", e, frames); kms_restore(); return 3; }
   }
   fflush(stdout);
-  if (frames) fprintf(stderr, "passes: %ld frames %dx%d, draw %.2f ms, readback %.2f ms a frame\n", frames, SW, SH, tDraw / frames, tRead / frames);
+  kms_restore();
+  if (frames) fprintf(stderr, "passes: %ld frames %dx%d, draw %.2f ms, %s %.2f ms a frame\n", frames, SW, SH, tDraw / frames, kms ? "show and flip" : "readback", tRead / frames);
   return 0;
 }

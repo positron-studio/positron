@@ -92,9 +92,10 @@ arm64 Debian container (OrbStack) on Mesa's llvmpipe:
     docker run --rm positron-passes --caps            # renderer, GLES version, whether RGBA16F is drawn
     node rig/vis/pass-feed.mjs figure 90 | docker run --rm -i positron-passes > figure.rgba
     node rig/vis/pass-feed.mjs weak 60   | docker run --rm -i positron-passes > weak.rgba
+    node rig/vis/pass-feed.mjs cloud 60  | docker run --rm -i positron-passes > cloud.rgba
 
-On the Pi: `gcc -O2 -o passes passes.c -lEGL -lGLESv2 -lgbm -lm`, then the same
-pipe without docker. Pass `--float 0` to the feed when `--caps` says half float
+On the Pi: `gcc -O2 -o passes passes.c kms.c -I/usr/include/libdrm -lEGL -lGLESv2 -lgbm -ldrm -lm`, then the
+same pipe without docker. Pass `--float 0` to the feed when `--caps` says half float
 is not drawn, which is still UNCONFIRMED on V3D.
 
 MEASURED 2026-12-05, 640x360, against the browser running the same list
@@ -104,8 +105,33 @@ compared frame; through the weak signal, mean 0.005 to 0.029, at most 39 on
 0.002 % of pixels. Never byte for byte, and not meant to be
 (`plans/plan-vru-browser.md` section 8.1).
 
+`--kms [/dev/dri/card1]` puts the screen target on HDMI instead of stdout: fitted into the connector's current mode
+with black bars, SetCrtc once, then a vsynced page flip per frame, the previous CRTC restored on exit. The KMS code is
+`kms.c`, borrowed from `rig/hdmi/hdmi-scan.c` (which still has its own copy). UNTESTED: it compiles in the container,
+which has no screen; it has never drawn on one.
+
+    node rig/vis/pass-feed.mjs cloud 3600 1280 720 | ./passes --kms
+
+### The cloud: a table and points
+
+`cloud` is /glow/'s gold cloud (`cloudList`, `cloudFrames` in `pass-list.mjs`): a 160 x 72 `table` (R32F, nearest,
+clamped) holding the spectrum history from `cloud-history.mjs`, and one `points` step drawing 21,600 points from
+`gl_VertexID` on an empty VAO, additive. The spectrum is synthetic (`cloudBins`: three slow bumps over a seeded floor),
+so every run feeds the same bytes. A history row is pushed every other frame, as the page does about every 33 ms, and
+only that row goes down the pipe (640 bytes and its index). The vertex `texelFetch` and attribute-less `gl_VertexID`
+work on llvmpipe under `#version 310 es`. Figure and weak came out byte for byte as before the change.
+
+MEASURED 2026-12-06, 640x360, 60 frames, against Chrome on ANGLE Metal running `createPasses(canvas).cloud()` on the
+same history and uniforms: mean channel difference up to 2.4 of 255, max 255, 6.8 % of pixels over 8. By eye the two
+are the same cloud (same waves, same crests, same brightness: mean level 1.53 against 1.51), with the sparkle in
+different places. The cause is the hash, not the runner: `h11` is `fract(sin(n * 12.9898) * 43758.5453)` with `n` up
+to 21,600, and `sin` of a large argument differs between llvmpipe and Metal, so each point's jitter and twinkle phase
+differ. With an integer hash swapped into both (a scratch test only, the shader is unchanged) the same comparison is mean
+0.065 at most, max 45, 0.13 % of pixels over 8. Point size and point rasterisation agree. V3D will scatter the sparkle
+differently again unless the hash goes integer.
+
 ⚠️ **llvmpipe proves the API and the shaders, not V3D speed.** It is a CPU
-rasteriser on an M2 Pro (4.7 ms a frame for figure into feedback at 640x360). The
+rasteriser on an M2 Pro (4.7 ms a frame for figure into feedback at 640x360, 4.9 ms for the cloud). The
 V3D numbers are the ones above: about 50 Mpix/s for a heavy generative pass
 (18.3 ms at 720p), a flat fill 400 to 460 Mpix/s, about 5.7 ms per extra blur
 pass at 720p. No pass of ours has been timed on V3D yet; `passes` prints its own
