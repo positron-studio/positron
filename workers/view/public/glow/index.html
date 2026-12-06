@@ -117,18 +117,20 @@
     sc?.send('/n_set', ECHO_ID, 'pulse', Math.max(0, depth - 0.6) * 2, 'prate', baseHz() * 0.5 * mul);
     return k;
   };
+  // the mod node's line: how far the wheel is and what that pulse is like
+  const modSays = (v, kind) => (v ? `${v} %, ${v <= 75 ? 'slow' : 'fast'} pulse` : 'still') + (kind ? `, ${kind}` : '');
   function surge(kind) {
     rush = kind === 'flurry' ? { at: performance.now(), tau: 900, from: 2.5, fromDepth: 0.8 } : { at: performance.now(), tau: 1500, from: 1.5, fromDepth: 0 };
-    relabel(bay, `${S}:pulse`, `pulse ${knob.mod} % ${kind}`);
+    relabel(bay, `${S}:mod`, modSays(knob.mod, kind));
     clearInterval(rushTimer);
-    rushTimer = setInterval(() => { if (sendPulse() < 0.02) { clearInterval(rushTimer); rush = { at: 0, tau: 1, from: 1, fromDepth: 0 }; sendPulse(); relabel(bay, `${S}:pulse`, `pulse ${knob.mod} %`); } }, 40);
+    rushTimer = setInterval(() => { if (sendPulse() < 0.02) { clearInterval(rushTimer); rush = { at: 0, tau: 1, from: 1, fromDepth: 0 }; sendPulse(); relabel(bay, `${S}:mod`, modSays(knob.mod)); } }, 40);
   }
   function setPulse(v) {
     const now = performance.now();
     if (!move) move = { at: now, from: knob.mod };
     knob.mod = v;
     sendPulse();
-    if (!rushTimer || rush.from === 1) relabel(bay, `${S}:pulse`, `pulse ${v} %`);
+    if (!rushTimer || rush.from === 1) relabel(bay, `${S}:mod`, modSays(v));
     clearTimeout(moveTimer);
     moveTimer = setTimeout(() => {
       const took = performance.now() - move.at - MOVE_GAP, by = Math.abs(knob.mod - move.from);
@@ -153,7 +155,7 @@
       if (!subId) { subId = nextId++; const root = 36 + harmony.at(performance.now()).classes[0]; sc?.send('/s_new', 'lsine', subId, 0, 0, 'freq', hz(root - 12), 'amp', 0, 'att', 0.05, 'noise', 0.15, 'air', airOf(hz(root - 12))); }
       sc?.send('/n_set', subId, 'amp', 0.3 * amountOf('sub'));
     } else if (subId) { sc?.send('/n_set', subId, 'rel', 3, 'gate', 0); subId = null; }
-    relabel(bay, `${S}:summon`, a < 0.04 ? 'throw' : `${tail ? tail.kind : 'throw'} ${v > 0 ? 'bright' : 'dark'} ${Math.round(a * 100)} %${extras.length ? ` ${extras.map((x) => NAMES[x]).join(' ')}` : ''}`);
+    relabel(bay, `${S}:pitch`, a < 0.04 ? 'in the middle' : `${v > 0 ? 'up' : 'down'} ${Math.round(a * 100)} %, octaves ${v > 0 ? 'above' : 'below'}${extras.length ? `, ${extras.map((x) => NAMES[x]).join(' ')}` : ''}${tail ? `, ${tail.kind}` : ''}`);
   }
   // A spring wheel makes three gestures. Moved steadily, the throw follows the hand. Flipped out and back fast, it is a
   // stab: the throw jumps to full and dies away by itself over about 1.5 s after the wheel is home. Held out and let
@@ -241,7 +243,7 @@
     if (e.d2) { d1 = harmony.snap(e.d1, performance.now()); snapped.set(e.d1, d1); } else { d1 = snapped.get(e.d1) ?? e.d1; snapped.delete(e.d1); }
     bay.send(ID('harmony', 'midi-out'), { ...e, d1 });
   };
-  addNodes(bay, S, ['keys', 'pulse', 'summon', 'harmony', 'gestures', 'sines', 'echoes', 'space', 'cloud', 'screen', 'speaker'], {
+  addNodes(bay, S, ['keys', 'mod', 'pitch', 'harmony', 'gestures', 'sines', 'echoes', 'space', 'cloud', 'screen', 'speaker'], {
     portLabel: 'node:port',
     // a plugged keyboard arrives here and leaves as the keys do, so it takes the same road through the chord
     deliver: { 'keys:midi-in': (e) => { kb?.lightNote(e.d1, !!e.d2); if (e?.cls === 'note') bay.send(ID('keys', 'midi-out'), e); },
@@ -251,15 +253,15 @@
   lay(ID('keys', 'midi-out'), ID('harmony', 'midi-in'));
   lay(ID('harmony', 'midi-out'), ID('gestures', 'midi-in'));
   lay(ID('gestures', 'value-out'), ID('sines', 'value-in'));
-  lay(ID('pulse', 'value-out'), ID('sines', 'value-in'));
-  lay(ID('summon', 'value-out'), ID('sines', 'value-in'));
-  lay(ID('summon', 'value-out'), ID('echoes', 'value-in'));
+  lay(ID('mod', 'value-out'), ID('sines', 'value-in'));
+  lay(ID('pitch', 'value-out'), ID('sines', 'value-in'));
+  lay(ID('pitch', 'value-out'), ID('echoes', 'value-in'));
   lay(ID('sines', 'audio-out'), ID('echoes', 'audio-in'));
   lay(ID('echoes', 'audio-out'), ID('space', 'audio-in'));
   lay(ID('space', 'audio-out'), ID('speaker', 'audio-in'));
   lay(ID('space', 'audio-out'), ID('cloud', 'audio-in'));
-  lay(ID('pulse', 'value-out'), ID('cloud', 'value-in'));
-  lay(ID('summon', 'value-out'), ID('cloud', 'value-in'));
+  lay(ID('mod', 'value-out'), ID('cloud', 'value-in'));
+  lay(ID('pitch', 'value-out'), ID('cloud', 'value-in'));
   lay(ID('cloud', 'video-out'), ID('screen', 'video-in'));
   // a plugged keyboard: its notes as on-screen keys, its mod wheel (CC 1) turns the mod knob, its pitch wheel bends
   const midiIn = (e, { send, hold }) => {
@@ -319,7 +321,7 @@
     id: 'glow',
     words: {
       ...PAGE_WORDS.glow,
-      desc: 'web:keys play through web:gestures, where a tap plucks, a hold sinks an octave and then two, and pressing again lifts the note and layers copies and chord tones over it. web:harmony keeps them on a chord and web:sines sound it in SuperCollider. web:pulse, the mod wheel, swells it. web:summon, the pitch wheel, is a throw that springs back. Up adds octaves above with shimmer and air, down adds octaves below with dark and sub, and a quick flick stabs.',
+      desc: 'web:keys play through web:gestures, where a tap plucks, a hold sinks an octave and then two, and pressing again lifts the note and layers copies and chord tones over it. web:harmony keeps them on a chord and web:sines sound it in SuperCollider. web:mod swells it into a pulse, slow up to three quarters and fast above. web:pitch is a throw that springs back to the middle. Up adds octaves above with shimmer and air, down adds octaves below with dark and sub, and a quick flick stabs.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
     params: [],
