@@ -50,18 +50,19 @@ stream can move between them without being rewritten.
 ## 3. Reconciliation, in order
 
 1. **Freeze the frame as CV v1** in v2in: a short spec next to `web/cvtest/frame.mjs` and golden vectors (bytes and
-   their decoded values) for `DATA`, `BATCH`, `PING`, `PONG`, `CLOCK`. Add a version: the `HELLO` frame (type 6) carries
-   `v = 1`, so the 16 byte head stays as it is and old senders keep working.
+   their decoded values) for `DATA`, `BATCH`, `PING`, `PONG`, `CLOCK`. There are no older senders to keep
+   working (the owner, 2026-12-06: *"There is no older senders"*), so the head can still change before it is frozen:
+   a version byte goes in the head itself, every frame carries it, and nothing has a compatibility path.
 2. **One file, two homes.** `frame.mjs` is the source in v2in; positron vendors it as `demo/shell/cv-frame.mjs`, and a
    check in each repository decodes the golden vectors, so a change in one that is not made in the other fails a test
    rather than drifting quietly. The Rust `cv-core` reads the same vectors.
 3. **The channel map**, a JSON message type both relays pass through: `{ type: 'cv.map', sender, channels: [{ ch,
    node, port, unit, min, max, voct }] }`. Specified once, in the same spec.
-4. **More than 8 channels.** Videoharp's 1981 sends 15 voices of pitch and gate plus two controls (32 values). Either
-   raise the cap in v2 (the channel count byte already allows 255, the decoder caps at 8) or send several streams with
-   their own sender ids; decide before step 5. INFERRED: raising the cap is simpler and costs nothing at 1 kHz.
+4. **More than 8 channels.** Videoharp's 1981 sends 15 voices of pitch and gate plus two controls (32 values). Raise the
+   cap before the freeze (the channel count byte already allows 255, the decoder caps at 8); with no older senders there
+   is nothing to break. INFERRED: it costs nothing at 1 kHz.
 5. **positron moves over**: `cv-send.mjs` emits `BATCH` frames plus a `cv.map`; the studio agent's `case 'cv'` and
-   `synth-1981.mjs` decode them; for one release both readers stay, then the JSON rows go. The page clock maps onto the
+   `synth-1981.mjs` decode them, and the JSON rows go in the same change: nothing else sends them. The page clock maps onto the
    frame clock through positron's shared clock (`plans/plan-jam.md`).
 6. **The patchbay names the transport**, as it already can (`LIGHT_VIA`): a CV link rides the Cloudflare relay by
    default and v2in's UDP relay when a device at either end asks for it.
