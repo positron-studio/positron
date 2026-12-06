@@ -165,3 +165,27 @@ new `sources` list. Glow's server (`audio.start {source: 'glow'}`, UDP 57132, JA
 3.13 takes Lag, LFNoise2, BPF, CombC, LeakDC, Limiter and FreeVerb2. MEASURED: the echo and the room as held nodes
 plus five voices, **9.5 % CPU** in scsynth (956 UGens, 8 synths), node at 9.1 %. So 15 voices are about 25 % of one
 core (COMPUTED, not run). The four-at-once test is still to do.
+
+### Four at once (MEASURED 2026-12-06, the Pi 4, one relay client)
+
+Sampler (4 notes held), collide with the four SuperCollider drums from the board's sequencer at 120 bpm, Glow (15
+voices plus echo and room, 17 nodes, 2,736 UGens) and Plaits (one note), all started by `audio.start` and summed in the
+one capture. `top`, a 3 s sample:
+
+| process | CPU of one core |
+| --- | --- |
+| Glow's scsynth | 24.3 % |
+| board.mjs (node, the sequencer and every verb) | 16.3 % |
+| the three ffmpeg captures | 6.7 % together |
+| collide's scsynth (drums) | 1.7 % |
+| the sampler's scsynth | 1.3 % |
+| jackd | 0.7 % |
+| posplaits | under the list's cut |
+
+The whole machine: 15.9 % user, 5.7 % system, **78 % idle** across four cores. **0 xruns** in the board's journal for
+that minute. So the four fit with room to spare; Glow is the heaviest by far, and its 15 voices are about a quarter of
+one core. Starting order and times: sampler 9.8 s (it loads the piano), collide 1.0 s, glow 1.1 s, plaits 0.5 s.
+
+**A defect found:** `audio.status`'s per-source `cpu` reads the same figure (about 24 to 26 %) for every scsynth, even
+collide with one synth. Under JACK, scsynth's `/status` average is the JACK graph's DSP load, not the server's own.
+The field should come from each process's own time (`/proc/<pid>/stat`) instead. Logged in BACKLOG.
