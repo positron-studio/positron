@@ -131,7 +131,32 @@ Sources: [RFC 3550](https://www.rfc-editor.org/rfc/rfc3550), [RFC 2198](https://
 [UMP v1.1.2](https://amei-music.github.io/midi2.0-docs/amei-pdf/M2-104-UM_v1-1-2_UMP_and_MIDI_2-0_Protocol_Specification.pdf).
 RFC 3550, RFC 2198 and OSC 1.0 were read on 2026-12-06; RFC 6295 and OSCQuery were not; the Network MIDI 2.0 date was checked the same day.
 
-## 6. What this does not settle
+## 7. Its home and its name, and what the spec reading changed (added 2026-12-06)
+
+**Name: resume** (the owner: *"Name "resume". Joke on cv"*, a CV being a résumé). **Home: `~/personal/resume`**, a
+repository of its own, neither positron nor v2in, so another studio takes it without either app (section 4). Local
+only for now: no GitHub repository until the owner asks. It holds the spec (draft v1), the golden vectors, a reference
+library in JavaScript for Node and the browser, `node --test` tests, and a minimal kit that needs nothing of ours:
+`send` and `receive` over UDP (receive answers pings, so no server), an optional WebSocket to UDP `bridge` for a
+browser page, a `measure` tool, and an OSC out at the receiver. The README tests in three stages: one machine over
+loopback, laptop to a Pi on one network with no relay, then across the internet where positron's and v2in's relays
+are adapters, not requirements.
+
+What reading RFC 3550, RFC 2198 and OSC 1.0 changed in v1 (section 5):
+- **Little endian stays.** RTP and OSC are big endian, which matters only if RTP framing were used literally; every
+  machine in play is little endian and v2in is measured that way.
+- **An extension flag and a length in 32-bit words** after the head (RTP's X bit), so most additions need no version.
+- **Events on their own stream id**, on the same socket and clock (RTP: one SSRC per stream, separate media not mixed).
+- **A receiver report** (fraction lost, cumulative lost, extended highest seq, jitter), so a sender can raise batching
+  or redundancy (RTCP's receiver report).
+- **Redundancy as "the first r samples repeat"**, simpler than RFC 2198's per-block headers because samples are
+  numbered one by one; never more bandwidth than the new samples (RFC 2198's rule).
+- **The meaning travels as a MAP frame inside the binary protocol**: map id plus UTF-8 JSON. positron's JSON rows and
+  its per-message envelope go for CV; one socket, one parser, and it works on UDP.
+- **OSC is the bridge, not the wire**: OSC has no clock sync and no sequence, so the receiver plays out on the shared
+  clock and sends plain OSC locally at a lower rate per channel.
+
+## 8. What this does not settle
 
 - Whether the v2in relay later moves to Cloudflare (a Worker cannot take UDP; Durable Objects take WebSocket only), so
   UDP keeps a server of its own.
