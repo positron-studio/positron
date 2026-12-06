@@ -128,7 +128,7 @@ different places. The cause is the hash, not the runner: `h11` is `fract(sin(n *
 to 21,600, and `sin` of a large argument differs between llvmpipe and Metal, so each point's jitter and twinkle phase
 differ. With an integer hash swapped into both (a scratch test only, the shader is unchanged) the same comparison is mean
 0.065 at most, max 45, 0.13 % of pixels over 8. Point size and point rasterisation agree. V3D will scatter the sparkle
-differently again unless the hash goes integer.
+differently again, and that is fine: the Pi's picture does not have to match the browser's (the owner, 2026-12-06: *"No need vis identical"*), so the hash stays.
 
 ⚠️ **llvmpipe proves the API and the shaders, not V3D speed.** It is a CPU
 rasteriser on an M2 Pro (4.7 ms a frame for figure into feedback at 640x360, 4.9 ms for the cloud). The

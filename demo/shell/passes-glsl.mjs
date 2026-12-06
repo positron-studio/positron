@@ -126,8 +126,7 @@ void main() {
   // front) and by two slow waves; every point twinkles, and the wave crests run through it as bands of gold
   cloudVert: VERT + `precision highp sampler2D;
 uniform sampler2D hist; uniform vec2 res, grid, size; uniform float t, head, gain, swell, shimmer; out float vb; out float vtw;
-// an integer hash: sin() of arguments near 21,600 differs between GPUs, so the sparkle would sit elsewhere on the Pi
-float h11(float n) { uint x = uint(n * 10.0 + 0.5); x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return float(x) / 4294967295.0; }
+float h11(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 void main() {
   float id = float(gl_VertexID), gx = mod(id, grid.x), gz = floor(id / grid.x);
   float u = clamp(gx / (grid.x - 1.0) + (h11(id) - 0.5) / grid.x, 0.0, 1.0), w = clamp(gz / (grid.y - 1.0) + (h11(id + 7.1) - 0.5) / grid.y, 0.0, 1.0);
