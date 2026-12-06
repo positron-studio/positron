@@ -287,3 +287,12 @@ until the Pi has run B, so the page that times changes against the board keeps a
 - The camera on the Pi: decode path, and the encoder shared with camera.mjs.
 - The sin hash in the noise differs between GPUs (plan-audio-shader line 718), so the browser and Pi pictures will
   never match by pixel, only by structure. Not new, and not fixed by any of this.
+
+## 9. Decided (2026-12-06)
+
+The owner, asked about the three open points: *"why i need to fix speed? shape b. drop"*, then *"no need to fix. just
+do it"*.
+- **Clock (step 0): not fixed.** `uT` keeps advancing per rendered frame on both pages; the speed on a 120 Hz screen
+  stays what it is.
+- **Shape B on `/shader/mirror/`**: the code box draws the source, the kit's mirror pass folds it, the knob always folds.
+- **The 900 ms crossfade is dropped.**
