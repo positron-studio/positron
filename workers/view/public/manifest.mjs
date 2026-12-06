@@ -351,8 +351,8 @@ export const DEMOS = [
     one: 'hydrophones and shortwave receivers by the Salish Sea, granulated live',
     tags: ['WebAudio', 'HLS', 'websocket'] },
   // Glow: at the top level, asked 2026-12-05 as *"just /glow no ambinet"*.
-  // voltergeist: the CV protocol in ~/personal/voltergeist; its browser pages are a snapshot in proto/voltergeist.
-  { name: 'voltergeist', title: 'voltergeist', group: 'remote', act: 0, created: '2026-12-06', built: true,
+  // voltergeist: the CV protocol, its own site on its own subdomain; nothing of it is deployed here, the card links out.
+  { name: 'voltergeist', title: 'voltergeist', group: 'remote', act: 0, created: '2026-12-06', built: false, href: 'https://voltergeist.positron.studio/',
     one: 'control voltage over the network on a shared clock, played out by a Pico or a Pi',
     tags: ['WebSerial', 'WebMIDI'] },
   { name: 'glow', title: 'Glow', group: 'radio', act: 0, created: '2026-12-05', built: true,
@@ -508,6 +508,8 @@ export const extraPages = () =>
 // a link cannot start a session), merged with a row's own `query`.
 // why: lessons/manifest.md#target-of
 export const targetOf = (d) => {
+  // a row that lives on another site links there (voltergeist)
+  if (d.href) return d.href;
   if (!d.built) return d.page || null;
   const q = [d.xr ? 'xr=1' : '', d.query || ''].filter(Boolean).join('&');
   return `/${d.name}/${q ? `?${q}` : ''}`;
