@@ -4,13 +4,17 @@
 //
 // A list:  { screen: { w, h }, targets, data, steps }
 //   target  { name, w, h, format: 'half' | '8', pingpong, mips }   half falls back to 8 bit where it cannot be drawn
-//   data    { name, kind: 'line' (1 x n float texture) | 'block' (w x h RGBA8 texture) | 'points' (n vec2 vertices), n | w, h }
-//   step    { program, kind: 'full' | 'lines', inputs: { sampler: ref }, output: target name | 'screen',
-//             uniforms: [names], clear, blend: 'add', points: data name (lines only) }
+//   data    { name, kind: 'line' (1 x n float texture) | 'block' (w x h RGBA8 texture) | 'points' (n vec2 vertices)
+//             | 'table' (w x h R32F texture), n | w, h }
+//   step    { program, kind: 'full' | 'lines' | 'points', inputs: { sampler: ref }, output: target name | 'screen',
+//             uniforms: [names], clear, blend: 'add', points: data name (lines only), n: points drawn (points only) }
 // A ref is a target name (the buffer written last), `name^` (a ping-pong target's other buffer) or a data name.
 // Writing a ping-pong target writes its other buffer and makes it the last written; a mips target regrows its chain.
-// A frame: { uniforms: [ { name: value } per step ], data: { name: typed array }, count: { points: n }, off: [step] }
-//   a step in `off` clears its output and draws nothing.
+// A frame: { uniforms: [ { name: value } per step ], data: { name: typed array }, count: { points: n }, off: [step],
+//   row: { table name: row index } }   a step in `off` clears its output and draws nothing; a table named in `row`
+//   carries that one row, otherwise the whole table.
+
+import { createCloudHistory } from './cloud-history.mjs';
 
 export const TRACE_N = 2048, LINE_N = 1024;
 
@@ -148,4 +152,50 @@ export function weakFrames(list, { seed = 7, signal = 0.4, hue = 0.78, cutAt = 3
       data: { points, state: model.state }, count: { points: TRACE_N }, off: [],
     };
   };
+}
+
+// ── the cloud (/glow/'s picture): the spectrum history as a table, 21,600 points from gl_VertexID, additive ──
+
+/** The cloud onto the screen, history cols x rows, grid points across and deep. */
+export function cloudList({ w = 640, h = 360, cols = 160, rows = 72, grid = [240, 90] } = {}) {
+  return {
+    screen: { w, h }, grid,
+    targets: [],
+    data: [{ name: 'hist', kind: 'table', w: cols, h: rows }],
+    steps: [{ program: 'cloud', kind: 'points', n: grid[0] * grid[1], inputs: { hist: 'hist' }, output: 'screen', clear: true, blend: 'add',
+      uniforms: ['res', 'grid', 'size', 't', 'head', 'gain', 'swell', 'shimmer', 'warm', 'glow'] }],
+  };
+}
+/** A synthetic spectrum at `t` s: byte bins (as getByteFrequencyData at fftSize 2048) with three slow bumps in the
+ *  bins the history reads and a seeded floor, the same bytes every run. */
+export function cloudBins(t, bins = new Uint8Array(1024)) {
+  const bumps = [[6 + 3 * Math.sin(t * 0.9), 2.5, 230], [22 + 10 * Math.sin(t * 0.5 + 1), 5, 200], [60 + 30 * Math.sin(t * 0.3 + 2), 9, 170]];
+  for (let b = 0; b < bins.length; b++) {
+    let v = 30 + ((Math.imul(b + 1, 2654435761) ^ Math.imul(Math.floor(t * 30) + 7, 40503)) >>> 0) % 25;
+    for (const [c, wd, a] of bumps) v += a * Math.exp(-(((b - c) / wd) ** 2)) * (0.75 + 0.25 * Math.sin(t * 2 + c));
+    bins[b] = Math.min(255, Math.round(v));
+  }
+  return bins;
+}
+/** A frame source for cloudList at 60 fps: a history row every other frame (the page pushes about every 33 ms), only
+ *  that row sent; glow eased as /glow/ eases it. `next.history` is the history, `frame.look` the cloud pass options. */
+export function cloudFrames(list, { swell = 0.5, shimmer = 0.4, warm = 0 } = {}) {
+  const { w, h } = list.screen, tb = list.data.find((d) => d.name === 'hist');
+  const history = createCloudHistory({ cols: tb.w, rows: tb.h }), bins = new Uint8Array(1024);
+  let i = 0, glow = 0;
+  const next = () => {
+    const t = i / 60, push = i % 2 === 0;
+    if (push) history.push(cloudBins(t, bins));
+    const lit = Math.min(1, 0.03 + history.level() * 9);
+    glow += (lit - glow) * (lit > glow ? 0.08 : 0.006);
+    const look = { t, gain: 1, swell, shimmer, warm, glow, grid: list.grid };
+    const row = (history.head - 1 + tb.h) % tb.h;
+    i++;
+    return {
+      uniforms: [UNIFORMS.cloud({ ...look, head: history.head, size: [tb.w, tb.h] }, { w, h })],
+      data: push ? { hist: history.data.subarray(row * tb.w, (row + 1) * tb.w) } : {}, row: push ? { hist: row } : {}, off: [], look,
+    };
+  };
+  next.history = history;
+  return next;
 }
