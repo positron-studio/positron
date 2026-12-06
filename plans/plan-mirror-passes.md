@@ -254,7 +254,8 @@ v3dpipe retired to a bench tool; and the wish pages following once `mirror-shade
 2. The MIRROR specimen on `/kit/video/`. Check: `node demo/verify.mjs kit/video` assert count up by the new ones;
    `node demo/shot.mjs kit/video 375 1280`.
 3. `pass-feed.mjs mirror`, run in the llvmpipe container, compared with the browser's frames as in `rig/vis/README.md`.
-   Check: mean channel difference in the same range as `figure` (0.001 to 0.011 of 255).
+   Check: by eye, the same fold and structure. Not by pixel: the Pi need not match the browser (the owner, 2026-12-06:
+   *"No need vis identical"*).
 4. The `mirror` node in `nodes.mjs`. Check: the specimen's patchbay shows it.
 5. The program slot in `passes.mjs` and `passes.c`. Check: in the container, a frame stream with a bad body midway keeps
    drawing and prints `PROGRAM-REFUSED`; a good one prints `PROGRAM-OK`.
