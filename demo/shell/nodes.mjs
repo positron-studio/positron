@@ -521,15 +521,15 @@ export const NODES = {
     labels: { 'video/shader': 'original', 'video/webrtc': 'original', 'video/llhls': 'original', 'video/moq': 'original',
       'drums/camera': 'original', 'shader/remote': 'picture here' },
   },
-  // the mod wheel on /glow/: every layer pulsing at its own rate, labelled with how far
-  pulse: {
-    kind: 'engine', label: 'pulse',
+  // the mod wheel on /glow/: every layer pulsing at its own rate, labelled with how far and how fast
+  mod: {
+    kind: 'engine', label: 'mod',
     ports: { 'value-out': P() },
     pages: ['glow'],
   },
   // the pitch wheel on /glow/: a throw into the echoes, brighter up and darker down; labelled with how far
-  summon: {
-    kind: 'engine', label: 'summon',
+  pitch: {
+    kind: 'engine', label: 'pitch',
     ports: { 'value-out': P() },
     pages: ['glow'],
   },
