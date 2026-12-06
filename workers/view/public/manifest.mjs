@@ -352,7 +352,7 @@ export const DEMOS = [
     tags: ['WebAudio', 'HLS', 'websocket'] },
   // Glow: at the top level, asked 2026-12-05 as *"just /glow no ambinet"*.
   { name: 'glow', title: 'Glow', group: 'radio', act: 0, created: '2026-12-05', built: true,
-    one: 'a drone built on the keys, octaves from the pitch wheel, a pulse from mod, drawn in gold',
+    one: 'keys that pluck, sink and lift, a pitch wheel that throws them bright or dark, a pulse from mod',
     tags: ['WebAudio', 'WebGL2'] },
   { name: 'videoharp', title: 'Videoharp', group: 'video', act: 0, created: '2026-12-01', built: true,
     one: 'strings plucked by your fingertips across your camera picture',
