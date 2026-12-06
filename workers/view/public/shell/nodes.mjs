@@ -397,7 +397,7 @@ export const NODES = {
   mirror: {
     kind: 'engine', label: 'mirror',
     ports: { 'video-in': P(), 'value-in': P({ shape: { of: 'param', names: ['mode', 'segments', 'turn', 'centre'] } }), 'video-out': P() },
-    pages: ['kit/video'],
+    pages: ['kit/video', 'shader/mirror'],
   },
   // weak.c's weak digital TV signal: lost blocks kept stale, smeared, flattened or tinted, old and new scenes mixing
   // until a key frame heals; value-out is the share of blocks lost each frame

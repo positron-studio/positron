@@ -1,8 +1,9 @@
 // demo/shell/passes.mjs: the browser runner of the video passes (trace, feedback, yoke, weak, mirror, present) on one WebGL2
 // canvas. The shader bodies are in passes-glsl.mjs and the uniform maths, the weak model and the pass list format in
 // pass-list.mjs, shared with the Pi's rig/vis/passes.c. A page either runs passes one by one in its own order (trace(),
-// feedback(), ...) or hands over a whole list (list()). After the Video Research Unit's modules and weak.c
-// (plans/plan-vru-browser.md, plans/plan-building-blocks.md section 10). No DOM beyond the canvas it is given.
+// feedback(), ...) or hands over a whole list (list(), whose slot steps take a new body live with swap()). After the
+// Video Research Unit's modules and weak.c (plans/plan-vru-browser.md, plans/plan-building-blocks.md section 10). No
+// DOM beyond the canvas it is given.
 
 import { GLSL, withVersion } from './passes-glsl.mjs';
 import { PROGRAMS, UNIFORMS, TRACE_N, LINE_N, createWeakModel } from './pass-list.mjs';
@@ -31,6 +32,32 @@ export function createPasses(canvas, { log = () => {} } = {}) {
     const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); u[name] = gl.getUniformLocation(p, name); }
     return { p, u };
+  }
+  /** The same from a fragment body somebody typed: `{ ok, pr }`, or `{ ok: false, error }` with the GL's log and
+   *  nothing left behind. A leading `#version` line is dropped, since this adds its own. */
+  function tryProgram(vs, body, attrs = { a: 0 }) {
+    const fs = withVersion(String(body).replace(/^\s*#version[^\n]*\n/, ''));
+    const p = gl.createProgram(), made = [];
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); made.push(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        const error = (gl.getShaderInfoLog(sh) || 'the shader did not compile').trim();
+        made.forEach((m) => gl.deleteShader(m)); gl.deleteProgram(p);
+        return { ok: false, error };
+      }
+      gl.attachShader(p, sh);
+    }
+    for (const [n, i] of Object.entries(attrs)) gl.bindAttribLocation(p, i, n);
+    gl.linkProgram(p);
+    made.forEach((m) => gl.deleteShader(m));
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      const error = (gl.getProgramInfoLog(p) || 'the shader did not link').trim();
+      gl.deleteProgram(p);
+      return { ok: false, error };
+    }
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); u[name] = gl.getUniformLocation(p, name); }
+    return { ok: true, pr: { p, u } };
   }
   const compiled = {};
   /** A program of PROGRAMS by name, compiled once per context. */
@@ -122,7 +149,7 @@ export function createPasses(canvas, { log = () => {} } = {}) {
     if (blend) gl.disable(gl.BLEND);
   }
 
-  const r = { gl, float, renderer, canvas, target, into, bindTex, full, program, sampleTex, floatTex, blockTex, pointsBuf, imageTex, named, draw };
+  const r = { gl, float, renderer, canvas, log, target, into, bindTex, full, program, tryProgram, sampleTex, floatTex, blockTex, pointsBuf, imageTex, named, draw };
   return { ...r,
     trace: () => tracePass(r), feedback: () => feedbackPass(r), yoke: () => yokePass(r), bands: () => bandsPass(r), cloud: () => cloudPass(r),
     weak: (o) => weakPass(r, o), mirror: () => mirrorPass(r), copy: () => copyPass(r), present: () => presentPass(r), list: (l) => listRunner(r, l) };
@@ -273,9 +300,40 @@ function listRunner(r, list) {
     if (t.mips && t.dirty && !other) { gl.bindTexture(gl.TEXTURE_2D, b.tx); gl.generateMipmap(gl.TEXTURE_2D); t.dirty = false; }
     return b.tx;
   };
-  const programs = list.steps.map((s) => r.named(s.program));
+  // A slot step's program is its body, compiled here; a body that does not compile leaves the step drawing nothing
+  // until swap() brings one that does. slots[i] is { body, error, compiles } for the body running now.
+  const slots = {};
+  const slotVert = withVersion(GLSL.fullVert);
+  const programs = list.steps.map((s, i) => {
+    if (s.program !== 'slot') return r.named(s.program);
+    const got = r.tryProgram(slotVert, s.frag ?? '');
+    slots[i] = { body: got.ok ? s.frag : null, error: got.ok ? '' : got.error, compiles: got.ok ? 1 : 0 };
+    if (!got.ok) r.log(`step ${i} did not compile: ${got.error}`, 'warn');
+    return got.ok ? got.pr : null;
+  });
   return {
     float: r.float,
+    /** A new body for slot step `i`: `{ ok: true }` and it draws from the next frame, or `{ ok: false, error }` and
+     *  the last good body goes on drawing. */
+    swap(i, body) {
+      if (!slots[i]) return { ok: false, error: `step ${i} is not a slot` };
+      const got = r.tryProgram(slotVert, body);
+      if (!got.ok) { slots[i].error = got.error; return { ok: false, error: got.error }; }
+      if (programs[i]) gl.deleteProgram(programs[i].p);
+      programs[i] = got.pr; slots[i] = { body, error: '', compiles: slots[i].compiles + 1 };
+      return { ok: true };
+    },
+    /** Slot step `i`: the body running (null when none has compiled), the last refusal, how many compiled. */
+    slot: (i) => (slots[i] ? { ...slots[i] } : null),
+    /** A uniform's value as step `i`'s program holds it, null when that program does not use it. */
+    uniform(i, name) { const pr = programs[i]; return pr && pr.u[name] != null ? gl.getUniform(pr.p, pr.u[name]) : null; },
+    /** The buffer of target `name` written last, as RGBA bytes, rows bottom first. Reading moves nothing. */
+    pixels(name) {
+      const t = T[name], b = t.bufs[t.cur], px = new Uint8Array(b.w * b.h * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb); gl.readPixels(0, 0, b.w, b.h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return px;
+    },
     /** Run every step once with this frame's uniforms and data. */
     frame(f) {
       for (const [name, a] of Object.entries(f.data || {})) D[name].write(a, f.count?.[name]);
@@ -284,7 +342,7 @@ function listRunner(r, list) {
         let out = null, t = null;
         if (s.output !== 'screen') { t = T[s.output]; out = t.bufs[t.bufs.length - 1 - t.cur]; }
         r.draw(programs[i], { kind: s.kind, tex, out, uniforms: f.uniforms[i], points: s.points && D[s.points], count: f.count?.[s.points] ?? 0,
-          clear: s.clear, blend: s.blend, off: (f.off || []).includes(i) });
+          clear: s.clear, blend: s.blend, off: !programs[i] || (f.off || []).includes(i) });
         if (t) { t.cur = t.bufs.length - 1 - t.cur; t.dirty = true; }
       });
     },

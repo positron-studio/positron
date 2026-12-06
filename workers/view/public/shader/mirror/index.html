@@ -4,7 +4,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Mirror shader">
-<meta property="og:description" content="A kaleidoscope shader with one knob for its mirrors, and code that recompiles as you edit.">
+<meta property="og:description" content="The code you edit draws a picture, recompiled as you type. One knob folds it into mirrored wedges.">
 <meta property="og:url" content="https://positron.studio/shader/mirror/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -41,14 +41,17 @@
   import { createCodeBox } from '/shell/code-box.mjs';
   import { PARAM_HUES } from '/shell/code-lang.mjs';
   import { createCompileIdle } from '/shell/compile-idle.mjs';
-  import { createMirrorShader, MIRROR_FS, GLSL } from '/shell/mirror-shader.mjs';
+  import { GLSL } from '/shell/mirror-shader.mjs';
+  import { createPasses } from '/shell/passes.mjs';
+  import { MIRROR_SOURCE } from '/shell/passes-glsl.mjs';
+  import { mirrorSourceList, mirrorSourceFrame } from '/shell/pass-list.mjs';
 
-  // /mirror/'s kaleidoscope (`FS_BODY`, `uSeg` renamed `uSegments`, `uFb` `uScale` `uWarp`
-  // `uHue` const at /mirror/'s values), driven only by `web:knob-segments` on the shader's
-  // value-in. `uSegments` is the wedge count, 1 to 32. Nothing opens on a visit.
-  // See lessons/page-shader.md#shader-7
+  // The code box draws the source (noise, warp, the feedback read) and the kit's mirror pass folds it into
+  // `segments` wedges, so the knob folds whatever is written. A pass list (pass-list.mjs mirrorSourceList).
+  // Nothing opens on a visit. See lessons/page-shader.md#shader-7
   const S = 'web';
   const SH_OUT = `${S}:shader:video-out`, SH_VAL = `${S}:shader:value-in`;
+  const MI_IN = `${S}:mirror:video-in`, MI_VAL = `${S}:mirror:value-in`, MI_OUT = `${S}:mirror:video-out`;
   const SCREEN = `${S}:screen:video-in`;
   const KNOB_OUT = `${S}:knob-segments:value-out`;
   const W = 640, H = 360;          // /mirror/'s own render size
@@ -56,28 +59,28 @@
   const d = mount({ name: 'Mirror shader', what: '', readout: null, index: '/', indexLabel: 'positron' });
   conceptNav('shader/mirror');
 
-  // ── the program, the one string both the GL and the box are given ────────
-  // It is the kit's (mirror-shader.mjs, which /connect/ runs too).
-  const FS = MIRROR_FS;
+  // ── the source program, the one string both the GL and the box are given ──
+  const FS = MIRROR_SOURCE;
   const HUE = PARAM_HUES[0];
 
-  // ── the shader node's one parameter, set only through value-in ──────────
-  const P = { segments: null };
+  // ── segments, set only through value-in: the mirror's wedges, and uSegments for a body that reads it ──
+  const P = { segments: null, uSegments: null };
   let delivered = 0;
-  function setParam(e) {
-    if (e?.of !== 'param' || e.name !== 'segments') { d.log('the shader takes one parameter, segments, and this was not it', 'warn'); return; }
-    P.segments = Math.min(32, Math.max(1, Math.round(e.v)));
-    delivered++;
-  }
+  const param = (key, who) => (e) => {
+    if (e?.of !== 'param' || e.name !== 'segments') { d.log(`the ${who} takes one parameter, segments, and this was not it`, 'warn'); return; }
+    P[key] = Math.min(32, Math.max(1, Math.round(e.v)));
+    if (key === 'segments') delivered++;
+  };
 
-  // ── the bay: knob, shader, screen ───────────────────────────────────────
+  // ── the bay: knob, source shader, mirror, screen ────────────────────────
   const bay = createBay();
   // The shapes are /shell/nodes.mjs's; the labels and the delivery are this page's.
-  addNodes(bay, S, ['knob-segments', 'shader', 'screen'], {
-    deliver: { 'shader:value-in': setParam },
+  addNodes(bay, S, ['knob-segments', { name: 'shader', label: 'source shader' }, 'mirror', 'screen'], {
+    deliver: { 'shader:value-in': param('uSegments', 'source shader'), 'mirror:value-in': param('segments', 'mirror') },
     portLabel: 'node:port',
     ports: {
       'knob-segments:value-out': { shape: { of: 'param', names: ['segments'] } },
+      'mirror:value-in': { shape: { of: 'param', names: ['segments'] } },
       'screen:video-in': { label: 'picture' },
     },
   });
@@ -90,22 +93,38 @@
     else d.log(`${a} -> ${b} refused: ${r.why}`, 'warn');
   }
   const holds = (a, b) => held.has(`${a} ${b}`);
+  hold(KNOB_OUT, MI_VAL);
   hold(KNOB_OUT, SH_VAL);
-  hold(SH_OUT, SCREEN);
+  hold(SH_OUT, MI_IN);
+  hold(MI_OUT, SCREEN);
 
   // ── the screen ──────────────────────────────────────────────────────────
-  // The engine is the kit's: the canvas, the program, the feedback and one frame per render.
-  const shader = createMirrorShader({ w: W, h: H, log: (line, kind) => d.log(line, kind) });
-  const { canvas, gl } = shader;
-  const build = (text) => shader.build(text);
-  const render = () => shader.render(P.segments, { out: holds(SH_OUT, SCREEN) });
+  // The kit's runner: step 0 the code box body (a slot) into a square source, 1 the mirror into `out`, 2 copy.
+  const canvas = document.createElement('canvas');
+  const gpu = createPasses(canvas, { log: (line, kind) => d.log(line, kind) });
+  const list = mirrorSourceList({ w: W, h: H, body: FS });
+  const run = gpu?.list(list);
+  if (!gpu) d.log('this browser has no WebGL2, so there is no shader and the screen stays dark', 'bad');
+  else if (!run.slot(0).body) d.log(`the shader did not compile: ${run.slot(0).error}`, 'bad');
+  const build = (text) => (run ? run.swap(0, text) : { ok: false, error: 'no WebGL2 here' });
+  // uT rises 1/30 a rendered frame, as before. No segments yet, or no link out: the page's ground.
+  let i = 0;
+  function render() {
+    if (!run) return;
+    if (P.segments == null || !holds(SH_OUT, MI_IN) || !holds(MI_OUT, SCREEN)) {
+      gpu.into(null); gpu.gl.clearColor(11 / 255, 14 / 255, 20 / 255, 1); gpu.gl.clear(gpu.gl.COLOR_BUFFER_BIT);
+      return;
+    }
+    run.frame(mirrorSourceFrame(list, i++, { segments: P.segments, uSegments: P.uSegments }));
+  }
   // The footer says what draws the picture and how fast, as /mirror/'s does.
   // See lessons/page-shader.md#shader-8
   const name = el('span', 'cc-say', '');
   const count = el('span', 'cc-say', '');
   const panel = createVideoPanel({ media: canvas, left: name });
   panel.el.querySelector('.pos-vp-r').prepend(count);
-  name.textContent = shader.renderer();
+  const rn = gpu ? gpu.renderer : '';
+  name.textContent = (rn.match(/Renderer:\s*([^,)]+)/)?.[1] ?? rn.replace(/^ANGLE \(|\)$/g, '')).trim().slice(0, 24);
 
   let raf = 0, drawing = false;
   // Frames counted over the last second, written once a second.
@@ -123,29 +142,14 @@
   // See lessons/page-shader.md#shader-9
   const code = createCodeBox({ language: GLSL, value: FS, rows: CODE_ROWS, label: '',
     hues: { hueOf: (n) => (n === 'uSegments' ? HUE : null) },
-    ariaLabel: 'the fragment shader this page runs, edit it and it recompiles' });
-  // A program with no `uSegments` compiles and runs with the knob driving nothing; the kit's
-  // note has no state for that, so the page writes the line after the compile settles.
-  // See lessons/page-shader.md#shader-10
-  const NO_KNOB = 'No uSegments, the knob drives nothing';
+    ariaLabel: 'the fragment shader that draws the picture the mirror folds, edit it and it recompiles' });
   const idle = createCompileIdle({
     input: code.input,
     host: code.el,
     compile: (text) => {
       const out = build(text);
       if (!out.ok) d.log(`the edit did not compile, the last good shader keeps running: ${out.error}`, 'warn');
-      else {
-        d.log(out.knob ? 'the edit compiled and is running' : 'the edit compiled and is running, and has no uSegments, so the knob drives nothing',
-          out.knob ? '' : 'warn');
-        if (!out.knob) idle.settled().then(() => {
-          if (shader.hasKnob() || idle.state() !== 'idle') return;
-          const note = idle.el;
-          note.dataset.state = 'error';
-          note.textContent = NO_KNOB;
-          note.title = 'the program has no uniform float uSegments, so the segments knob has nothing to set';
-          note.hidden = false;
-        });
-      }
+      else d.log('the edit compiled and is running, and the mirror folds it');
       return out;
     },
   });
@@ -162,7 +166,7 @@
   knob.el.style.setProperty('--param-hue', HUE);
   const grid = createKnobGrid(new Map([['segments', knob]]), { row: true });
 
-  const lit = (l) => drawing && l.from === SH_OUT;
+  const lit = (l) => drawing && (l.from === SH_OUT || l.from === MI_OUT);
   const pb = createPatchbay(bay, { flowing: lit });
 
   d.stack.add(panel.el, grid.el, code.el, pb.el);
@@ -170,22 +174,23 @@
   // The knob's starting value goes over the wire too, so the first N the
   // shader ever sees came along the link and not out of a default.
   bay.send(KNOB_OUT, { of: 'param', name: 'segments', v: knob.value() });
-  if (shader.ok()) { drawing = true; raf = requestAnimationFrame(frame); pb.refresh(); }
+  if (run?.slot(0).body) { drawing = true; raf = requestAnimationFrame(frame); pb.refresh(); }
 
   window.__demo.knobs = grid;
   window.__demo.shader = {
     knob,
     size: [W, H],
-    source: shader.source,
+    source: () => run?.slot(0).body ?? null,
     shown: () => code.value(),
     segments: () => P.segments,
     delivered: () => delivered,
-    uniform: shader.uniform,
-    compiles: shader.compiles,
+    /** segments as the mirror pass holds it */
+    uniform: () => run?.uniform(1, 'segments') ?? null,
+    compiles: () => run?.slot(0).compiles ?? 0,
     idle,
     code,
     /** The last frame drawn, read off its target, so reading moves nothing. */
-    pixels: shader.pixels,
+    pixels: () => run?.pixels('out') ?? null,
   };
   d.ready();
 </script>
