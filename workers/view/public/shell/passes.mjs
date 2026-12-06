@@ -1,4 +1,4 @@
-// demo/shell/passes.mjs: the browser runner of the video passes (trace, feedback, yoke, weak, present) on one WebGL2
+// demo/shell/passes.mjs: the browser runner of the video passes (trace, feedback, yoke, weak, mirror, present) on one WebGL2
 // canvas. The shader bodies are in passes-glsl.mjs and the uniform maths, the weak model and the pass list format in
 // pass-list.mjs, shared with the Pi's rig/vis/passes.c. A page either runs passes one by one in its own order (trace(),
 // feedback(), ...) or hands over a whole list (list()). After the Video Research Unit's modules and weak.c
@@ -8,7 +8,7 @@ import { GLSL, withVersion } from './passes-glsl.mjs';
 import { PROGRAMS, UNIFORMS, TRACE_N, LINE_N, createWeakModel } from './pass-list.mjs';
 import { TABLE_H } from './band-model.mjs';
 
-export { WEAK, createWeakModel } from './pass-list.mjs';
+export { WEAK, createWeakModel, MIRROR_MODES } from './pass-list.mjs';
 
 /** The runtime: a WebGL2 context on `canvas`, render targets, and the passes. Null when there is no WebGL2. */
 export function createPasses(canvas, { log = () => {} } = {}) {
@@ -125,7 +125,7 @@ export function createPasses(canvas, { log = () => {} } = {}) {
   const r = { gl, float, renderer, canvas, target, into, bindTex, full, program, sampleTex, floatTex, blockTex, pointsBuf, imageTex, named, draw };
   return { ...r,
     trace: () => tracePass(r), feedback: () => feedbackPass(r), yoke: () => yokePass(r), bands: () => bandsPass(r), cloud: () => cloudPass(r),
-    weak: (o) => weakPass(r, o), present: () => presentPass(r), list: (l) => listRunner(r, l) };
+    weak: (o) => weakPass(r, o), mirror: () => mirrorPass(r), copy: () => copyPass(r), present: () => presentPass(r), list: (l) => listRunner(r, l) };
 }
 
 // ── trace: Scope Trace. x and y from two sample arrays, each segment a quad whose brightness falls with its length,
@@ -231,6 +231,24 @@ function weakPass(r, { block = 16, seed = 1 } = {}) {
     /** What is on the screen now. */
     shown: () => shown[si],
   };
+}
+
+// ── mirror: the picture folded about the centre, one of seven modes (pass-list.mjs MIRROR_MODES).
+function mirrorPass(r) {
+  const pr = r.named('mirror');
+  return {
+    /** `input` (a target) folded into `out` (null for the screen). mode a number or a name, segments 1 to 64, turn 0 to 1. */
+    run(input, out, opts = {}) {
+      const w = out ? out.w : r.canvas.width, h = out ? out.h : r.canvas.height;
+      r.draw(pr, { out, tex: [['img', input.tx]], uniforms: UNIFORMS.mirror(opts, { w, h }) });
+    },
+  };
+}
+
+// ── copy: a target as it is into another, or onto the screen, with no scan lines or vignette.
+function copyPass(r) {
+  const pr = r.named('copy');
+  return { run(input, out = null) { r.draw(pr, { out, tex: [['img', input.tx]] }); } };
 }
 
 // ── present: a target to the screen with scan lines and a vignette, a tube's face without the bulge.

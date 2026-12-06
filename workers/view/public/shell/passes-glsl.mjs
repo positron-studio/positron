@@ -74,6 +74,39 @@ void main() {
 }
 `,
 
+  // Mirror: the picture folded about centre. mode 0 through (a plain copy), 1 left right, 2 top bottom, 3 four, 4 kaleidoscope
+  // (segments wedges), 5 tiles (segments x segments, every seam a mirror), 6 polar (angle across, radius down). mode is a
+  // float because both runners set only floats from a frame. fit is the source's extent in output heights.
+  mirrorFrag: FRAG + `in vec2 uv; uniform sampler2D img; uniform vec2 res, centre, fit; uniform float mode, segments, turn, zoom; out vec4 o;
+float tri(float x) { return 1.0 - abs(1.0 - mod(x, 2.0)); }
+void main() {
+  if (mode < 0.5) { o = vec4(texture(img, uv).rgb, 1.0); return; }
+  vec2 p = (uv - centre) * vec2(res.x / res.y, 1.0) / max(zoom, 1e-3);
+  float c = cos(6.2831853 * turn), s = sin(6.2831853 * turn), seg = clamp(segments, 1.0, 64.0);
+  mat2 R = mat2(c, -s, s, c);
+  p = R * p;
+  if (mode < 1.5) p.x = abs(p.x);
+  else if (mode < 2.5) p.y = abs(p.y);
+  else if (mode < 3.5) p = abs(p);
+  else if (mode < 4.5) {
+    float w = 6.2831853 / seg, r = length(p), a = atan(p.y, p.x + 1e-6);
+    a = abs(mod(a + 0.5 * w, w) - 0.5 * w); p = vec2(cos(a), sin(a)) * r;
+  }
+  if (mode < 4.5) p = transpose(R) * p;
+  else if (mode < 5.5) { vec2 q = p / fit + 0.5; p = (vec2(tri(q.x * seg), tri(q.y * seg)) - 0.5) * fit; }
+  else {
+    // the angle mirrored about the turn line, so the unrolled picture has no seam at the back
+    vec2 q = vec2(tri(abs(atan(p.y, p.x + 1e-6)) / 3.14159265 * seg), length(p) / (0.5 * length(fit)));
+    p = (q - 0.5) * fit;
+  }
+  o = vec4(texture(img, clamp(p / fit + 0.5, 0.0, 1.0)).rgb, 1.0);
+}
+`,
+  // copy: a target as it is, for a list that ends without present's scan lines and vignette
+  copyFrag: FRAG + `in vec2 uv; uniform sampler2D img; out vec4 o;
+void main() { o = vec4(texture(img, uv).rgb, 1.0); }
+`,
+
   // present: scan lines and a vignette, a tube's face without the bulge
   // bands: each output row reads its band's offset across, source row offset and mode from three row tables (0 at the
   // top), then the picture (cover fitted by fit, v 0 at its top): 0 shift (the clamped edge streaks), 1 smear (one
