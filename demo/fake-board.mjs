@@ -194,7 +194,7 @@ export function startBoard({ relay = null, port = 8897, room = 'studio-1', liste
     // `collide`: the collide verbs ARE answered here, by the board's own service
     // (above), so its two nodes (`collide`, `drums`) are announced as the Pi does.
     // The MK-425C is plugged in, as on the Pi: its ALSA row puts `pi-1:mk-425c` in the graph.
-    room, instruments: { synth: true, collide: true, plaits: true }, inputs: INPUTS.inputs, ports: [{ client: 'MK-425C USB MIDI Keyboard' }],
+    room, instruments: { synth: true, collide: true, glow: true, plaits: true }, inputs: INPUTS.inputs, ports: [{ client: 'MK-425C USB MIDI Keyboard' }],
     frameMs: FRAME_MS, gpu: false, midiPresent: () => true, plaitsParams: PLAITS_PARAMS,
     drums: { circuit: DRUM_MAPS.circuit, drums: DRUM_MAPS.gm }, sequencer: true,
   };
@@ -236,6 +236,19 @@ export function startBoard({ relay = null, port = 8897, room = 'studio-1', liste
       // The tone stops with the collide engine only when no other source holds it.
       s.stop = () => { stopIt(); if (!source) { stopTone?.(); stopTone = null; } return true; };
       scsynth = s; startTone();
+      return s;
+    },
+  });
+
+  // Glow: the same service as a second instance (ENGINES.glow), over a fake scsynth of its own.
+  let glowSc = null;
+  const glow = createCollideService({
+    engine: ENGINES.glow, now: boardNow, log: (l) => say('glow', l),
+    start: async () => {
+      const s = fakeScsynth({ now: boardNow });
+      const stopIt = s.stop;
+      s.stop = () => { stopIt(); if (!source) { stopTone?.(); stopTone = null; } return true; };
+      glowSc = s; startTone();
       return s;
     },
   });
@@ -314,6 +327,7 @@ export function startBoard({ relay = null, port = 8897, room = 'studio-1', liste
       return reply('fake.kbd.played', { reading: !!kbdIn, written: written.slice(from), state: kbd.status() });
     }
     if (drumSeq.handles(msg)) { drumSeq.handle(msg, reply).catch((e) => say('sequencer threw', e.message)); return undefined; }
+    if (glow.handles(msg)) { glow.handle(msg, reply).catch((e) => say('glow threw', e.message)); return undefined; }
     if (collide.handles(msg)) { collide.handle(msg, reply).catch((e) => say('collide threw', e.message)); return undefined; }
     if (plaits.handles(msg)) { plaits.handle(msg, reply).catch((e) => say('plaits threw', e.message)); return undefined; }
     switch (msg.type) {
@@ -467,6 +481,7 @@ export function startBoard({ relay = null, port = 8897, room = 'studio-1', liste
       /** Every byte message the gate let through with when it was written, from `since` (performance.now()). */
       midiSince: (since = 0) => written.map((b, i) => ({ b, at: writtenAt[i] })).filter((x) => x.at >= since),
       collide: { ...(collide.core()?.stats() ?? {}), scsynth: scsynth ? scsynth.counts() : null, skewMs },
+      glow: { ...(glow.core()?.stats() ?? {}), scsynth: glowSc ? glowSc.counts() : null },
       plaits: { ...(plaits.core()?.stats() ?? {}), lines: plaitsLines.length, last: plaitsLines.slice(-8) },
       inputs: inputs ? inputs.status() : null, relay: ownRelay?.stats?.() ?? null }),
     close() {
@@ -475,6 +490,7 @@ export function startBoard({ relay = null, port = 8897, room = 'studio-1', liste
       kbd.stop();
       cdrums.stop();
       collide.stop();
+      glow.stop();
       plaits.stop();
       clearInterval(beat); clearInterval(listener); clearInterval(handTimer);
       stopAudio();

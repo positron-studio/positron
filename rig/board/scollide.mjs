@@ -1,6 +1,6 @@
 // Programs a page typed, compiled here by demo/shell/sclang-lite.mjs, played on scsynth;
-// no OSC from a browser. Verbs: audio.start/stop, sc.load, sc.hit, note.*, sc.set, sc.stats,
-// clock.ping. ENGINE picks its own scsynth (57131) or the sampler's; PAGE_BUS is limited.
+// no OSC from a browser. Verbs: audio.start/stop, sc.load, sc.hit, sc.node, sc.free, note.*, sc.set,
+// sc.stats, clock.ping. ENGINE picks its own scsynth (57131) or the sampler's; ENGINES.glow is a second one (57132).
 // why: lessons/rig-board-io.md#scollide-header
 
 import { createHash } from 'node:crypto';
@@ -15,15 +15,19 @@ import { compile } from '../../demo/shell/sclang-lite.mjs';
 import { readSynthDef } from '../../demo/shell/synthdef.mjs';
 import { JACK_ENDS, jackRows } from '../../demo/shell/graph-registry.mjs';
 import { oscMessage, oscBundle, ntpTimetag, ensureJackd, ensureCapture, releaseCapture, setStandingRows, wire,
-  SAMPLER_SC_PORT, COLLIDE_SC_PORT } from './jacksynth.mjs';
+  SAMPLER_SC_PORT, COLLIDE_SC_PORT, GLOW_SC_PORT } from './jacksynth.mjs';
 import { scsynthArgs, SC_ENV, DEF_DIR, QUIT_GRACE_MS } from './scsampler.mjs';
 import { readOsc } from './pappus.mjs';
 
 // ── the engine switch ───────────────────────────────────────────────────────
 
+// `source` names the instrument in audio.start, note.* `node` and the capture's holder list. glow is
+// a second instance of the same service and guard, with limits of its own (plans/plan-pi-multi.md 2.2).
 export const ENGINES = Object.freeze({
-  own: Object.freeze({ mode: 'own', port: COLLIDE_SC_PORT, client: 'poscollide', starts: true }),
-  shared: Object.freeze({ mode: 'shared', port: SAMPLER_SC_PORT, client: 'possampler', starts: false }),
+  own: Object.freeze({ mode: 'own', source: 'collide', port: COLLIDE_SC_PORT, client: 'poscollide', starts: true }),
+  shared: Object.freeze({ mode: 'shared', source: 'collide', port: SAMPLER_SC_PORT, client: 'possampler', starts: false }),
+  glow: Object.freeze({ mode: 'own', source: 'glow', port: GLOW_SC_PORT, client: 'posglow', starts: true,
+    limits: Object.freeze({ maxDefs: 16, maxNodes: 64, cpuRefuse: 70, delayCap: 256 * 1024 * 1024 }) }),
 });
 // The one-line switch: ENGINES.shared puts page programs on the sampler's server.
 // why: lessons/rig-board-io.md#engine
@@ -57,9 +61,19 @@ export const NAME_RE = /^[a-z][a-z0-9_]{0,23}$/;
 export const TEXT_CAP = 4000;
 export const MAX_DEFS = 16;
 export const MAX_NODES = 48;
-// Blocks in one definition; the largest today is 31.
+// Blocks in one definition; Glow's lsine is 178 (plans/plan-glow-pi.md 2.2).
 // why: lessons/rig-board-io.md#block-cap
-export const BLOCK_CAP = 64;
+export const BLOCK_CAP = 256;
+/** Private buses a program may write or read besides PAGE_BUS, inclusive. */
+export const PRIVATE_LO = 66, PRIVATE_HI = 95;
+/** A delay line's maximum, in seconds, as a constant input; scsynth allocates its buffer from it. */
+export const MAX_DELAY_S = 15;
+// Delay memory one server may hold across its live nodes; 48 nodes of two 15 s lines would be 550 MB.
+export const DELAY_MEM_CAP = 256 * 1024 * 1024;
+export const DELAY_RATE = 48000;
+// Class -> [index of the input that sizes its buffer, floats per sample]. Limiter keeps three
+// buffers of its dur (scsynth's Limiter_Ctor), so it is a delay line by another name.
+export const DELAY_INPUTS = Object.freeze({ DelayC: [1, 1], CombC: [1, 1], Limiter: [2, 3] });
 export const MAX_HITS = 16;
 export const MAX_ARGS = 16;
 /** An `at` further ahead than this on the board's clock is refused. */
@@ -83,7 +97,11 @@ export const STRUCTURAL = Object.freeze(['Control', 'LagControl', 'BinaryOpUGen'
 export const ALLOWED_CLASSES = Object.freeze(new Set([...STRUCTURAL,
   'SinOsc', 'Saw', 'Pulse', 'LFSaw', 'LFTri', 'LFNoise1', 'WhiteNoise', 'LPF', 'HPF', 'RLPF', 'Pan2', 'EnvGen',
   'GrainBuf', 'BufWr', 'Phasor', 'SendReply', 'Impulse', 'Dust', 'TRand', 'In', 'BufFrames', 'BufDur',
-  'DelayC', 'LocalIn', 'LocalOut']));
+  'DelayC', 'LocalIn', 'LocalOut',
+  // Glow's echoes and room (plans/plan-glow-pi.md 2.2); CombC and Limiter are capped as delays.
+  'Lag', 'LFNoise2', 'BPF', 'CombC', 'LeakDC', 'Limiter', 'FreeVerb2']));
+// What sclang-lite can emit and this board does not play; test.mjs keeps both lists honest.
+export const NOT_PLAYED = Object.freeze(['CombL', 'FreeVerb', 'PitchShift', 'Ringz', 'VarSaw']);
 // BufWr is refused on the shared engine, where the buffers are the piano; on `own` it writes
 // nothing.
 // why: lessons/rig-board-io.md#shared-refused
@@ -97,11 +115,17 @@ export const defName = (n) => `${PREFIX}${n}`;
 export const epochNow = () => performance.timeOrigin + performance.now();
 const mtof = (n) => 440 * 2 ** ((n - 69) / 12);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
+
+/** May a program's Out start at this bus: PAGE_BUS or a private one. */
+export const outBusOk = (b) => Number.isInteger(b) && (b === PAGE_BUS || (b >= PRIVATE_LO && b <= PRIVATE_HI));
+/** The bytes a delay of this many seconds asks scsynth for, by the plan's arithmetic. */
+export const delayBytesOf = (s, floats = 1) => Math.ceil(s * DELAY_RATE) * 4 * floats;
 
 // Re-read the board's own bytes and check every block, guarding against a future compiler change.
-// Returns {ok, blocks, classes} or {ok: false, reason}.
+// Returns {ok, blocks, classes, delayBytes} or {ok: false, reason}.
 // why: lessons/rig-board-io.md#check-def
-export function checkDef(bytes, { name, bus, allowed = ALLOWED_CLASSES, cap = BLOCK_CAP } = {}) {
+export function checkDef(bytes, { name, bus, allowed = ALLOWED_CLASSES, cap = BLOCK_CAP, memCap = DELAY_MEM_CAP } = {}) {
   let r;
   try { r = readSynthDef(bytes); } catch (e) { return { ok: false, reason: `the compiled bytes do not read back: ${e.message}` }; }
   if (r.defs.length !== 1) return { ok: false, reason: `one definition expected, ${r.defs.length} found` };
@@ -112,13 +136,30 @@ export function checkDef(bytes, { name, bus, allowed = ALLOWED_CLASSES, cap = BL
   if (bad) return { ok: false, reason: `${bad.name} is not a class this board plays` };
   const outs = d.blocks.filter((b) => b.name === 'Out');
   if (!outs.length) return { ok: false, reason: 'nothing is written to an output' };
+  if (!outBusOk(bus)) return { ok: false, reason: `bus ${bus} is not one a program may write: ${PAGE_BUS}, or ${PRIVATE_LO} to ${PRIVATE_HI}` };
+  const constOf = (inp) => (inp && inp.from === -1 ? d.constants[inp.out] : null);
   for (const o of outs) {
-    const first = o.inputs[0];
-    if (!first || first.from !== -1 || d.constants[first.out] !== bus) {
-      return { ok: false, reason: `an Out writes somewhere other than bus ${bus}` };
+    if (constOf(o.inputs[0]) !== bus) return { ok: false, reason: `an Out writes somewhere other than bus ${bus}` };
+    if (bus + o.inputs.length - 2 > PRIVATE_HI) return { ok: false, reason: `an Out from bus ${bus} runs past bus ${PRIVATE_HI}` };
+  }
+  for (const b of d.blocks.filter((x) => x.name === 'In')) {
+    const at = constOf(b.inputs[0]);
+    if (at == null) return { ok: false, reason: 'an In reads a bus that is not a constant' };
+    if (!outBusOk(at) || at + b.outputs.length - 1 > PRIVATE_HI) {
+      return { ok: false, reason: `an In reads bus ${at}, and a program may read only ${PAGE_BUS}, or ${PRIVATE_LO} to ${PRIVATE_HI}` };
     }
   }
-  return { ok: true, blocks: d.blocks.length, classes: [...new Set(d.blocks.map((b) => b.name))] };
+  let delayBytes = 0;
+  for (const b of d.blocks) {
+    const spec = DELAY_INPUTS[b.name];
+    if (!spec) continue;
+    const s = constOf(b.inputs[spec[0]]);
+    if (s == null) return { ok: false, reason: `${b.name}'s maximum delay is not a constant` };
+    if (!(s >= 0 && s <= MAX_DELAY_S)) return { ok: false, reason: `${b.name}'s maximum delay is ${s} s and this board takes ${MAX_DELAY_S}` };
+    delayBytes += delayBytesOf(s, spec[1]);
+  }
+  if (delayBytes > memCap) return { ok: false, reason: `its delay lines take ${mb(delayBytes)} and this board holds ${mb(memCap)}` };
+  return { ok: true, blocks: d.blocks.length, classes: [...new Set(d.blocks.map((b) => b.name))], delayBytes };
 }
 
 /** One answer to `clock.ping`. `t1` is the board's epoch ms. */
@@ -128,14 +169,18 @@ export const clockPong = (msg, now = epochNow) => (Number.isFinite(msg?.t0) ? { 
 // why: lessons/rig-board-io.md#encode-packet
 export const encodePacket = (p) => oscBundle(p.tt ?? [0, 1], p.msgs);
 
-// Loads, hits and notes with no server or clock. o: send(packet), now, bus, allowed, nameOk, choke
-// (the last three are sabotage hooks for tests).
+/** One server's own limits; ENGINES may carry a different set (plans/plan-pi-multi.md 2.2). */
+export const LIMITS = Object.freeze({ maxDefs: MAX_DEFS, maxNodes: MAX_NODES, cpuRefuse: CPU_REFUSE, delayCap: DELAY_MEM_CAP });
+
+// Loads, hits and notes with no server or clock. o: send(packet), now, bus, allowed, limits, nameOk,
+// choke (the last two are sabotage hooks for tests).
 // why: lessons/rig-board-io.md#core
 export function createCollideCore({ send, now = epochNow, bus = PAGE_BUS, group = PAGE_GROUP, firstNode = FIRST_NODE,
-  allowed = ALLOWED_CLASSES, nameOk: nameRule = nameOk, choke: chokeOn = true, log = () => {} } = {}) {
-  /** name -> { name, def, sha, bytes, controls: Map, values: Map, gateUsed, freesItself, ampDefault } */
+  allowed = ALLOWED_CLASSES, limits = LIMITS, nameOk: nameRule = nameOk, choke: chokeOn = true, log = () => {} } = {}) {
+  const lim = { ...LIMITS, ...limits };
+  /** name -> { name, def, sha, bytes, bus, delayBytes, controls: Map, values: Map, gateUsed, freesItself, ampDefault } */
   const defs = new Map();
-  /** id -> { id, name, kind: 'hit' | 'note', at, dieBy, by, note?, releasing, freeAt } in creation order */
+  /** id -> { id, name, kind: 'hit' | 'note' | 'node', at, dieBy, by, note?, mem, releasing, freeAt } in creation order */
   const live = new Map();
   /** `${name}:${note}` -> id */
   const held = new Map();
@@ -157,22 +202,24 @@ export function createCollideCore({ send, now = epochNow, bus = PAGE_BUS, group 
     if (!nameRule(name)) return refuse(`a name is ${NAME_RE.source}, and ${JSON.stringify(name)} is not one`);
     if (typeof text !== 'string') return refuse('send the program as text');
     if (text.length > TEXT_CAP) return refuse(`the program is ${text.length} characters and this board takes ${TEXT_CAP}`);
-    if (!defs.has(name) && defs.size >= MAX_DEFS) {
-      return refuse(`this board holds ${MAX_DEFS} programs and has ${defs.size}: ${[...defs.keys()].join(', ')}`);
+    if (!defs.has(name) && defs.size >= lim.maxDefs) {
+      return refuse(`this board holds ${lim.maxDefs} programs and has ${defs.size}: ${[...defs.keys()].join(', ')}`);
     }
+    const at = msg.bus ?? bus;
+    if (!outBusOk(at)) return refuse(`bus ${JSON.stringify(at)} is not one a program may write: ${PAGE_BUS}, or ${PRIVATE_LO} to ${PRIVATE_HI}`);
     const t0 = performance.now();
     // The bytes the TAB makes from the same text, at bus 0, under the page's
     // own name: what `same` compares against the page's own hash.
     const canon = compile(text, { name });
     if (!canon.ok) return refuse('it does not compile', { line: canon.line, col: canon.col, error: canon.message });
-    const played = compile(text, { name: defName(name), bus });
+    const played = compile(text, { name: defName(name), bus: at });
     const compileMs = performance.now() - t0;
     if (!played.ok) return refuse('it does not compile', { line: played.line, col: played.col, error: played.message });
-    const chk = checkDef(played.bytes, { name: defName(name), bus, allowed });
+    const chk = checkDef(played.bytes, { name: defName(name), bus: at, allowed, memCap: lim.delayCap });
     if (!chk.ok) return refuse(chk.reason);
     const mine = sha256(canon.bytes);
     return {
-      ok: true, name, def: defName(name), bytes: played.bytes.length, ugens: chk.blocks, classes: chk.classes,
+      ok: true, name, def: defName(name), bus: at, delayBytes: chk.delayBytes, bytes: played.bytes.length, ugens: chk.blocks, classes: chk.classes,
       controls: played.controls.map((c) => ({ name: c.name, value: c.value })),
       freesItself: played.freesItself, gateUsed: played.gateUsed, warnings: played.warnings,
       compileMs: +compileMs.toFixed(2), sha: mine, same: typeof sha === 'string' ? sha === mine : null,
@@ -183,7 +230,7 @@ export function createCollideCore({ send, now = epochNow, bus = PAGE_BUS, group 
   function commit(r) {
     const was = defs.get(r.name);
     defs.set(r.name, {
-      name: r.name, def: r.def, sha: r.sha, bytes: r.recv,
+      name: r.name, def: r.def, sha: r.sha, bytes: r.recv, bus: r.bus ?? bus, delayBytes: r.delayBytes ?? 0,
       controls: new Map(r.controls.map((c) => [c.name, c.value])),
       values: was ? was.values : new Map(),
       gateUsed: r.gateUsed, freesItself: r.freesItself,
@@ -221,21 +268,29 @@ export function createCollideCore({ send, now = epochNow, bus = PAGE_BUS, group 
     return { tt: ntpTimetag(at), late: false };
   }
 
-  /** Past the cap the oldest node is released, `gate 0` now and `/n_free` shortly after. */
+  // Past the cap the oldest hit or note is released, `gate 0` now and `/n_free` shortly after.
+  // A held node (an echo) is never stolen; with only those left the new one is refused (false).
   function makeRoom(t) {
     const counted = () => [...live.values()].filter((n) => !n.releasing);
     const msgs = [];
-    while (counted().length >= MAX_NODES) {
-      const old = counted()[0];
+    while (counted().length >= lim.maxNodes) {
+      const old = counted().find((n) => n.kind !== 'node');
+      if (!old) break;
       old.releasing = true; old.freeAt = t + STEAL_FREE_MS;
       if (old.kind === 'note') held.delete(`${old.name}:${old.note}`);
       msgs.push(['/n_set', old.id, 'gate', 0]);
       stat.stolen++;
     }
     if (msgs.length) send({ tt: null, msgs });
+    return counted().length < lim.maxNodes;
   }
 
-  const cpuHigh = () => cpu && cpu.avg > CPU_REFUSE;
+  const cpuHigh = () => cpu && cpu.avg > lim.cpuRefuse;
+  /** Delay memory every node scsynth still holds, releasing ones included. */
+  const memHeld = () => { let b = 0; for (const n of live.values()) b += n.mem || 0; return b; };
+  // Why a new node of d may not start for its delay memory, or ''.
+  const memRefusal = (d) => (d.delayBytes && memHeld() + d.delayBytes > lim.delayCap
+    ? `${d.name} needs ${mb(d.delayBytes)} of delay memory, ${mb(memHeld())} of ${mb(lim.delayCap)} is held` : '');
 
   function hit(msg = {}, { from = null } = {}) {
     if (from) heard.set(from, now());
@@ -260,8 +315,10 @@ export function createCollideCore({ send, now = epochNow, bus = PAGE_BUS, group 
         target = defs.get(h.choke);
         if (!target) { refused.push(refuse(`the choke ${h.choke} is not loaded`)); continue; }
       }
+      const memWhy = memRefusal(d);
+      if (memWhy) { refused.push(refuse(memWhy)); continue; }
+      if (!makeRoom(t)) { refused.push(refuse(`${lim.maxNodes} held nodes fill this board`)); continue; }
       if (w.late) stat.late++;
-      makeRoom(t);
       const at = w.late || w.tt == null ? t : h.at;
       const msgs = [];
       if (target && chokeOn) {
@@ -277,7 +334,7 @@ export function createCollideCore({ send, now = epochNow, bus = PAGE_BUS, group 
       const vals = [...d.values].flat();
       msgs.push(['/s_new', d.def, id, 0, group, ...vals, ...a]);
       send({ tt: w.tt, msgs });
-      live.set(id, { id, name: d.name, kind: 'hit', at, dieBy: at + HIT_LIFE_MS, by: from, releasing: false, freeAt: 0 });
+      live.set(id, { id, name: d.name, kind: 'hit', at, dieBy: at + HIT_LIFE_MS, by: from, mem: d.delayBytes, releasing: false, freeAt: 0 });
       stat.started++;
       played++;
     }
@@ -296,10 +353,12 @@ export function createCollideCore({ send, now = epochNow, bus = PAGE_BUS, group 
     const w = place(msg.at, t);
     if (w.refuse) return refuse(w.refuse);
     if (w.dropped) { stat.droppedLate++; return { ok: false, dropped: true }; }
-    if (w.late) stat.late++;
     const key = `${d.name}:${note}`;
     if (held.has(key)) noteOff({ name: d.name, note });
-    makeRoom(t);
+    const memWhy = memRefusal(d);
+    if (memWhy) return refuse(memWhy);
+    if (!makeRoom(t)) return refuse(`${lim.maxNodes} held nodes fill this board`);
+    if (w.late) stat.late++;
     const id = nextId++;
     const args = [];
     if (d.controls.has('freq')) args.push('freq', mtof(note));
@@ -309,9 +368,39 @@ export function createCollideCore({ send, now = epochNow, bus = PAGE_BUS, group 
     send({ tt: w.tt, msgs: [['/s_new', d.def, id, 0, group, ...args]] });
     const at = w.tt ? msg.at : t;
     held.set(key, id);
-    live.set(id, { id, name: d.name, kind: 'note', note, at, dieBy: at + NOTE_LIFE_MS, by: from, releasing: false, freeAt: 0 });
+    live.set(id, { id, name: d.name, kind: 'note', note, at, dieBy: at + NOTE_LIFE_MS, by: from, mem: d.delayBytes, releasing: false, freeAt: 0 });
     stat.started++;
     return { ok: true, id, note, name: d.name };
+  }
+
+  // A held node at the TAIL of the page group, so it runs after every hit and note (an echo
+  // after the layers). It lives until sc.free, a panic, or its page going quiet.
+  function node(msg = {}, { from = null } = {}) {
+    if (from) heard.set(from, now());
+    const d = defs.get(msg.name);
+    if (!d) return refuse(`${msg.name} is not loaded`);
+    if (cpuHigh()) return refuse(`the engine is at ${cpu.avg.toFixed(0)} per cent`);
+    const a = argsFor(d, msg.args);
+    if (typeof a === 'string') return refuse(a);
+    const memWhy = memRefusal(d);
+    if (memWhy) return refuse(memWhy);
+    const t = now();
+    if (!makeRoom(t)) return refuse(`${lim.maxNodes} held nodes fill this board`);
+    const id = nextId++;
+    send({ tt: null, msgs: [['/s_new', d.def, id, 1, group, ...[...d.values].flat(), ...a]] });
+    live.set(id, { id, name: d.name, kind: 'node', at: t, dieBy: Infinity, by: from, mem: d.delayBytes, releasing: false, freeAt: 0 });
+    stat.started++;
+    return { ok: true, id, name: d.name, tail: true };
+  }
+  /** Free one node by id (a held node, usually). */
+  function free(msg = {}, { from = null } = {}) {
+    if (from) heard.set(from, now());
+    const n = live.get(msg.id);
+    if (!n) return { ok: true, freed: 0 };
+    send({ tt: null, msgs: [['/n_free', n.id]] });
+    live.delete(n.id);
+    if (n.kind === 'note') held.delete(`${n.name}:${n.note}`);
+    return { ok: true, freed: 1, id: n.id };
   }
 
   function noteOff(msg = {}, { from = null } = {}) {
@@ -379,10 +468,18 @@ export function createCollideCore({ send, now = epochNow, bus = PAGE_BUS, group 
       const last = heard.get(n.by) ?? n.at;
       if (t - last > QUIET_MS) { stat.quietReleased++; noteOff({ name: n.name, note: n.note }); }
     }
+    const quiet = [];
+    for (const n of [...live.values()]) {
+      if (n.kind !== 'node' || !n.by || t - (heard.get(n.by) ?? n.at) <= QUIET_MS) continue;
+      quiet.push(['/n_free', n.id]);
+      live.delete(n.id);
+      stat.quietReleased++;
+    }
+    if (quiet.length) send({ tt: null, msgs: quiet });
   }
 
   return {
-    load, commit, hit, noteOn, noteOff, set, panic, ended, failed, sweep,
+    load, commit, hit, noteOn, noteOff, node, free, set, panic, ended, failed, sweep,
     touch: (from) => { if (from) heard.set(from, now()); },
     setCpu: (c) => { cpu = c; },
     has: (name) => defs.has(name),
@@ -392,20 +489,24 @@ export function createCollideCore({ send, now = epochNow, bus = PAGE_BUS, group 
     live: () => [...live.values()].map((n) => ({ ...n })),
     stats: () => ({
       defs: [...defs.keys()], live: [...live.values()].filter((n) => !n.releasing).length, held: held.size,
-      ...stat, reasons: { ...stat.reasons }, cpu,
+      nodes: [...live.values()].filter((n) => n.kind === 'node').length,
+      ...stat, reasons: { ...stat.reasons }, cpu, limits: { ...lim },
+      delay: { held: memHeld(), cap: lim.delayCap, defs: Object.fromEntries([...defs.values()].map((x) => [x.name, x.delayBytes])) },
     }),
   };
 }
 
 // ── the service: the verbs, over a server that may or may not be up ─────────
 
-const VERBS = new Set(['sc.load', 'sc.hit', 'sc.set', 'sc.stats', 'clock.ping']);
-/** Is this message the collide engine's. */
-export function isForCollide(msg) {
+const VERBS = new Set(['sc.load', 'sc.hit', 'sc.set', 'sc.node', 'sc.free', 'sc.stats', 'clock.ping']);
+// Is this message for the instance named `source`. collide takes sc.* with no source (every page
+// that predates glow); glow takes only sc.* that say `source: 'glow'`. clock.ping is collide's.
+export function isForCollide(msg, source = 'collide') {
   if (!msg) return false;
-  if (VERBS.has(msg.type)) return true;
-  if ((msg.type === 'audio.start' || msg.type === 'audio.stop') && msg.source === 'collide') return true;
-  return /^note\.(on|off|panic)$/.test(msg.type) && msg.node === 'collide';
+  if (msg.type === 'clock.ping') return source === 'collide';
+  if (VERBS.has(msg.type)) return (msg.source ?? 'collide') === source;
+  if ((msg.type === 'audio.start' || msg.type === 'audio.stop') && msg.source === source) return true;
+  return /^note\.(on|off|panic)$/.test(msg.type) && msg.node === source;
 }
 
 // The verbs over a server from start({ engine, onLog, sampler }); fake-board.mjs passes a fake.
@@ -416,11 +517,17 @@ export function createCollideService({ engine = ENGINE, start = startScCollide, 
   let server = null, core = null, starting = null, timers = [], offReply = null, missedCpu = 0, restarts = 0;
   let loading = Promise.resolve();
   const early = { refused: 0 };
+  const SRC = engine.source ?? 'collide';
+  // The mix level rides the limiter's `fold`, a gain before its ceiling, so no new def is needed.
+  // It outlives a stop and is put back on every start and restart (plans/plan-pi-multi.md 2.1).
+  let mix = { level: 1, mute: false };
+  const foldOf = () => FOLD * (mix.mute ? 0 : mix.level);
+  const applyMix = () => { server?.send(encodePacket({ tt: null, msgs: [['/n_set', LIMITER_NODE, 'fold', foldOf()]] })); };
 
   function attach(s) {
     server = s;
     core = createCollideCore({ send: (p) => server?.send(encodePacket(p)), now, bus: s.bus ?? PAGE_BUS, log,
-      allowed: s.mode === 'shared' ? ALLOWED_SHARED : ALLOWED_CLASSES });
+      allowed: s.mode === 'shared' ? ALLOWED_SHARED : ALLOWED_CLASSES, limits: engine.limits ?? LIMITS });
     offReply = s.onReply((m) => {
       if (m.addr === '/n_end') core?.ended(m.args[0]);
       else if (m.addr === '/fail') core?.failed(m.args);
@@ -430,6 +537,7 @@ export function createCollideService({ engine = ENGINE, start = startScCollide, 
       setInterval(pollCpu, cpuMs),
     ];
     for (const t of timers) t.unref?.();
+    if (foldOf() !== FOLD) applyMix();
   }
   function detach() {
     for (const t of timers) clearInterval(t);
@@ -478,10 +586,10 @@ export function createCollideService({ engine = ENGINE, start = startScCollide, 
     const was = detach();
     if (!was) return { ok: true, was: null };
     was.stop();
-    return { ok: true, was: 'collide' };
+    return { ok: true, was: SRC };
   }
 
-  const status = () => ({ ok: !!server, source: 'collide', engine: engine.mode, port: engine.port,
+  const status = () => ({ ok: !!server, source: SRC, engine: engine.mode, port: engine.port,
     up: !!server, restarts, ...(server ? server.status() : {}) });
 
   async function handle(msg, reply) {
@@ -494,12 +602,12 @@ export function createCollideService({ engine = ENGINE, start = startScCollide, 
       }
       case 'audio.start': {
         const r = await up();
-        return reply('audio.started', r.ok ? { ...status(), already: r.already } : { ok: false, source: 'collide', reason: r.reason, engine: engine.mode });
+        return reply('audio.started', r.ok ? { ...status(), already: r.already } : { ok: false, source: SRC, reason: r.reason, engine: engine.mode });
       }
       case 'audio.stop':
-        return reply('audio.stopped', { ...down(), source: 'collide' });
+        return reply('audio.stopped', { ...down(), source: SRC });
       case 'sc.load': {
-        if (!core) return reply('sc.loaded', { ok: false, name: msg.name, reason: 'the collide engine is not running, send audio.start {source: "collide"} first' });
+        if (!core) return reply('sc.loaded', { ok: false, name: msg.name, reason: `the ${SRC} engine is not running, send audio.start {source: "${SRC}"} first` });
         const r = core.load(msg);
         if (!r.ok) return reply('sc.loaded', { ...r, name: msg.name });
         // One load at a time: scsynth's `/done /d_recv` names no definition,
@@ -520,24 +628,30 @@ export function createCollideService({ engine = ENGINE, start = startScCollide, 
         core.hit(msg, { from });
         return undefined;
       case 'sc.set':
-        return reply('sc.set', core ? core.set(msg, { from }) : { ok: false, reason: 'the collide engine is not running' });
+        return reply('sc.set', core ? core.set(msg, { from }) : { ok: false, reason: `the ${SRC} engine is not running` });
+      case 'sc.node':
+        return reply('sc.node', core ? core.node(msg, { from }) : { ok: false, name: msg.name, reason: `the ${SRC} engine is not running` });
+      case 'sc.free':
+        return reply('sc.freed', core ? core.free(msg, { from }) : { ok: true, freed: 0 });
       case 'sc.stats':
         return reply('sc.stats', { ...status(), ...(core ? core.stats() : { defs: [], live: 0 }), refusedWhileDown: early.refused });
       case 'note.on': {
-        if (!core) return reply('note.ack', { node: 'collide', note: msg.note, dropped: true, reason: 'the collide engine is not running' });
-        return reply('note.ack', { node: 'collide', ...core.noteOn(msg, { from }) });
+        if (!core) return reply('note.ack', { node: SRC, note: msg.note, dropped: true, reason: `the ${SRC} engine is not running` });
+        return reply('note.ack', { node: SRC, ...core.noteOn(msg, { from }) });
       }
       case 'note.off':
-        return reply('note.ack', { node: 'collide', note: msg.note, ...(core ? core.noteOff(msg, { from }) : {}) });
+        return reply('note.ack', { node: SRC, note: msg.note, ...(core ? core.noteOff(msg, { from }) : {}) });
       case 'note.panic':
-        return reply('note.ack', { node: 'collide', panic: true, ...(core ? core.panic() : {}) });
+        return reply('note.ack', { node: SRC, panic: true, ...(core ? core.panic() : {}) });
       default:
         return undefined;
     }
   }
 
   return {
-    handles: isForCollide, handle, status, stop: down,
+    handles: (msg) => isForCollide(msg, SRC), handle, status, stop: down, source: SRC,
+    mix: () => ({ ...mix }),
+    setMix(m) { mix = { level: m.level, mute: m.mute }; if (server) applyMix(); return { ok: true, fold: foldOf() }; },
     /** The sampler went away. On a shared server the collide engine went with it. */
     samplerGone() { if (engine.mode === 'shared' && server) { detach(); log('the sampler stopped, and the collide programs were on its server'); } },
     core: () => core,
@@ -578,6 +692,7 @@ async function ensureLimiterDef(onLog) {
 // why: lessons/rig-board-io.md#start
 export async function startScCollide({ engine = ENGINE, onLog, onFrame, sampler = null } = {}) {
   const t0 = Date.now();
+  const src = engine.source ?? 'collide';
   if (engine.mode === 'shared' && !sampler?.osc) {
     return { ok: false, reason: 'shared mode plays on the sampler\'s server, so start it first: audio.start {source: "sampler"}' };
   }
@@ -604,7 +719,7 @@ export async function startScCollide({ engine = ENGINE, onLog, onFrame, sampler 
       }
     };
     proc.stdout.on('data', hear); proc.stderr.on('data', hear);
-    proc.on('exit', (code, sig) => { if (!stopping) onLog?.(`scsynth exited (${sig ?? code}), the collide engine is no longer making sound`); });
+    proc.on('exit', (code, sig) => { if (!stopping) onLog?.(`scsynth exited (${sig ?? code}), the ${src} engine is no longer making sound`); });
     for (let i = 0; i < 60 && !ready; i++) await wait(100);
     if (!ready) { try { proc.kill('SIGKILL'); } catch { /* gone */ } return { ok: false, reason: 'scsynth did not say it was ready within six seconds' }; }
     udp = createSocket('udp4');
@@ -624,13 +739,13 @@ export async function startScCollide({ engine = ENGINE, onLog, onFrame, sampler 
     stopping = true;
     try { sendBuf(oscMessage('/g_freeAll', [PAGE_GROUP])); sendBuf(oscMessage('/n_free', [LIMITER_NODE])); } catch { /* gone */ }
     if (engine.mode === 'own') {
-      setStandingRows('collide', []);
+      setStandingRows(src, []);
       // The same stop as `scsampler.mjs`'s, for the same measured reason.
       const quit = oscMessage('/quit');
       try { udp.send(quit, 0, quit.length, engine.port, '127.0.0.1', () => { try { udp.close(); } catch { /* closed */ } }); }
       catch { try { udp.close(); } catch { /* closed */ } }
       setTimeout(() => { if (proc.exitCode === null && proc.signalCode === null) { try { proc.kill('SIGKILL'); } catch { /* gone */ } } }, QUIT_GRACE_MS).unref?.();
-      return releaseCapture('collide');
+      return releaseCapture(src);
     }
     return true;
   };
@@ -644,12 +759,12 @@ export async function startScCollide({ engine = ENGINE, onLog, onFrame, sampler 
 
   let wired = null;
   if (engine.mode === 'own') {
-    await ensureCapture('collide', { onFrame, onLog });
-    const rows = jackRows(JACK_ENDS.collide, JACK_ENDS.capture).rows;
-    setStandingRows('collide', rows);
-    wired = wire({ v: 1, links: rows }, { onLog, what: 'collide into the capture' }).ok;
+    await ensureCapture(src, { onFrame, onLog });
+    const rows = jackRows(JACK_ENDS[src], JACK_ENDS.capture).rows;
+    setStandingRows(src, rows);
+    wired = wire({ v: 1, links: rows }, { onLog, what: `${src} into the capture` }).ok;
   }
-  onLog?.(`collide engine up on ${engine.mode === 'own' ? `its own scsynth, UDP ${engine.port}` : `the sampler's scsynth, UDP ${engine.port}`} in ${Date.now() - t0} ms`);
+  onLog?.(`${src} engine up on ${engine.mode === 'own' ? `its own scsynth, UDP ${engine.port}` : `the sampler's scsynth, UDP ${engine.port}`} in ${Date.now() - t0} ms`);
 
   return {
     ok: true, mode: engine.mode, port: engine.port, bus: PAGE_BUS,
@@ -665,7 +780,7 @@ export async function startScCollide({ engine = ENGINE, onLog, onFrame, sampler 
       return m ? { ugens: m.args[1], synths: m.args[2], avg: +m.args[5].toFixed(2), peak: +m.args[6].toFixed(2) } : null;
     },
     stop,
-    status: () => ({ pid: proc?.pid ?? null, client: engine.client, jack: engine.mode === 'own' ? JACK_ENDS.collide : JACK_ENDS.sampler,
+    status: () => ({ pid: proc?.pid ?? null, client: engine.client, jack: engine.mode === 'own' ? JACK_ENDS[src] : JACK_ENDS.sampler,
       wired, upMs: Date.now() - t0 }),
   };
 }

@@ -113,6 +113,8 @@ export const JACK_ENDS = {
   // The page programs' scsynth (`rig/board/scollide.mjs`, `ENGINES.own`), a
   // third server named so it is taken for neither of the two above.
   collide: ['poscollide:out_1', 'poscollide:out_2'],
+  // Glow's own scsynth (`ENGINES.glow`), so its voices never share collide's nodes or core.
+  glow: ['posglow:out_1', 'posglow:out_2'],
   // Plaits as a native JACK client (rig/board/plaits/posplaits.cc): the shim's main output only,
   // since its aux output is a different signal and not a right channel.
   plaits: ['posplaits:out_1'],
@@ -180,7 +182,7 @@ export function boardGraph({ room, site = BOARD_SITE, net = null, instruments = 
   // The synths the board can start. `pappusFx` is an insert on another sound,
   // not a sound of its own, so it is not a node here.
   for (const [k, ok] of Object.entries(instruments)) {
-    if (!ok || k === 'pappusFx' || k === 'collide' || k === 'plaits') continue;
+    if (!ok || k === 'pappusFx' || k === 'collide' || k === 'plaits' || k === 'glow') continue;
     const n = slug(k);
     node(n, 'engine', k);
     // A synth lives in the board's MAIN room: `audio.start` and `note.on` go
@@ -223,6 +225,15 @@ export function boardGraph({ room, site = BOARD_SITE, net = null, instruments = 
     node('drums', 'engine', 'drums');
     port('drums', 'midi-in', { label: 'drums', dir: 'in', medium: 'midi', accepts: ['note'], never: [], address: room, ...mapped('drums') });
     sound('drums', 'drums');
+  }
+  // Glow on a scsynth of its own (plans/plan-glow-pi.md 5): keys and wheels in, the layers' params, its sound.
+  if (instruments.glow) {
+    const j = jack ? JACK_ENDS.glow : null;
+    node('glow', 'engine', 'Glow');
+    port('glow', 'midi-in', { label: 'Glow', dir: 'in', medium: 'midi', accepts: ['note', 'cc', 'bend'], never: [], address: room });
+    port('glow', 'value-in', { label: 'Glow', dir: 'in', medium: 'value', shape: { of: 'param' }, address: room });
+    port('glow', 'audio-out', { label: 'Glow', dir: 'out', medium: 'audio', shape: { rate: 48000, channels: 1, frameMs },
+      address: room, transports: [...BOARD_TRANSPORTS.audio, ...(j ? ['jack'] : [])], ...(j ? { jack: [...j] } : {}) });
   }
   // Plaits, the same DSP as the browser's `web:plaits` compiled natively (rig/board/plaits.mjs).
   // It keeps its catalogue name, so the Pi's node is `pi-1:plaits`.

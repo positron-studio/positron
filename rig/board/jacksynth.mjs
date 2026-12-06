@@ -387,9 +387,11 @@ export function stopPappus() {
 export const SAMPLER_SC_PORT = 57130;
 /** The page programs' own scsynth, `poscollide`, when it has one (`scollide.mjs`). */
 export const COLLIDE_SC_PORT = 57131;
+/** Glow's own scsynth, `posglow` (scollide.mjs `ENGINES.glow`, plans/plan-pi-multi.md 2.2). */
+export const GLOW_SC_PORT = 57132;
 // Every scsynth the granulator does not own, by port; an unused port matches nothing.
 // why: lessons/rig-board-synth.md#keep-ports
-export const KEEP_SC_PORTS = Object.freeze([SAMPLER_SC_PORT, COLLIDE_SC_PORT]);
+export const KEEP_SC_PORTS = Object.freeze([SAMPLER_SC_PORT, COLLIDE_SC_PORT, GLOW_SC_PORT]);
 // The pids stopPappus may kill, from `pgrep -ax scsynth`; pure, so it is graded without a board.
 // why: lessons/rig-board-synth.md#scsynth-pids
 export function pappusScsynthPids(pgrepAx, keepPorts = KEEP_SC_PORTS) {

@@ -50,13 +50,16 @@ export function lineReader() {
 }
 
 // Notes, knobs and patches with no process: every verb becomes command lines through `send`.
-export function createPlaitsCore({ send, voices = VOICES, now = () => Date.now(), heardAt = null } = {}) {
+export function createPlaitsCore({ send, voices = VOICES, now = () => Date.now(), heardAt = null, mix = { level: 1, mute: false } } = {}) {
   const byName = new Map(KNOBS.map((k) => [k.name, k]));
   const values = new Map(KNOBS.map((k) => [k.name, k.value]));
   const heard = new Map();
   /** key note -> { at: the note Plaits was handed, by, t } */
   const playing = new Map();
   let transpose = 0, gain = PATCHES[0].gain, patch = 0;
+  // The mix level multiplies the patch's trim in posplaits' own `gain` (plans/plan-pi-multi.md 2.1).
+  let level = mix.level ?? 1, mute = !!mix.mute;
+  const sounding = () => (mute ? 0 : clamp(gain * level, 0, MAX_GAIN));
   const poly = clamp(Math.round(voices) || VOICES, 1, MAX_VOICES);
   const stat = { on: 0, off: 0, sets: 0, patches: 0, panics: 0, quietReleased: 0, refused: 0, reasons: {} };
   const refuse = (reason) => { stat.refused++; stat.reasons[reason] = (stat.reasons[reason] || 0) + 1; return { ok: false, reason }; };
@@ -73,7 +76,7 @@ export function createPlaitsCore({ send, voices = VOICES, now = () => Date.now()
   /** Everything the host needs to sound like the page's first state, or like this one after a restart. */
   function boot() {
     send(encodeCmd('voices', poly));
-    send(encodeCmd('gain', gain));
+    send(encodeCmd('gain', sounding()));
     for (const [name, v] of values) apply(name, v);
   }
 
@@ -129,7 +132,7 @@ export function createPlaitsCore({ send, voices = VOICES, now = () => Date.now()
     if (!p) return refuse(`no patch ${JSON.stringify(msg.index ?? msg.name)}; there are ${PATCHES.length}: ${PATCHES.map((x) => x.name).join(', ')}`);
     patch = i;
     gain = clamp(p.gain, 0, MAX_GAIN);
-    send(encodeCmd('gain', gain));
+    send(encodeCmd('gain', sounding()));
     for (const [name, v] of Object.entries(patchKnobs(p))) apply(name, v);
     stat.patches++;
     return { ok: true, index: i, name: p.name, gain };
@@ -147,7 +150,8 @@ export function createPlaitsCore({ send, voices = VOICES, now = () => Date.now()
 
   return {
     boot, noteOn, noteOff, panic, set, loadPatch, sweep, touch,
-    stats: () => ({ voices: poly, patch, patchName: PATCHES[patch].name, gain, transpose, held: playing.size,
+    setMix(m) { level = m.level; mute = !!m.mute; send(encodeCmd('gain', sounding())); return { ok: true, gain: sounding() }; },
+    stats: () => ({ voices: poly, patch, patchName: PATCHES[patch].name, gain, level, mute, sent: sounding(), transpose, held: playing.size,
       values: Object.fromEntries(values), ...stat, reasons: { ...stat.reasons } }),
   };
 }
@@ -167,10 +171,11 @@ export function isForPlaits(msg) {
 export function createPlaitsService({ start = startPosPlaits, log = () => {}, onFrame = null, now = () => Date.now(),
   heardAt = null, sweepMs = 1000 } = {}) {
   let host = null, core = null, starting = null, timer = null, exits = 0, lastExit = null;
+  let mix = { level: 1, mute: false };
 
   function attach(h, voices) {
     host = h;
-    core = createPlaitsCore({ send: (line) => host?.send(line), voices, now, heardAt });
+    core = createPlaitsCore({ send: (line) => host?.send(line), voices, now, heardAt, mix });
     core.boot();
     h.onExit?.((why) => {
       if (host !== h) return;
@@ -240,7 +245,9 @@ export function createPlaitsService({ start = startPosPlaits, log = () => {}, on
     }
   }
 
-  return { handles: isForPlaits, handle, status, stop: down, core: () => core };
+  return { handles: isForPlaits, handle, status, stop: down, core: () => core,
+    mix: () => ({ ...mix }),
+    setMix(m) { mix = { level: m.level, mute: m.mute }; return core ? core.setMix(mix) : { ok: true }; } };
 }
 
 // ── the process, on the board ───────────────────────────────────────────────

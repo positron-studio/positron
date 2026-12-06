@@ -12,8 +12,10 @@ import { startJackSynth, jackSynthAvailable, JACK_SYNTHS,
        } from './jacksynth.mjs';
 import { startScSampler, samplerAvailable, startPlan, stopPlan, isForSampler, SETS as SAMPLER_SETS } from './scsampler.mjs';
 import { PATCHES as PLAITS_PATCHES } from '../../demo/shell/plaits-params.mjs';
-import { createCollideService, collideAvailable } from './scollide.mjs';
+import { createCollideService, collideAvailable, ENGINES } from './scollide.mjs';
 import { createPlaitsService, plaitsAvailable, PLAITS_PARAMS } from './plaits.mjs';
+import { createMixer, collideAdapter, plaitsAdapter, samplerAdapter, MIX_SOURCES } from './mix.mjs';
+import { createHolders } from './holders.mjs';
 import { captureHolders } from './jacksynth.mjs';
 import { openPappus, CHARACTER_NAMES } from './pappus.mjs';
 import { startVideo, videoAvailable, sweepStrayEncoders, V3DPIPE } from './video.mjs';
@@ -91,9 +93,18 @@ let samp = null, sampStarting = null;
 // `collide` node's notes, and starts nothing until audio.start {source: 'collide'}.
 // why: lessons/rig-board.md#collide
 const collide = createCollideService({ onFrame: (f) => sendPcm(f), log: (l) => log('collide:', l), sampler: () => samp });
+// Glow on a scsynth of its own (UDP 57132, `posglow`): the same service and guard, its own limits,
+// started by audio.start {source: 'glow'} (plans/plan-pi-multi.md 2.2).
+const glow = createCollideService({ engine: ENGINES.glow, onFrame: (f) => sendPcm(f), log: (l) => log('glow:', l) });
 // Plaits as a JACK source beside the sampler and collide (plaits.mjs); starts nothing until
 // audio.start {source: 'plaits'}. A held note is released once its page has been quiet 15 s.
 const plaits = createPlaitsService({ onFrame: (f) => sendPcm(f), log: (l) => log('plaits:', l), heardAt: (f) => clientSeen.get(f) });
+// mix.set / mix.get and audio.status's list of sources, each level at its engine's last stage.
+// (plans/plan-pi-multi.md 2.1 and 2.5)
+const holderOf = (src) => () => holders.holder(src);
+const sampMix = samplerAdapter(() => samp, { holder: holderOf('sampler') });
+const mixer = createMixer({ engines: { sampler: sampMix, collide: collideAdapter(collide, { holder: holderOf('collide') }),
+  glow: collideAdapter(glow, { holder: holderOf('glow') }), plaits: plaitsAdapter(plaits, { holder: holderOf('plaits') }) } });
 // The board's own step sequencer (sequencer.mjs), on the Pi's clock, into the Circuit through its
 // input's gate and the `drummap circuit` link. It keeps running with no tab open; nothing starts it but seq.start.
 // why: lessons/rig-board-sequencer.md#board
@@ -131,8 +142,17 @@ const kbd = createKeyboardService({
   graph: () => (graphFacts ? graphOf(graphFacts) : null),
   refresh: () => { state(); },
   midiSend: circuitSend,
-  // Into the board's own Plaits with no sender, so its quiet sweep never ends a key still held.
-  play: (ev) => {
+  // Into the board's own engines with no sender, so a quiet sweep never ends a key still held.
+  play: (ev, target) => {
+    if (target === 'sampler') {
+      if (!samp) return { ok: false, why: 'the sampler is not running on the Pi, a page starts it' };
+      if (ev.cls === 'note') { if (ev.off || !ev.d2) samp.noteOff(ev.d1); else samp.noteOn(ev.d1, ev.d2); return { ok: true }; }
+      if (ev.cls === 'cc') return samp.cc(ev.d1, ev.d2) === false ? { ok: false, why: `the sampler takes only the sustain pedal, not CC ${ev.d1}` } : { ok: true };
+      if (ev.cls === 'program') { samp.program(ev.d1); return { ok: true }; }
+      return { ok: false, why: `the sampler takes no ${ev.cls}` };
+    }
+    // Glow's engine in node (rig/board/glow.mjs) is plan-glow-pi step 4 and needs the Pi; until then refused in words.
+    if (target === 'glow') return { ok: false, why: 'Glow\'s engine does not run on the Pi yet (plans/plan-glow-pi.md section 7, step 4)' };
     const core = plaits.core();
     if (!core) return { ok: false, why: 'Plaits is not running on the Pi, a page starts it' };
     const r = ev.off || !ev.d2 ? core.noteOff({ note: ev.d1 }) : core.noteOn({ note: ev.d1, vel: ev.d2 });
@@ -173,6 +193,10 @@ let fxAsked = null;        // { by, at, on }, the last client to change it; why:
 // When each client was last heard from: liveness with no lease to leak. A live tab polls.
 // why: lessons/rig-board.md#client-seen
 const clientSeen = new Map();          // from -> ms
+// Stop means mine: who started each source, and a quiet holder's notes released (holders.mjs).
+const holders = createHolders({ heardAt: (f) => clientSeen.get(f), log: (l) => log(l), release: {
+  sampler: () => samp?.panic(), collide: () => collide.core()?.panic(), glow: () => glow.core()?.panic(), plaits: () => plaits.core()?.panic() } });
+setInterval(() => holders.sweep(), 1000).unref?.();
 // 15 s is 3.75 of /grains/'s 4 s polls, so a lost poll or two never drops a live page's insert.
 // why: lessons/rig-board.md#insert-held
 const INSERT_HELD_MS = 15000;          // 3.75 of `/grains/`'s 4 s polls
@@ -540,7 +564,7 @@ async function startAudio(source = 'synth', msg = null) {
   // why: lessons/rig-board.md#capture-by-name
   if (source !== 'capture') {
     return { ok: false, reason: `unknown source ${JSON.stringify(source)}`,
-             known: [...Object.keys(JACK_SYNTHS), 'synth', 'moog', 'capture', 'sampler', 'collide', 'plaits'] };
+             known: [...Object.keys(JACK_SYNTHS), 'synth', 'moog', 'capture', 'sampler', 'collide', 'glow', 'plaits'] };
   }
   if (backend() !== 'alsa') return { ok: false, reason: 'no arecord here — capture needs the board' };
   if (!(AUDIO_TAKE >= 1 && AUDIO_TAKE <= AUDIO_CH)) {
@@ -583,6 +607,7 @@ async function startSampler() {
   finally { sampStarting = null; }
   if (!r.ok) { log(`sampler failed: ${r.reason}`); return { ...r, source: 'sampler' }; }
   samp = r;
+  sampMix.started();
   return { ok: true, ...samp.status(), beside: inst?.source ?? null };
 }
 
@@ -668,9 +693,22 @@ const CTL_NAMES = {
 // an answer returns the way its question came.
 // why: lessons/rig-board.md#handle
 async function handle(msg, replyVia = null) {
-  const reply = replyVia || ((type, body) => send({ type, re: msg.id, ...body }));
+  let reply = replyVia || ((type, body) => send({ type, re: msg.id, ...body }));
+  // A named source's stop is its holder's while the holder is heard; a start that answers ok names the holder.
+  // (plans/plan-pi-multi.md 2.4)
+  if ((msg.type === 'audio.stop' || msg.type === 'audio.start') && MIX_SOURCES.includes(msg.source)) {
+    if (msg.type === 'audio.stop') {
+      const why = holders.mayStop(msg.source, msg.from ?? null);
+      if (why) return reply('audio.stopped', { ok: false, source: msg.source, holder: holders.holder(msg.source), reason: why });
+      holders.stopped(msg.source);
+    } else {
+      const inner = reply;
+      reply = (type, body) => inner(type, type === 'audio.started' && body?.ok ? { ...body, holder: holders.started(msg.source, msg.from ?? null) } : body);
+    }
+  }
   // The collide engine's own verbs first, so `audio.start {source: 'collide'}`
   // and a `note.on {node: 'collide'}` never fall through to Yoshimi.
+  if (glow.handles(msg)) return glow.handle(msg, reply).then(() => true);
   if (collide.handles(msg)) return collide.handle(msg, reply).then(() => true);
   if (plaits.handles(msg)) return plaits.handle(msg, reply).then(() => true);
   if (drumSeq.handles(msg)) return drumSeq.handle(msg, reply).then(() => true);
@@ -706,7 +744,7 @@ async function handle(msg, replyVia = null) {
     case 'audio.start':
       // No default instrument: a bare audio.start is refused in words.
       // why: lessons/rig-board.md#no-default
-      if (!msg.source) return reply('audio.started', { ok: false, reason: 'say which instrument to start: audio.start {source: "sampler"}, "collide", "plaits" or "synth"; there is no default since Yoshimi left this board on 2026-10-13' });
+      if (!msg.source) return reply('audio.started', { ok: false, reason: 'say which instrument to start: audio.start {source: "sampler"}, "collide", "glow", "plaits" or "synth"; there is no default since Yoshimi left this board on 2026-10-13' });
       startAudio(msg.source, msg).then((r) => reply('audio.started', r));
       return true;
     // Notes from anywhere: a browser keyboard, a phone, `ask.mjs`. The board does
@@ -1069,8 +1107,8 @@ async function handle(msg, replyVia = null) {
     // why: lessons/rig-board.md#audio-status
     case 'audio.status':
       // `inputs` rides along: each hardware input streams in a room of its
-      // own (inputs.mjs), so this room's slot says nothing about them.
-      return reply('audio.started', { ...(inst ? { ok: true, source: inst.source, jack: !!inst.jack, ...insertState() }
+      // own (inputs.mjs), so this room's slot says nothing about them. `sources` is every instrument.
+      return mixer.list().then((sources) => reply('audio.started', { sources, ...(inst ? { ok: true, source: inst.source, jack: !!inst.jack, ...insertState() }
         : stopSynth ? { ok: true, source: 'synth', ...insertState() }
         : audio ? { ok: true, source: 'capture', ...insertState() }
         : { ok: false, reason: 'nothing playing', ...insertState() }), inputs: hwInputs.status(),
@@ -1078,7 +1116,11 @@ async function handle(msg, replyVia = null) {
         sampler: samp ? samp.status() : { ok: false, available: samplerAvailable(), starting: !!sampStarting },
         plaits: plaits.status(),
         // The main socket's direct listeners, or null on a board without the library.
-        direct: mainDirect ? mainDirect.status() : null });
+        direct: mainDirect ? mainDirect.status() : null }));
+    case 'mix.set':
+      return reply('mix.set', mixer.set(msg));
+    case 'mix.get':
+      return reply('mix.get', mixer.get());
     case 'sampler.cpu':
       return reply('sampler.cpu', samp ? { ok: true, ...(await samp.cpu()), voices: samp.status().voices } : { ok: false, reason: 'the sampler is not running' });
     // `pongAt`, not `at` (an envelope field once, and format() throws). Callers time the round trip
@@ -1322,6 +1364,8 @@ function connect() {
                           // The page programs' scsynth (scollide.mjs), announced as
                           // `collide` and `drums` (graph-registry.mjs `boardGraph`).
                           collide: collideAvailable(),
+                          // Glow's own scsynth, the same binaries (scollide.mjs `ENGINES.glow`).
+                          glow: collideAvailable(),
                           // posplaits, built on this board (plaits/build.sh), announced as `plaits`.
                           plaits: plaitsAvailable() };
     // `jack`: this board has a JACK graph (the sampler, or an input on JACK), so its JACK ends are
@@ -1575,9 +1619,10 @@ stopper = createStop({
   engines: [
     { name: 'instrument', up: () => !!(inst || stopSynth || audio), held: () => null, down: () => stopAudio(),
       panic: () => { inst?.panic(); synth?.allOff(); if (fxOn) pappusPanic(); pap?.notes.panic(); } },
-    { name: 'collide', up: () => !!collide.core(), held: () => collide.core()?.stats().live ?? 0, panic: () => collide.core()?.panic(), down: () => collide.stop() },
-    { name: 'plaits', up: () => !!plaits.core(), held: () => plaits.core()?.stats().held ?? 0, panic: () => plaits.core()?.panic(), down: () => plaits.stop() },
-    { name: 'sampler', up: () => !!samp, held: () => null, panic: () => samp?.panic(), down: () => stopSampler() },
+    { name: 'collide', up: () => !!collide.core(), held: () => collide.core()?.stats().live ?? 0, panic: () => collide.core()?.panic(), down: () => { holders.stopped('collide'); return collide.stop(); } },
+    { name: 'glow', up: () => !!glow.core(), held: () => glow.core()?.stats().live ?? 0, panic: () => glow.core()?.panic(), down: () => { holders.stopped('glow'); return glow.stop(); } },
+    { name: 'plaits', up: () => !!plaits.core(), held: () => plaits.core()?.stats().held ?? 0, panic: () => plaits.core()?.panic(), down: () => { holders.stopped('plaits'); return plaits.stop(); } },
+    { name: 'sampler', up: () => !!samp, held: () => null, panic: () => samp?.panic(), down: () => { holders.stopped('sampler'); return stopSampler(); } },
   ],
   jack: {
     held: () => [...bayLinks.keys()],
@@ -1600,5 +1645,5 @@ stopper = createStop({
   log: (l) => log(l),
 });
 
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { drumSeq.stop(); kbd.stop(); cdrums.stop(); camera?.stop(); screenCam?.stop(); hdmi.stop('the board is stopping'); stopAudio(); collide.stop(); plaits.stop(); stopSampler(); hwInputs.close(); outs.close(); mainDirect?.close(); try { ws?.close(); } catch {} process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { drumSeq.stop(); kbd.stop(); cdrums.stop(); camera?.stop(); screenCam?.stop(); hdmi.stop('the board is stopping'); stopAudio(); collide.stop(); glow.stop(); plaits.stop(); stopSampler(); hwInputs.close(); outs.close(); mainDirect?.close(); try { ws?.close(); } catch {} process.exit(0); });
 connect();

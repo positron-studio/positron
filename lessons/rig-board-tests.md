@@ -865,3 +865,19 @@ Above `{`, lines 1491 to 1499 before the cut.
 // late window 3, no Out bus check 1, no text cap 1, no 16 name cap 1, no node
 // cap 3, no freesItself check 1, the timetag fraction off by 1000 2.
 ~~~
+
+### t-glow-guard
+
+2026-12-06, plans/plan-glow-pi.md 2.2. Glow's lsine, lecho and lspace load at buses 66, 68 and 64, and the five refusals the plan names go red with their reasons (a 1000 s DelayC, a maximum that is a control, an Out on bus 2, an In on bus 0, 257 blocks). The compiler writes a mono last line as two channels, so a program on bus 95 runs past the private buses and the negative control uses 94. Limiter is treated as a delay line too: scsynth sizes its three buffers from `dur`, so `Limiter.ar(x, 1, 1000)` was the same hole as a 1000 s DelayC. The memory figure is the plan's arithmetic (seconds x 48000 x 4 bytes), not scsynth's power of two rounding, which can be up to twice that. SABOTAGED: no max-delay cap 3 red, no constant rule 1, no In rule 2, held nodes stealable 1, no running total 3, sc.node at the head 1.
+
+### t-glow-engine
+
+2026-12-06, plans/plan-pi-multi.md 2.2. ENGINES.glow is the same service and the same guard as collide on UDP 57132, JACK client `posglow`, with limits of its own (64 nodes). collide still takes every sc.* message with no `source`, which is every page written before glow; glow takes only `source: 'glow'`. `clock.ping` stays collide's.
+
+### t-mix
+
+2026-12-06, plans/plan-pi-multi.md 2.1 and 2.5. collide and glow carry the mix level on the limiter's existing `fold` (a gain before its ceiling), so no SynthDef changed. Plaits multiplies the patch trim in posplaits' own `gain` command. The sampler scales every voice's `amp`, held voices by `/n_set`. SABOTAGED: Plaits ignoring the level 2 red, held sampler voices ignoring it 1, no mix put back on start 1, mute ignored 1.
+
+### t-holders
+
+2026-12-06, plans/plan-pi-multi.md 2.4. `holders.mjs` is pure; the wiring in `board.mjs` (the refused stop, the holder on `audio.started`, the one second sweep) is not graded off the board. SABOTAGED: anybody may stop 2 red, the sweep ignoring a heard holder 2, a second start stealing the holder 5.

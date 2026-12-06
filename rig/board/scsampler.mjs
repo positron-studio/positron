@@ -145,7 +145,9 @@ export const isForSampler = (msg) => msg?.node === 'sampler';
 export function createSamplerCore({ send, voices: cap = VOICES, buffers = new Map(), log = () => {}, onProgram = () => {},
   now = () => Date.now() / 1000 } = {}) {
   let program = 0, nextId = 2000;
-  const live = [];                // { id, note, damped, set, vel, at }, oldest first
+  // The mix level scales every voice's amp, held ones by /n_set (plans/plan-pi-multi.md 2.1).
+  let level = 1;
+  const live = [];                // { id, note, damped, set, vel, at, amp }, oldest first
   const stat = { started: 0, stolen: 0, dropped: 0, ended: 0, releases: 0, programs: [], last: null, peakVoices: 0 };
   // The damper ramps a key's voices out, and a damped Salamander string plays its key-off sample.
   // Release voices are not counted in `live` (under half a second, self-freeing).
@@ -158,7 +160,7 @@ export function createSamplerCore({ send, voices: cap = VOICES, buffers = new Ma
     const b = key && buffers.get(`${set.id}:${key}`);
     if (!b) return;
     const amp = set.releaseGain(fell.vel, now() - fell.at) * (b.channels === 2 ? 0.5 : 1);
-    send('/s_new', [b.channels === 2 ? 'posSampler2' : 'posSampler1', nextId++, 1, 0, 'buf', b.bufnum, 'rate', 1, 'amp', amp]);
+    send('/s_new', [b.channels === 2 ? 'posSampler2' : 'posSampler1', nextId++, 1, 0, 'buf', b.bufnum, 'rate', 1, 'amp', amp * level]);
     stat.releases++;
   };
   const pedal = createPedal({ cc: SUSTAIN_CC, release });
@@ -182,8 +184,8 @@ export function createSamplerCore({ send, voices: cap = VOICES, buffers = new Ma
     const rate = Math.pow(2, (note - near) / 12);
     const amp = (set.gain ? set.gain(vel) : velGain(set.peak, vel)) * (b.channels === 2 ? 0.5 : 1);
     const id = nextId++;
-    send('/s_new', [b.channels === 2 ? 'posSampler2' : 'posSampler1', id, 1, 0, 'buf', b.bufnum, 'rate', rate, 'amp', amp]);
-    live.push({ id, note, damped: false, program, vel, at: now() });
+    send('/s_new', [b.channels === 2 ? 'posSampler2' : 'posSampler1', id, 1, 0, 'buf', b.bufnum, 'rate', rate, 'amp', amp * level]);
+    live.push({ id, note, damped: false, program, vel, at: now(), amp });
     stat.started++;
     stat.peakVoices = Math.max(stat.peakVoices, live.length);
     stat.last = { set: set.id, note, near, file: key, rate: +rate.toFixed(4), amp: +amp.toFixed(4), id };
@@ -205,6 +207,8 @@ export function createSamplerCore({ send, voices: cap = VOICES, buffers = new Ma
   function panic() { for (const v of [...live]) { damp(v, 0.02); remove(v); } pedal.panic?.(); }
   return {
     noteOn, noteOff, control, program: setProgram, ended, panic,
+    /** 0 to 1, mute being 0; voices still sounding follow at once. */
+    setLevel(g) { level = g; for (const v of live) if (!v.damped) send('/n_set', [v.id, 'amp', v.amp * level]); return { ok: true, level }; },
     current: () => SETS[program],
     sounding: () => live.length,
     stat: () => ({ ...stat, programs: [...stat.programs], voices: live.length, cap, program, set: SETS[program].id,
@@ -374,6 +378,7 @@ export async function startScSampler({ onFrame, onLog, onState } = {}) {
     program: (p) => core.program(p),
     loadSet: (p) => ensureSet(p),
     panic: () => core.panic(),
+    setLevel: (g) => core.setLevel(g),
     status, stop,
     // This server's OSC for scollide.mjs on ENGINES.shared: with `-l 1` this socket is the only
     // client,

@@ -80,7 +80,8 @@ console.log('\n== the link, and a key on the keyboard into the Circuit ==');
     && !svc.handles({ type: 'midi.send' }) && !svc.handles({ type: 'seq.start' }));
   const bad = await ask({ type: 'kbd.link', channel: 10 });
   ok('NEGATIVE CONTROL: channel 10 is refused, the link is to synth 1 or 2', bad.ok === false && /1 or 2/.test(bad.why) && k.opened === 0, bad.why);
-  const st = await ask({ type: 'kbd.link', channel: 1 });
+  // wheels: true, so the mod wheel reaches the Circuit's gate and its refusal is graded below.
+  const st = await ask({ type: 'kbd.link', channel: 1, wheels: true });
   ok('kbd.link 1 holds pi-1:mk-425c -> pi-1:circuit { channel 1 } and opens the keyboard',
     st.ok && st.held && st.link === 'pi-1:mk-425c:midi-out -> pi-1:circuit:midi-in { channel 1 }' && st.reading && k.opened === 1, st.why || st.link);
   k.play([0x91, 47, 100]);
@@ -228,6 +229,71 @@ console.log('\n== the keyboard into the board\'s own Plaits ==');
   const bad = await ask({ type: 'kbd.link', target: 'speaker' });
   ok('NEGATIVE CONTROL: a target that is not circuit or plaits is refused in words', bad.ok === false && /circuit, plaits/.test(bad.why), bad.why);
   c.close(); svc.stop();
+}
+
+// plans/plan-pi-multi.md 2.3: several links at once, a range on each and the wheels where asked.
+// why: lessons/rig-board-keyboard.md#multi
+console.log('\n== a split and a layer: several links, ranges and wheels ==');
+{
+  const graph = boardGraph({ room: 'studio-1', gpu: false, instruments: { plaits: true, sampler: true, glow: true },
+    inputs: [{ name: 'circuit', channels: 2, midi: { port: 'Circuit', channels: [1, 2, 10] } }], alsa: [{ client: 'MK-425C USB MIDI Keyboard' }] });
+  const c = fakeCircuit(), k = fakeKeyboard(), t = fakeTimers(), played = [];
+  const svc = createKeyboardService({ graph: () => graph, midiSend: c.midiSend, open: k.open, present: () => k.present,
+    play: (ev, to) => { played.push([to, ev.cls, ev.d1, ev.off || ev.d2 === undefined ? 0 : ev.d2]); return { ok: true }; },
+    setTimer: t.setTimer, clearTimer: t.clearTimer, now: () => 0 });
+  const ask = async (msg) => { let out = null; await svc.handle(msg, (type, body) => { out = { type, ...body }; }); return out; };
+  const to = (x) => played.filter((p) => p[0] === x);
+  const s1 = await ask({ type: 'kbd.link', target: 'sampler', range: [36, 59], add: true });
+  const s2 = await ask({ type: 'kbd.link', target: 'glow', range: [60, 84], wheels: true, add: true });
+  ok('two links held at once, each with its range in the link text', s1.ok && s2.ok && s2.links.length === 2
+    && s2.links[0].link === 'pi-1:mk-425c:midi-out -> pi-1:sampler:midi-in { range 36 59 }' && s2.links[1].link.startsWith('pi-1:mk-425c:midi-out -> pi-1:glow:midi-in'),
+    JSON.stringify(s2.links?.map((x) => x.link) ?? s2.why));
+  ok('the panel line says the split', s2.split === 'sampler 36-59 | glow 60-84', s2.split);
+  k.play([0x91, 40, 100, 0x91, 70, 90]);
+  ok('a key below middle C plays the sampler alone, one above plays Glow alone',
+    same(to('sampler').map((p) => p[2]), [40]) && same(to('glow').map((p) => p[2]), [70]), JSON.stringify(played));
+  played.length = 0;
+  k.play([0xE1, 0x00, 0x50, 0xB1, 1, 90]);
+  ok('the pitch wheel and the mod wheel reach Glow, which asked for them, and not the sampler',
+    same(played.map((p) => [p[0], p[1]]), [['glow', 'bend'], ['glow', 'cc']]), JSON.stringify(played));
+  ok('NEGATIVE CONTROL: the sampler\'s midi-in takes bend and cc, so it was the wheels rule that kept them off it', svc.status().counts.wheels === 2);
+  played.length = 0;
+  k.play([0xB1, 74, 33]);
+  ok('a knob that is not a wheel goes along both links', same(played.map((p) => p[0]).sort(), ['glow', 'sampler']), JSON.stringify(played));
+  const s3 = await ask({ type: 'kbd.link', target: 'plaits', range: [60, 84], add: true });
+  played.length = 0;
+  k.play([0x91, 72, 80]);
+  ok('a third link on the same range is a layer: one key sounds Glow and Plaits', s3.ok && same(played.map((p) => p[0]).sort(), ['glow', 'plaits']), JSON.stringify(played));
+  played.length = 0;
+  const un = await ask({ type: 'kbd.unlink', target: 'glow' });
+  ok('unlinking Glow ends its two held keys there and nowhere else, and the others stay', same(played, [['glow', 'note', 70, 0], ['glow', 'note', 72, 0]])
+    && un.links.map((x) => x.target).join() === 'sampler,plaits' && un.reading, JSON.stringify(played));
+  for (const r of [[60, 50], [0, 128], [36], 'low']) {
+    const b = await ask({ type: 'kbd.link', target: 'glow', range: r, add: true });
+    ok(`NEGATIVE CONTROL: a range that is not [lo, hi] is refused: ${JSON.stringify(r)}`, b.ok === false && /range is/.test(b.why), b.why);
+  }
+  const bw = await ask({ type: 'kbd.link', target: 'glow', wheels: 'yes', add: true });
+  ok('NEGATIVE CONTROL: wheels that is not a boolean is refused', bw.ok === false && /wheels/.test(bw.why));
+  await ask({ type: 'kbd.link', target: 'glow', add: true });
+  await ask({ type: 'kbd.link', channel: 1, add: true });
+  const fifth = await ask({ type: 'kbd.link', channel: 2, add: true });
+  ok('a fifth link is refused, four is the most', fifth.ok === false && /4 links/.test(fifth.why) && svc.status().links.length === 4, fifth.why);
+  k.play([0x91, 50, 100]);
+  played.length = 0; c.written.length = 0;
+  const one = await ask({ type: 'kbd.link', target: 'glow' });
+  ok('a link without add replaces them all, ending each one\'s held key first, as it always did',
+    one.ok && one.links.length === 1 && same(c.written, [[0x80, 50, 0]]) && to('sampler').some((p) => p[2] === 50 && p[3] === 0), JSON.stringify([played, c.written]));
+  k.play([0xE1, 0x00, 0x50]);
+  ok('NEGATIVE CONTROL: a link that did not say wheels gets no pitch bend', !played.some((p) => p[1] === 'bend'), JSON.stringify(played));
+  c.close(); svc.stop();
+
+  const noGlow = boardGraph({ room: 'studio-1', gpu: false, alsa: [{ client: 'MK-425C USB MIDI Keyboard' }] });
+  const k2 = fakeKeyboard();
+  const svc2 = createKeyboardService({ graph: () => noGlow, midiSend: () => {}, open: k2.open, present: () => true, setTimer: t.setTimer, clearTimer: t.clearTimer });
+  let r2 = null;
+  await svc2.handle({ type: 'kbd.link', target: 'glow' }, (type, body) => { r2 = body; });
+  ok('NEGATIVE CONTROL: glow on a board without it is refused naming the port', r2.ok === false && /pi-1:glow:midi-in is not on this board/.test(r2.why), r2.why);
+  svc2.stop();
 }
 
 console.log(`\n${pass}/${pass + fail} green${fail ? `  (${fail} FAILED)` : ''}\n`);
