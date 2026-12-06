@@ -89,6 +89,48 @@ positron's or v2in's: it is a thing a third studio picks up with neither reposit
 6. **Cross studio is a test, not a hope**: one stream from a positron page through a v2in relay into a third, minimal
    receiver written only from the spec.
 
+## 6. Is the frame good enough to freeze? (added 2026-12-06)
+
+Asked: *"Is our binary tngi good? How it scales? More ch, mag tyoes, metadata, vrersioning? Exisitingspecs?"*, then
+*"See also related research on v2in"*. Read: v2in `web/cvtest/frame.mjs` (115 lines), `plans/plan-cv-relay-test.md`,
+`plans/plan-play-my-synth.md`, `plans/plan-relay.md` section 5; positron `research/cv-over-network-2026-11.md`.
+
+**Verdict: a good test instrument, not yet a spec.** It measured what it was built to measure (timing and loss on bad
+lines, a clock within 0.1 ms on UDP). Freezing it as it is would freeze six choices made for a test.
+
+| | today | why it does not scale | v1 |
+| --- | --- | --- | --- |
+| version | none | nothing to branch on | 4 bits of version and 4 of flags in byte 0 |
+| type space | data and the relay's own control (PING, PONG, HELLO, ECHO, CLOCK) share one byte | a third relay or a Pico must implement our relay's control to read a sample | data frames only in the spec; relay control is the relay's own layer |
+| who | u16 sender id | one sender cannot send two streams (1981's voices and its controls) | a stream id, separate from who sent it |
+| time | f64 µs of the first sample plus an i32 µs offset per sample | at 1 channel the offsets are half the bytes (COMPUTED: k 10 is 100 bytes, 40 of them values) | the rate is declared in the map; offsets only when a flag says the stream is irregular |
+| values | float32 only, at most 8 channels (n is u8, the decoder caps at 8) | 32 channels of float32 at 1 kHz is 1 Mbit/s (COMPUTED) | the sample format in the map (f32, i16, i24); up to 255 channels |
+| gates and triggers | sampled like any value | a 0.5 ms trigger between two 1 kHz samples is lost, and every edge lands on a 1 ms grid | an event frame: µs offset, channel, kind (gate, trigger, note), value |
+| meaning | none in the frame | a receiver with a stale map reads the wrong channels | a map id in the head; a frame whose id does not match the receiver's map is held until the map arrives |
+| loss | counted by seq, then interpolated or held | at 2 % loss each lost frame takes 10 samples | optional redundancy: a frame may repeat the previous frame's last samples (as RFC 2198 does for audio) |
+
+### Existing specs (READ, links below)
+
+| spec | what it gets right for us | why not adopt it whole |
+| --- | --- | --- |
+| **RTP** (RFC 3550) | exactly this head: version, payload type, seq, a timestamp in sample units, a source id, extensions; RTCP maps it to wall clock and reports loss; RFC 2198 redundancy; RFC 6295 (RTP-MIDI) a recovery journal | its 32-bit timestamp in rate units and the RTCP machinery are more than a browser page and a Pico want; but its header is the model, and using RTP framing would give Wireshark and libraries for free |
+| **OSC 1.0** | typed values, timetags, bundles, and every music tool speaks it (Max, Pure Data, TouchDesigner, VCV via trowaSoft cvOSCcv, named in v2in's plan-play-my-synth); **OSCQuery** for discovery and metadata | text addresses padded to 4 bytes in every message, no sequence, no clock sync; fine for knobs, heavy at 1 kHz on many channels |
+| **MIDI 2.0 UMP** and **Network MIDI 2.0 (UDP)**, spec M2-124 released 2024-11-06 | 32-bit controllers, per-note controllers, jitter reduction timestamps, sessions and discovery over UDP, Property Exchange for JSON metadata | built for events, not continuous sampled signals; no vintage synth speaks it, so it ends at our converter anyway (`research/cv-over-network-2026-11.md` section 3) |
+| sACN, Art-Net | lighting universes | 8 bit at about 44 Hz: wrong for CV |
+| AES67, Dante, JackTrip | CV as audio, 24 bit at 48 kHz | the fallback for audio-rate CV, already chosen as such in the research; not for a browser |
+
+**Recommendation.** Keep our own frame, because no spec carries continuous sampled CV, a declared rate, a shared clock
+and a browser together. Shape its head on RTP's, and take the rest from existing work: events with µs timestamps
+(UMP's idea), metadata as JSON on its own channel (OSCQuery's and Property Exchange's idea), redundancy as RFC 2198.
+**Bridges carry it to other studios' tools:** an OSC out at every receiver (Max, Pure Data, TouchDesigner, VCV), and
+Network MIDI 2.0 for note and gate streams later. A studio that already runs OSC joins without writing our frame.
+
+Sources: [RFC 3550](https://www.rfc-editor.org/rfc/rfc3550), [RFC 2198](https://www.rfc-editor.org/rfc/rfc2198),
+[RFC 6295](https://www.rfc-editor.org/rfc/rfc6295), [OSC 1.0](https://opensoundcontrol.stanford.edu/spec-1_0.html),
+[Network MIDI 2.0 (UDP)](https://midi.org/network-midi-2-0-udp-overview), [M2-124 v1.0](https://www.synthfood.fr/wp-content/uploads/2025/02/M2-124-UM_v1-0_Network-MIDI-2-0-UDP.pdf),
+[UMP v1.1.2](https://amei-music.github.io/midi2.0-docs/amei-pdf/M2-104-UM_v1-1-2_UMP_and_MIDI_2-0_Protocol_Specification.pdf).
+The RFC and OSC facts are from memory of those documents, not reread today; the Network MIDI 2.0 date was checked today.
+
 ## 4. What this does not settle
 
 - Whether the v2in relay later moves to Cloudflare (a Worker cannot take UDP; Durable Objects take WebSocket only), so
