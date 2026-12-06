@@ -4,7 +4,7 @@
 // feed back, and a room after them. bootLayerVoices loads them all.
 import { bootScsynth } from './scsynth.mjs';
 import { compile } from './sclang-lite.mjs';
-import { PROGRAMS, BUF, RING_S, RING_ID } from './layer-programs.mjs';
+import { PROGRAMS, BUF, RING_S, RING_ID, ECHO_ID, SPACE_ID } from './layer-programs.mjs';
 
 export * from './layer-programs.mjs';
 
