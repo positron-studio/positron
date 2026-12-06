@@ -156,3 +156,12 @@ Steps 1 to 5 are about a session. Step 6 decides whether all four fit or one has
 ## Portable (added 2026-12-06)
 
 Other studios will want the same setup (*"its need to be portable"*). So nothing in this plan hard codes this desk: the site and room names (`pi-1`, `studio-1`, today constants in `demo/shell/graph-registry.mjs` and `bay-node.mjs`) become settings with these as defaults, the board installs from scratch with `rig/board/provision.sh` on any Pi 4, and what a studio needs to stand one up goes into `positron-studio-start`.
+
+## Measured on the Pi (2026-12-06)
+
+The board code above was pushed to the Pi (192.168.1.213, `rig/board/push.sh`) the same day. `audio.status` answers the
+new `sources` list. Glow's server (`audio.start {source: 'glow'}`, UDP 57132, JACK client `posglow`) started in 2.9 s;
+`lsine` (178 blocks), `lecho` and `lspace` loaded at the board's buses through the loosened guard, so the Pi's scsynth
+3.13 takes Lag, LFNoise2, BPF, CombC, LeakDC, Limiter and FreeVerb2. MEASURED: the echo and the room as held nodes
+plus five voices, **9.5 % CPU** in scsynth (956 UGens, 8 synths), node at 9.1 %. So 15 voices are about 25 % of one
+core (COMPUTED, not run). The four-at-once test is still to do.
