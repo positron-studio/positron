@@ -26,6 +26,23 @@ export function checkMix(msg = {}) {
   return { ok: true, ...out };
 }
 
+// A process's own CPU, per cent of one core, from /proc/<pid>/stat between two reads. scsynth's /status
+// average under JACK is the whole graph's DSP load, the same for every server (MEASURED 2026-12-06).
+const TICKS = 100;   // USER_HZ on Linux
+const seen = new Map();
+export async function procCpu(pid, { read = (f) => import('node:fs').then((m) => m.readFileSync(f, 'utf8')), now = () => performance.now(), gapMs = 250 } = {}) {
+  if (!pid) return null;
+  const ticks = async () => { const t = (await read(`/proc/${pid}/stat`)).split(') ').pop().split(' '); return Number(t[11]) + Number(t[12]); };
+  try {
+    let last = seen.get(pid);
+    if (!last) { last = { ticks: await ticks(), at: now() }; await new Promise((r) => setTimeout(r, gapMs)); }
+    const cur = { ticks: await ticks(), at: now() };
+    seen.set(pid, cur);
+    const ms = cur.at - last.at;
+    return ms > 0 ? Math.round(((cur.ticks - last.ticks) / TICKS) * 1000 / ms * 1000) / 10 : null;
+  } catch { return null; }
+}
+
 // The verbs over adapters: name -> { supported, why?, mix(): {level, mute}, setMix({level, mute}): result,
 // up(): bool, info(): { holder, voices }, cpu?(): Promise<number|null> }.
 export function createMixer({ engines }) {
@@ -62,12 +79,13 @@ export function createMixer({ engines }) {
 export const collideAdapter = (svc, { holder = () => null } = {}) => ({
   supported: true, mix: () => svc.mix(), setMix: (m) => svc.setMix(m), up: () => !!svc.core(),
   info: () => ({ holder: holder(), voices: svc.core()?.stats().live ?? null }),
-  cpu: () => svc.core()?.stats().cpu?.avg ?? null,
+  cpu: () => procCpu(svc.status?.().pid),
 });
 /** The adapter for the Plaits service: level times the patch trim, in posplaits' own gain. */
 export const plaitsAdapter = (svc, { holder = () => null } = {}) => ({
   supported: true, mix: () => svc.mix(), setMix: (m) => svc.setMix(m), up: () => !!svc.core(),
   info: () => ({ holder: holder(), voices: svc.core()?.stats().held ?? null }),
+  cpu: () => procCpu(svc.status?.().pid),
 });
 // The adapter for the sampler, which board.mjs starts and stops itself: `get()` is the running
 // sampler or null. The state lives here, so a level set while it is down is put on at its start.
@@ -79,6 +97,6 @@ export function samplerAdapter(get, { holder = () => null } = {}) {
     /** Called once the sampler is up. */
     started() { if (effective(mix) !== 1) get()?.setLevel(effective(mix)); },
     info: () => ({ holder: holder(), voices: get()?.status().voices ?? null }),
-    cpu: async () => (await get()?.cpu?.())?.avg ?? null,
+    cpu: () => procCpu(get()?.status?.().pid),
   };
 }

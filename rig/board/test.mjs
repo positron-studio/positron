@@ -1836,10 +1836,19 @@ console.log('\nbeat: the graph on the hello and on every beat');
   sc.noteOn(64, 127);
   ok('and a new voice starts at the level', Math.abs(sentS.at(-1)[sentS.at(-1).indexOf('amp') + 1] - sc.stat().last.amp * 0.5) < 1e-4);
   is('an unknown source is refused with the list', [mixer.set({ source: 'circuit', level: 1 }).ok, /sampler, collide, glow, plaits/.test(mixer.set({ source: 'circuit', level: 1 }).reason)], [false, true]);
+  // cpu is each process's own time from /proc, not scsynth's /status average, which under JACK is the graph's load
+  {
+    let t = 0, k = 1000;
+    const read = async () => `9 (scsynth x) S ${Array(10).fill(0).join(' ')} ${k} 5 ${Array(30).fill(0).join(' ')}`;
+    await MX.procCpu(4242, { read, now: () => t, gapMs: 1 });
+    t += 1000; k += 25;
+    is('a source\'s cpu is its own process time: 25 ticks in 1 s is 25 per cent of one core', await MX.procCpu(4242, { read, now: () => t }), 25);
+    is('NEGATIVE CONTROL: a source with no process has no cpu', await MX.procCpu(null), null);
+  }
   const lst = await mixer.list();
   is('audio.status\'s list: every source, running or not, with level, mute, voices and cpu',
     lst.map((x) => [x.source, x.running, x.level, x.mute, x.voices, x.cpu]),
-    [['sampler', true, 0.4, false, 2, 7], ['collide', true, 0.5, false, 0, null], ['glow', true, 0.25, false, 0, null], ['plaits', true, 0.5, true, 0, null]]);
+    [['sampler', true, 0.4, false, 2, null], ['collide', true, 0.5, false, 0, null], ['glow', true, 0.25, false, 0, null], ['plaits', true, 0.5, true, 0, null]]);
   ok('and each row has a holder field', lst.every((x) => 'holder' in x));
 }
 
