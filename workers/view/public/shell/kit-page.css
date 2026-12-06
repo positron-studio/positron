@@ -120,7 +120,8 @@
    margins reach the 14 px padding edges. Top margin 4 because the 10 px flex
    gap adds to it. */
 /* why: lessons/css-kit-page.md#kit-out-3 */
-.kit-out { font: 500 12px/1.6 var(--mono); color: var(--dim); min-height: 1.6em;
+/* border-box: the minimum carries the 20 px padding and the 1 px rule, so an empty footer is as tall as a full one */
+.kit-out { font: 500 12px/1.6 var(--mono); color: var(--dim); min-height: calc(1.6em + 21px);
            flex: 1 1 100%;
            margin: 4px -14px -14px; padding: 10px 14px;
            border-top: 1px solid var(--line); border-radius: 0 0 4px 4px; }
