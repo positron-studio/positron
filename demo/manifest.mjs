@@ -351,6 +351,10 @@ export const DEMOS = [
     one: 'hydrophones and shortwave receivers by the Salish Sea, granulated live',
     tags: ['WebAudio', 'HLS', 'websocket'] },
   // Glow: at the top level, asked 2026-12-05 as *"just /glow no ambinet"*.
+  // voltergeist: the CV protocol in ~/personal/voltergeist; its browser pages are a snapshot in proto/voltergeist.
+  { name: 'voltergeist', title: 'voltergeist', group: 'remote', act: 0, created: '2026-12-06', built: true,
+    one: 'control voltage over the network on a shared clock, played out by a Pico or a Pi',
+    tags: ['WebSerial', 'WebMIDI'] },
   { name: 'glow', title: 'Glow', group: 'radio', act: 0, created: '2026-12-05', built: true,
     one: 'keys that pluck, sink and lift, a pitch wheel that throws them bright or dark, a pulse from mod',
     tags: ['WebAudio', 'WebGL2'] },

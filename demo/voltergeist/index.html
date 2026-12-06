@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>voltergeist</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<style>
+  .vg-list { display: flex; flex-direction: column; gap: 14px; margin: 8px 0 0; }
+  .vg-row { display: block; padding: 14px 16px; border: 1px solid var(--line); border-radius: 6px; color: inherit; text-decoration: none; background: var(--panel, transparent); }
+  .vg-row:hover { border-color: var(--hi); }
+  .vg-row b { display: block; font: 600 15px/1.3 var(--mono); margin-bottom: 4px; }
+  .vg-row span { color: var(--dim); font-size: 14px; line-height: 1.5; }
+  .vg-room { margin: 18px 0 0; color: var(--dim); font: 400 13px/1.5 var(--mono); }
+  .vg-room code { color: var(--fg); }
+</style>
+</head>
+<body>
+<script type="module">
+  import { mount, el } from '/shell/shell.mjs';
+
+  // The landing page for voltergeist's browser pages, a snapshot copied from ~/personal/voltergeist by
+  // proto/voltergeist/sync.mjs. Opens nothing on a visit; each link opens its own page.
+  const d = mount({ name: 'voltergeist', what: '', readout: null, showLog: false, index: '/', indexLabel: 'positron' });
+  const room = `vg-${Math.random().toString(36).slice(2, 8)}`;
+  const relay = `relay=${encodeURIComponent('wss://ws.positron.studio')}&room=${room}`;
+  const rows = [
+    ['/voltergeist/web/serial', 'Serial receiver', 'Plays frames out on a Pico 2 W running the voltergeist firmware, over a USB cable, from Chrome on a desktop.'],
+    [`/voltergeist/web/send?${relay}`, 'Send', 'A test signal, or a MIDI input such as Ableton Live through the IAC bus, sent as frames through the relay.'],
+    [`/voltergeist/web/receive?${relay}`, 'Receive', 'Frames from the same room, out as 14 bit MIDI to Live or VCV Rack through Web MIDI.'],
+  ];
+  const list = el('div', 'vg-list');
+  for (const [href, title, say] of rows) {
+    const a = el('a', 'vg-row'); a.href = href;
+    a.append(el('b', '', title), el('span', '', say));
+    list.append(a);
+  }
+  const note = el('p', 'vg-room');
+  note.append('Send and Receive meet in room ', el('code', '', room), ', on one machine or two.');
+  const box = el("div"); box.append(list, note); d.stack.add(box);
+  window.__demo.voltergeist = { room, links: rows.map((r) => r[0]) };
+  d.ready();
+</script>
+</body>
+</html>
