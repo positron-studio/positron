@@ -131,7 +131,7 @@ Sources: [RFC 3550](https://www.rfc-editor.org/rfc/rfc3550), [RFC 2198](https://
 [UMP v1.1.2](https://amei-music.github.io/midi2.0-docs/amei-pdf/M2-104-UM_v1-1-2_UMP_and_MIDI_2-0_Protocol_Specification.pdf).
 RFC 3550, RFC 2198 and OSC 1.0 were read on 2026-12-06; RFC 6295 and OSCQuery were not; the Network MIDI 2.0 date was checked the same day.
 
-## 7. Its home and its name, and what the spec reading changed (added 2026-12-06)
+## 6. Its home and its name, and what the spec reading changed (added 2026-12-06)
 
 **Name: resume** (the owner: *"Name "resume". Joke on cv"*, a CV being a résumé). **Home: `~/personal/resume`**, a
 repository of its own, neither positron nor v2in, so another studio takes it without either app (section 4). Local
@@ -156,7 +156,7 @@ What reading RFC 3550, RFC 2198 and OSC 1.0 changed in v1 (section 5):
 - **OSC is the bridge, not the wire**: OSC has no clock sync and no sequence, so the receiver plays out on the shared
   clock and sends plain OSC locally at a lower rate per channel.
 
-## 8. What this does not settle
+## 7. What this does not settle
 
 - Whether the v2in relay later moves to Cloudflare (a Worker cannot take UDP; Durable Objects take WebSocket only), so
   UDP keeps a server of its own.
