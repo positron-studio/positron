@@ -67,7 +67,7 @@ stream can move between them without being rewritten.
 6. **The patchbay names the transport**, as it already can (`LIGHT_VIA`): a CV link rides the Cloudflare relay by
    default and v2in's UDP relay when a device at either end asks for it.
 
-## 5. Portable: another studio sets up the same (added 2026-12-06)
+## 4. Portable: another studio sets up the same (added 2026-12-06)
 
 Asked: *"Note that ither studios would want to set up similar stuff so its need to be portable"*. So the wire is not
 positron's or v2in's: it is a thing a third studio picks up with neither repository.
@@ -89,7 +89,7 @@ positron's or v2in's: it is a thing a third studio picks up with neither reposit
 6. **Cross studio is a test, not a hope**: one stream from a positron page through a v2in relay into a third, minimal
    receiver written only from the spec.
 
-## 6. Is the frame good enough to freeze? (added 2026-12-06)
+## 5. Is the frame good enough to freeze? (added 2026-12-06)
 
 Asked: *"Is our binary tngi good? How it scales? More ch, mag tyoes, metadata, vrersioning? Exisitingspecs?"*, then
 *"See also related research on v2in"*. Read: v2in `web/cvtest/frame.mjs` (115 lines), `plans/plan-cv-relay-test.md`,
@@ -131,7 +131,7 @@ Sources: [RFC 3550](https://www.rfc-editor.org/rfc/rfc3550), [RFC 2198](https://
 [UMP v1.1.2](https://amei-music.github.io/midi2.0-docs/amei-pdf/M2-104-UM_v1-1-2_UMP_and_MIDI_2-0_Protocol_Specification.pdf).
 The RFC and OSC facts are from memory of those documents, not reread today; the Network MIDI 2.0 date was checked today.
 
-## 7. What this does not settle
+## 6. What this does not settle
 
 - Whether the v2in relay later moves to Cloudflare (a Worker cannot take UDP; Durable Objects take WebSocket only), so
   UDP keeps a server of its own.
