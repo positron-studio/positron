@@ -73,7 +73,7 @@ import { socketUrl } from './common.mjs';
 const $ = (s) => document.querySelector(s);
 const q = new URLSearchParams(location.search);
 const supported = 'serial' in navigator;
-const st = { port: supported ? 'not connected' : 'no Web Serial', state: 'idle', frames: 0, samples: 0, relayIn: 0, best: null, status: null,
+const st = { port: supported ? 'not connected' : 'no Web Serial', state: 'idle', frames: 0, samples: 0, relayIn: 0, best: null, firstOffset: null, status: null,
   statusAt: 0, reports: new Map(), errors: [], relay: null };
 let port = null, link = null, run = null;
 
@@ -97,6 +97,7 @@ function fromPico(f, t3) {
     if (!run || f.stream !== run.pingStream) return;
     const first = !st.best;
     st.best = run.est.pong(f, t3);
+    if (st.firstOffset === null && st.best) st.firstOffset = st.best.offset;
     if (first) run.clock();
   } else if (f.type === REPORT) st.reports.set(f.stream, { ...f, at: performance.now() });
   else if (f.type === HELLO) { st.status = parseStatus(f.name); st.statusText = f.name; st.statusAt = performance.now(); }
@@ -173,7 +174,7 @@ function start() {
 async function stop() { if (run) { run.stop(); run = null; st.state = 'idle'; $('#go').textContent = 'Start'; $('#go').setAttribute('aria-pressed', 'false'); $('#hidden').hidden = true; } }
 $('#go').onclick = () => {
   if (run) { stop(); return; }
-  st.best = null; st.reports.clear();
+  st.best = null; st.firstOffset = null; st.reports.clear();
   run = start(); st.state = run.relay ? 'forwarding' : 'sending';
   $('#go').textContent = 'Stop'; $('#go').setAttribute('aria-pressed', 'true');
 };
@@ -186,7 +187,8 @@ function render() {
   const s = st.status, age = st.statusAt ? (performance.now() - st.statusAt) / 1000 : null;
   facts($('#link'), [['port', st.port], ['state', st.state], ...(st.relay && run?.relay ? [['relay', st.relay.state], ['frames in', st.relayIn]] : []),
     ['frames out', st.frames], ['kB out', link ? (link.stats.out / 1024).toFixed(1) : '-'], ['round trip, ms', st.best ? fmt(st.best.rtt / 1000, 2) : '-'],
-    ['Pico clock offset, s', st.best ? fmt(st.best.offset / 1e6, 3) : '-'], ['delay, ms', $('#delay').value], ['last error', st.errors.at(-1) ?? '-']]);
+    // the raw offset is the gap between this page's epoch clock and the Pico's boot clock: show whether it is set and how it drifts
+    ['clock', st.best ? 'set' : 'not set'], ['clock drift, ms', st.best && st.firstOffset !== null ? fmt((st.best.offset - st.firstOffset) / 1000, 2) : '-'], ['delay, ms', $('#delay').value], ['last error', st.errors.at(-1) ?? '-']]);
   facts($('#pico'), s ? [['I2C', s.i2c], ['DAC writes', s.writes], ['I2C errors', s.i2cerr], ['frames', s.frames], ['rejected', s.rejected], ['skipped', s.skipped],
     ['stale', s.stale], ['oversize', s.oversize], ['byte stream', s.link], ['fixed delay, ms', s.delay], ['heard, s ago', fmt(age, 1)]]
     : [['status', link ? 'waiting for the Pico' : 'not connected']]);
