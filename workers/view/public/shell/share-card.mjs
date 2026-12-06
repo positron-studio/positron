@@ -183,6 +183,8 @@ export const PAGE_CARDS = {
     scrimMax: 0.55 }),
   'seaside/index.html': fromPage('seaside', { bg: 'seaside-card.png', igBg: 'seaside-ig.png' }),
   'videoharp/index.html': fromPage('videoharp', { bg: 'videoharp-card.png', igBg: 'videoharp-ig.png' }),
+  // the gold is small points, so the scrim is held near its floor or the cloud goes out
+  'glow/index.html': fromPage('glow', { bg: 'glow-card.png', igBg: 'glow-ig.png', scrimMax: 0.45 }),
   // the essay's title and its subtitle, broken as the page breaks it
   'lonely-software/index.html': { kind: 'lonely-software', lines: ['Lonely', 'Software'],
     line: 'When everyone can create anything, what makes someone else care?',

@@ -68,6 +68,23 @@
       }
     },
     {
+      "page": "/glow/",
+      "card": {
+        "path": "/og/glow-fd510337.png",
+        "width": 1200,
+        "height": 630,
+        "scrim": 0.45,
+        "contrast": 4.52
+      },
+      "ig": {
+        "path": "/og/glow-ig-e98c0846.png",
+        "width": 1080,
+        "height": 1350,
+        "scrim": 0.45,
+        "contrast": 4.57
+      }
+    },
+    {
       "page": "/lonely-software/",
       "card": {
         "path": "/og/lonely-software-53001582.png",

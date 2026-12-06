@@ -6,11 +6,11 @@
 <meta property="og:title" content="Glow">
 <meta property="og:description" content="Tap a key to pluck, hold to sink, press again to lift. Pitch throws it bright or dark, mod pulses.">
 <meta property="og:url" content="https://positron.studio/glow/">
-<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image" content="https://positron.studio/og/glow-fd510337.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/png">
-<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta property="og:image:alt" content="positron.studio: Glow. Tap a key to pluck, hold to sink, press again to lift. Pitch throws it bright or dark, mod pulses">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
 <link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
@@ -27,6 +27,7 @@
 </style>
 <script type="module">
   import { mount, el } from '/shell/shell.mjs';
+  import { PAGE_WORDS } from '/shell/page-words.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { addNodes, relabel } from '/shell/nodes.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
@@ -317,8 +318,7 @@
   const PAGE = checkPage({
     id: 'glow',
     words: {
-      title: 'Glow',
-      sub: 'Tap a key to pluck, hold to sink, press again to lift. Pitch throws it bright or dark, mod pulses.',
+      ...PAGE_WORDS.glow,
       desc: 'web:keys play through web:gestures, where a tap plucks, a hold sinks an octave and then two, and pressing again lifts the note and layers copies and chord tones over it. web:harmony keeps them on a chord and web:sines sound it in SuperCollider. web:pulse, the mod wheel, swells it. web:summon, the pitch wheel, is a throw that springs back. Up adds octaves above with shimmer and air, down adds octaves below with dark and sub, and a quick flick stabs.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],

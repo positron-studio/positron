@@ -11,6 +11,10 @@ export const PAGE_WORDS = {
     title: 'Videoharp',
     sub: 'Bringing back Erkki Kurenniemi\'s legendary synth DIMI-O.',
   },
+  glow: {
+    title: 'Glow',
+    sub: 'Tap a key to pluck, hold to sink, press again to lift. Pitch throws it bright or dark, mod pulses.',
+  },
   yleheli: {
     title: 'Soundscape at Üle Heli festival in Tallinn',
     sub: 'Processing and visualizing live festival radio.',
