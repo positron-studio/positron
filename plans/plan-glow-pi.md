@@ -150,8 +150,9 @@ bronze. The same switch would work in the browser.
   `video-out`, and the links `pi-1:mk-425c:midi-out -> pi-1:glow:midi-in`, `pi-1:glow:audio-out -> pi-1:fasttrack`,
   `pi-1:glow:video-out -> pi-1:hdmi0`. `demo/fake-board.mjs` gets the same node because it calls the same function.
 - `rig/board/glow.mjs` runs `glow-engine.mjs` in node and loads the programs through the board's own collide core.
-- Verbs: `glow.start`, `glow.stop`, `glow.status` (voices, CPU, frame time, the node lines). One audio slot is shared by
-  every page on the board (READ), so `glow.start` replaces whatever holds it and says so.
+- Verbs: `glow.start`, `glow.stop`, `glow.status` (voices, CPU, frame time, the node lines). Glow sounds beside the sampler,
+  collide and Plaits, summed into the one capture; it replaces nothing. (This line said it took the board's one audio
+  slot until 2026-12-06; that slot is `inst` only, see plans/plan-pi-multi.md section 1.)
 - `keyboard.mjs` sends the MK-425C to `circuit` or `plaits` today (`KBD_TARGETS`, READ). `glow` becomes a third target.
 
 ## 6. /glow/ with a here | Pi switch (after the board plays it alone)

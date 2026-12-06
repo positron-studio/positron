@@ -222,7 +222,7 @@ Palm is unplugged. A filtered network blocks the relay (`ws.positron.studio`). A
 
 ### The board
 
-- **The board has one audio slot shared by every page**; `audio.start` replaces it. Inputs (`inputs.mjs`) are separate. (`HANDOFF.md, the Circuit on the Pi thread (2026-09-30)`)
+- **The board's one audio slot is `inst`, and since 2026-10-13 it holds only `synth` and `moog`, which no page offers.** The sampler, collide and Plaits each run beside it as their own JACK client, summed into the one capture; their `audio.start` never replaces anything (corrected 2026-12-06, `plans/plan-pi-multi.md` section 1). Inputs (`inputs.mjs`) are separate. (`HANDOFF.md, the Circuit on the Pi thread (2026-09-30)`)
 - **The harness cannot drive the board**: `createBoard` refuses every send under `?selfcheck=1`, so frame asserts fire only while somebody else holds the lease. (`HANDOFF.md, the Circuit on the Pi thread (2026-09-30)`)
 - **Mute a board page by disconnecting the playout**; suspending the AudioContext makes `board.mjs` log "tap anywhere". (`HANDOFF.md, the Circuit on the Pi thread (2026-09-30)`)
 - **Pi sequencer**: step times from a bar origin, a late step is skipped and never sent late; timer p50 0.67 ms, worst 1.31 ms. (`HANDOFF.md, session 79 (2026-10-15)`)
