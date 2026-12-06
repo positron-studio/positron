@@ -136,3 +136,21 @@ V3D numbers are the ones above: about 50 Mpix/s for a heavy generative pass
 (18.3 ms at 720p), a flat fill 400 to 460 Mpix/s, about 5.7 ms per extra blur
 pass at 720p. No pass of ours has been timed on V3D yet; `passes` prints its own
 draw and readback time per frame on stderr when it runs there.
+
+## Measured on V3D, 2026-12-06
+
+`passes` built on the Pi with `gcc -O2 -std=gnu11 -o passes passes.c kms.c -lEGL -lGLESv2 -lgbm -ldrm -lm`. `--caps`:
+`V3D 4.2.14.0`, OpenGL ES 3.1 Mesa 26.2.1, GLSL ES 3.10, `"half": true`, so **RGBA16F targets are drawn on V3D**
+(the open question above is answered). 120 frames each at 640x360 (these lists fix their own size), governor as found,
+no HDMI screen connected:
+
+| list | draw | readback |
+| --- | --- | --- |
+| figure into feedback | 4.11 ms | 1.92 ms |
+| weak | 3.38 ms | 2.17 ms |
+| cloud (21,600 points, vertex texelFetch) | 0.79 ms | 1.86 ms |
+| mirror | 3.93 ms | 1.87 ms |
+| slot (/shader/mirror/ shape B: 742x742 source, mirror, copy) | 12.27 ms | 1.93 ms |
+
+The slot list's broken body was refused (`PROGRAM-REFUSED 0 compile: 0:9(28): error: syntax error, unexpected ';'`)
+and the good one taken (`PROGRAM-OK 0`) with every frame drawn. `--kms` is still untried: no screen.
