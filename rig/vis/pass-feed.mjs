@@ -55,7 +55,8 @@ if (which === 'figure') {
 } else if (which === 'slot') {
   const list = mirrorSourceList(size), b64 = (t) => Buffer.from(t).toString('base64');
   const bad = MIRROR_SOURCE.replace('out vec4 o;', 'out vec4 o; float broken = ;');
-  const other = MIRROR_SOURCE.replace('const float uHue = 1.0;', 'const float uHue = 0.4;');
+  const other = MIRROR_SOURCE.replace('vec3(0.0, 0.33, 0.67) * hue', 'vec3(0.0, 0.33, 0.67) * hue * 0.4');
+  if (other === MIRROR_SOURCE) throw new Error('pass-feed: the second body is the same as the first');
   await write(wire(list));
   for (let i = 0; i < +n; i++) {
     if (i === Math.floor(+n / 3)) await write(`program 0 ${b64(bad)}\n`);

@@ -13,7 +13,10 @@ import { csoundPart } from '../../timeline/csound.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const M = await import(process.env.CODE_LANG_MODULE || './code-lang.mjs');
-const { tokenize, render, findParams, faust, sclang, csoundSco, langOf, createHueBook, PARAM_HUES } = M;
+const { tokenize, render, findParams, faust, sclang, csoundSco, glsl, langOf, createHueBook, PARAM_HUES } = M;
+const { MIRROR_SOURCE } = await import('./passes-glsl.mjs');
+const { MIRROR_FS } = await import('./mirror-shader.mjs');
+const { mirrorSourceList, mirrorSourceFrame } = await import('./pass-list.mjs');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, detail = '') => {
@@ -265,6 +268,85 @@ for (const p of SC_PRESETS) {
 ok('NEGATIVE CONTROL: a finder that took every quoted string would name the import, and this one does not',
   !findParams(FAU[0].code, 'faust').some((x) => x.name === 'stdfaust.lib'));
 ok('a Csound score has no parameters, since p-fields are positions', findParams(UND, 'csound-sco').length === 0);
+
+// ── GLSL: annotated float uniforms are knobs ────────────────────────────────
+
+{
+  const toks = tokenize(MIRROR_SOURCE, langOf('glsl'));
+  ok('round trip, the mirror source: the tokens tile the text and the drawn HTML reads back as it',
+    tiles(MIRROR_SOURCE, toks) && unhtml(render(MIRROR_SOURCE, 'glsl', { hueOf: () => 205 }).html) === MIRROR_SOURCE,
+    `${MIRROR_SOURCE.length} characters, ${toks.length} tokens`);
+  let bad = -1;
+  for (let n = 0; n <= MIRROR_SOURCE.length && bad < 0; n++) {
+    const s = MIRROR_SOURCE.slice(0, n);
+    if (!tiles(s, tokenize(s, glsl)) || unhtml(render(s, 'glsl', { hueOf: () => 205 }).html) !== s) bad = n;
+  }
+  ok('round trip on every half-typed prefix of the mirror source', bad < 0,
+    bad < 0 ? `${MIRROR_SOURCE.length + 1} prefixes` : `broke at ${bad} characters`);
+  const t = types(MIRROR_SOURCE, 'glsl');
+  ok('GLSL: a comment (the annotation among them), uniform, a type, a built-in function and a number are each told apart',
+    t.get('comment')?.length && t.get('keyword')?.includes('uniform') && t.get('class')?.includes('vec2')
+      && t.get('builtin')?.includes('texture') && t.get('number')?.includes('2.06') && t.get('comment')?.some((c) => c.includes('0.78')),
+    [...t.keys()].join(' '));
+  const cls = types('float floaty = 1.0;', 'glsl').get('class') || [];
+  ok('NEGATIVE CONTROL: GLSL leaves a name that only starts like a type plain, so floaty is not float',
+    cls.join() === 'float', cls.join(' '));
+}
+{
+  // Second source: the four constants MIRROR_FS (mirror-shader.mjs) still fixes, which the
+  // default source turned into knobs, so the page opens on the same picture.
+  const was = Object.fromEntries([...MIRROR_FS.matchAll(/const float (u\w+) = ([\d.]+);/g)].map((m) => [m[1], Number(m[2])]));
+  const now = Object.fromEntries(findParams(MIRROR_SOURCE, 'glsl').map((p) => [p.name, p.value]));
+  const pairs = [['uFb', 'trail'], ['uScale', 'grain'], ['uWarp', 'warp'], ['uHue', 'hue']];
+  ok('GLSL: the default source has four knobs, each opening on the constant MIRROR_FS fixes',
+    Object.keys(now).join() === 'trail,grain,warp,hue' && pairs.every(([a, b]) => was[a] !== undefined && was[a] === now[b]),
+    pairs.map(([a, b]) => `${b} ${now[b]} (${a} ${was[a]})`).join(', '));
+  const f = mirrorSourceFrame(mirrorSourceList({}), 0).uniforms[0];
+  ok('a runner with no knobs (the Pi feed) sends every knob uniform at its default',
+    pairs.every(([, b]) => f[b] === now[b]) && f.uT === 0, JSON.stringify(f));
+}
+{
+  const one = (line) => findParams(`precision highp float;\n${line}\nout vec4 o;`, 'glsl');
+  const accept = [
+    ['uniform float a; // 0.5, 0 to 1', { name: 'a', value: 0.5, min: 0, max: 1, warp: 'lin' }],
+    ['uniform  float   a ;//0.5,0 to 1', { name: 'a', value: 0.5, min: 0, max: 1, warp: 'lin' }],
+    ['uniform highp float a; // 200, 20 to 2000 exp', { name: 'a', value: 200, min: 20, max: 2000, warp: 'exp' }],
+    ['uniform float a; // -0.5, -1 to 1, lin', { name: 'a', value: -0.5, min: -1, max: 1, warp: 'lin' }],
+    ['uniform float a; // .25, 1 to 0', { name: 'a', value: 0.25, min: 1, max: 0, warp: 'lin' }],
+  ];
+  const got = accept.map(([l, want]) => { const p = one(l)[0]; return !!p && Object.entries(want).every(([k, v]) => p[k] === v); });
+  ok('GLSL: an annotation reads with spaces anywhere, a precision word, exp or lin, negatives and a reversed range',
+    got.every(Boolean), got.map((g, i) => `${i}:${g}`).join(' '));
+  const refuse = [
+    ['no annotation', 'uniform float a;'],
+    ['a comment that is no range', 'uniform float a; // the amount'],
+    ['the default outside its range', 'uniform float a; // 2, 0 to 1'],
+    ['an empty range', 'uniform float a; // 1, 1 to 1'],
+    ['an exp range through zero', 'uniform float a; // 0.5, 0 to 1 exp'],
+    ['words after the range', 'uniform float a; // 0.5, 0 to 1 how much'],
+    ['a vec2', 'uniform vec2 a; // 0.5, 0 to 1'],
+    ['a line comment', '// uniform float a; // 0.5, 0 to 1'],
+    ['a block comment', '/* uniform float a; // 0.5, 0 to 1 */'],
+    ['an unclosed block comment above', '/*\nuniform float a; // 0.5, 0 to 1'],
+  ];
+  const leaked = refuse.filter(([, l]) => one(l).length);
+  ok('NEGATIVE CONTROL: no annotation, a comment, a default out of range, an empty or exp-through-zero range, extra words, a vec2 or a declaration in a comment make no knob',
+    leaked.length === 0, leaked.map(([n]) => n).join(', ') || `${refuse.length} refused`);
+  const twice = one('uniform float a; // 0.5, 0 to 1\nuniform float a; // 0.2, 0 to 1');
+  ok('NEGATIVE CONTROL: a second declaration of one name makes no second knob, the first one stands',
+    twice.length === 1 && twice[0].value === 0.5, JSON.stringify(twice.map((p) => p.value)));
+}
+{
+  const src = 'uniform float trail; // 0.78, 0 to 0.95\n// trail in a comment\nfloat trails = 1.0;\nvoid main(){ o = vec4(trail); }';
+  const p = findParams(src, 'glsl')[0];
+  ok('GLSL: the snippet is the declaration and its annotation, and the name is the uniform',
+    p && src.slice(p.from, p.to) === 'uniform float trail; // 0.78, 0 to 0.95' && src.slice(p.nameFrom, p.nameTo) === 'trail',
+    p && src.slice(p.from, p.to));
+  const html = render(src, 'glsl', { hueOf: (n) => (n === 'trail' ? 205 : null) }).html;
+  const pv = [...html.matchAll(/class="pos-tk-pvar" data-param="(\w+)"[^>]*>(\w+)</g)].map((m) => m[2]);
+  ok('GLSL: trail wears its hue at the declaration and at its use, not in a comment or inside trails',
+    /data-param="trail" data-hue="205"/.test(html) && pv.join(' ') === 'trail', pv.join(' ') || 'none');
+}
 
 // ── snippets and hues ───────────────────────────────────────────────────────
 

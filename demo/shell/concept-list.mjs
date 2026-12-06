@@ -74,7 +74,7 @@ export const CONCEPTS = [
   // why: lessons/kit-concept-list.md#tv
   { id: 'ambient/below', title: 'Below', say: 'The sea drawn against itself a moment later, and left to fade slowly.' },
   { id: 'shader/trace', title: 'Curves here', say: 'The studio Mac\'s video synth, redrawn by this browser. Each note draws its own curve.' },
-  { id: 'shader/mirror', title: 'Mirror shader', say: 'The code you edit draws a picture, recompiled as you type. One knob folds it into mirrored wedges.' },
+  { id: 'shader/mirror', title: 'Mirror shader', say: 'The code you edit draws a picture, with a knob per value it marks. One more folds it into wedges.' },
   // shader/020 and not 010: 010's old address 404s on purpose, so it is not reused for a different page.
   { id: 'shader/landscape', title: 'Scan landscape', say: 'A radio recording drawn as a scan landscape. Six knobs shape the ridges.' },
   // why: lessons/kit-concept-list.md#shader-remote

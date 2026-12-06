@@ -419,3 +419,23 @@ Retired 2026-12-06: shape B (plans/plan-mirror-passes.md section 9) moved the fo
   // differs from the link's (`direct, picture relay`), as remote/010 does for
   // its camera.
 ````
+
+<a id="shader-23"></a>
+## shader-23: demo/shader/mirror/index.html, inline script, the bay rebuilt per compile (2026-12-06)
+
+````js
+  // The knobs come from the code: every annotated float uniform (code-lang.mjs
+  // glsl) is a knob node `knob-<name>` linked into `web:shader:value-in`, and
+  // its value reaches the slot only along that link. `bay.mjs` has no way to
+  // take a node or a port away, so a successful compile builds a fresh bay with
+  // exactly the program's knobs (the /code/faust/ pattern); a link that
+  // survives keeps its `sent` and `dropped`. A failed compile changes nothing:
+  // knobs, bay and picture stay on the last good program.
+  // segments stays the mirror pass's own knob. Its link into the shader is held
+  // only while the program declares a plain `uniform float uSegments;`, so the
+  // default patchbay draws segments into the mirror alone, and a body that
+  // wants the count still gets it along a drawn wire.
+  // createParamKnobs keeps a surviving name's value; its knobs are laid in the
+  // kit's knob row (createKnobGrid row) with segments last, pipeline order,
+  // because its own lattice wraps at four.
+````

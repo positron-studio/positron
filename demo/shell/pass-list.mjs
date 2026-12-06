@@ -18,6 +18,7 @@
 
 import { createCloudHistory } from './cloud-history.mjs';
 import { MIRROR_SOURCE } from './passes-glsl.mjs';
+import { findParams } from './code-lang.mjs';
 
 export const TRACE_N = 2048, LINE_N = 1024;
 
@@ -211,12 +212,19 @@ export function mirrorSourceList({ w = 640, h = 360, body = MIRROR_SOURCE } = {}
     ],
   };
 }
+/** The knob uniforms a body declares (code-lang.mjs glsl), each at its annotated default: `{ name: value }`. */
+export function slotDefaults(body) {
+  return Object.fromEntries(findParams(body, 'glsl').map((p) => [p.name, p.value]));
+}
+const listDefaults = new WeakMap();
 /** Frame `i` of mirrorSourceList: uT rises by 1/30 a rendered frame, as mirror-shader.mjs's does; `t` overrides it.
- *  uSegments, for a body that reads it, is `segments` unless given. */
-export function mirrorSourceFrame(list, i, { segments = 8, uSegments, t } = {}) {
+ *  uSegments, for a body that reads it, is `segments` unless given. `params` are the body's knob uniforms by name;
+ *  left out, the list body's annotated defaults, so a runner with no knobs (the Pi feed) draws the default picture. */
+export function mirrorSourceFrame(list, i, { segments = 8, uSegments, t, params } = {}) {
   const src = list.targets[0], { w, h } = list.screen;
+  if (!params && !listDefaults.has(list)) listDefaults.set(list, slotDefaults(list.steps[0].frag ?? ''));
   return {
-    uniforms: [{ uT: t ?? i / 30, uRes: [src.w, src.h], uSegments: uSegments ?? segments },
+    uniforms: [{ ...(params ?? listDefaults.get(list)), uT: t ?? i / 30, uRes: [src.w, src.h], uSegments: uSegments ?? segments },
       UNIFORMS.mirror({ mode: 'kaleidoscope', segments, fit: [list.span, list.span] }, { w, h }), {}],
     off: [],
   };

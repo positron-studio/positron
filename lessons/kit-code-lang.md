@@ -62,6 +62,31 @@ from inside a string across the closing quote into real code, so
 `"see hslider("; q = hslider("real", ...)` swallowed `real` whole.
 ```
 
+<a id="glsl"></a>
+
+## `code-lang.mjs` GLSL
+
+```text
+── GLSL ES 3.00, a fragment shader (2026-12-06) ──
+Approved design: /shader/mirror/'s knobs come from the code, as /code/faust/'s
+come from its sliders. The grammar, one line each:
+  uniform [highp|mediump|lowp] float <name>; // <default>, <min> to <max>[ exp|lin]
+Spaces are free, a comma before the warp is allowed, nothing else may follow.
+No knob for: no annotation, a comment that is not a range, a default outside
+its range, min equal to max, exp through zero, a vec, a declaration inside a
+line or block comment (an unclosed /* counts), a second declaration of a name.
+Strict on purpose: a typo'd range drawing a knob with a wrong range is worse
+than no knob, and the box shows the line uncoloured, which is the signal.
+The parameter carries both shapes: the span fields every language has and
+{ value, min, max, warp, step: 0 }, the ControlSpec createParamKnobs takes.
+kind is 'arg', so every use of the name in the body wears the knob's hue.
+GLSL ES 3.00 has no uniform initialisers, so a runner must SEND each value:
+mirrorSourceFrame falls back to the body's annotated defaults (slotDefaults),
+which is what keeps rig/vis/pass-feed.mjs drawing the default picture with no
+knobs. MEASURED: frame 90 of the annotated default and of the old constants
+body are byte identical on Apple M2 Pro (0 of 921,600 bytes differ).
+```
+
 <a id="sclang"></a>
 
 ## `code-lang.mjs` SuperCollider

@@ -214,7 +214,67 @@ export const csoundSco = {
   },
 };
 
-export const LANGS = { faust, sclang, 'csound-sco': csoundSco };
+// ── GLSL ES 3.00, a fragment shader ──
+// Word lists from the GLSL ES 3.00 spec (keywords 3.6, built-in functions 8). A knob is an annotated
+// float uniform: `uniform float trail; // 0.78, 0 to 0.95` (default, min to max, optional exp or lin).
+// why: lessons/kit-code-lang.md#glsl
+
+const GLSL_KW = 'const|uniform|layout|centroid|flat|smooth|break|continue|do|for|while|switch|case|default'
+  + '|if|else|in|out|inout|true|false|invariant|discard|return|struct|precision|highp|mediump|lowp';
+const GLSL_TYPE = 'float|int|uint|void|bool|[biu]?vec[234]|mat[234](?:x[234])?'
+  + '|[iu]?sampler(?:2D|3D|Cube|2DArray)|sampler(?:2D|Cube|2DArray)Shadow';
+const GLSL_FN = 'radians|degrees|sin|cos|tan|asin|acos|atan|sinh|cosh|tanh|asinh|acosh|atanh|pow|exp|log|exp2|log2'
+  + '|sqrt|inversesqrt|abs|sign|floor|trunc|round|roundEven|ceil|fract|mod|modf|min|max|clamp|mix|step|smoothstep'
+  + '|isnan|isinf|floatBitsToInt|floatBitsToUint|intBitsToFloat|uintBitsToFloat|packSnorm2x16|unpackSnorm2x16'
+  + '|packUnorm2x16|unpackUnorm2x16|packHalf2x16|unpackHalf2x16|length|distance|dot|cross|normalize|faceforward'
+  + '|reflect|refract|matrixCompMult|outerProduct|transpose|determinant|inverse|lessThan|lessThanEqual|greaterThan'
+  + '|greaterThanEqual|equal|notEqual|any|all|not|textureSize|texture|textureProj|textureLod|textureOffset|texelFetch'
+  + '|texelFetchOffset|textureProjOffset|textureLodOffset|textureProjLod|textureProjLodOffset|textureGrad'
+  + '|textureGradOffset|textureProjGrad|textureProjGradOffset|dFdx|dFdy|fwidth'
+  + '|gl_FragCoord|gl_FrontFacing|gl_PointCoord|gl_FragDepth|gl_VertexID|gl_InstanceID|gl_Position|gl_PointSize';
+
+const NUM = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?';
+/** `uniform float <name>; // <default>, <min> to <max>[ exp|lin]`, the whole rest of the line. */
+const GLSL_KNOB = new RegExp('\\buniform[ \\t]+(?:(?:highp|mediump|lowp)[ \\t]+)?float[ \\t]+([A-Za-z_]\\w*)[ \\t]*;'
+  + `[ \\t]*//[ \\t]*(${NUM})[ \\t]*,[ \\t]*(${NUM})[ \\t]+to[ \\t]+(${NUM})(?:[ \\t]*,?[ \\t]*(exp|lin))?[ \\t]*$`, 'gm');
+
+export const glsl = {
+  name: 'glsl',
+  rules: [
+    [/\/\/[^\n]*/, 'comment'],
+    [/\/\*[\s\S]*?(?:\*\/|$)/, 'comment'],
+    [/#[ \t]*[a-z]+[^\n]*/, 'keyword'],
+    [new RegExp(`\\b(?:${GLSL_KW})\\b`), 'keyword'],
+    [new RegExp(`\\b(?:${GLSL_TYPE})\\b`), 'class'],
+    [new RegExp(`\\b(?:${GLSL_FN})\\b`), 'builtin'],
+    [/\b0[xX][0-9a-fA-F]+[uU]?|(?:\b\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?[uUfF]?/, 'number'],
+    [/[A-Za-z_]\w*/, ''],
+  ],
+  /**
+   * An annotated float uniform is a knob: `{ name, value, min, max, warp, step: 0 }` beside the span fields.
+   * The snippet is the declaration and its annotation. A default outside its range, an empty range, an exp
+   * range through zero, a declaration in a comment, or a second one of a name makes no knob.
+   */
+  params(src) {
+    const dead = deadZones(src, glsl), out = [], seen = new Set();
+    GLSL_KNOB.lastIndex = 0;
+    let m;
+    while ((m = GLSL_KNOB.exec(src))) {
+      const [all, name, d, a, b, warp = 'lin'] = m;
+      const value = Number(d), min = Number(a), max = Number(b), lo = Math.min(min, max), hi = Math.max(min, max);
+      if (dead(m.index) || seen.has(name)) continue;
+      if (!(min !== max && value >= lo && value <= hi)) continue;
+      if (warp === 'exp' && !(lo > 0 || hi < 0)) continue;
+      seen.add(name);
+      const nameFrom = m.index + all.indexOf(name, all.indexOf('float') + 5);
+      out.push({ name, from: m.index, to: m.index + all.trimEnd().length, nameFrom, nameTo: nameFrom + name.length,
+                 kind: 'arg', value, min, max, warp, step: 0 });
+    }
+    return out;
+  },
+};
+
+export const LANGS = { faust, sclang, 'csound-sco': csoundSco, glsl };
 
 /** A language by name, or a table handed in whole. Throws on an unknown name. */
 export function langOf(language) {
