@@ -458,6 +458,17 @@ with its own temp profile, and the owner needed Chrome closed.
 - Temp profiles (`mkdtemp` under the system temp dir) go with it: remove the
   directory in the same `finally`.
 
+🔴 **A TEST SOURCE IS STOPPED BEFORE ANYBODY REPORTS, ON EVERY MACHINE.**
+2026-12-06: memento3's test sender (`m3-send-rtmp`, an ffmpeg test pattern) was
+left streaming into a recorder for 60 hours, 48 GB at 1.1 GB an hour, and the
+disk reached 1.5 GB free (*"this should not happen!!"*). A sender, recorder,
+container or loop an agent starts is stopped by it before it reports, and the
+session checks before handing over: `docker ps` (nothing of ours left), and
+`df -h /System/Volumes/Data` (not `df /`, which is the sealed system volume).
+Killed headless Chromes also leave `com.google.Chrome.code_sign_clone` folders
+under `/private/var/folders/*/*/X/`: 389 of them were found the same day; they
+share blocks (0.8 GB freed), so they are swept but are not the disk's problem.
+
 🔴 **A REQUEST THAT ARRIVES MID-TASK GOES IN `BACKLOG.md` BEFORE IT IS WORKED
 ON.** Over one long run a stream of small requests was tracked in the session's
 head instead, and two were quietly dropped: the report that followed was *"do
