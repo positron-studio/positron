@@ -133,7 +133,7 @@ export const DEMO_CARDS = {
   // concept like rows first, then use cases; archived rows are listed on /archive/.
   // why: lessons/kit-concept-list.md#archived-rows
   seaside: { group: 'latest', plain: true, title: 'Seaside', say: 'Realtime underwater microphones and a shortwave radio between Seattle and Vancouver. Granulate them.' },
-  glow: { group: 'latest', plain: true, title: 'Glow', say: 'Build a drone on the keys. Pitch adds octaves, mod makes it pulse, and the sound rises in gold.' },
+  glow: { group: 'latest', plain: true, title: 'Glow', say: 'Build a drone on the keys. Pitch throws it bright or dark, mod makes it pulse, and it glows gold.' },
   videoharp: { group: 'latest', plain: true, title: 'Videoharp', say: 'Your fingertips pluck strings across your camera picture, after Kurenniemi\'s 1971 video ballet.' },
   // its words are the page's (page-words.mjs); a card may still set title and say of its own, as seaside and videoharp do
   yleheli: { group: 'latest', plain: true, title: PAGE_WORDS.yleheli.title, say: PAGE_WORDS.yleheli.sub },

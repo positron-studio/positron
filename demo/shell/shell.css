@@ -3710,7 +3710,7 @@ button.pos-linkbtn:active { background: none; }
 .kbd-wheeled > :not(.pos-whl):not(.keys):not(.kpad) { grid-column: 1 / -1; }
 .pos-whl {
   grid-column: 1; grid-row: 1 / 3; display: grid; grid-template-rows: subgrid; grid-template-columns: auto auto;
-  column-gap: 2px; row-gap: 10px; padding-right: var(--ctl-gap); border-right: 1px solid var(--line);
+  column-gap: var(--ctl-gap); row-gap: 10px; padding-right: var(--ctl-gap); border-right: 1px solid var(--line);
   /* a side panel: the line runs from the box's top edge to its bottom edge, through the box's own padding */
   margin-block: calc(-1 * var(--kbd-pad)); padding-block: var(--kbd-pad);
 }
