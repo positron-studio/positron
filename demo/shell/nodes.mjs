@@ -50,7 +50,7 @@ export const NODES = {
     // An empty shape: landscape's knobs are where any value can land later.
     variants: { unshaped: { 'value-out': { shape: {} } } },
     variantPages: { unshaped: ['shader/landscape'] },
-    pages: ['synth/sound', 'code/faust', 'code/collide', 'code/plaits', 'granulator/grains', 'granulator/beat',
+    pages: ['kit/video', 'synth/sound', 'code/faust', 'code/collide', 'code/plaits', 'granulator/grains', 'granulator/beat',
       'remote/circuit', 'remote/collide', 'remote/plaits', 'video/shader', 'shader/mirror', 'shader/landscape',
       'shader/remote', 'typist/machines', 'drums/machine', 'shader/wish', 'shader/trace', 'archive/signal', 'glow', 'ambient/below', 'archive/bands'],
     labels: { 'remote/circuit': 'macro <n>', 'drums/machine': '<drum> <param>', 'granulator/grains': 'wet/dry (knob-mix)',
@@ -381,7 +381,7 @@ export const NODES = {
   trace: {
     kind: 'engine', label: 'scope trace',
     ports: { 'audio-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P() },
-    pages: ['shader/trace', 'ambient/below'],
+    pages: ['shader/trace', 'ambient/below', 'kit/video'],
   },
   feedback: {
     kind: 'engine', label: 'feedback',
@@ -392,6 +392,12 @@ export const NODES = {
     kind: 'engine', label: 'deflection yoke',
     ports: { 'video-in': P(), 'audio-in': P(), 'value-in': P({ ...PARAM }), 'video-out': P() },
     pages: ['shader/trace'],
+  },
+  // the picture folded about the centre: through, left right, top bottom, four, kaleidoscope, tiles, polar
+  mirror: {
+    kind: 'engine', label: 'mirror',
+    ports: { 'video-in': P(), 'value-in': P({ shape: { of: 'param', names: ['mode', 'segments', 'turn', 'centre'] } }), 'video-out': P() },
+    pages: ['kit/video'],
   },
   // weak.c's weak digital TV signal: lost blocks kept stale, smeared, flattened or tinted, old and new scenes mixing
   // until a key frame heals; value-out is the share of blocks lost each frame
@@ -515,7 +521,7 @@ export const NODES = {
     kind: 'screen', label: 'picture', match: ['screen-<name>'],
     instance: 'screen; a second picture beside it is its own node: screen-pi (Pi picture), dither (dithered), playback, loopback (WebRTC), hls (LL-HLS), moq (MoQ), pixels',
     ports: { 'video-in': P(), 'value-in': P({ optional: true }), 'clock-out': P({ optional: true }) },
-    pages: ['synth/dots', 'shader/mirror', 'shader/remote', 'shader/landscape', 'radio/scenery', 'shader/wish', 'video/camera', 'video/shader',
+    pages: ['kit/video', 'synth/dots', 'shader/mirror', 'shader/remote', 'shader/landscape', 'radio/scenery', 'shader/wish', 'video/camera', 'video/shader',
       'video/recorder', 'video/webrtc', 'video/llhls', 'video/moq', 'drums/camera', 'remote/circuit', 'history/newsreels', 'shader/trace', 'archive/signal', 'ambient/below', 'archive/bands', 'glow'],
     // `original` where a second picture beside it needs telling apart; "here" pairs with the Pi's.
     labels: { 'video/shader': 'original', 'video/webrtc': 'original', 'video/llhls': 'original', 'video/moq': 'original',

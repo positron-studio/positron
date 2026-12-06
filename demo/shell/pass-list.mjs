@@ -27,7 +27,13 @@ export const PROGRAMS = {
   present: { vert: 'fullVert', frag: 'presentFrag', attrs: { a: 0 } },
   bands: { vert: 'fullVert', frag: 'bandsFrag', attrs: { a: 0 } },
   cloud: { vert: 'cloudVert', frag: 'cloudFrag', attrs: {} },
+  mirror: { vert: 'fullVert', frag: 'mirrorFrag', attrs: { a: 0 } },
+  copy: { vert: 'fullVert', frag: 'copyFrag', attrs: { a: 0 } },
 };
+
+/** The mirror's modes by number, as its `mode` uniform takes them. */
+export const MIRROR_MODES = ['through', 'left right', 'top bottom', 'four', 'kaleidoscope', 'tiles', 'polar'];
+const modeOf = (m) => (typeof m === 'string' ? Math.max(0, MIRROR_MODES.indexOf(m)) : Math.max(0, Math.min(MIRROR_MODES.length - 1, Math.round(m))));
 
 export const hsv = (h) => { const f = (n) => { const k = (n + h * 6) % 6; return 1 - Math.max(0, Math.min(k, 4 - k, 1)); }; return [f(5), f(3), f(1)]; };
 
@@ -48,6 +54,11 @@ export const UNIFORMS = {
   // grid: the points across and deep; size: the history's columns and rows; warm -1 to 1, shimmer and glow 0 to 1 from the page
   cloud: ({ t = 0, head = 0, size = [160, 72], grid = [240, 90], gain = 1, swell = 0.3, shimmer = 0, warm = 0, glow = 1 } = {}, { w, h }) =>
     ({ res: [w, h], grid, size, t, head, gain, swell, shimmer, warm, glow }),
+  // mode a number or a MIRROR_MODES name; segments 1 to 64 (the board's clamp); turn 0 to 1 turns of the mirror lines;
+  // centre 0 to 1; fit defaults to a source that fills the output
+  mirror: ({ mode = 4, segments = 8, turn = 0, centre, zoom = 1, fit } = {}, { w, h }) =>
+    ({ res: [w, h], mode: modeOf(mode), segments: Math.max(1, Math.min(64, segments)), turn, centre: centre || [0.5, 0.5], zoom, fit: fit || [w / h, 1] }),
+  copy: () => ({}),
   bands: ({ rows = 1024, keep = 0, fit = [1, 1], t = 0 } = {}, { w, h }) => ({ rows, keep, t, res: [w, h], fit: [fit[0], fit[1], 0, 0] }),
 };
 
@@ -151,6 +162,30 @@ export function weakFrames(list, { seed = 7, signal = 0.4, hue = 0.78, cutAt = 3
       uniforms: [UNIFORMS.trace({ hue }, { w, h }), UNIFORMS.weak({ block: list.block }, { w, h }), UNIFORMS.present({})],
       data: { points, state: model.state }, count: { points: TRACE_N }, off: [],
     };
+  };
+}
+
+// ── mirror: the base figure folded, then present, as the MIRROR block on /kit/video/ draws it ──
+
+/** Base figure into the mirror, onto the screen. */
+export function mirrorList({ w = 640, h = 360 } = {}) {
+  return {
+    screen: { w, h },
+    targets: [{ name: 'fig', w, h, format: 'half' }, { name: 'mir', w, h, format: 'half' }],
+    data: [{ name: 'points', kind: 'points', n: TRACE_N }],
+    steps: [
+      { program: 'trace', kind: 'lines', points: 'points', inputs: {}, output: 'fig', clear: true, blend: 'add', uniforms: ['res', 'scale', 'width', 'colour', 'gain'] },
+      { program: 'mirror', kind: 'full', inputs: { img: 'fig' }, output: 'mir', uniforms: ['res', 'mode', 'segments', 'turn', 'centre', 'zoom', 'fit'] },
+      { program: 'present', kind: 'full', inputs: { img: 'mir' }, output: 'screen', uniforms: ['lines', 'bright'] },
+    ],
+  };
+}
+/** Frame `i` of mirrorList at 60 fps; `mode` a number, a name, or a function of i. */
+export function mirrorFrame(list, i, { hue = 0.78, mode = 4, segments = 8, turn = 0, centre } = {}) {
+  const { w, h } = list.screen, { points } = twoSines(i / 60);
+  return {
+    uniforms: [UNIFORMS.trace({ hue }, { w, h }), UNIFORMS.mirror({ mode: typeof mode === 'function' ? mode(i) : mode, segments, turn, centre }, { w, h }), UNIFORMS.present({})],
+    data: { points }, count: { points: TRACE_N }, off: [],
   };
 }
 

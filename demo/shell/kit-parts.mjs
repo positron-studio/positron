@@ -37,7 +37,7 @@ export const KIT_PARTS = [
     'sine-layer', 'grain-layer', 'read-head', 'freeze', 'echoes', 'feedback', 'room', 'slow-signals', 'gestures', 'harmony',
   ] },
   { part: 'video', label: 'VIDEO', ids: [
-    'scope-trace', 'feedback', 'deflection-yoke', 'weak-signal',
+    'mirror', 'scope-trace', 'feedback', 'deflection-yoke', 'weak-signal',
   ] },
   { part: 'diagram', label: 'DIAGRAM', ids: [
     'diagram', 'diagram-a-label-that-does-not-fit', 'diagram-containers',

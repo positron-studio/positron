@@ -10,6 +10,8 @@
 <link rel="stylesheet" href="/shell/kit-page.css">
 <style>
   .vid-pic { display: block; inline-size: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--r, 4px); }
+  /* a flex item's minimum is its content, so the bay row would drag the page sideways on a phone */
+  .vid-bay { flex: 1 1 100%; min-width: 0; }
   .vid-set { display: flex; flex-wrap: wrap; gap: var(--rows-gap, 12px) 22px; align-items: center; margin-top: var(--rows-gap, 12px); }
 </style>
 <script type="module">
@@ -18,7 +20,11 @@
   import { el } from '/shell/shell.mjs';
   import { createSlider } from '/shell/slider.mjs';
   import { createIconButton } from '/shell/icon-button.mjs';
-  import { createPasses } from '/shell/passes.mjs';
+  import { createPasses, MIRROR_MODES } from '/shell/passes.mjs';
+  import { createPicker } from '/shell/picker.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { addNodes } from '/shell/nodes.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
 
   const { d, section, land, checkPage } = createKitPage({
     part: 'video',
@@ -54,6 +60,36 @@
   const base = (gpu, gain = () => 1) => { const trace = gpu.trace(); let t = null;
     return (b) => { t = sized(b, t, { hdr: true }); trace.run(t, xs, ys, { hue: k0.hue, gain: gain() }); return t; }; };
   const k0 = { hue: 0.78 };
+
+  // the base figure is symmetric top to bottom over a whole cycle, so the lines start a little turned or top bottom draws it unchanged
+  // the mirror's controls are knob nodes on a small bay; the pass reads them only off its value-in
+  const mk = { mode: 4, segments: 8, turn: 0.06 }, MS = 'web', mid = (n, p) => `${MS}:${n}:${p}`;
+  let mirrorBlock = null, mbay = null;
+  section('MIRROR', 'The base figure folded about the middle: one half onto the other, four ways, into wedges, into mirrored tiles, or unrolled around the centre.',
+    `gpu.mirror().run(input, out, { mode, segments, turn })   // mode 0 to 6 or ${MIRROR_MODES.map((m) => `'${m}'`).join(', ')}`,
+    (box) => {
+      const set = block(box, (gpu) => { const fig = base(gpu), mirror = gpu.mirror(), present = gpu.present(); let t = null;
+        return (b) => { t = sized(b, t, { hdr: true }); mirror.run(fig(b), t, mk); present.run(t); }; });
+      mirrorBlock = blocks.at(-1);
+      mbay = createBay();
+      addNodes(mbay, MS, ['trace', ...['mode', 'segments', 'turn'].map((n) => ({ name: 'knob', as: `knob-${n}`, label: n })), 'mirror', 'screen'],
+        { deliver: { 'mirror:value-in': (e) => { if (e?.of === 'param' && e.name in mk) mk[e.name] = e.v; } } });
+      for (const [from, to] of [['trace:video-out', 'mirror:video-in'], ['mirror:video-out', 'screen:video-in'],
+        ...['mode', 'segments', 'turn'].map((n) => [`knob-${n}:value-out`, 'mirror:value-in'])]) {
+        const r = mbay.link(`${MS}:${from}`, `${MS}:${to}`, [], { site: MS });
+        if (!r.ok) d.log(`${from} -> ${to} refused: ${r.why}`, 'warn');
+      }
+      const turn = (name, v) => mbay.send(mid(`knob-${name}`, 'value-out'), { of: 'param', name, v });
+      const pick = (i) => { const m = (i + MIRROR_MODES.length) % MIRROR_MODES.length; picker.show(m); turn('mode', m); };
+      const picker = createPicker({ label: 'mode', what: 'mode', prev: () => pick(mk.mode - 1), next: () => pick(mk.mode + 1), onPick: (i) => pick(i) });
+      picker.options(MIRROR_MODES, mk.mode);
+      set.append(picker.el,
+        createSlider({ label: 'segments', min: 1, max: 32, step: 1, value: mk.segments, onInput: (v) => turn('segments', v) }).el,
+        createSlider({ label: 'turn', min: 0, max: 1, step: 0.01, value: mk.turn, onInput: (v) => turn('turn', v) }).el);
+      const pb = createPatchbay(mbay, { room: MS, flowing: () => true });
+      pb.el.classList.add('vid-bay');
+      box.append(pb.el);
+    });
 
   section('SCOPE TRACE', 'The base figure: two signals drawn as x and y, each segment dimmer the longer it is, so a fast figure spreads the same light along a longer path.',
     `gpu.trace().run(target, xs, ys, { hue, gain })`,
@@ -107,7 +143,37 @@
   land();
   if (SELFCHECK) {
     checkPage();
-    d.assert('every block has a WebGL2 picture', blocks.length === 4, `${blocks.length} of 4`);
+    d.assert('every block has a WebGL2 picture', blocks.length === 5, `${blocks.length} of 5`);
+    mirrorCheck();
+  }
+  // every mode on one fixed frame of the base figure, read back at a small size; through against a plain copy
+  function mirrorCheck() {
+    const gpu = mirrorBlock?.gpu;
+    if (!gpu) { d.assert('the mirror block has a picture to check', false, 'no WebGL2'); return; }
+    const { gl } = gpu, W = 192, H = 108, n = W * H;
+    const fig = gpu.target(W, H, { hdr: true }), ref = gpu.target(W, H), out = gpu.target(W, H), mirror = gpu.mirror();
+    const read = (t) => { gpu.into(t); const px = new Uint8Array(n * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px); return px; };
+    // share of pixels whose largest channel difference is over 8
+    const apart = (a, b) => { let k = 0, worst = 0; for (let i = 0; i < n * 4; i += 4) { const m = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); worst = Math.max(worst, m); if (m > 8) k++; } return { share: k / n, worst }; };
+    sines(0.37); gpu.trace().run(fig, xs, ys, { hue: k0.hue });
+    gpu.copy().run(fig, ref);
+    const input = read(ref);
+    let lit = 0; for (let i = 0; i < n * 4; i += 4) if (input[i] + input[i + 1] + input[i + 2] > 60) lit++;
+    d.assert('the mirror is checked on a figure that has ink', lit > n * 0.005, `${lit} of ${n} pixels lit`);
+    const pics = MIRROR_MODES.map((m, i) => { mirror.run(fig, out, { mode: i, segments: 6, turn: mk.turn }); return read(out); });
+    const thru = apart(pics[0], input);
+    d.assert('mirror through draws its input unchanged', thru.share === 0 && thru.worst <= 2, `largest channel difference ${thru.worst}`);
+    const same = []; let least = 1, leastPair = '';
+    for (let i = 0; i < pics.length; i++) for (let j = i + 1; j < pics.length; j++) { const a = apart(pics[i], pics[j]);
+      if (a.share < least) { least = a.share; leastPair = `${MIRROR_MODES[i]} against ${MIRROR_MODES[j]}`; }
+      if (a.share < 0.01) same.push(`${MIRROR_MODES[i]} = ${MIRROR_MODES[j]} (${(a.share * 100).toFixed(2)} %)`); }
+    d.assert('each of the seven mirror modes draws something different', !same.length, same.join(', ') || `21 pairs apart, the closest ${leastPair} at ${(least * 100).toFixed(1)} % of pixels`);
+    const before = mk.segments;
+    mbay.send(mid('knob-segments', 'value-out'), { of: 'param', name: 'segments', v: 5 });
+    const sent = mbay.links().find((l) => l.from === mid('knob-segments', 'value-out'))?.sent ?? 0;
+    d.assert('a segments turn reaches the mirror over its link', mk.segments === 5 && sent > 0, `segments ${mk.segments}, link sent ${sent}`);
+    mbay.send(mid('knob-segments', 'value-out'), { of: 'param', name: 'segments', v: before });
+    [fig, ref, out].forEach((t) => t.free());
   }
   window.__demo.video = { blocks: () => blocks.length };
   window.__demo.gl = { renderer: blocks[0]?.gpu.renderer ?? null };

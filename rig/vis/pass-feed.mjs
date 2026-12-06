@@ -3,9 +3,10 @@
 //   node rig/vis/pass-feed.mjs figure 60 [w h] [--float 0] | ./passes > frames.rgba
 //   node rig/vis/pass-feed.mjs weak 60 [w h] | ./passes > frames.rgba
 //   node rig/vis/pass-feed.mjs cloud 60 [w h] | ./passes > frames.rgba     /glow/'s gold cloud on a synthetic spectrum
+//   node rig/vis/pass-feed.mjs mirror 70 [w h] | ./passes > frames.rgba    the base figure folded, the seven modes in turn
 // `--float 0` when passes --caps says half float is not drawn (feedback decays a little faster on 8 bit, as in the browser).
 import { GLSL } from '../../demo/shell/passes-glsl.mjs';
-import { PROGRAMS, figureFeedbackList, figureFeedbackFrame, weakList, weakFrames, cloudList, cloudFrames } from '../../demo/shell/pass-list.mjs';
+import { PROGRAMS, figureFeedbackList, figureFeedbackFrame, weakList, weakFrames, cloudList, cloudFrames, mirrorList, mirrorFrame, MIRROR_MODES } from '../../demo/shell/pass-list.mjs';
 
 const args = process.argv.slice(2), fi = args.indexOf('--float');
 const float = fi < 0 || args[fi + 1] !== '0';
@@ -40,5 +41,9 @@ if (which === 'figure') {
   const list = cloudList(size), next = cloudFrames(list);
   await write(wire(list));
   for (let i = 0; i < +n; i++) await write(wireFrame(next()));
+} else if (which === 'mirror') {
+  const list = mirrorList(size), mode = (i) => Math.min(MIRROR_MODES.length - 1, Math.floor(i * MIRROR_MODES.length / +n));
+  await write(wire(list));
+  for (let i = 0; i < +n; i++) await write(wireFrame(mirrorFrame(list, i, { mode, segments: 6, turn: 0.06 })));
 } else { console.error(`pass-feed: no list called ${which}`); process.exit(2); }
 await write('\n');
