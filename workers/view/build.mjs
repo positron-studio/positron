@@ -97,6 +97,8 @@ const FILES = [
   // demo/shell is enumerated, not listed: a hand list deployed new modules as 404s.
   // why: lessons/workers-view.md#shell-enumerated
   ...shellFiles(),
+  // voltergeist's browser pages (serial, send, receive) and the library they import, a snapshot in proto/voltergeist
+  ...voltergeistFiles(),
   // Route vectors: JSON only, one level down, so /rout/ runs what route-core-test.mjs runs.
   // why: lessons/workers-view.md#route-vectors
   ...routeVectorFiles(),
@@ -254,6 +256,17 @@ function routeVectorFiles() {
 // A unit test and its runner are not page assets: they stay out of every
 // enumerated folder, and checkImports() refuses a deployed module importing one.
 function isTest(name) { return name.endsWith('-test.mjs') || name === 'run-tests.mjs'; }
+
+// proto/voltergeist (copied by its sync.mjs from ~/personal/voltergeist) at /voltergeist/web/ and /voltergeist/src/.
+function voltergeistFiles() {
+  const out = [];
+  for (const dir of ['web', 'src']) {
+    let names = [];
+    try { names = readdirSync(join(REPO, 'proto/voltergeist', dir)).filter((n) => /\.(mjs|html)$/.test(n)); } catch { continue; }
+    for (const n of names) out.push([`proto/voltergeist/${dir}/${n}`, `voltergeist/${dir}/${n}`]);
+  }
+  return out;
+}
 
 // Every git-tracked web file in demo/shell, flat at /shell/; untracked files cannot ship.
 // Without git it falls back to the directory listing and says so on stderr.
