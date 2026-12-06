@@ -14,6 +14,7 @@
 </style>
 <script type="module">
   import { mount, el } from '/shell/shell.mjs';
+  import { PAGE_WORDS } from '/shell/page-words.mjs';
   import { createBay } from '/shell/bay.mjs';
   import { addNodes, relabel } from '/shell/nodes.mjs';
   import { createPatchbay } from '/shell/patchbay.mjs';
@@ -304,8 +305,7 @@
   const PAGE = checkPage({
     id: 'glow',
     words: {
-      title: 'Glow',
-      sub: 'Tap a key to pluck, hold to sink, press again to lift. Pitch throws it bright or dark, mod pulses.',
+      ...PAGE_WORDS.glow,
       desc: 'web:keys play through web:gestures, where a tap plucks, a hold sinks an octave and then two, and pressing again lifts the note and layers copies and chord tones over it. web:harmony keeps them on a chord and web:sines sound it in SuperCollider. web:pulse, the mod wheel, swells it. web:summon, the pitch wheel, is a throw that springs back. Up adds octaves above with shimmer and air, down adds octaves below with dark and sub, and a quick flick stabs.',
     },
     actions: [{ id: 'start', label: ['start', 'stop'], kind: 'latch', icon: ['play', 'stop'], primary: true }],
