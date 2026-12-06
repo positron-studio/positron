@@ -1,3 +1,36 @@
+# Handoff, 2026-12-06, session 111 continued: mirror shape B with code knobs, the Pi back, voltergeist
+
+Last deploy BUILD e2a0c05f-133139-2187, confirmed. Everything committed and pushed on main. No headless Chrome left. The
+Pi is on the LAN at **192.168.1.213** (ssh positron@), running today's board code; nothing of ours running on it.
+`research/ref-elfilter-a-timeless-tttransition-2026-12-05.md` is another session's file, left untracked.
+
+- **https://positron.studio/kit/video/**: a MIRROR block (seven modes, a `mirror` node) opens the page. The pass is
+  `mirrorFrag` in passes-glsl, `UNIFORMS.mirror`, `gpu.mirror()`.
+- **https://positron.studio/shader/mirror/** is shape B: the code box draws the source, the kit's mirror pass folds it,
+  a program slot in both runners (passes.mjs `swap`, passes.c `program` lines). Knobs come from the code: a `glsl`
+  language in code-lang.mjs reads `uniform float name; // default, min to max`; trail, grain, warp, hue, plus wedges
+  (the fold). Clock not fixed and no crossfade, both decided (plan-mirror-passes section 9).
+- **Glow**: engine out of the page (glow-engine.mjs, the same OSC to the byte), spectrum.mjs after AnalyserNode, a check
+  that the sound starts (a missing import had silenced it in the tree, never deployed), nodes `mod` and `pitch`, share
+  cards (/og/glow-fd510337.png), words in page-words.mjs.
+- **The Pi, measured**: board code pushed (guard loosened with a delay memory cap, Glow's own scsynth on 57132, mix
+  levels, sources list, keyboard splits, stop means mine, per-source cpu from /proc). Glow 5 voices 9.5 %; four at once
+  (sampler, drums, Glow 15 voices, Plaits) 78 % idle, 0 xruns (plan-pi-multi). passes on V3D: half float draws, cloud
+  0.8 ms, mirror 3.9 ms, shape B 12.3 ms at 640x360 (rig/vis/README.md). `--kms` untried: no screen can be connected.
+- **voltergeist** (the CV protocol, was "plan-cv-wire"): **~/personal/voltergeist**, local git only, no GitHub. SPEC.md
+  draft v1 with the owner's 13 decisions, JS library and tools (202 tests), C99 single header (4980 checks on the Pi and
+  in the arm64 container), MCP4728 and MIDI 7+7 outputs, browser pages with Web MIDI over the Cloudflare relay (80 ms
+  playout measured), WHY.md (why not RTP/OSC/MIDI, prior art incl. Patchwerk), research/prior-art-2026-12-06.md, the
+  reference hardware (Toomas's MCP4728 board, the LTC2668 build). Laptop to Pi over the LAN: 0 lost. The owner ordered
+  an Electrokit EKM016 (MCP4728) board.
+- **Running when written**: two agents in voltergeist (a MIDI passthrough frame, receiver clamp and slew limits, the
+  browser-safe MIDI encoders; and Pico 2 W firmware with a Web Serial page). Their results are not in this handoff.
+- **Research**: research/trowasoft-cvoscv-crash-2026-12-06.md (why cvOSCcv crashed Rack: unlocked queue reads in the
+  audio thread, the module list walked without its lock).
+- **Open (BACKLOG)**: try the four M1 cases in voltergeist web/README.md (IAC must be on); the MCP4728 board on the Pi
+  when it arrives; WebRTC data channel transport (offered); Glow on the Pi with dots (needs a screen); which other
+  keyboard pages get wheels; silver and bronze; nodes-test's keys cc remote/live failure predates all this.
+
 # Handoff, 2026-12-06, session 111: Glow words, mod and pitch nodes, share cards; wheel gap; kit footer
 
 Last deploy BUILD 5168e1b2-083852-4efa, confirmed. Everything committed and pushed on main. No headless Chrome left. The
