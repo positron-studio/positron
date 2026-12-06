@@ -196,15 +196,15 @@ void main() {
 };
 
 /** /shader/mirror/'s default code box body, a program slot's (pass-list.mjs mirrorSourceList): MIRROR_FS
- *  (mirror-shader.mjs) without its fold. The mirror pass folds it. uSpan: the target covers the disc the fold reads,
- *  2.06 picture heights across, or the corners streak (plans/plan-mirror-passes.md 3.1). */
+ *  (mirror-shader.mjs) without its fold, its four constants as annotated uniforms (a knob each, code-lang.mjs glsl)
+ *  at the same values. The mirror pass folds it. uSpan: the target covers the disc the fold reads, 2.06 picture
+ *  heights across, or the corners streak (plans/plan-mirror-passes.md 3.1). */
 export const MIRROR_SOURCE = `precision highp float;
 uniform float uT; uniform vec2 uRes; uniform sampler2D uPrev;
-// /mirror/'s defaults, fixed here:
-const float uFb = 0.78;    // feedback
-const float uScale = 4.0;  // grain, mid
-const float uWarp = 0.08;
-const float uHue = 1.0;    // hue, full
+uniform float trail; // 0.78, 0 to 0.95
+uniform float grain; // 4, 1 to 12
+uniform float warp; // 0.08, 0 to 0.3
+uniform float hue; // 1, 0 to 1
 const float uSpan = 2.06;  // covers what the fold reads
 out vec4 o;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -213,12 +213,12 @@ float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
 void main(){
   vec2 k = (gl_FragCoord.xy / uRes - 0.5) * uSpan;
-  float w = n(k * uScale + uT * 0.3) + 0.5 * n(k * uScale * 2.0 - uT * 0.2)
-    + 0.25 * n(k * uScale * 4.0 + uT * 0.5);
-  vec2 dd = k + uWarp * vec2(cos(w * 6.2831), sin(w * 6.2831));
-  vec3 c = 0.5 + 0.5 * cos(6.2831 * (w + vec3(0.0, 0.33, 0.67) * uHue) + uT);
+  float w = n(k * grain + uT * 0.3) + 0.5 * n(k * grain * 2.0 - uT * 0.2)
+    + 0.25 * n(k * grain * 4.0 + uT * 0.5);
+  vec2 dd = k + warp * vec2(cos(w * 6.2831), sin(w * 6.2831));
+  vec3 c = 0.5 + 0.5 * cos(6.2831 * (w + vec3(0.0, 0.33, 0.67) * hue) + uT);
   vec3 fb = texture(uPrev, dd * 0.9 + 0.5).rgb;
-  o = vec4(mix(c, fb, uFb), 1.0); }
+  o = vec4(mix(c, fb, trail), 1.0); }
 `;
 
 /** A body with the runner's version line on top: `300 es` in the browser, `310 es` on the Pi. */

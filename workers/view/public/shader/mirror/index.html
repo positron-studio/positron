@@ -4,7 +4,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Mirror shader">
-<meta property="og:description" content="The code you edit draws a picture, recompiled as you type. One knob folds it into mirrored wedges.">
+<meta property="og:description" content="The code you edit draws a picture, with a knob per value it marks. One more folds it into wedges.">
 <meta property="og:url" content="https://positron.studio/shader/mirror/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -38,10 +38,10 @@
   import { createVideoPanel } from '/shell/video-panel.mjs';
   import { createKnob } from '/shell/knob.mjs';
   import { createKnobGrid } from '/shell/knob-grid.mjs';
+  import { createParamKnobs } from '/shell/param-knobs.mjs';
   import { createCodeBox } from '/shell/code-box.mjs';
-  import { PARAM_HUES } from '/shell/code-lang.mjs';
+  import { glsl, tokenize, createHueBook } from '/shell/code-lang.mjs';
   import { createCompileIdle } from '/shell/compile-idle.mjs';
-  import { GLSL } from '/shell/mirror-shader.mjs';
   import { createPasses } from '/shell/passes.mjs';
   import { MIRROR_SOURCE } from '/shell/passes-glsl.mjs';
   import { mirrorSourceList, mirrorSourceFrame } from '/shell/pass-list.mjs';
@@ -54,6 +54,7 @@
   const MI_IN = `${S}:mirror:video-in`, MI_VAL = `${S}:mirror:value-in`, MI_OUT = `${S}:mirror:video-out`;
   const SCREEN = `${S}:screen:video-in`;
   const KNOB_OUT = `${S}:knob-segments:value-out`;
+  const knobOut = (name) => `${S}:knob-${name}:value-out`;
   const W = 640, H = 360;          // /mirror/'s own render size
 
   const d = mount({ name: 'Mirror shader', what: '', readout: null, index: '/', indexLabel: 'positron' });
@@ -61,42 +62,76 @@
 
   // ── the source program, the one string both the GL and the box are given ──
   const FS = MIRROR_SOURCE;
-  const HUE = PARAM_HUES[0];
 
-  // ── segments, set only through value-in: the mirror's wedges, and uSegments for a body that reads it ──
-  const P = { segments: null, uSegments: null };
-  let delivered = 0;
-  const param = (key, who) => (e) => {
-    if (e?.of !== 'param' || e.name !== 'segments') { d.log(`the ${who} takes one parameter, segments, and this was not it`, 'warn'); return; }
-    P[key] = Math.min(32, Math.max(1, Math.round(e.v)));
-    if (key === 'segments') delivered++;
+  // The code's knobs: every annotated float uniform (code-lang.mjs glsl). The runner's own uniforms and the
+  // pass knob's name are not the code's to take. A plain `uniform float uSegments;` reads the segments knob,
+  // along its own link, held only while the program declares it.
+  const RESERVED = new Set(['uT', 'uRes', 'uPrev', 'uSegments', 'segments']);
+  const SEG_DECL = /\buniform[ \t]+(?:(?:highp|mediump|lowp)[ \t]+)?float[ \t]+(uSegments)[ \t]*;/g;
+  /** The declaration of uSegments outside a comment, as a span for the box's colour. */
+  function segDecl(src) {
+    const dead = tokenize(src, glsl).filter((t) => t.type === 'comment');
+    SEG_DECL.lastIndex = 0;
+    for (let m; (m = SEG_DECL.exec(src));) {
+      if (dead.some((t) => m.index >= t.from && m.index < t.to)) continue;
+      const from = m.index + m[0].lastIndexOf('uSegments');
+      return [{ name: 'uSegments', from, to: from + 9, nameFrom: from, nameTo: from + 9, kind: 'arg' }];
+    }
+    return [];
+  }
+  const LANG = { ...glsl, params: (src) => [...glsl.params(src), ...segDecl(src)].sort((a, b) => a.from - b.from) };
+  const knobsOf = (src) => glsl.params(src).filter((p) => !RESERVED.has(p.name));
+
+  // ── what reaches the slot and the mirror, set only through their value-ins ──
+  const P = { segments: null, uSegments: null, params: {} };
+  let names = [], segIn = false, delivered = 0;
+  const got = {};
+  const clampSeg = (v) => Math.min(32, Math.max(1, Math.round(v)));
+  const toMirror = (e) => {
+    if (e?.of !== 'param' || e.name !== 'segments') { d.log('the mirror takes one parameter, segments, and this was not it', 'warn'); return; }
+    P.segments = clampSeg(e.v);
+    delivered++;
+  };
+  const toShader = (e) => {
+    if (e?.of !== 'param') return;
+    if (e.name === 'segments' && segIn) { P.uSegments = clampSeg(e.v); return; }
+    if (!names.includes(e.name)) { d.log(`the source shader has no knob called ${e.name}`, 'warn'); return; }
+    P.params[e.name] = Number(e.v);
+    got[e.name] = (got[e.name] || 0) + 1;
   };
 
-  // ── the bay: knob, source shader, mirror, screen ────────────────────────
-  const bay = createBay();
-  // The shapes are /shell/nodes.mjs's; the labels and the delivery are this page's.
-  addNodes(bay, S, ['knob-segments', { name: 'shader', label: 'source shader' }, 'mirror', 'screen'], {
-    deliver: { 'shader:value-in': param('uSegments', 'source shader'), 'mirror:value-in': param('segments', 'mirror') },
-    portLabel: 'node:port',
-    ports: {
-      'knob-segments:value-out': { shape: { of: 'param', names: ['segments'] } },
-      'mirror:value-in': { shape: { of: 'param', names: ['segments'] } },
-      'screen:video-in': { label: 'picture' },
-    },
-  });
-
-  const held = new Set();
-  function hold(a, b) {
-    bay.seen(a); bay.seen(b);
-    const r = bay.link(a, b, [], { site: S });
-    if (r.ok) held.add(`${a} ${b}`);
-    else d.log(`${a} -> ${b} refused: ${r.why}`, 'warn');
-  }
+  // ── the bay: a knob per code knob and segments, source shader, mirror, screen ──
+  // `bay.mjs` cannot take a port away, so each compile rebuilds the bay with the program's knobs, as
+  // /code/faust/ does; a surviving link keeps its counts. See lessons/page-shader.md#shader-23
+  let bay = createBay(), held = new Set();
   const holds = (a, b) => held.has(`${a} ${b}`);
-  hold(KNOB_OUT, MI_VAL);
-  hold(KNOB_OUT, SH_VAL);
-  hold(SH_OUT, MI_IN);
-  hold(MI_OUT, SCREEN);
+  function rebuild() {
+    const old = bay, next = createBay(), nowHeld = new Set();
+    const knobNodes = names.map((n) => ({ name: 'knob', as: `knob-${n}`, label: n }));
+    addNodes(next, S, [...knobNodes, 'knob-segments', { name: 'shader', label: 'source shader' }, 'mirror', 'screen'], {
+      deliver: { 'shader:value-in': toShader, 'mirror:value-in': toMirror },
+      portLabel: 'node:port',
+      ports: {
+        'shader:value-in': { shape: { of: 'param', names: [...names, ...(segIn ? ['segments'] : [])] } },
+        'mirror:value-in': { shape: { of: 'param', names: ['segments'] } },
+        'screen:video-in': { label: 'picture' },
+      },
+    });
+    const hold = (a, b) => {
+      next.seen(a); next.seen(b);
+      const r = next.link(a, b, [], { site: S });
+      if (!r.ok) { d.log(`${a} -> ${b} refused: ${r.why}`, 'warn'); return; }
+      nowHeld.add(`${a} ${b}`);
+      const was = old.links().find((l) => l.from === a && l.to === b);
+      if (was) Object.assign(next.links().find((l) => l.id === r.id), { sent: was.sent, dropped: was.dropped });
+    };
+    for (const n of names) hold(knobOut(n), SH_VAL);
+    hold(KNOB_OUT, MI_VAL);
+    if (segIn) hold(KNOB_OUT, SH_VAL);
+    hold(SH_OUT, MI_IN);
+    hold(MI_OUT, SCREEN);
+    bay = next; held = nowHeld;
+  }
 
   // ── the screen ──────────────────────────────────────────────────────────
   // The kit's runner: step 0 the code box body (a slot) into a square source, 1 the mirror into `out`, 2 copy.
@@ -115,7 +150,7 @@
       gpu.into(null); gpu.gl.clearColor(11 / 255, 14 / 255, 20 / 255, 1); gpu.gl.clear(gpu.gl.COLOR_BUFFER_BIT);
       return;
     }
-    run.frame(mirrorSourceFrame(list, i++, { segments: P.segments, uSegments: P.uSegments }));
+    run.frame(mirrorSourceFrame(list, i++, { segments: P.segments, uSegments: P.uSegments ?? undefined, params: P.params }));
   }
   // The footer says what draws the picture and how fast, as /mirror/'s does.
   // See lessons/page-shader.md#shader-8
@@ -137,58 +172,95 @@
     raf = requestAnimationFrame(frame);
   }
 
+  // ── the knobs: the code's, rebuilt per compile, then segments, the mirror's own ──
+  // param-knobs.mjs keeps a surviving name's value; the kit's knob row lays them out in one row.
+  const book = createHueBook();
+  const pk = createParamKnobs({ onChange: (nm, v) => bay.send(knobOut(nm), { of: 'param', name: nm, v }) });
+  // It opens on 8, /mirror/'s own default.
+  const knob = createKnob({ label: 'wedges', min: 1, max: 32, step: 1, value: 8, hand: true,
+    format: (v) => `${Math.round(v)}`,
+    onInput: (v) => bay.send(KNOB_OUT, { of: 'param', name: 'segments', v }) });
+  knob.el.dataset.param = 'segments';
+  const row = el('div');
+  let grid = null;
+  const hue = (k, h) => { if (h == null) k.el.style.removeProperty('--param-hue'); else k.el.style.setProperty('--param-hue', h); };
+  function drawKnobs() {
+    const m = new Map(names.map((nm) => [nm, pk.knob(nm)]));
+    for (const [nm, k] of m) hue(k, book.hueOf(nm));
+    hue(knob, book.hueOf('uSegments'));
+    m.set('segments', knob);
+    grid = createKnobGrid(m, { row: true });
+    row.replaceChildren(grid.el);
+  }
+
+  /** A compiled program's knobs: the row, the hues, the bay, then every value once along its link. */
+  function adopt(text) {
+    const params = knobsOf(text);
+    names = params.map((p) => p.name);
+    segIn = segDecl(text).length > 0;
+    const values = pk.set(params);
+    for (const k of Object.keys(P.params)) if (!names.includes(k)) delete P.params[k];
+    P.uSegments = null;
+    book.assign([...names, ...(segIn ? ['uSegments'] : [])]);
+    rebuild();
+    drawKnobs();
+    for (const { name: nm, value } of values) bay.send(knobOut(nm), { of: 'param', name: nm, v: value });
+    bay.send(KNOB_OUT, { of: 'param', name: 'segments', v: knob.value() });
+    pb?.refresh();
+  }
+
   // The code box: the kit's idle compile, `IDLE_MS` after the last key, never two at once;
-  // a failed compile leaves `Did not compile` with the GL log while the last good program draws.
+  // a failed compile leaves `Did not compile` with the GL log while the last good program and its knobs go on.
   // See lessons/page-shader.md#shader-9
-  const code = createCodeBox({ language: GLSL, value: FS, rows: CODE_ROWS, label: '',
-    hues: { hueOf: (n) => (n === 'uSegments' ? HUE : null) },
+  const code = createCodeBox({ language: LANG, value: FS, rows: CODE_ROWS, label: '', hues: book,
     ariaLabel: 'the fragment shader that draws the picture the mirror folds, edit it and it recompiles' });
   const idle = createCompileIdle({
     input: code.input,
     host: code.el,
     compile: (text) => {
       const out = build(text);
-      if (!out.ok) d.log(`the edit did not compile, the last good shader keeps running: ${out.error}`, 'warn');
-      else d.log('the edit compiled and is running, and the mirror folds it');
+      if (!out.ok) d.log(`the edit did not compile, the last good shader and its knobs keep running: ${out.error}`, 'warn');
+      else {
+        adopt(text);
+        d.log(`the edit compiled and is running with ${names.length ? `knobs ${names.join(', ')}` : 'no knobs of its own'}, and the mirror folds it`);
+      }
       return out;
     },
   });
 
   panel.el.classList.add('cc-half');
 
-  // ── the knob: its own node, a turn is one event on its value-out ────────
-  // It opens on 8, /mirror/'s own default.
-  const knob = createKnob({ label: 'segments', min: 1, max: 32, step: 1, value: 8, hand: true,
-    format: (v) => `${Math.round(v)}`,
-    onInput: (v) => bay.send(KNOB_OUT, { of: 'param', name: 'segments', v }) });
-  // The knob wears the uniform's hue, so the box and the knob read as one name.
-  knob.el.dataset.param = 'segments';
-  knob.el.style.setProperty('--param-hue', HUE);
-  const grid = createKnobGrid(new Map([['segments', knob]]), { row: true });
-
   const lit = (l) => drawing && (l.from === SH_OUT || l.from === MI_OUT);
-  const pb = createPatchbay(bay, { flowing: lit });
+  let pb = null;
+  adopt(FS);
+  pb = createPatchbay({ nodes: () => bay.nodes(), ports: () => bay.ports(), links: () => bay.links() }, { flowing: lit });
 
-  d.stack.add(panel.el, grid.el, code.el, pb.el);
+  d.stack.add(panel.el, row, code.el, pb.el);
 
-  // The knob's starting value goes over the wire too, so the first N the
-  // shader ever sees came along the link and not out of a default.
-  bay.send(KNOB_OUT, { of: 'param', name: 'segments', v: knob.value() });
   if (run?.slot(0).body) { drawing = true; raf = requestAnimationFrame(frame); pb.refresh(); }
 
-  window.__demo.knobs = grid;
+  window.__demo.knobs = { grid: () => grid, pk };
   window.__demo.shader = {
     knob,
     size: [W, H],
+    bay: () => bay,
     source: () => run?.slot(0).body ?? null,
     shown: () => code.value(),
     segments: () => P.segments,
     delivered: () => delivered,
+    /** the code's knobs as compiled, and the values that reached the slot along their links */
+    names: () => names.slice(),
+    params: () => ({ ...P.params }),
+    got: () => ({ ...got }),
+    segIn: () => segIn,
     /** segments as the mirror pass holds it */
     uniform: () => run?.uniform(1, 'segments') ?? null,
+    /** a uniform as the slot program holds it */
+    slotUniform: (nm) => run?.uniform(0, nm) ?? null,
     compiles: () => run?.slot(0).compiles ?? 0,
     idle,
     code,
+    hues: book,
     /** The last frame drawn, read off its target, so reading moves nothing. */
     pixels: () => run?.pixels('out') ?? null,
   };

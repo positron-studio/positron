@@ -3,6 +3,8 @@
 // still has its own copy; why the text is what it is lives on /shader/mirror/.
 // why: lessons/kit-mirror-shader.md#header
 
+import { glsl } from './code-lang.mjs';
+
 export const MIRROR_VS = `#version 300 es
 void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
@@ -56,27 +58,17 @@ export function glslContract() {
   ].join('\n');
 }
 
-  // GLSL for the code box, page local (a kit candidate). `params` marks the
-  // knob's uniform, so its declaration and every use wear the knob's hue.
+// GLSL for /shader/remote/'s code box: the kit's tokenizer (code-lang.mjs glsl), and `params` marks the
+// knob's uniform, so its declaration and every use wear the knob's hue.
 export const GLSL = {
-    name: 'glsl',
-    rules: [
-      [/\/\/[^\n]*/, 'comment'],
-      [/\/\*[\s\S]*?(?:\*\/|$)/, 'comment'],
-      [/#[a-z]+[^\n]*/, 'keyword'],
-      [/\b(?:uniform|in|out|precision|highp|mediump|lowp|const|return|if|else|for|void)\b/, 'keyword'],
-      [/\b(?:float|int|bool|vec[234]|ivec[234]|mat[234]|sampler2D)\b/, 'class'],
-      [/\b(?:atan|abs|mod|cos|sin|length|texture|mix|floor|fract|dot|step|smoothstep|min|max|clamp)\b/, 'builtin'],
-      [/\b\d+(?:\.\d*)?|\.\d+/, 'number'],
-      [/[A-Za-z_]\w*/, ''],
-    ],
-    params(src) {
-      const m = /uniform\s+float\s+(uSegments)\b/.exec(src);
-      if (!m) return [];
-      const from = m.index + m[0].length - m[1].length;
-      return [{ name: 'uSegments', from, to: from + m[1].length, nameFrom: from, nameTo: from + m[1].length, kind: 'arg' }];
-    },
-  };
+  ...glsl,
+  params(src) {
+    const m = /uniform\s+float\s+(uSegments)\b/.exec(src);
+    if (!m) return [];
+    const from = m.index + m[0].length - m[1].length;
+    return [{ name: 'uSegments', from, to: from + m[1].length, nameFrom: from, nameTo: from + m[1].length, kind: 'arg' }];
+  },
+};
 
 /**
  * @param {object} [o]
