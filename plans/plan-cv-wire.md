@@ -133,7 +133,7 @@ RFC 3550, RFC 2198 and OSC 1.0 were read on 2026-12-06; RFC 6295 and OSCQuery we
 
 ## 6. Its home and its name, and what the spec reading changed (added 2026-12-06)
 
-**Name: resume** (the owner: *"Name "resume". Joke on cv"*, a CV being a résumé). **Home: `~/personal/resume`**, a
+**Name: voltergeist** (poltergeist plus volt: an invisible force moving knobs from somewhere else). Chosen 2026-12-06 after *"resume"* (a joke on CV, but an everyday word, taken on npm, and `.resume()` is in our code). Free on npm, one GitHub repository with the word; a dub-techno producer (Shaun Dowse) and a Ben 10 creature share it, no software does. **Home: `~/personal/voltergeist`**, a
 repository of its own, neither positron nor v2in, so another studio takes it without either app (section 4). Local
 only for now: no GitHub repository until the owner asks. It holds the spec (draft v1), the golden vectors, a reference
 library in JavaScript for Node and the browser, `node --test` tests, and a minimal kit that needs nothing of ours:
