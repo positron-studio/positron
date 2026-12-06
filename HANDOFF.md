@@ -1,3 +1,25 @@
+# Handoff, 2026-12-06, session 111: Glow words, mod and pitch nodes, share cards; wheel gap; kit footer
+
+Last deploy BUILD 5168e1b2-083852-4efa, confirmed. Everything committed and pushed on main. No headless Chrome left. The
+Pi is offline. `research/ref-elfilter-a-timeless-tttransition-2026-12-05.md` is another session's file, left untracked.
+
+- **Glow: https://positron.studio/glow/** line under the title and card: "Tap a key to pluck, hold to sink, press again
+  to lift. Pitch throws it bright or dark, mod pulses." (98). Title and line now live once in `page-words.mjs` (page,
+  card, share cards read it). How it works (484) opens with the gestures and describes the throw; the room and cloud
+  sentence is gone. Mounts as `glow` now (verify's identity check had been red since the move; 8 of 8).
+- **Nodes web:mod and web:pitch** (were pulse and summon, Glow only). Lines say what they do: `still`, `40 %, slow
+  pulse`, `, flurry`; `in the middle`, `up 24 %, octaves above, shimmer air`, `, stab`.
+- **Glow share cards:** /og/glow-fd510337.png (link) and /og/glow-ig-e98c0846.png (Instagram) over a captured frame of
+  the gold cloud (`demo/resources/glow-card.png`, `glow-ig.png`), scrimMax 0.45 so the gold survives (small text
+  below 4.5:1 where it crosses the points). Facebook may need Scrape Again in the Sharing Debugger.
+- **Kit:** wheel lanes 8 px apart (was 2), every keyboard with wheels. `.kit-out` keeps its height empty (border-box
+  had eaten the padding), every kit page's footer.
+- **Learned:** a `grep` at the end of a `verify && commit && deploy` chain swallows the FAIL; one deploy went out
+  with a red. Check the tally before deploying.
+- **Open (BACKLOG):** which other keyboard pages get wheels; the mirror pass go and the clock decision; whether the
+  quack at mod 0 is gone; silver and bronze strength; scrim on the Glow card if 4.5:1 is wanted; the cloud on
+  /kit/video/ and the Pi; nodes-test's one failure (keys cc remote/live) predates this.
+
 # Handoff, 2026-12-06, session 110: Glow at /glow/ with keyboard wheels, Bands archived, the mirror pass planned, disk freed
 
 Last deploy BUILD e6227023-211108-37d1, confirmed. Everything committed and pushed on main. No headless Chrome left. The
