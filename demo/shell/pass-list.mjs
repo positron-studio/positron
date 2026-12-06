@@ -8,6 +8,8 @@
 //             | 'table' (w x h R32F texture), n | w, h }
 //   step    { program, kind: 'full' | 'lines' | 'points', inputs: { sampler: ref }, output: target name | 'screen',
 //             uniforms: [names], clear, blend: 'add', points: data name (lines only), n: points drawn (points only) }
+//   a slot   { program: 'slot', frag: body, ... }  a fragment body somebody edits, over fullVert; each runner swaps it
+//             live and keeps the last good one (passes.mjs swap(), passes.c's `program <step> <base64>` line)
 // A ref is a target name (the buffer written last), `name^` (a ping-pong target's other buffer) or a data name.
 // Writing a ping-pong target writes its other buffer and makes it the last written; a mips target regrows its chain.
 // A frame: { uniforms: [ { name: value } per step ], data: { name: typed array }, count: { points: n }, off: [step],
@@ -15,6 +17,7 @@
 //   carries that one row, otherwise the whole table.
 
 import { createCloudHistory } from './cloud-history.mjs';
+import { MIRROR_SOURCE } from './passes-glsl.mjs';
 
 export const TRACE_N = 2048, LINE_N = 1024;
 
@@ -186,6 +189,36 @@ export function mirrorFrame(list, i, { hue = 0.78, mode = 4, segments = 8, turn 
   return {
     uniforms: [UNIFORMS.trace({ hue }, { w, h }), UNIFORMS.mirror({ mode: typeof mode === 'function' ? mode(i) : mode, segments, turn, centre }, { w, h }), UNIFORMS.present({})],
     data: { points }, count: { points: TRACE_N }, off: [],
+  };
+}
+
+// ── /shader/mirror/: a code box body (a slot) draws the source, the mirror folds it into wedges, copy shows it ──
+
+/** The source target covers the disc the fold reads: 2.06 output heights across, square. */
+export const MIRROR_SPAN = 2.06;
+/** Slot (body) into a square `src`, mirror (kaleidoscope) into `out`, copy to the screen. Next frame the slot reads
+ *  `out` as uPrev, the feedback. */
+export function mirrorSourceList({ w = 640, h = 360, body = MIRROR_SOURCE } = {}) {
+  const s = 2 * Math.ceil(h * MIRROR_SPAN / 2);
+  return {
+    screen: { w, h }, span: MIRROR_SPAN,
+    targets: [{ name: 'src', w: s, h: s, format: '8' }, { name: 'out', w, h, format: '8' }],
+    data: [],
+    steps: [
+      { program: 'slot', frag: body, kind: 'full', inputs: { uPrev: 'out' }, output: 'src', uniforms: ['uT', 'uRes', 'uSegments'] },
+      { program: 'mirror', kind: 'full', inputs: { img: 'src' }, output: 'out', uniforms: ['res', 'mode', 'segments', 'turn', 'centre', 'zoom', 'fit'] },
+      { program: 'copy', kind: 'full', inputs: { img: 'out' }, output: 'screen', uniforms: [] },
+    ],
+  };
+}
+/** Frame `i` of mirrorSourceList: uT rises by 1/30 a rendered frame, as mirror-shader.mjs's does; `t` overrides it.
+ *  uSegments, for a body that reads it, is `segments` unless given. */
+export function mirrorSourceFrame(list, i, { segments = 8, uSegments, t } = {}) {
+  const src = list.targets[0], { w, h } = list.screen;
+  return {
+    uniforms: [{ uT: t ?? i / 30, uRes: [src.w, src.h], uSegments: uSegments ?? segments },
+      UNIFORMS.mirror({ mode: 'kaleidoscope', segments, fit: [list.span, list.span] }, { w, h }), {}],
+    off: [],
   };
 }
 

@@ -197,6 +197,8 @@ The full comments cut from the code under demo/ for shader, verbatim. Each headi
 <a id="shader-10"></a>
 ## shader-10: demo/shader/mirror/index.html, inline script, line 140
 
+Retired 2026-12-06: shape B (plans/plan-mirror-passes.md section 9) moved the fold into the kit's mirror pass, so the knob always folds and the note below is gone from the page. Kept as the record.
+
 ````js
   // ⚠️ A PROGRAM WITH NO `uSegments` COMPILES AND RUNS, AND THE KNOB THEN DRIVES
   // NOTHING. The kit's note has no state for "compiled, with a caveat", so the

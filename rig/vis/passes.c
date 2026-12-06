@@ -9,6 +9,9 @@
 // frame one line of JSON { u: [ {uniform: value} per step ], d: [[data name, bytes, row?]], n: {name: count}, off: [step] }
 // followed by the data bytes in that order. A blank line or end of input ends the run. A `table` entry with a row index
 // carries that one row; without one, the whole table. A `points` step draws its `n` points on an empty VAO.
+// A step `{ program: 'slot', frag: body }` is a body somebody edits, over the list's `slot` vertex body. Between frames
+// the line `program <step> <base64 body>` swaps it: compiled here, kept only if it compiles, answered on stderr with
+// `PROGRAM-OK <step>` or `PROGRAM-REFUSED <step> <why>`; until one compiles that step draws nothing.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -82,23 +85,53 @@ static const char *jtext(J *j, const char *d) { return j && j->t == JSTR ? j->s 
 // ── GL ──
 static int HALF = 0;   // RGBA16F is colour renderable here
 
-static GLuint shader(GLenum type, const char *body, const char *name) {
+// one stage, or 0 with the log in err; a leading #version line is dropped, since this adds its own
+static GLuint compile(GLenum type, const char *body, char *err, int errn) {
+  if (!strncmp(body, "#version", 8)) { const char *nl = strchr(body, '\n'); body = nl ? nl + 1 : ""; }
   const char *src[2] = { "#version 310 es\n", body };
   GLuint s = glCreateShader(type); glShaderSource(s, 2, src, NULL); glCompileShader(s);
   GLint ok = 0; glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-  if (!ok) { char log[4096]; glGetShaderInfoLog(s, sizeof log, NULL, log); fprintf(stderr, "passes: %s %s: %s\n", name, type == GL_VERTEX_SHADER ? "vert" : "frag", log); exit(2); }
+  if (!ok) { glGetShaderInfoLog(s, errn, NULL, err); glDeleteShader(s); return 0; }
+  return s;
+}
+static GLuint shader(GLenum type, const char *body, const char *name) {
+  char log[4096]; GLuint s = compile(type, body, log, sizeof log);
+  if (!s) { fprintf(stderr, "passes: %s %s: %s\n", name, type == GL_VERTEX_SHADER ? "vert" : "frag", log); exit(2); }
   return s;
 }
 
 typedef struct { GLuint tex[2], fbo[2]; int n, cur, w, h, mips, dirty; char *name; } Target;
 typedef struct { char *name; int kind; GLuint tex, buf, vao; int n, w, h; } Data;   // kind 0 line, 1 block, 2 points, 3 table
-typedef struct { GLuint p; int kind, clear, add, out, points, n, nin; char **in_sampler, **in_ref; } Step;   // kind 0 full, 1 lines, 2 points
+typedef struct { GLuint p; int kind, clear, add, out, points, n, nin, slot; char **in_sampler, **in_ref; } Step;   // kind 0 full, 1 lines, 2 points
 
 static Target T[32]; static int nT;
 static Data D[16]; static int nD;
 static Step S[32]; static int nS;
 static GLuint screenTex, screenFbo, fullVao, emptyVao;
 static int SW, SH;
+// the slot's vertex body and attribute slots, kept for every later swap
+static char *slotVert; static char *slotAttr[4]; static int slotAttrAt[4], nSlotAttr;
+
+// a slot program from a fragment body, or 0 with why in err
+static GLuint slotProgram(const char *frag, char *err, int errn) {
+  char log[3072];   // smaller than err, so the prefix always fits
+  GLuint v = compile(GL_VERTEX_SHADER, slotVert ? slotVert : "", log, sizeof log);
+  if (!v) { snprintf(err, errn, "vert: %s", log); return 0; }
+  GLuint f = compile(GL_FRAGMENT_SHADER, frag, log, sizeof log);
+  if (!f) { glDeleteShader(v); snprintf(err, errn, "compile: %s", log); return 0; }
+  GLuint p = glCreateProgram(); glAttachShader(p, v); glAttachShader(p, f);
+  for (int a = 0; a < nSlotAttr; a++) glBindAttribLocation(p, (GLuint)slotAttrAt[a], slotAttr[a]);
+  glLinkProgram(p); glDeleteShader(v); glDeleteShader(f);
+  GLint ok = 0; glGetProgramiv(p, GL_LINK_STATUS, &ok);
+  if (!ok) { glGetProgramInfoLog(p, sizeof log, NULL, log); glDeleteProgram(p); snprintf(err, errn, "link: %s", log); return 0; }
+  return p;
+}
+// one line on stderr, the GL log's own newlines as spaces
+static void say(const char *head, int step, const char *why) {
+  fprintf(stderr, "%s %d", head, step);
+  if (why) { fputc(' ', stderr); for (const char *c = why; *c; c++) fputc(*c == '\n' || *c == '\r' ? ' ' : *c, stderr); }
+  fputc('\n', stderr);
+}
 
 static void params(GLenum minf) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minf);
@@ -172,13 +205,24 @@ static void setup(J *list) {
   for (int i = 0; ss && i < ss->len; i++) {
     J *s = ss->v[i]; Step *o = &S[nS++]; const char *pn = jtext(jget(s, "program"), "?");
     J *pr = jget(progs, pn); if (!pr) { fprintf(stderr, "passes: no program %s\n", pn); exit(2); }
-    GLuint p = glCreateProgram();
-    glAttachShader(p, shader(GL_VERTEX_SHADER, jtext(jget(pr, "vert"), ""), pn));
-    glAttachShader(p, shader(GL_FRAGMENT_SHADER, jtext(jget(pr, "frag"), ""), pn));
-    J *at = jget(pr, "attrs");
-    for (int a = 0; at && a < at->len; a++) glBindAttribLocation(p, (GLuint)at->v[a]->n, at->k[a]);
-    glLinkProgram(p); GLint ok = 0; glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) { char log[4096]; glGetProgramInfoLog(p, sizeof log, NULL, log); fprintf(stderr, "passes: link %s: %s\n", pn, log); exit(2); }
+    GLuint p;
+    if (!strcmp(pn, "slot")) {
+      if (!slotVert) {
+        slotVert = strdup(jtext(jget(pr, "vert"), "")); J *at = jget(pr, "attrs");
+        for (int a = 0; at && a < at->len && a < 4; a++) { slotAttr[a] = strdup(at->k[a]); slotAttrAt[a] = (int)at->v[a]->n; nSlotAttr++; }
+      }
+      char err[4096]; p = slotProgram(jtext(jget(s, "frag"), ""), err, sizeof err);
+      if (!p) say("PROGRAM-REFUSED", i, err);
+      o->slot = 1;
+    } else {
+      p = glCreateProgram();
+      glAttachShader(p, shader(GL_VERTEX_SHADER, jtext(jget(pr, "vert"), ""), pn));
+      glAttachShader(p, shader(GL_FRAGMENT_SHADER, jtext(jget(pr, "frag"), ""), pn));
+      J *at = jget(pr, "attrs");
+      for (int a = 0; at && a < at->len; a++) glBindAttribLocation(p, (GLuint)at->v[a]->n, at->k[a]);
+      glLinkProgram(p); GLint ok = 0; glGetProgramiv(p, GL_LINK_STATUS, &ok);
+      if (!ok) { char log[4096]; glGetProgramInfoLog(p, sizeof log, NULL, log); fprintf(stderr, "passes: link %s: %s\n", pn, log); exit(2); }
+    }
     const char *sk = jtext(jget(s, "kind"), "full");
     o->p = p; o->kind = !strcmp(sk, "lines") ? 1 : !strcmp(sk, "points") ? 2 : 0; o->n = (int)jnum(jget(s, "n"), 0);
     o->clear = (int)jnum(jget(s, "clear"), 0); o->add = !strcmp(jtext(jget(s, "blend"), ""), "add");
@@ -218,6 +262,7 @@ static void frame(J *hdr, unsigned char **blobs) {
     glBindFramebuffer(GL_FRAMEBUFFER, t ? t->fbo[ob] : screenFbo);
     glViewport(0, 0, t ? t->w : SW, t ? t->h : SH);
     int isoff = 0; for (int k = 0; off && k < off->len; k++) if ((int)off->v[k]->n == i) isoff = 1;
+    if (!s->p) isoff = 1;   // a slot with no body that compiled
     if (s->clear || isoff) { glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
     if (!isoff) {
       glUseProgram(s->p);
@@ -239,6 +284,31 @@ static void frame(J *hdr, unsigned char **blobs) {
     }
     if (t) { t->cur = ob; t->dirty = 1; }
   }
+}
+
+// base64 to bytes, 0 terminated; -1 on a character that is not base64
+static int b64(const char *in, char **out) {
+  size_t n = strcspn(in, " \r\n"); char *o = malloc(n * 3 / 4 + 4); int len = 0, acc = 0, bits = 0;
+  for (size_t i = 0; i < n && in[i] != '='; i++) {
+    const char c = in[i]; int v = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52
+      : c == '+' ? 62 : c == '/' ? 63 : -1;
+    if (v < 0) { free(o); return -1; }
+    acc = (acc << 6) | v; bits += 6;
+    if (bits >= 8) { bits -= 8; o[len++] = (char)((acc >> bits) & 255); }
+  }
+  o[len] = 0; *out = o; return len;
+}
+// `program <step> <base64 body>`: compiled on this thread, where the context is current
+static void program_line(const char *rest) {
+  char *end; long i = strtol(rest, &end, 10);
+  if (end == rest || i < 0 || i >= nS) { say("PROGRAM-REFUSED", (int)i, "no such step"); return; }
+  if (!S[i].slot) { say("PROGRAM-REFUSED", (int)i, "not a slot"); return; }
+  while (*end == ' ') end++;
+  char *body; if (b64(end, &body) <= 0) { say("PROGRAM-REFUSED", (int)i, "base64"); return; }
+  char err[4096]; GLuint p = slotProgram(body, err, sizeof err); free(body);
+  if (!p) { say("PROGRAM-REFUSED", (int)i, err); return; }
+  if (S[i].p) glDeleteProgram(S[i].p);
+  S[i].p = p; say("PROGRAM-OK", (int)i, NULL);
 }
 
 static volatile sig_atomic_t stop;
@@ -307,6 +377,7 @@ int main(int argc, char **argv) {
   unsigned char *px = malloc((size_t)SW * SH * 4);
   double tDraw = 0, tRead = 0; long frames = 0;
   while (!stop && (line = readline_all()) && line[0] != '\n') {
+    if (!strncmp(line, "program ", 8)) { program_line(line + 8); continue; }
     p = line; J *hdr = jparse(&p);
     J *ds = jget(hdr, "d"); int nb = ds ? ds->len : 0;
     unsigned char *blobs[16];
