@@ -40,7 +40,7 @@ contract"*). So **CV samples travel as v2in frames everywhere**, in both reposit
 What positron's JSON does well, saying what the numbers mean, stays JSON but moves out of the sample stream into one
 **channel map** message sent when a stream starts and when it changes: which node and port each channel is, its unit,
 range and volts per octave. The positron relay already forwards binary frames as they are (`workers/relay/src/index.js`
-keeps them apart from text and does not echo them to the sender), so binary samples and a JSON map can share one
+keeps them apart from text; it does echo them to the sender in ordinary rooms, only keyed `-cam` rooms skip the sender, so a reader ignores its own frames: corrected 2026-12-06 by the voltergeist browser pages), so binary samples and a JSON map can share one
 socket on either relay.
 
 The two relays are not merged. Cloudflare's edge is right for browsers anywhere and for everything else positron
