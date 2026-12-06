@@ -1,3 +1,31 @@
+# Handoff, 2026-12-06, session 110: Glow at /glow/ with keyboard wheels, Bands archived, the mirror pass planned, disk freed
+
+Last deploy BUILD e6227023-211108-37d1, confirmed. Everything committed and pushed on main. No headless Chrome left. The
+Pi is offline. `research/ref-elfilter-a-timeless-tttransition-2026-12-05.md` is another session's file, left untracked.
+
+- **Glow: https://positron.studio/glow/** (was Layers, then /ambient/glow/; both old addresses 404). A top-level page
+  with a manifest row and a Latest card, like Seaside. The card and the line under the title: "Build a drone on the
+  keys. Pitch adds octaves, mod makes it pulse, and the sound rises in gold." How it works is 316 characters.
+- **Keyboard wheels, a global kit feature:** `createKeyboard({ wheels: { onBend, onMod } })`, off by default so no page
+  shows a wheel that does nothing; on in Glow and in the KEYBOARD WHEELS block at the top of
+  https://positron.studio/kit/input/ (104 of 104). Built from `createFader`, which gained `spring` (home on release,
+  ~90 ms, no line drawn) and `relative` (a drag rolls from where it is). `demo/shell/wheels.mjs`, `lessons/kit-wheels.md`.
+  Layout `.kbd-wheeled`: a side panel edge to edge with a 1 px line, lanes on the keys' top and bottom, names beside the
+  pad row, the pad under the keys on one line. A plugged keyboard's wheels move the on-screen ones (green).
+- **Phone view (page-views.mjs):** keys 64 px tall (the strip 182 to 137 px at 402 px), and the keyboard panel does not
+  fade on a phone (desk and slide still fade after 4 s).
+- **Bands archived:** https://positron.studio/archive/bands/, a card on /archive/; Bands on a video dropped with it.
+- **plans/plan-mirror-passes.md** (reported in full): a reusable `mirror` pass (through, left/right, top/bottom, four,
+  kaleidoscope, tiles, polar) for any input; Mirror shader and Shader on Pi as thin pages over it; a program slot for
+  the code box in both runners; passes.c plus a Node feeder can replace v3dpipe. Found: both kaleidoscope pages run their
+  clock per rendered frame, so the browser runs 2x the Pi on 60 Hz. Owner to decide: go for steps 1 to 4, and the clock.
+- **Disk:** 3 GB free to 20 GB (every .next under ~/personal and ~/projects, npm cache, Spotify/pnpm/node-gyp caches,
+  stopped containers, node_modules of nine projects untouched since before 2026-11-05, incl. rig/containers-next, so
+  `npm install` there before using it).
+- **Open (BACKLOG):** which other keyboard pages get wheels and what they do there; the mirror pass go and the clock
+  decision; whether the quack at mod 0 is gone; silver and bronze strength; the cloud on /kit/video/ and the Pi;
+  nodes-test's one failure (keys cc remote/live) predates this.
+
 # Handoff, 2026-12-05, session 109: Layers played and reshaped, Below, Bands after elfilter, the gold cloud, a How it works limit
 
 Last deploy BUILD 7eb49169-151212-76f3, confirmed. Everything committed and pushed on main. No headless Chrome left. The
