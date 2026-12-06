@@ -66,6 +66,28 @@ stream can move between them without being rewritten.
 6. **The patchbay names the transport**, as it already can (`LIGHT_VIA`): a CV link rides the Cloudflare relay by
    default and v2in's UDP relay when a device at either end asks for it.
 
+## 5. Portable: another studio sets up the same (added 2026-12-06)
+
+Asked: *"Note that ither studios would want to set up similar stuff so its need to be portable"*. So the wire is not
+positron's or v2in's: it is a thing a third studio picks up with neither repository.
+
+1. **The spec lives on its own**, not inside either app: a small repository (for example `positron-studio/cv-wire`)
+   holding the spec, the golden vectors and the reference `frame.mjs`, under a permissive licence. Both apps vendor
+   it, as section 3 step 2 says, and so does anybody else. Where it lives is the owner's call.
+2. **Implementations come from the vectors**, not from each other: JavaScript (browser and node), the Rust `cv-core`, C
+   for a Pico. A studio in another language checks itself against the same bytes.
+3. **No address of ours is baked in.** positron already takes the relay as a setting (`DEFAULT_RELAY` with
+   `?relay=` in `demo/shell/wire.mjs`, `--relay` on `rig/m1/studio-agent.mjs`, READ 2026-12-06). v2in's tools and
+   relay must do the same (not checked today).
+4. **Either relay stands up from scratch.** The Cloudflare relay already has a guide for a stranger
+   (`.claude/skills/positron-studio-start/`); it gets a CV section once step 5 lands. v2in's UDP relay ships as one
+   container with one command for any server that takes UDP.
+5. **Names are the studio's.** The channel map carries whatever node and port names a studio uses; nothing in the
+   frame or the map assumes positron's sites (`pi-1`, `m1`) or rooms. Sender ids are per relay, so two studios on
+   two relays cannot collide; two studios on one relay pick rooms.
+6. **Cross studio is a test, not a hope**: one stream from a positron page through a v2in relay into a third, minimal
+   receiver written only from the spec.
+
 ## 4. What this does not settle
 
 - Whether the v2in relay later moves to Cloudflare (a Worker cannot take UDP; Durable Objects take WebSocket only), so

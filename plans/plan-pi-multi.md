@@ -152,3 +152,7 @@ Steps 1 to 5 are about a session. Step 6 decides whether all four fit or one has
 - What the owner wants a remote listener to be able to do: hear the mix, mute, or solo.
 - Whether the Circuit counts as an instrument here. It is hardware with its own audio into the Fast Track input, so it
   is in the mix only when its input is linked; it has no level verb of the board's.
+
+## Portable (added 2026-12-06)
+
+Other studios will want the same setup (*"its need to be portable"*). So nothing in this plan hard codes this desk: the site and room names (`pi-1`, `studio-1`, today constants in `demo/shell/graph-registry.mjs` and `bay-node.mjs`) become settings with these as defaults, the board installs from scratch with `rig/board/provision.sh` on any Pi 4, and what a studio needs to stand one up goes into `positron-studio-start`.

@@ -191,3 +191,7 @@ board (this laptop kills locally compiled binaries).
 - V3D's cost for vertex texture fetch and points.
 - Whether the MK-425C's mod wheel sends CC 1 (its pitch wheel sends bend: `keyboard.mjs` parses 0xE0, READ).
 - What the owner meant by "dots only" (the reading is at the top).
+
+## Portable (added 2026-12-06)
+
+Other studios will want the same setup (*"its need to be portable"*). So nothing in this plan hard codes this desk: the site and room names (`pi-1`, `studio-1`, today constants in `demo/shell/graph-registry.mjs` and `bay-node.mjs`) become settings with these as defaults, the board installs from scratch with `rig/board/provision.sh` on any Pi 4, and what a studio needs to stand one up goes into `positron-studio-start`.
