@@ -1,5 +1,7 @@
 ## Open
 
+- **voltergeist: OSC and MIDI out tested in open-source receivers** (2026-12-07). Asked about *"other testong opportunties? opensource stuff?"* for OSC (out only, unit tested), then *"go. m1 not avabilable atm"*. oscdump and Pure Data headless in a container for OSC; aseqdump on the Pi for MIDI through a virtual ALSA port only, never the Circuit. TouchDesigner and Max wait for the M1.
+
 - DONE 2026-12-07 (voltergeist 33d6697, deployed 61722ecf): **voltergeist: agent skills, and less surface nobody reads** (2026-12-07). Asked *"what abut creating skills for agents and reduce no-human-reads-it-anwyas surface?"*, then *"go"*. Three skills in the voltergeist repo (use, implement, develop); maintainer-only text moves out of the c, VCV and firmware READMEs and the CLI/JS pages into them; the notebook leaves the site (session's call, the owner did not pick), stays in the repo.
 
 - DONE 2026-12-07 (voltergeist cf20497, deployed 77b06c75): **voltergeist redesign brief: Start merged into the home page, nav C / JS / CLI / VCV / Protocol / GitHub** (2026-12-07). Given as voltergeist-redesign.zip with no words; saved as voltergeist reviews/redesign-2026-12-07/. Applied where it makes sense, the owner's decisions winning: headline over the network, C not C99, no redirects, Pico and hardware off the site.
