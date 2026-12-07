@@ -1,8 +1,12 @@
 ## Open
 
+- **positron rig/m1: live-osc.mjs, live-setup.mjs, live-check.mjs bind UDP *:11001, which the studio agent holds, so they get no AbletonOSC replies and blame AbletonOSC; live-check.mjs still captures through BlackHole (gone from the M1) instead of the Core Audio tap, and builds midisend in /tmp instead of using ~/positron-studio/bin/midisend** (found 2026-12-07 by the voltergeist Live run).
+- **Owner click, Live on the M1:** Preferences, Link/Tempo/MIDI, In: IAC Driver (Bus 1), Remote On. Then voltergeist 14 bit CC into Live can be checked.
+- **ECCM modulars:** which synths, Eurorack or desktop, input voltages; still unanswered (v2in plan-play-my-synth). Needed before hooking them to voltergeist.
+
 - **voltergeist: the minimal setup to test real CV, with the owner's instruments** (2026-12-07). Asked *"in bg: minimal setup to test cv in real? i also have faemi 1m, formanta uds. also a sovet reel-to-reel"*. A plan in voltergeist plans/, researched in the background: the Pi with vgrx and the MCP4728, and what each instrument (Faemi 1M, Formanta UDS, a Soviet reel-to-reel, the Polivoks already noted) can take, safely.
 
-- **voltergeist: MIDI out ramp steps back** (2026-12-07). Found by test/e2e/midi.mjs on the Pi: in 3 of 9 runs a ramp channel stepped back once by 469 to 1,519 of 16,383, not at a wrap. The C receiver did not show it. Not diagnosed. Also on the M1: the old Max 8.5.3 renamed to /Applications/Max 8.5.3.app, the owner may delete it.
+- DONE 2026-12-07 (voltergeist 67699fd): the check misread the one interpolated value at a wrap. **voltergeist: MIDI out ramp steps back** (2026-12-07). Found by test/e2e/midi.mjs on the Pi: in 3 of 9 runs a ramp channel stepped back once by 469 to 1,519 of 16,383, not at a wrap. The C receiver did not show it. Not diagnosed. Also on the M1: the old Max 8.5.3 renamed to /Applications/Max 8.5.3.app, the owner may delete it.
 
 - DONE 2026-12-07 (voltergeist 0a24398, deployed 32d20de2): **voltergeist: no long paragraphs anywhere** (2026-12-07). Asked, on the C README's encoder paragraph, *"really long paragaphs. avoid. review all ext"*. Measured: 68 paragraphs over 60 words across README, WHY, PROTOCOL (41, longest 205), cli, js, c, vcv, web. One agent splits them into short paragraphs and lists, same facts, no normative wording changed. Also done that hour: the home sections reordered (timing, why, integrations, C; a768d12).
 
