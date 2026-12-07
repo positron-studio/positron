@@ -1,5 +1,7 @@
 ## Open
 
+- **voltergeist vgrx test: the stream lateness check is flaky** (2026-12-07): "late 1 with 0 tick overruns" seen once in a container and once on the Pi; it passes on rerun. The check allows late samples only after a tick overrun, which is too strict for one late sample on a loaded machine. Fix the check, not the receiver.
+
 - **Relay deploy for the voltergeist clash rule** (written 2026-12-07, commit 7447c76c, vg-* rooms only, NOT DEPLOYED): waits on the owner. Also: rename the browser pages' fallback room `voltergeist` to a `vg-` name so the rule covers it?
 
 - DONE 2026-12-07: rig/m1 Live tools fixed and measured 11/11 on the M1. **positron rig/m1: live-osc.mjs, live-setup.mjs, live-check.mjs bind UDP *:11001, which the studio agent holds, so they get no AbletonOSC replies and blame AbletonOSC; live-check.mjs still captures through BlackHole (gone from the M1) instead of the Core Audio tap, and builds midisend in /tmp instead of using ~/positron-studio/bin/midisend** (found 2026-12-07 by the voltergeist Live run).
