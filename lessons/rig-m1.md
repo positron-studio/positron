@@ -423,6 +423,35 @@ Above `await sh('rm -f /tmp/pc-silence.txt /tmp/pc-note.txt /tmp/pc-done');`, li
 // level means anything. A number with no control is not a measurement.
 ~~~
 
+The baseline now comes from the same tap as the chord, seconds before it (2026-12-07); the rule is unchanged.
+
+### live-check-tap
+
+Moved off ffmpeg and BlackHole on 2026-12-07. The voltergeist Live run that day found the check could not pass any
+more: BlackHole is no longer installed on the M1, so its last check would have failed on a rig that plays. The
+capture is now the Core Audio process tap the studio agent uses (`~/positron-rack/bin/audiotap Live`), and notes go
+out through the installed `~/positron-studio/bin/midisend`. The check never compiles either: the tap's capture grant
+is keyed to its path and cdhash, and nothing native is built on the owner's machines without asking. A missing binary
+is a FAIL that names the path.
+
+What the tap changes about the old sections above:
+
+- **No ssh deafness, no iTerm2.** The tap disclaims responsibility and is its own TCC subject, so it captures when
+  started over ssh (README, "the old a capture started over ssh is deaf rule does NOT apply here"). The
+  `live-check-session`, `live-check-local-run`, `live-check-devices` and `live-check-mic` sections describe the
+  retired ffmpeg capture and no code points at them.
+- **No deafness control needed on a second device.** `audiotap` asks for the audio capture permission before it opens
+  anything and exits 7 rather than emit silence without it, so a tap that printed `ready` and read silence means Live
+  was quiet. The sabotage below is what proves the check can still fail.
+- **System volume does not matter.** The tap is before the output volume: every run below was at system volume 0.
+- **The chord waits for `ready`** on the tap's stderr, so it is never played into a capture that does not exist yet.
+
+MEASURED 2026-12-07 on the M1, studio agent running, Live 11.3.43 on a scratch copy of Live's `Default MIDI Track.als`
+with Drift loaded by `live-setup.mjs`: 11/11, baseline `silent (0.00000)`, a held chord **-5.2 dBFS peak, -20.1 dBFS
+rms**, both run on the M1 (`M1_SSH=local`) and from the dev Mac over ssh. Sabotage: track monitoring set to Off over
+OSC gave 8/10 with the chord check reading `silent (0.00000)`, no separation; and `M1_MIDISEND=/usr/bin/true` (notes
+never sent, everything else correct) failed ONLY the chord check, 9/10, so the last check sees what the others cannot.
+
 ## `rig/m1/live-osc.mjs`
 
 ### live-osc-header
@@ -440,6 +469,36 @@ Above `import dgram from 'node:dgram';`, lines 1 to 9 before the cut.
 // 111. So every ask retries rather than failing on a single packet. Never put
 // this in the timing path: it arms and reads, and the numbers come from audio.
 ~~~
+
+### live-osc-route
+
+Found 2026-12-07 by the voltergeist Live run. AbletonOSC (`abletonosc/osc_server.py` on the M1) listens on
+`0.0.0.0:11000` and sends every reply to the asker's IP on port **11001**, whatever port the ask came from. The studio
+agent LaunchAgent holds `*:11001` with `reuseAddr`, so `live-osc.mjs`, `live-setup.mjs` and `live-check.mjs`, which
+also bound `*:11001`, bound without an error and then received nothing: macOS hands a unicast datagram for a shared
+wildcard port to one socket, and it was the agent's. They then printed "Live did not answer, is AbletonOSC enabled",
+which blamed the wrong thing on a Live that was answering.
+
+The fix is the more specific bind. On Live's own machine the tools bind the machine's LAN address (an `en*` IPv4
+first, from `os.networkInterfaces()`) and send to it, so Live replies to `<lan>:11001`, which the specific bind wins
+over the wildcard. The agent asks from `127.0.0.1`, so its replies still go to `127.0.0.1:11001` and reach it: neither
+steals from the other. MEASURED 2026-12-07: `192.168.1.241:11001` with `reuseAddr` received every reply while the agent
+(pid 808) held `*:11001`, and the agent was not touched.
+
+- **`LIVE_HOST` still works.** Another machine's address binds `*:11001` on this machine, without `reuseAddr`, so a
+  local holder is an `EADDRINUSE` naming the process instead of a silence. Measured from the dev Mac with
+  `LIVE_HOST=192.168.1.241`. `live-check.mjs` run from another machine asks the studio Mac for its own address
+  (`ipconfig getifaddr en0`) when `LIVE_HOST` is unset.
+- **`LIVE_HOST=127.0.0.1`** binds `127.0.0.1:11001`, which DOES take the agent's replies while the tool runs; the
+  same is the fallback on a machine with no LAN address. The diagnosis says so when it happens.
+- **A silence is diagnosed, not guessed** (`whyNoAnswer()`): on Live's machine `lsof` says whether anything holds UDP
+  11000. Nothing means Live is closed or AbletonOSC is not the selected Control Surface; Live holding it means
+  AbletonOSC is loaded and something (a modal dialog, a set still loading) kept it from replying. The holder of 11001
+  is named (`the studio agent, node pid 808`) and the line says whether this run depends on it. From another
+  machine the three causes look the same, and the message says to run `status` on the studio Mac.
+- **AbletonOSC remembers the last asker** (`self._remote_addr` in `osc_server.py`) as the default target for
+  unsolicited messages. Nothing here or in the agent uses listeners, so it does not matter today; a future
+  `start_listen` would follow whichever process asked last.
 
 ### live-osc-main
 
@@ -469,6 +528,26 @@ Above `import { ask } from './live-osc.mjs';`, lines 1 to 9 before the cut.
 // no audio-device API, so BlackHole has to be selected by hand in
 // Preferences > Audio. See the README.
 ~~~
+
+Since the Core Audio tap (2026-09-12) the output device no longer matters for capture: the tap copies whatever Live
+plays to whatever device. The closing BlackHole instruction was dropped from the script on 2026-12-07; it now points
+at `live-check.mjs`. On Live's own machine it needs no `LIVE_HOST` (`live-osc-route` above).
+
+### Running these on the M1 by hand, 2026-12-07
+
+What the test that day cost, so the next one is quicker. The tools are not in `~/positron-studio` (`push-studio.sh`
+copies only the agent's files), so they were copied to `/tmp` on the M1 and run with `/opt/homebrew/bin/node`.
+
+- `open -a "Ableton Live 11 Standard" <scratch>.als` over ssh starts Live inside the login session (LaunchServices
+  opens it, not the ssh process), and Live sounded through the tap. The `studio-agent` lesson's cause 1 is about a
+  process started with `nohup` from ssh spawning Live itself.
+- **Quitting a changed scratch set walks two dialogs.** Live's own "save changes" dialog is custom drawn: System
+  Events sees an `AXDialog` with one unnamed static text and no buttons, so it cannot be read or clicked by name.
+  Return answered Yes. A set opened from `Default MIDI Track.als` has no home, so Yes opens the native "Save Live Set
+  As" panel, which IS accessible: its folder popup and `Save As:` field read by value, the Go to Folder sheet takes a
+  path set into its text field, and a "replace?" sheet names the file. Saved into the scratch folder and Live quit
+  cleanly (the agent logged `willAsk: false`). Read the window's subrole, name or text before every key: the first
+  Return appeared to do nothing and a second was needed, which is the shape that sends a stray key elsewhere.
 
 ## `rig/m1/pace-agent.mjs`
 

@@ -1,14 +1,14 @@
-// LIVE_HOST=<mbp> node live-setup.mjs [instrument] [track]: ready Live for remote play over OSC.
-// Live's audio output device has no LOM API and is set by hand in Preferences.
+// node live-setup.mjs [instrument] [track]: ready Live for remote play over OSC. LIVE_HOST=<ip> from another machine.
+// Live's audio output device has no LOM API; the studio agent's tap captures whatever device Live plays to.
 // why: lessons/rig-m1.md#live-setup
-import { ask } from './live-osc.mjs';
+import { ask, whyNoAnswer } from './live-osc.mjs';
 
 const INSTRUMENT = process.argv[2] || 'Drift';
 const TRACK = Number(process.argv[3] || 0);
 const show = (label, v) => console.log(`  ${label.padEnd(12)} ${JSON.stringify(v)}`);
 
 const names = await ask('/live/song/get/track_names');
-if (!names) { console.log('Live did not answer on', process.env.LIVE_HOST || '127.0.0.1'); process.exit(1); }
+if (!names) { console.log(await whyNoAnswer()); process.exit(1); }
 
 // An instrument first: a track with no device makes no sound however well the
 // MIDI arrives, and every other step here would still read as "configured".
@@ -24,6 +24,5 @@ show('input', await ask('/live/track/get/input_routing_type', [TRACK]));
 show('armed', await ask('/live/track/get/arm', [TRACK]));
 show('monitoring', await ask('/live/track/get/current_monitoring_state', [TRACK]));
 show('devices', await ask('/live/track/get/devices/name', [TRACK]));
-console.log('\nStill manual: Live > Preferences > Audio > Output Device = BlackHole 2ch');
-console.log('(or a Multi-Output Device, if you also want to hear it on the M1)');
+console.log('\nThen: node rig/m1/live-check.mjs plays a chord and reads it back through the tap.');
 process.exit(0);

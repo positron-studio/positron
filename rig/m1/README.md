@@ -27,6 +27,28 @@ the IAC port re-ticked in Live's Preferences, and the owner's Mosaiik remote scr
 
 The tap binary stays at `~/positron-rack/bin/audiotap`: its capture grant is keyed to that path.
 
+## Checking and setting up Live by hand, with the agent running
+
+```sh
+node rig/m1/live-osc.mjs status          # on the M1; from elsewhere LIVE_HOST=<m1-lan-ip>
+node rig/m1/live-setup.mjs Drift 0       # instrument, IAC input, arm, monitoring In, read back
+node rig/m1/live-check.mjs               # from the dev Mac over ssh mbp; M1_SSH=local on the M1
+```
+
+- **They share UDP 11001 with the agent and do not take it from it.** AbletonOSC replies to the asker's IP on 11001
+  and the agent holds `*:11001`. On the M1 the tools bind the LAN address and ask Live there, so the specific bind
+  gets their replies and the agent keeps its loopback ones. `LIVE_HOST=127.0.0.1` would share the agent's replies.
+- **A silence says which silence.** Nothing on UDP 11000 means Live closed or AbletonOSC not the selected Control
+  Surface; Live on 11000 and no reply means a dialog or a set still loading. The agent holding 11001 is named and is
+  not the cause.
+- **`live-check.mjs` captures through the tap and plays through the installed `midisend`** (`~/positron-studio/bin/`),
+  a held chord against a silence baseline from the same tap. It never compiles; a missing binary is a FAIL naming the
+  path. System volume does not matter (the tap is before it).
+
+MEASURED 2026-12-07, agent running, Live on a scratch set: 11/11, baseline silent, chord -5.2 dBFS peak. Monitoring Off
+failed it (8/10, the chord silent); notes withheld failed only the chord check. `lessons/rig-m1.md#live-osc-route` and
+`#live-check-tap` have the rest.
+
 ---
 
 # The rack — play Ableton Live from a browser (2026-09-12)
@@ -803,7 +825,7 @@ cannot be restored from this repo**:
 | **Preferences → Audio → Output = BlackHole / Multi-Output** | no — no OSC API exists |
 | IAC Driver Bus 1 enabled for Track input | no — a Preferences click |
 | the instrument, routing, arm, monitoring | **yes** — `live-setup.mjs` |
-| `midisend` built | **yes** — `live-check.mjs` builds it |
+| `midisend` built | **yes**, then built by `live-check.mjs`. Since 2026-12-07 it uses the installed `~/positron-studio/bin/midisend` and never compiles |
 | the relay agent running in a login session | yes, but must be STARTED by hand |
 
 Compare the box: it is a service, it dials out on boot, and it survives a power
@@ -823,7 +845,7 @@ random Tuesday. The page is built for that — it reports silence AS silence.
 cd ~/positron-rack && M1_SSH=local node rack-agent.mjs --room pro-1
 
 # from anywhere
-node rig/m1/live-check.mjs          # LIVE_HOST=<ip> if remote
+node rig/m1/live-check.mjs          # asks mbp for its LAN address; LIVE_HOST=<ip> to override
 open https://positron.studio/able/
 ```
 
