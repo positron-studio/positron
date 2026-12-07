@@ -1,7 +1,7 @@
 ## Open
 
 - **positron rig/m1: live-osc.mjs, live-setup.mjs, live-check.mjs bind UDP *:11001, which the studio agent holds, so they get no AbletonOSC replies and blame AbletonOSC; live-check.mjs still captures through BlackHole (gone from the M1) instead of the Core Audio tap, and builds midisend in /tmp instead of using ~/positron-studio/bin/midisend** (found 2026-12-07 by the voltergeist Live run).
-- **Owner click, Live on the M1:** Preferences, Link/Tempo/MIDI, In: IAC Driver (Bus 1), Remote On. Then voltergeist 14 bit CC into Live can be checked.
+- DONE 2026-12-07 (voltergeist 73bcc68, 14 bit CC measured, 16,384 steps): **Owner click, Live on the M1:** Preferences, Link/Tempo/MIDI, In: IAC Driver (Bus 1), Remote On. Then voltergeist 14 bit CC into Live can be checked.
 - **ECCM modulars:** which synths, Eurorack or desktop, input voltages; still unanswered (v2in plan-play-my-synth). Needed before hooking them to voltergeist.
 
 - **voltergeist: the minimal setup to test real CV, with the owner's instruments** (2026-12-07). Asked *"in bg: minimal setup to test cv in real? i also have faemi 1m, formanta uds. also a sovet reel-to-reel"*. A plan in voltergeist plans/, researched in the background: the Pi with vgrx and the MCP4728, and what each instrument (Faemi 1M, Formanta UDS, a Soviet reel-to-reel, the Polivoks already noted) can take, safely.
