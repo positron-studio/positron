@@ -1,5 +1,7 @@
 ## Open
 
+- **voltergeist: agent skills, and less surface nobody reads** (2026-12-07). Asked *"what abut creating skills for agents and reduce no-human-reads-it-anwyas surface?"*, then *"go"*. Three skills in the voltergeist repo (use, implement, develop); maintainer-only text moves out of the c, VCV and firmware READMEs and the CLI/JS pages into them; the notebook leaves the site (session's call, the owner did not pick), stays in the repo.
+
 - DONE 2026-12-07 (voltergeist cf20497, deployed 77b06c75): **voltergeist redesign brief: Start merged into the home page, nav C / JS / CLI / VCV / Protocol / GitHub** (2026-12-07). Given as voltergeist-redesign.zip with no words; saved as voltergeist reviews/redesign-2026-12-07/. Applied where it makes sense, the owner's decisions winning: headline over the network, C not C99, no redirects, Pico and hardware off the site.
 
 - DONE 2026-12-07 (voltergeist db23cb6, deployed 6aebb5f7): **voltergeist: one word, protocol; SPEC.md renamed PROTOCOL.md; comparison table Main features / Issues with CV, no Voltergeist row** (2026-12-07). Asked *"wire format, protocol, spec: unify to single word and use it everywhere"*; asked whether to rename the file too, answered *"go"*. And *"When it is sufficient / Why voltergeist may be useful -- not useful. Main features. Issues with CV."*, *"is voltergeist block even needed here? its super weak too"*. Site copy and the table are in the restructure agent's pass; the file rename and every SPEC.md reference in code comments, docs and READMEs come after it lands, as one commit.
