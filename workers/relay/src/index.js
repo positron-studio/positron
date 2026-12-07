@@ -1,5 +1,6 @@
 // positron-ws, the tokenless relay: wss://ws.positron.studio/room/<name>/ws and GET .../stats.
-// Every message goes verbatim to every socket, sender included; never parsed, stored or re-stamped.
+// Every message goes verbatim to every socket, sender included; never parsed, stored or re-stamped, except
+// that a `vg-*` room applies voltergeist's stream id clash rule (src/vg-clash.js).
 // No token, so limits instead: a message roof, byte and message buckets, MAX_SOCKETS, room names.
 // why: lessons/workers-relay.md#header
 
@@ -8,6 +9,7 @@
 // A live Durable Object keeps its code until it restarts; /stats reports what the object holds.
 // why: lessons/workers-relay.md#limits
 import { json, OPEN, keyMatches } from '../../_lib/http.mjs';
+import { VG_ROOM, vgHead, vgClash, clashHello } from './vg-clash.js';
 
 const MAX_BYTES = 1000 * 1024;            // per message, just under the platform's 1 MiB; why: lessons/workers-relay.md#max-bytes
 const MAX_SOCKETS = 128;                  // a handful of browser tabs could fill 16; why: lessons/workers-relay.md#max-sockets
@@ -62,6 +64,8 @@ export class Relay {
     this.closed = 0;
     this.wokeAt = Date.now();
     this.keyFails = null;      // [{ at, who }] for the past hour, read once from storage
+    this.vg = null;            // a `vg-*` room's stream id owners, made on its first voltergeist frame
+    this.vgRefused = 0;
   }
 
   async #fails(who) {
@@ -101,6 +105,7 @@ export class Relay {
       // Hibernation stays (an idle room is free), so these counters reset on wake: sinceWake.
       // why: lessons/workers-relay.md#since-wake
       return json({
+        ...(VG_ROOM.test(name) ? { vgClash: { refusedSinceWake: this.vgRefused, ids: this.vg?.size ?? 0 } } : {}),
         sockets: this.state.getWebSockets().length,
         sinceWakeMs: Date.now() - this.wokeAt,
         relayedSinceWake: this.relayed,
@@ -135,9 +140,11 @@ export class Relay {
     // why: lessons/workers-relay.md#connected-at
     const gated = CAM_ROOM.test(url.pathname.split('/')[2] || '');
     const who = gated ? await addressTag(request) : '';
-    try { pair[1].serializeAttachment(gated ? { at: Date.now(), gated: true, ok: false, who } : { at: Date.now() }); } catch { /* nothing to lose */ }
+    // A `vg-*` room's sockets carry the room's name: after hibernation only the attachment knows it.
+    const vg = VG_ROOM.test(name) ? { vg: name } : {};
+    try { pair[1].serializeAttachment(gated ? { at: Date.now(), gated: true, ok: false, who, ...vg } : { at: Date.now(), ...vg }); } catch { /* nothing to lose */ }
     if (gated) {
-      this.cam.set(pair[1], { gated: true, ok: false });
+      this.cam.set(pair[1], { gated: true, ok: false, vg: vg.vg || '' });
       // Two ways out for a socket that never proves the key: a timer, which a hibernating
       // object drops (a silent socket was still open at 11 s), and a sweep on every join.
       // why: lessons/workers-relay.md#key-deadline
@@ -210,7 +217,7 @@ export class Relay {
     if (!c) {
       let a = null;
       try { a = ws.deserializeAttachment(); } catch { /* old socket */ }
-      c = { gated: !!a?.gated, ok: !!a?.ok };
+      c = { gated: !!a?.gated, ok: !!a?.ok, vg: typeof a?.vg === 'string' ? a.vg : '' };
       this.cam.set(ws, c);
     }
     return c;
@@ -259,6 +266,20 @@ export class Relay {
     }
     if (!verdict) { this.dropped++; return; }
 
+    // voltergeist's clash rule: a later sender on a stream id is refused, and told with a HELLO of role 4.
+    // why: lessons/workers-relay.md#vg-clash
+    if (me.vg) {
+      const head = vgHead(msg);
+      if (head) {
+        const v = (this.vg ??= vgClash()).check(ws, head);
+        if (!v.pass) {
+          this.vgRefused++;
+          if (v.tell !== undefined) { try { ws.send(clashHello(head.stream, v.tell, me.vg)); } catch { /* gone */ } }
+          return;
+        }
+      }
+    }
+
     // Verbatim to everyone, sender included. In a keyed room only to sockets that proved the key,
     // and a binary frame is not echoed to its sender.
     // why: lessons/workers-relay.md#fan-out
@@ -278,8 +299,8 @@ export class Relay {
     this.relayed++;
   }
 
-  async webSocketClose() {}
-  async webSocketError() {}
+  async webSocketClose(ws) { this.vg?.forget(ws); }
+  async webSocketError(ws) { this.vg?.forget(ws); }
 }
 
 const CORS = { ...OPEN, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type' };

@@ -298,3 +298,29 @@ Above `if (me.gated) {`, lines 371 to 375 before the cut.
 // 1.5 Mbit/s and has no use for its own picture coming back down a link in
 // another building.
 ~~~
+
+### vg-clash
+
+`workers/relay/src/vg-clash.js` and the `if (me.vg)` block in `webSocketMessage`, written 2026-12-07, NOT DEPLOYED.
+
+voltergeist's PROTOCOL.md section 2 (decision 8 of its v1 freeze) says a relay MUST detect two sources on one stream id
+in one room, refuse the later one's frames of that id and tell it with a HELLO of role 4, *clash*, whose `stream` is
+the id. The head is 16 bytes: byte 0 high nibble is the version (1), byte 1 the type, bytes 2 and 3 the stream id (u16
+little endian). SAMPLES, EVENTS, MAP and MIDI (types 1 to 4) claim an id; PONG and REPORT (18, 20) come from a
+receiver and carry the id of the stream they answer, so they never claim and are never refused.
+
+Two gates, both required, so no other page can be touched:
+
+- **The room's name starts `vg-`.** No positron page uses such a room (grep, 2026-12-07); voltergeist's website,
+  `site-src/demo.mjs`, `web/check.mjs` and its docs all make `vg-` rooms. Deterministic: a room either is or is not.
+- **The binary message reads as a voltergeist version 1 head.** JSON and any other binary in a `vg-` room pass as
+  before.
+
+Parsing every binary frame in every room was the other choice, and was refused: the binary traffic in positron rooms
+(audio frames, the Pi's camera) has no reserved first byte, so a frame starting `0x1?` with a second byte 1 to 4
+would be refused by a rule meant for somebody else.
+
+The room's name is in the socket attachment (`vg`), because a woken object is never told its own name (the same lesson
+as `archive/items`). Sockets accepted before the deploy have no `vg` and are not checked. The owner table is in memory:
+a room silent long enough to hibernate has stale claims anyway (5 s). A refused source is told at most once a second
+and stays refused while it keeps sending on the id. Tests: `node workers/relay/vg-clash-test.mjs`.
