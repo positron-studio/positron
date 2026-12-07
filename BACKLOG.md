@@ -1,5 +1,7 @@
 ## Open
 
+- **voltergeist: the minimal setup to test real CV, with the owner's instruments** (2026-12-07). Asked *"in bg: minimal setup to test cv in real? i also have faemi 1m, formanta uds. also a sovet reel-to-reel"*. A plan in voltergeist plans/, researched in the background: the Pi with vgrx and the MCP4728, and what each instrument (Faemi 1M, Formanta UDS, a Soviet reel-to-reel, the Polivoks already noted) can take, safely.
+
 - **voltergeist: MIDI out ramp steps back** (2026-12-07). Found by test/e2e/midi.mjs on the Pi: in 3 of 9 runs a ramp channel stepped back once by 469 to 1,519 of 16,383, not at a wrap. The C receiver did not show it. Not diagnosed. Also on the M1: the old Max 8.5.3 renamed to /Applications/Max 8.5.3.app, the owner may delete it.
 
 - DONE 2026-12-07 (voltergeist 0a24398, deployed 32d20de2): **voltergeist: no long paragraphs anywhere** (2026-12-07). Asked, on the C README's encoder paragraph, *"really long paragaphs. avoid. review all ext"*. Measured: 68 paragraphs over 60 words across README, WHY, PROTOCOL (41, longest 205), cli, js, c, vcv, web. One agent splits them into short paragraphs and lists, same facts, no normative wording changed. Also done that hour: the home sections reordered (timing, why, integrations, C; a768d12).
