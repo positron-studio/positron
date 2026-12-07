@@ -1,3 +1,41 @@
+# Handoff, 2026-12-07, session 112: voltergeist public, tested on real machines, hardware ordered
+
+No positron deploy this session; voltergeist deploys separately (Worker `voltergeist`, https://voltergeist.positron.studio/,
+`env -u CF_API_TOKEN -u CLOUDFLARE_API_TOKEN ~/personal/eccm/node_modules/.bin/wrangler deploy --config wrangler.jsonc`
+from ~/personal/voltergeist, build and site check first). Everything committed and pushed in both repos, voltergeist at
+adbe3f7. No headless Chrome, containers or test processes left. `research/ref-elfilter-a-timeless-tttransition-2026-12-05.md`
+is another session's file, left untracked.
+
+- **voltergeist is public**: github.com/positron-studio/voltergeist. `SPEC.md` is now `PROTOCOL.md`; v1 freeze decisions
+  in; 38 behavioural traces agree in JS, C and wasm (wasm is a test target only, out of the npm package). Agent skills in
+  `skills/` (use, implement, develop; `.claude/skills` links there; `AGENTS.md` for other agents; installable with
+  `npx skills add positron-studio/voltergeist`). npm: name free, package ready (`npm run release-check` passes, publish
+  workflow with provenance on a v* tag); **not published, waiting on the owner's npm login and a first hand publish**.
+- **The site**: nav VCV, CLI, JS, C, Hardware, Protocol, Skills, GitHub; home = timing model, why, integrations (what it
+  does, tested with), C core, skills. Footer: copyright voltergeist authors, MIT, GitHub. Logo: four squares on the t's
+  crossbar line. Share card og.png. Pico, wasm, status and notebook are off the site; the README holds the status table.
+- **Tested today** (README status): VCV Rack 2.6.6 on macOS on the M1 (RX and TX, 0 lost); OSC into oscdump and Pure
+  Data (Linux, `test/e2e/osc.mjs`), Max 9.2.1 (updated by Homebrew, the old 8.5.3 in the M1's Trash) and TouchDesigner
+  2025 (installed, owner licensed it); MIDI into a virtual ALSA port on the Pi (`test/e2e/midi.mjs`) and into Ableton
+  Live 11 over IAC (every note played; Absolute (14-bit) mapping = ControllerMapMode 5 reads all 16,384 steps; owner set
+  IAC Remote On). `receive --midi-rate` default now 100 (500 lost note offs in Live).
+- **The Pi DAC receiver in C**: `firmware/linux/vgrx`, 1,000 writes a second on 2.9 % of a Pi 4 core (JS path: 213 on
+  125.7 %). Drives the MCP4728 and now GP8413 boards (`--gp8413 addr=0x58 --gp8413 addr=0x59`, 0 to 10 V, 15 bit),
+  protocol from DFRobot's library. Run on the Pi with no board attached only.
+- **Hardware ordered by the owner**: an Electrokit EKM016 (MCP4728, 0 to 3.3 V, for the bench) on 2026-12-06, and two
+  DFRobot GP8413 boards (Eurorack levels, cable included) on 2026-12-07. A friend's advice: buffers between DAC and
+  instrument; Eurorack is 10 V. Plans: `plans/plan-first-real-cv.md` (bench test first; Pro-1 or Crave as a first synth;
+  the owner's Polivoks, Faemi-1M, Formanta UDS, a Soviet reel-to-reel; minimal Eurorack compared),
+  `research/faemi-1m-2026-12-07.md` (factory schematics: the Faemi-1M pedal socket is volume on an optocoupler, +9 V on
+  pin 1, CV on pin 4).
+- **Learned the hard way**: I steered parts before knowing the ECCM rack (the owner said so); ask what the target gear
+  takes before recommending hardware. A stopped command often had already committed and deployed: check git log before
+  redoing. Unquoted ": " in a skill's YAML description broke GitHub and the loaders (now a test).
+- **Open (BACKLOG has the words)**: npm publish (owner); ECCM rack inventory, inputs and voltages (ask them); wire and
+  meter the boards when they arrive (MCP4728 bench test, GP8413 range and pair write); positron `rig/m1` live-osc,
+  live-setup, live-check bind *:11001 which the studio agent holds, and live-check still uses BlackHole; Pico firmware
+  and VCV RX behind the freeze rules; the relay clash rule; Windows untested; delete voltergeist-old on GitHub (owner).
+
 # Handoff, 2026-12-06, session 111 continued: mirror shape B with code knobs, the Pi back, voltergeist
 
 Last deploy BUILD e2a0c05f-133139-2187, confirmed. Everything committed and pushed on main. No headless Chrome left. The
