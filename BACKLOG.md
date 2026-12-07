@@ -1,5 +1,7 @@
 ## Open
 
+- **voltergeist: no long paragraphs anywhere** (2026-12-07). Asked, on the C README's encoder paragraph, *"really long paragaphs. avoid. review all ext"*. Measured: 68 paragraphs over 60 words across README, WHY, PROTOCOL (41, longest 205), cli, js, c, vcv, web. One agent splits them into short paragraphs and lists, same facts, no normative wording changed. Also done that hour: the home sections reordered (timing, why, integrations, C; a768d12).
+
 - PARTLY DONE 2026-12-07 (voltergeist c933a8e): OSC done in oscdump and Pd; MIDI on the Pi skipped, the VPN was up. **voltergeist: OSC and MIDI out tested in open-source receivers** (2026-12-07). Asked about *"other testong opportunties? opensource stuff?"* for OSC (out only, unit tested), then *"go. m1 not avabilable atm"*. oscdump and Pure Data headless in a container for OSC; aseqdump on the Pi for MIDI through a virtual ALSA port only, never the Circuit. TouchDesigner and Max wait for the M1.
 
 - DONE 2026-12-07 (voltergeist 33d6697, deployed 61722ecf): **voltergeist: agent skills, and less surface nobody reads** (2026-12-07). Asked *"what abut creating skills for agents and reduce no-human-reads-it-anwyas surface?"*, then *"go"*. Three skills in the voltergeist repo (use, implement, develop); maintainer-only text moves out of the c, VCV and firmware READMEs and the CLI/JS pages into them; the notebook leaves the site (session's call, the owner did not pick), stays in the repo.
