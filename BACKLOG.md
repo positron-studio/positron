@@ -2,7 +2,7 @@
 
 - DONE 2026-12-08 (voltergeist 2976e39, all checks pass in the container): **voltergeist vgrx test: the stream lateness check is flaky** (2026-12-07): "late 1 with 0 tick overruns" seen once in a container and once on the Pi; it passes on rerun. The check allows late samples only after a tick overrun, which is too strict for one late sample on a loaded machine. Fix the check, not the receiver.
 
-- **Relay deploy for the voltergeist clash rule** (written 2026-12-07, commit 7447c76c, vg-* rooms only): owner said yes 2026-12-08; the session's deploy was blocked by the permission check, so the owner runs it. The fallback room is renamed vg-default (voltergeist e62bbb2).
+- DONE 2026-12-08 (owner deployed, version 8fccedb4-2d65-4d18-9fee-280f19ca0ed1): **Relay deploy for the voltergeist clash rule** (written 2026-12-07, commit 7447c76c, vg-* rooms only): owner said yes 2026-12-08; the session's deploy was blocked by the permission check, so the owner runs it. The fallback room is renamed vg-default (voltergeist e62bbb2).
 
 - DONE 2026-12-07: rig/m1 Live tools fixed and measured 11/11 on the M1. **positron rig/m1: live-osc.mjs, live-setup.mjs, live-check.mjs bind UDP *:11001, which the studio agent holds, so they get no AbletonOSC replies and blame AbletonOSC; live-check.mjs still captures through BlackHole (gone from the M1) instead of the Core Audio tap, and builds midisend in /tmp instead of using ~/positron-studio/bin/midisend** (found 2026-12-07 by the voltergeist Live run).
 - DONE 2026-12-07 (voltergeist 73bcc68, 14 bit CC measured, 16,384 steps): **Owner click, Live on the M1:** Preferences, Link/Tempo/MIDI, In: IAC Driver (Bus 1), Remote On. Then voltergeist 14 bit CC into Live can be checked.
