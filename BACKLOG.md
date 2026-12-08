@@ -1,5 +1,7 @@
 ## Open
 
+- DONE 2026-12-08: **voltergeist on npm**: 0.1.0 published by the owner (npm login and 2FA), latest = 0.1.0, installs and runs from the registry (97 exports, npx voltergeist --help). npm now holds a new package as a 0.0.0-stage placeholder for about 3 minutes of automated checks, then the real version appears with nothing to approve. README and docs updated (voltergeist 2b4c925); the site is built and checked but not deployed. No v0.1.0 git tag: the tag workflow would publish 0.1.0 again and fail.
+
 - DONE 2026-12-08 (voltergeist 2976e39, all checks pass in the container): **voltergeist vgrx test: the stream lateness check is flaky** (2026-12-07): "late 1 with 0 tick overruns" seen once in a container and once on the Pi; it passes on rerun. The check allows late samples only after a tick overrun, which is too strict for one late sample on a loaded machine. Fix the check, not the receiver.
 
 - DONE 2026-12-08 (owner deployed, version 8fccedb4-2d65-4d18-9fee-280f19ca0ed1): **Relay deploy for the voltergeist clash rule** (written 2026-12-07, commit 7447c76c, vg-* rooms only): owner said yes 2026-12-08; the session's deploy was blocked by the permission check, so the owner runs it. The fallback room is renamed vg-default (voltergeist e62bbb2).
