@@ -1,5 +1,8 @@
 ## Open
 
+- **voltergeist: the browser Receive page into Live is untested** (2026-12-08). Live was measured from the command line only (receive --midi-cmd, 2026-12-07). Needs the M1: Chrome, allow MIDI, IAC Bus 1, Remote On; the JS page says so.
+- **voltergeist: npm trusted publishing for the next release (owner)** (2026-12-08). A v* tag now publishes to npm only if the version is new, then makes the GitHub release with voltergeist.h attached (v0.1.0 done: release and header live). The npm step uses trusted publishing, which is not set up: on npmjs.com, voltergeist, Settings, Trusted publisher, GitHub Actions, positron-studio/voltergeist, publish.yml. Until then 0.1.1 fails at npm publish.
+
 - DONE 2026-12-08: **voltergeist on npm**: 0.1.0 published by the owner (npm login and 2FA), latest = 0.1.0, installs and runs from the registry (97 exports, npx voltergeist --help). npm now holds a new package as a 0.0.0-stage placeholder for about 3 minutes of automated checks, then the real version appears with nothing to approve. README and docs updated (voltergeist 2b4c925); the site is built and checked but not deployed. No v0.1.0 git tag: the tag workflow would publish 0.1.0 again and fail.
 
 - DONE 2026-12-08 (voltergeist 2976e39, all checks pass in the container): **voltergeist vgrx test: the stream lateness check is flaky** (2026-12-07): "late 1 with 0 tick overruns" seen once in a container and once on the Pi; it passes on rerun. The check allows late samples only after a tick overrun, which is too strict for one late sample on a loaded machine. Fix the check, not the receiver.
