@@ -1,3 +1,30 @@
+# Handoff, 2026-12-08, session 112 continued: voltergeist receivers on the freeze rules, Live tools fixed, relay rule waiting
+
+No positron page deploy. voltergeist at e62bbb2, deployed (https://voltergeist.positron.studio/) and pushed; positron
+pushed. No headless Chrome or test processes of ours left. memento3's `m3-send-rtmp` was seen running, started by another
+session, with `-t 300` and auto-remove, so left alone.
+
+- **voltergeist, done since session 112's handoff**: `vgrx` drives GP8413 boards (`--gp8413 addr=0x58 --gp8413
+  addr=0x59`, 0 to 10 V, 15 bit) and has fallbacks (`--fallback`, `--fallback-ch <ch>=<value>[@ms]`, `--stale`,
+  `--forget`, written once on exit). The Pico firmware and VCV RX follow the v1 freeze rules (fallbacks, stale and
+  forget, start values, interp hold, MAP rules, offset slew, close on loss); VCV plugin 2.2.0 built for lin-x64,
+  mac-arm64, win-x64, live on /vcv/, installed on the M1 (Rack started once, loaded 2.2.0, quit cleanly, the owner's
+  autosave patch unchanged in modules and cables). Stream id clash: senders re-pick on HELLO role 4, `tools/relay.mjs`
+  refuses a later source. Loss marks wait for the playhead (c/trace-rx.h and the JS receiver; trace 39). The browser
+  pages' fallback room is now `vg-default`. `receive --midi-rate` defaults to 100. Tests: npm 379, C 8,892, 39 traces.
+- **positron**: `rig/m1` Live tools (`live-osc`, `live-setup`, `live-check`) work beside the studio agent (LAN-address
+  replies, a diagnosis naming who holds the ports, live-check through the Core Audio tap, the installed midisend only),
+  measured 11/11 on the M1; `push-studio.sh` copies them now (not run).
+- **NOT DEPLOYED, owner approved, my deploy was blocked by the permission check**: the relay clash rule for `vg-*` rooms
+  (commit 7447c76c, `workers/relay/src/vg-clash.js`, tests 22/22 and key-test 4/4 pass). The owner runs:
+  `! cd /Users/s32863/personal/positron/workers/relay && env -u CF_API_TOKEN -u CLOUDFLARE_API_TOKEN npx wrangler deploy`.
+  Sockets open at deploy time are checked only after they reconnect.
+- **Hardware on order**: the Electrokit MCP4728 (bench) and two DFRobot GP8413 (0 to 10 V). When they arrive: second
+  board's DIP to 0x59; wire Pi pin 1 3.3 V, 6 GND, 3 SDA, 5 SCL; outputs VOUT to a 3.5 mm jack tip, GND to sleeve; meter
+  the range, the pair write and the exit fallback. A friend's advice: buffers between DAC and instrument.
+- **Open (BACKLOG)**: the relay deploy (owner); npm publish (owner); ECCM rack inventory (ask them); the flaky vgrx
+  lateness check; Windows untested; delete voltergeist-old on GitHub (owner).
+
 # Handoff, 2026-12-07, session 112: voltergeist public, tested on real machines, hardware ordered
 
 No positron deploy this session; voltergeist deploys separately (Worker `voltergeist`, https://voltergeist.positron.studio/,
