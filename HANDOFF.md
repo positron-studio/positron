@@ -1,3 +1,14 @@
+# Handoff, 2026-12-08, session 114: voltergeist /try redone on the positron kit
+
+- **https://voltergeist.positron.studio/try** is one panel (Start, WebSocket | WebRTC, status, Copy room; Send, Signal,
+  Receive; readout; Playout delay slider, 80 ms default), built from positron's kit. Live run: 356 sent, 353 in, 0 lost,
+  0 late. voltergeist d8924fe, pushed, deployed. Engines web/sender.mjs and web/listener.mjs (send.html and receive.html
+  use them too: web/check.mjs local 25/25, bridge 8/8); src/receiver.mjs setDelay(us) (npm test 391/391).
+- **The kit outside positron**: `node demo/export-kit.mjs <dir> <module...>` copies modules, their imports, shell.css and
+  fonts verbatim (kit.json names the commit). Re-run it into voltergeist's site-src/kit after a kit change there.
+- **positron 5969fd46**, site BUILD 5969fd46-200041-f4ae confirmed: shell.css lays an icon and a word side by side on a
+  bar word button (pos-lg excluded, so no positron page changes). Not run: WebRTC on /try, two real devices.
+
 # Handoff, 2026-12-08, session 113 end: voltergeist 0.3.0 live, v2in on voltergeist and deployed, the site reworked
 
 No positron page deploy. All three repositories committed and pushed: voltergeist 7d6e667 (site 90cc4cd3), v2in 1bf8b31
