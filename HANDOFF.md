@@ -1,3 +1,31 @@
+# Handoff, 2026-12-08, session 113 end: voltergeist 0.3.0 live, v2in on voltergeist and deployed, the site reworked
+
+No positron page deploy. All three repositories committed and pushed: voltergeist 7d6e667 (site 90cc4cd3), v2in 1bf8b31
+(deployed by its CI, nothing restarted), positron. No headless Chrome of ours, no containers of ours (memento3 and
+tarbimine are other projects). `workers/view/public/shell/shell.mjs` and `research/ref-elfilter-...` are another
+session's, left as they were.
+
+- **voltergeist 0.3.0 is on npm** (approved by the owner): `relayRoom()` (src/room.mjs, 6 tests), multicast
+  (`send --to <group>`, `receive --group`), WebRTC between the browser pages. 390 tests. A test now sends 2,000 frames
+  through a real TCP socket (sabotage-checked). Releases: tag, the workflow stages on npm with provenance and makes the
+  GitHub release with voltergeist.h, the owner approves (develop skill, Release).
+- **The site**: https://voltergeist.positron.studio/try is new, Send and Receive side by side in one room with a
+  WebSocket | WebRTC switch (live: 5,830 and 5,900 received, 0 lost, age p50 55 and 12 ms on one machine). /send and
+  /receive are in the site's look with card readouts, show their room and link to the other page in it (opened bare,
+  each picks its own room: the owner's "not getting anything back"). /transports/ rewritten: per carrier what for, Use
+  (each command its own box), Measured, Limits; real TCP and UART cases; relay and bridge only on the CLI page. Home:
+  the carriers are four boxes below Integrations. CPY buttons, plain upper case. "UART", never "raw UART".
+- **v2in's CV test is on voltergeist** (plans/plan-cv-relay-test.md, "On voltergeist"): the library vendored at
+  `web/vendor/voltergeist/` (`tools/cvtest/vendor-voltergeist.mjs`), the relay on relayRoom() (223 lines, from 511),
+  werift, in-process emulation, the line test and OSC in cut (net 1,168 lines removed). In a Linux container ws, udp and
+  rtc each 20,000 samples, 0 lost. rtc between two processes on this Mac fails, old relay too (the VPN app runs).
+- **Studio**: v2in research/studio/ (41 photos, studio.md). Bullfrog first: 1V/oct over 8 octaves, no gate threshold or
+  input maximum in its manual, keep 0 to 5 V; MIDI works today.
+- **Open (BACKLOG)**: the Bullfrog over MIDI on the M1; the Receive page into Live on the M1; real two-device tests of
+  WebRTC and multicast; Node and Pi WebRTC (plan-webrtc step 5); keyed vg-* rooms and `--key`; `send --osc-in`
+  (OSC in left v2in); TCP in the tools (`receive --tcp`) if wanted; the ear page sends no REPORT; MIDI SysEx and
+  Bluetooth (planned only); the Charger Portal repository; PlatformIO and Arduino for the header (offered).
+
 # Handoff, 2026-12-08, session 113 later: Bluetooth plan, the studio, v2in onto voltergeist (half done)
 
 No positron page deploy. voltergeist at 8a489e3, pushed. No headless Chrome or containers of ours left.
