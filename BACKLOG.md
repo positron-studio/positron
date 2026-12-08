@@ -1,6 +1,6 @@
 ## Open
 
-- **voltergeist vgrx test: the stream lateness check is flaky** (2026-12-07): "late 1 with 0 tick overruns" seen once in a container and once on the Pi; it passes on rerun. The check allows late samples only after a tick overrun, which is too strict for one late sample on a loaded machine. Fix the check, not the receiver.
+- DONE 2026-12-08 (voltergeist 2976e39, all checks pass in the container): **voltergeist vgrx test: the stream lateness check is flaky** (2026-12-07): "late 1 with 0 tick overruns" seen once in a container and once on the Pi; it passes on rerun. The check allows late samples only after a tick overrun, which is too strict for one late sample on a loaded machine. Fix the check, not the receiver.
 
 - **Relay deploy for the voltergeist clash rule** (written 2026-12-07, commit 7447c76c, vg-* rooms only): owner said yes 2026-12-08; the session's deploy was blocked by the permission check, so the owner runs it. The fallback room is renamed vg-default (voltergeist e62bbb2).
 
