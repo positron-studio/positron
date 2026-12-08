@@ -1,3 +1,23 @@
+# Handoff, 2026-12-08, session 113 later: Bluetooth plan, the studio, v2in onto voltergeist (half done)
+
+No positron page deploy. voltergeist at 8a489e3, pushed. No headless Chrome or containers of ours left.
+
+- **voltergeist plan-webrtc** gained MIDI SysEx and Bluetooth (BLE-MIDI; the iPhone as a Bluetooth instrument, no code;
+  the Pico 2 W as a BLE-MIDI device or a custom service; Wi-Fi UDP on the Pico first). Not started, asked to plan only.
+- **The studio photos** (41, the society's room) are in v2in `research/studio/` with `studio.md`, committed dd5e548,
+  NOT pushed (21 MB; the owner decides). Bullfrog first, the owner's choice: from Erica Synths' manual, CV IN and 1V/OCT
+  at 1 V/oct over 8 octaves, GATE IN with no threshold given, no input maximum given, envelopes 0 to +5 V, MIDI on DIN and
+  USB-C. Keep 0 to 5 V into it; MIDI works today, the GP8413 gives the full range.
+- **v2in's CV test onto voltergeist: HALF DONE, UNCOMMITTED in ~/personal/v2in** (its HANDOFF.md has the detail). The
+  relay and Node tools are ported, the pages are not and are broken in that tree, nothing has run. The owner asked why
+  the code grew; the proposal waiting on them: a `relayRoom()` in voltergeist's library (0.3.0), and which of four v2in
+  cuts to make. Release voltergeist after that, not before.
+- **Feedback for voltergeist from v2in** (none done): keyed `vg-*` rooms and `--key` on the tools; a Node WebRTC peer;
+  `send --osc-in`; netem and a line test page. The relay-as-clock idea (a relay answering PINGs so a room can have many
+  receivers) was raised and not explained to the owner's satisfaction: say plainly what it buys before writing it up.
+- **Open:** Charger Portal (which repository); the Live page test on the M1; PlatformIO and Arduino for the C header
+  (offered); Windows; the iPhone Bluetooth test (planned only).
+
 # Handoff, 2026-12-08, session 113: voltergeist 0.1.0 on npm, the C header on a GitHub release, docs for the package, relay deployed
 
 No positron page deploy. The relay (`positron-ws`, ws.positron.studio) was deployed by the owner, version
