@@ -9,7 +9,7 @@ session's, left as they were.
   (`send --to <group>`, `receive --group`), WebRTC between the browser pages. 390 tests. A test now sends 2,000 frames
   through a real TCP socket (sabotage-checked). Releases: tag, the workflow stages on npm with provenance and makes the
   GitHub release with voltergeist.h, the owner approves (develop skill, Release).
-- **The site**: https://voltergeist.positron.studio/try is new, Send and Receive side by side in one room with a
+- **The site**: https://voltergeist.positron.studio/try is the one page for the browser pages (/send and /receive merged into it as ?half=send and ?half=receive, the old addresses forward; screenshots of the key states in ~/Downloads/voltergeist-screens-2026-12-08/), Send and Receive side by side in one room with a
   WebSocket | WebRTC switch (live: 5,830 and 5,900 received, 0 lost, age p50 55 and 12 ms on one machine). /send and
   /receive are in the site's look with card readouts, show their room and link to the other page in it (opened bare,
   each picks its own room: the owner's "not getting anything back"). /transports/ rewritten: per carrier what for, Use
