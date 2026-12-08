@@ -691,6 +691,8 @@ button.pos-pri[data-busy="1"] {
   font: 500 13px/1 var(--mono);
   color: var(--fg);
 }
+/* An icon and a word (setButtonFace) sit side by side, as on `button.pos-lg`; the grid above stacked them. */
+.tbar-x.tbar-word:not(.pos-lg):has(> svg), .tbar-slot.tbar-word:not(.pos-lg):has(> svg) { display: inline-flex; align-items: center; gap: 8px; }
 /* Hover and press spelled out here: at (0,3,0) this rule outranks
    `button:hover` and `button:active` at (0,1,1), and without them the press
    had no feedback. */
