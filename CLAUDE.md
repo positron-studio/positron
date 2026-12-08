@@ -234,6 +234,7 @@ node demo/verify-safari.mjs              # desktop Safari over WebDriver, RETIRE
 node demo/shot.mjs kit/devices 375 1280  # LOOK at a page on an iPhone mini and at the desk, before saying it is done (the kit is /kit/<part>/ since 2026-10-06)
 node demo/which-rule-won.mjs fau '.fau-src textarea' padding-top   # every declaration for one property, and which won; sees a shorthand beating a longhand
 node demo/ancestry.mjs nola '.panel-plate' padding-top --width 375  # every ancestor's inset and which one makes a containing block, before writing a fourth override
+node demo/export-kit.mjs ~/personal/voltergeist/site-src/kit bar choice field slider presence picker   # the kit for another site: the modules, their imports, shell.css and fonts, verbatim
 DEMO_BASE=https://positron.studio node demo/verify.mjs      # against the deploy
 
 cd workers/view && node build.mjs && npx wrangler deploy    # ALWAYS build first
