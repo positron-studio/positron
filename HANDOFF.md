@@ -14,6 +14,12 @@ started by another session with `-t 3000` and auto-remove, so left alone. Disk 3
   reader rejects (NaN went out and read as loss), MAP JSON nests at most 32 deep in the protocol (vectors map-depth-32 and
   -33, JS 382, C 9,201). Staged by the tag workflow with provenance, approved by the owner; latest 0.2.0, verified by a
   fresh install. The release check now reads npm 12's pack output (an object, not an array).
+- **Transports and WebRTC, after 0.2.0** (voltergeist 7dd3ee1, site fc55e5ab): home says what voltergeist travels on (a layer
+  picture, UDP, WebSocket, USB serial boxes); https://voltergeist.positron.studio/transports/ has every carrier with
+  numbers and limits. The browser pages go peer to peer with `?carrier=webrtc` (handshake through the relay room, an
+  unordered data channel, the relay as fallback, no TURN): 22/22, jitter 2.0 to 2.4 ms against the relay's 3.2 to 5.6,
+  one machine only. plans/plan-webrtc.md has the other carriers (multicast and MIDI SysEx worth doing). Open: a real
+  two-device test, Node/Pi WebRTC, TURN, whether WebRTC becomes the default.
 - **The C header is on a GitHub release**: https://github.com/positron-studio/voltergeist/releases/tag/v0.1.0 has
   `voltergeist.h` attached (same bytes as the repo and npm). `releases/latest/download/voltergeist.h` is the newest.
 - **Releases from now on**: bump version and CHANGELOG, tag `v<version>`; `publish.yml` runs tests and the release check,
