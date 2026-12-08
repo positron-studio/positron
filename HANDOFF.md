@@ -1,3 +1,37 @@
+# Handoff, 2026-12-08, session 113: voltergeist 0.1.0 on npm, the C header on a GitHub release, docs for the package, relay deployed
+
+No positron page deploy. The relay (`positron-ws`, ws.positron.studio) was deployed by the owner, version
+8fccedb4-2d65-4d18-9fee-280f19ca0ed1: the stream id clash rule for `vg-*` rooms is live. voltergeist at 7974edf, pushed,
+site deployed (last version 69bf4073). positron pushed. No headless Chrome left. `m3-send-rtmp` was running when written,
+started by another session with `-t 3000` and auto-remove, so left alone. Disk 36 GB free.
+`workers/view/public/shell/shell.mjs` (modified) and `research/ref-elfilter-...` are another session's, left as they were.
+
+- **voltergeist 0.1.0 is on npm**: https://www.npmjs.com/package/voltergeist, `latest` 0.1.0, published by hand with the
+  owner's login and 2FA. A new package shows a `0.0.0-stage` placeholder for about 3 minutes of npm's checks, then the
+  version appears with nothing to approve. Checked from the registry: install, `npx voltergeist --help`, 97 exports,
+  `npx voltergeist@0.1.0` send into receive 0 lost.
+- **The C header is on a GitHub release**: https://github.com/positron-studio/voltergeist/releases/tag/v0.1.0 has
+  `voltergeist.h` attached (same bytes as the repo and npm). `releases/latest/download/voltergeist.h` is the newest.
+- **Releases from now on**: bump version and CHANGELOG, tag `v<version>`; `publish.yml` runs tests and the release check,
+  `npm stage publish` (the npm trusted publisher is stage only, set up by the owner), and the GitHub release with the
+  header. **The owner approves the staged version with 2FA** on npmjs.com, Staged Packages. A version already on npm is
+  skipped. Written in the develop skill's Release section.
+- **Docs for the package**, deployed: README Get it table (npx for tools, `import from 'voltergeist'`, the browser through
+  jsDelivr `+esm`, one 32 KB bundle, same 97 exports; C from the release; VCV; skills). CLI page on `npx voltergeist`.
+  JS page: a realistic receiver (answers PING, OSC through `oscOut`, events through `due`, a 2 ms tick on fixed deadlines
+  that skips misses; measured 500 ticks a second, under 4 ms late, about 166 OSC values a second per channel) and where
+  Node stops (Node `setInterval(1)` gave 4,340 of 5,000 ticks; exact timing belongs to an AudioWorklet or C). No copy
+  button on output blocks. The Live paragraph now says Live was tested from the command line and only the browser
+  receive page was not. Home: the Pi and Pico receivers run, no DAC wired.
+- **Skills install tested**: `npx skills add positron-studio/voltergeist` in an empty project gave voltergeist-use and
+  voltergeist-implement (develop is internal on purpose); a fresh Claude Code there listed both. They say npx first now.
+- **vgrx test fixed**: late samples allowed at 0.1 %, 2 % after a tick overrun (late is judged on arrival); green in the
+  container.
+- **Open (BACKLOG)**: the browser receive page into Live (needs the M1); ECCM synth inventory (ask them); PlatformIO and
+  Arduino packages for the header (offered, not asked); Windows untested; delete voltergeist-old on GitHub (owner);
+  "publish Charger Portal libs" was asked and its repository is unknown (no such project found under ~/personal or the
+  first part of ~/projects; ask which).
+
 # Handoff, 2026-12-08, session 112 continued: voltergeist receivers on the freeze rules, Live tools fixed, relay rule waiting
 
 No positron page deploy. voltergeist at e62bbb2, deployed (https://voltergeist.positron.studio/) and pushed; positron

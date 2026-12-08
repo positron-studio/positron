@@ -1,5 +1,7 @@
 ## Open
 
+- **"publish Charger Portal libs - do"** (2026-12-08): asked mid-session; no project by that name under ~/personal or the first part of ~/projects (the wider search was stopped by the owner). Ask which repository and what publishing means there (npm, the preview workflow, other).
+
 - **voltergeist: the browser Receive page into Live is untested** (2026-12-08). Live was measured from the command line only (receive --midi-cmd, 2026-12-07). Needs the M1: Chrome, allow MIDI, IAC Bus 1, Remote On; the JS page says so.
 - DONE 2026-12-08 (owner set it up, stage only; workflow on npm stage publish, voltergeist 8359975): **voltergeist: npm trusted publishing for the next release (owner)** (2026-12-08). A v* tag now publishes to npm only if the version is new, then makes the GitHub release with voltergeist.h attached (v0.1.0 done: release and header live). The npm step uses trusted publishing, which is not set up: on npmjs.com, voltergeist, Settings, Trusted publisher, GitHub Actions, positron-studio/voltergeist, publish.yml. Until then 0.1.1 fails at npm publish.
 
