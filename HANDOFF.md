@@ -10,6 +10,10 @@ started by another session with `-t 3000` and auto-remove, so left alone. Disk 3
   owner's login and 2FA. A new package shows a `0.0.0-stage` placeholder for about 3 minutes of npm's checks, then the
   version appears with nothing to approve. Checked from the registry: install, `npx voltergeist --help`, 97 exports,
   `npx voltergeist@0.1.0` send into receive 0 lost.
+- **0.2.0 released after the handoff was first written** (voltergeist 19152cd): `encode` throws instead of writing a frame a
+  reader rejects (NaN went out and read as loss), MAP JSON nests at most 32 deep in the protocol (vectors map-depth-32 and
+  -33, JS 382, C 9,201). Staged by the tag workflow with provenance, approved by the owner; latest 0.2.0, verified by a
+  fresh install. The release check now reads npm 12's pack output (an object, not an array).
 - **The C header is on a GitHub release**: https://github.com/positron-studio/voltergeist/releases/tag/v0.1.0 has
   `voltergeist.h` attached (same bytes as the repo and npm). `releases/latest/download/voltergeist.h` is the newest.
 - **Releases from now on**: bump version and CHANGELOG, tag `v<version>`; `publish.yml` runs tests and the release check,
