@@ -1,7 +1,7 @@
 ## Open
 
 - **voltergeist: the browser Receive page into Live is untested** (2026-12-08). Live was measured from the command line only (receive --midi-cmd, 2026-12-07). Needs the M1: Chrome, allow MIDI, IAC Bus 1, Remote On; the JS page says so.
-- **voltergeist: npm trusted publishing for the next release (owner)** (2026-12-08). A v* tag now publishes to npm only if the version is new, then makes the GitHub release with voltergeist.h attached (v0.1.0 done: release and header live). The npm step uses trusted publishing, which is not set up: on npmjs.com, voltergeist, Settings, Trusted publisher, GitHub Actions, positron-studio/voltergeist, publish.yml. Until then 0.1.1 fails at npm publish.
+- DONE 2026-12-08 (owner set it up, stage only; workflow on npm stage publish, voltergeist 8359975): **voltergeist: npm trusted publishing for the next release (owner)** (2026-12-08). A v* tag now publishes to npm only if the version is new, then makes the GitHub release with voltergeist.h attached (v0.1.0 done: release and header live). The npm step uses trusted publishing, which is not set up: on npmjs.com, voltergeist, Settings, Trusted publisher, GitHub Actions, positron-studio/voltergeist, publish.yml. Until then 0.1.1 fails at npm publish.
 
 - DONE 2026-12-08: **voltergeist on npm**: 0.1.0 published by the owner (npm login and 2FA), latest = 0.1.0, installs and runs from the registry (97 exports, npx voltergeist --help). npm now holds a new package as a 0.0.0-stage placeholder for about 3 minutes of automated checks, then the real version appears with nothing to approve. README and docs updated (voltergeist 2b4c925); the site is built and checked but not deployed. No v0.1.0 git tag: the tag workflow would publish 0.1.0 again and fail.
 
