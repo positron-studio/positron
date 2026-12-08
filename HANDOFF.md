@@ -8,7 +8,7 @@ No positron page deploy. voltergeist at 8a489e3, pushed. No headless Chrome or c
   NOT pushed (21 MB; the owner decides). Bullfrog first, the owner's choice: from Erica Synths' manual, CV IN and 1V/OCT
   at 1 V/oct over 8 octaves, GATE IN with no threshold given, no input maximum given, envelopes 0 to +5 V, MIDI on DIN and
   USB-C. Keep 0 to 5 V into it; MIDI works today, the GP8413 gives the full range.
-- **v2in's CV test onto voltergeist: HALF DONE, UNCOMMITTED in ~/personal/v2in** (its HANDOFF.md has the detail). The
+- **v2in's CV test is on voltergeist since, committed v2in 7f1129b, not pushed; voltergeist 0.3.0 (relayRoom) tagged and STAGED, waiting for the owner's npm approval.** Superseded: **v2in's CV test onto voltergeist: HALF DONE, UNCOMMITTED in ~/personal/v2in** (its HANDOFF.md has the detail). The
   relay and Node tools are ported, the pages are not and are broken in that tree, nothing has run. The owner asked why
   the code grew; the proposal waiting on them: a `relayRoom()` in voltergeist's library (0.3.0), and which of four v2in
   cuts to make. Release voltergeist after that, not before.

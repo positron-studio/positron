@@ -1,6 +1,6 @@
 ## Open
 
-- **v2in CV test on voltergeist: relayRoom() and all four cuts** (2026-12-08). Asked *"do relayRoom and all four cuts. but i need to go offline first"*. A relayRoom() in voltergeist's library (clash guard, answer routing, forwarding) used by voltergeist tools/relay.mjs and v2in's relay, released as 0.3.0 (staged: the owner approves on npm); in v2in cut the werift fallback, the in-process emulation, the line test with bandwidth and results, and OSC in; finish the pages and run it.
+- DONE 2026-12-08 (voltergeist e3b276f, 0.3.0 staged for the owner's approval; v2in 7f1129b, not pushed): **v2in CV test on voltergeist: relayRoom() and all four cuts** (2026-12-08). Asked *"do relayRoom and all four cuts. but i need to go offline first"*. A relayRoom() in voltergeist's library (clash guard, answer routing, forwarding) used by voltergeist tools/relay.mjs and v2in's relay, released as 0.3.0 (staged: the owner approves on npm); in v2in cut the werift fallback, the in-process emulation, the line test with bandwidth and results, and OSC in; finish the pages and run it.
 
 - **"publish Charger Portal libs - do"** (2026-12-08): asked mid-session; no project by that name under ~/personal or the first part of ~/projects (the wider search was stopped by the owner). Ask which repository and what publishing means there (npm, the preview workflow, other).
 
