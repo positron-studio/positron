@@ -38,7 +38,8 @@
   /* A knob turns by a drag up or down (or the arrow keys), a switch steps on a click; neither scrolls the page. */
   .bf-knob { cursor: ns-resize; touch-action: none; }
   .bf-sw { cursor: pointer; }
-  .bf-knob:focus, .bf-sw:focus { outline: none; }
+  .bf-knob:focus, .bf-sw:focus, .bf-jack:focus { outline: none; }
+  .bf-jack:focus-visible .bf-ring { stroke: var(--hi); stroke-width: 3; }
   .bf-knob:focus-visible .bf-box, .bf-sw:focus-visible .bf-box, .bf-knob:hover .bf-box, .bf-sw:hover .bf-box { stroke: var(--hi); stroke-width: 3; }
 </style>
 <script type="module">

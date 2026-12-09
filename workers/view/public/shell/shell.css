@@ -2782,6 +2782,8 @@ button.pos-sm { height: var(--ctl-sm); padding: 0 calc(var(--pad-btn) / 2); }
 button.pos-lg { height: var(--ctl-lg); padding: 0 var(--pad-btn); font-size: 15px;
   display: inline-flex; align-items: center; gap: 10px; }
 button.pos-sm[data-glyph="1"] { width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; }
+/* An icon and its word (setButtonFace) at any size: side by side with air between, as pos-lg has them. */
+button:has(> svg + .pos-btn-w) { display: inline-flex; align-items: center; gap: 8px; }
 /* The large icon square: pos-lg's side padding left the 34 px square 0 px for its icon. */
 button.pos-lg[data-glyph="1"] { width: var(--ctl-lg); height: var(--ctl-lg); padding: 0; display: grid; }
 
