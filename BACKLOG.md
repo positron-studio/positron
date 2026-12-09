@@ -1,5 +1,7 @@
 ## Open
 
+- DONE 2026-12-09: **voltergeist timing model: the fixed facts to the footer** (2026-12-09). Asked *"Simulation, sends nothing / 10 samples per packet / ... - can some or all moved to footer?"*. site-src/timing-model.mjs.
+
 - DONE 2026-12-09: **voltergeist timing model, round two** (2026-12-09). Asked *"more compact? see chart labels, perhaps move sliders to left or event to header as in try? reset not needed. same color coding"*. site-src/timing-model.mjs, home.html, style.css svg rules: shorter chart, lane labels as /try draws them, controls in a left column as /try's Send, no Reset, source and output in /try's sent and played colours with the key in the heading.
 
 - DONE 2026-12-09: **voltergeist: "How timing works" on the home page takes /try's styles and kit components** (2026-12-09). Asked *"take styles / components from try to How timing works"*. site-src/home.html #timing and site-src/timing-model.mjs: kit bar, choice, sliders and readout in place of the hand-rolled select, ranges and meta list; the page styles /try uses move to one shared file.
