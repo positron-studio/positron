@@ -168,7 +168,6 @@
 
   // ── the back, as seen from behind, in description order ──
   L.panel.append(s('rect', { x: TOP.x, y: BACK_Y, width: TOP.w, height: BACK_H, rx: 18, fill: '#ecebe6', stroke: '#bdbcb6', 'stroke-width': 2 }));
-  L.text.append(s('text', { x: TOP.x + 16, y: BACK_Y - 14, 'font-size': INK.pill, style: 'fill:var(--dim)' }, 'BACK, SEEN FROM BEHIND'));
   BULLFROG.back.forEach((b, i) => {
     const x = TOP.x + 110 + i * ((TOP.w - 220) / (BULLFROG.back.length - 1)), y = BACK_Y + 52;
     if (b.is === 'jack') { jack(b, x, y, true, ''); return; }
@@ -321,9 +320,13 @@
   row.append(clear);
 
   // The patch in the address, else the one in the photo. The photo's patch is only a picture: Start plays the preset.
+  // The network's cable: RX CV 1 into VCF CV 2, so a voltage sent from anywhere moves the cutoff; at 0 V it adds nothing.
+  const NETCABLE = { from: `${RX.id}cv1`, to: 'vcfcv2' };
+  /** A patch's own cables, and every RX cable already plugged into an input the patch leaves free. */
+  const withNet = (list) => [...list, ...cables.filter((c) => RXJ.has(c.from) && !list.some((x) => x.to === c.to))];
   const given = /#patch=([^&]*)/.exec(location.hash)?.[1];
   let fromPhoto = given === undefined;
-  cables = (given !== undefined ? given.split(',').filter(Boolean).map((p) => { const [from, to] = p.split('-'); return { from, to }; }) : PHOTO.cables)
+  cables = (given !== undefined ? given.split(',').filter(Boolean).map((p) => { const [from, to] = p.split('-'); return { from, to }; }) : [...PHOTO.cables, NETCABLE])
     .filter((c) => (JACKS.get(c.from)?.dir === 'out' || RXSRC[c.from]) && JACKS.get(c.to)?.dir === 'in');
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && armed) { pos.get(armed).g.classList.remove('armed'); armed = null; } });
 
@@ -351,7 +354,7 @@
       meter.connect(ctx.destination);
       netIn = b.net;
       const p = patchOf(at);
-      if (fromPhoto) cables = p.cables;
+      if (fromPhoto) cables = withNet(p.cables);
       b.engine.start({ ...p, cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
       eng = b.engine;
       draw();
@@ -373,8 +376,8 @@
     at = i;
     fromPhoto = false;
     picker.show(PRESETS[i].name, i);
-    eng?.apply(patchOf(i));
-    cables = patchOf(i).cables;
+    cables = withNet(patchOf(i).cables);
+    eng?.apply({ ...patchOf(i), cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
     draw();
   }
   const buttons = createButtonGroup({ buttons: [
@@ -485,6 +488,7 @@
     d.assert('every jack of the RX module is drawn left of the Bullfrog within its height, where VoltergeistRX.cpp places it', rxJacks.length === 10 && rxJacks.every((id) => pos.has(id) && pos.get(id).x < TOP.x && pos.get(id).y > TOP.y && pos.get(id).y < TOP.y + TOP.h),
       rxJacks.filter((id) => !pos.has(id)).join(' ') || `${rxJacks.length} jacks`);
     d.assert('CV 1 to 8 each patch to the engine\'s NET 1 to 8, POLY to NET 1, GATES to nothing', NET.every((n, i) => RXSRC[`${RX.id}cv${i + 1}`] === n) && RXSRC[`${RX.id}poly`] === 'net1' && !RXSRC[`${RX.id}gates`]);
+    d.assert('the RX module is cabled to the Bullfrog from the start, CV 1 into VCF CV 2', given !== undefined || cables.some((c) => c.from === NETCABLE.from && c.to === NETCABLE.to), JSON.stringify(cables));
     d.assert('every light, the DELAY knob, the STREAM button and the display of the module are drawn', RX.parts.filter((p) => p.is === 'led').every((p) => lights.has(p.id)) && dispLines.length === 3);
     const bad = PRESETS.filter((x) => !patchOf(PRESETS.indexOf(x)).cables.every((c) => JACKS.get(c.from)?.dir === 'out' && JACKS.get(c.to)?.dir === 'in'));
     d.assert('every preset\'s cables go from an output to an input', bad.length === 0, bad.map((x) => x.name).join(', '));

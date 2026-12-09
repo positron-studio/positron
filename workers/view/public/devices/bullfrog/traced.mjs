@@ -52,7 +52,7 @@ export const TRACED = {
   grill: { x: 828, y: 422 },
   logo: { x: 1472, y: 318, r: 55 },
   // the back, under the top panel, its parts spread evenly in description order
-  back: { gap: 50, h: 130 },
+  back: { gap: 24, h: 130 },
 };
 
 // The patch in photo 08 (2026-12-08): where each knob pointed (0 is fully left, 1 fully right) and the three cables.
