@@ -53,6 +53,7 @@
   import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
   import { createPicker } from '/shell/picker.mjs';
   import { createButtonGroup } from '/shell/button-group.mjs';
+  import { createIconChoice } from '/shell/choice.mjs';
   import { setButtonFace } from '/shell/bar.mjs';
   import { faustRuntime } from '/shell/faust.mjs';
   import { bootBullfrogFaust, parseAddress, AOT_URL, NET } from './faust/bullfrog-faust.mjs';
@@ -415,18 +416,22 @@
 
   // ── the network: a voltergeist relay room into NET 1 to 4. Nothing opens on a visit; Join opens the room. ──
   const q = new URLSearchParams(location.search);
-  let room = cleanRoom(q.get('room')) || freshRoom(), net = null, tx = null;
+  let room = cleanRoom(q.get('room')) || freshRoom(), net = null, tx = null, wave = 'sine';
   const roomField = createField({ label: 'room', value: room, placeholder: 'vg-abc123' });
   const badge = createPresence({ of: 'room', says: { unknown: 'not joined', checking: 'joining', coming: 'joining', online: 'receiving', offline: 'no sender' },
     can: ['unknown', 'coming', 'online', 'offline'], state: 'unknown' });
   const netButtons = createButtonGroup({ buttons: [
     { id: 'join', label: 'JOIN', title: 'open this room on the relay; its first samples stream drives the RX module\'s CV 1 to 8', onPress: () => (net ? leave() : join()) },
-    { id: 'send', label: 'SEND HERE', title: 'a voltergeist sender in this page: a 1 Hz sine, 0 to 1 V, through the relay into this room', onPress: () => (tx ? unsend() : send()) },
+    { id: 'send', label: 'SEND HERE', title: 'a voltergeist sender in this page: the chosen wave at 1 Hz, 0 to 1 V, through the relay into this room', onPress: () => (tx ? unsend() : send()) },
     { id: 'copy', label: 'COPY SENDER LINK', title: 'a voltergeist sender in this room, for a phone', onPress: () => copyLink() },
   ] });
   const joinBtn = netButtons.button('join'), sendBtn = netButtons.button('send');
   const netRow = el('div', 'bf-net');
-  netRow.append(roomField.el, netButtons.el, badge.el);
+  // What SEND HERE sends: voltergeist's own test signals, 1 Hz, 0 to 1 V.
+  const waves = createIconChoice({ label: 'signal', value: wave, options: [
+    { id: 'sine', icon: 'wave-sine', label: 'Sine' }, { id: 'square', icon: 'wave-square', label: 'Square' }, { id: 'ramp', icon: 'wave-saw', label: 'Ramp' }],
+    onChange: (id) => { wave = id; tx?.setSignals(id); } });
+  netRow.append(roomField.el, netButtons.el, waves.el, badge.el);
   function setRoom(r) {
     room = r;
     roomField.set(r);
@@ -448,9 +453,9 @@
   function send() {
     if (!net) join();
     tx = startSender({ url: `${RELAY_BASE.replace(/\/+$/, '')}/room/${encodeURIComponent(room)}/ws`,
-      p: { source: 'test', rate: 200, channels: 1, batch: 4, redundant: 0, signals: 'sine', name: 'this page', stream: 1 + Math.floor(Math.random() * 65533) } });
+      p: { source: 'test', rate: 200, channels: 1, batch: 4, redundant: 0, signals: wave, name: 'this page', stream: 1 + Math.floor(Math.random() * 65533) } });
     sendBtn.textContent = 'STOP SENDING';
-    d.log(`Sending a 1 Hz sine from this page into room ${room}.`);
+    d.log(`Sending a 1 Hz ${wave} from this page into room ${room}.`);
   }
   function unsend() {
     tx?.stop();
@@ -503,7 +508,7 @@
   window.__frog = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; },
     start, stop, choose, level, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; }, get bootMs() { return bootMs; },
     ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n), manual: (v) => eng?.manual(v),
-    join, leave, send, unsend, get tx() { return tx; }, rxFace, get delayMs() { return delayMs; }, get room() { return room; }, get net() { return net; }, get netIn() { return netIn; }, get ctx() { return ctx; }, get meter() { return meter; } };
+    join, leave, send, unsend, setWave: (id) => waves.set(id, false), get wave() { return wave; }, get tx() { return tx; }, rxFace, get delayMs() { return delayMs; }, get room() { return room; }, get net() { return net; }, get netIn() { return netIn; }, get ctx() { return ctx; }, get meter() { return meter; } };
   if (SELFCHECK) {
     rxFace();
     const found = overlaps();
