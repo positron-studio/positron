@@ -141,6 +141,8 @@ export function createKeyboard(host, {
   onDown = () => {}, onUp = () => {}, keys: keyOpts = null,
   onPanic = null, onOctave = null, minBase = 24, maxBase = 96, letters = true,
   pad: wantPad = true, sustain: wantSustain = false, onSustain = null,
+  /** `false` leaves `Stop` out of the pad, for a page whose own Stop already ends the sound */
+  stop: wantStop = true,
   /** `true` offers `Loop`; `'evolution'` builds it withdrawn, for `midi.mjs` to offer */
   loop: wantLoop = false, onLoop = null,
   /** how many takes this keyboard can hold. One is the button on its own; ten is
@@ -452,7 +454,7 @@ export function createKeyboard(host, {
   // The far end's box pushes these right and keeps them together on a wrap. A fourth control is
   // one more entry here and no CSS.
   // why: lessons/kit-keyboard.md#pad-end
-  padEnd.append(...[loopBtn?.el, sustainBtn?.el, panicBtn].filter(Boolean));
+  padEnd.append(...[loopBtn?.el, sustainBtn?.el, wantStop ? panicBtn : null].filter(Boolean));
   pad.append(padStart, padEnd);
   if (wantPad) el.append(pad);
   // The page's row goes in last; its rule bleeds through `--kbd-pad` to the box border. See

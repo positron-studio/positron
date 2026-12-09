@@ -1,5 +1,7 @@
 ## Open
 
+- **All three** (2026-12-09, *"all 3"*): (1) the Pi Bullfrog into the board graph, Fast Track checked first, an agent; (2) the keyboard's own STOP off the Bullfrog page; (3) stop the voltergeist relay bridge on the M1 (vg-m1).
+
 - **One start button: the Send icon is useless, two init buttons** (2026-12-09, *"send icon is useless. do we need 2 init buttons?"*). Voltergeist becomes a choice: off, sine, square, ramp; Play stays the one start.
 - **Which CV ins voltergeist should target; are the back ins useful** (2026-12-09, asked). ANSWERED in reply: CV IN (pitch) and GATE IN (gate) on the back, then VCF CV 2, VCA CV 2. Proposed default CV 1 to CV IN, CV 2 to GATE IN, CV 3 to VCF CV 2; owner 2026-12-09: *"ok. what is gate in btw?"* (answered in reply). An agent builds it.
 
