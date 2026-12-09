@@ -3,6 +3,8 @@
 // the generated class. One JACK client, two outputs, control as one text line per command on stdin:
 //   set <id> <value>      a control of bullfrog.dsp by its id (a cable is `set vcfin 15`), as bullfrog-faust.mjs sends
 //   quit
+// `posbullfrog --render <seconds> [id=value ...]` renders offline at 48 kHz with no JACK and prints one
+// `render {...}` line: level, peak, the count of non-finite samples and the CPU it took (a build check, no sound).
 // Replies are one line each on stdout: `ready {...}`, `fail {...}`, `refused {...}`, `gone {...}`.
 
 #include <jack/jack.h>
@@ -15,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <chrono>
 #include <map>
 #include <string>
 #include <poll.h>
@@ -64,6 +67,9 @@ static const unsigned kQueue = 1024;
 static Set queue[kQueue];
 static std::atomic<unsigned> head{0}, tail{0};
 
+// -ffast-math lets g++ fold std::isfinite to true, so finiteness is read off the exponent bits.
+static bool finite(float v) { uint32_t u; std::memcpy(&u, &v, 4); return (u & 0x7f800000u) != 0x7f800000u; }
+
 static void say(const char* what, const char* json) { std::printf("%s %s\n", what, json); std::fflush(stdout); }
 
 static int process(jack_nframes_t n, void*) {
@@ -88,7 +94,7 @@ static bool line(char* s) {
   float v = 0;
   const int got = std::sscanf(s, "%15s %63s %f", word, id, &v);
   if (got >= 1 && !std::strcmp(word, "quit")) return false;
-  if (got == 3 && !std::strcmp(word, "set") && std::isfinite(v)) {
+  if (got == 3 && !std::strcmp(word, "set") && finite(v)) {
     auto z = controls.zones.find(id);
     if (z == controls.zones.end()) { say("refused", "{\"reason\":\"no such control\"}"); return true; }
     const unsigned h = head.load(std::memory_order_relaxed), next = (h + 1) % kQueue;
@@ -101,7 +107,43 @@ static bool line(char* s) {
   return true;
 }
 
-int main() {
+static int render(int argc, char** argv) {
+  const double seconds = std::atof(argv[2]);
+  const int rate = 48000, block = 256;
+  engine.init(rate);
+  engine.buildUserInterface(&controls);
+  for (int i = 3; i < argc; i++) {
+    char id[64] = {0};
+    float v = 0;
+    if (std::sscanf(argv[i], "%63[^=]=%f", id, &v) != 2 || !controls.zones.count(id)) { say("refused", "{\"reason\":\"not id=value of a control\"}"); return 2; }
+    *controls.zones[id] = v;
+  }
+  static FAUSTFLOAT silence[block] = {0}, l[block], r[block];
+  FAUSTFLOAT* ins[8] = {silence, silence, silence, silence, silence, silence, silence, silence};
+  FAUSTFLOAT* outs[2] = {l, r};
+  const long frames = static_cast<long>(seconds * rate);
+  double sum = 0, peak = 0, first_bad = -1;
+  long bad = 0;
+  const auto t0 = std::chrono::steady_clock::now();
+  for (long done = 0; done < frames; done += block) {
+    engine.compute(block, ins, outs);
+    for (int i = 0; i < block; i++) {
+      if (!finite(l[i])) { if (first_bad < 0) first_bad = double(done + i) / rate; bad++; continue; }
+      const double v = l[i];
+      sum += v * v;
+      peak = std::max(peak, std::fabs(v));
+    }
+  }
+  const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+  char b[240];
+  std::snprintf(b, sizeof b, "{\"seconds\":%.1f,\"rms_db\":%.1f,\"peak\":%.4f,\"nonfinite\":%ld,\"first_nonfinite_s\":%.3f,\"cpu_pct\":%.2f}",
+    seconds, 10 * std::log10(sum / std::max(1L, frames) + 1e-20), peak, bad, first_bad, 100 * took / seconds);
+  say("render", b);
+  return bad ? 1 : 0;
+}
+
+int main(int argc, char** argv) {
+  if (argc >= 3 && !std::strcmp(argv[1], "--render")) return render(argc, argv);
   std::signal(SIGPIPE, SIG_IGN);
   std::signal(SIGTERM, on_signal);
   std::signal(SIGINT, on_signal);
