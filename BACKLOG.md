@@ -1,7 +1,7 @@
 ## Open
 
 - **The Formant in the kit skin** (from panel step 2, 2026-12-09): the page still draws its own SVG with knobs in real units; the renderer needs a switch name beside its states, unlabelled knobs, names placed by the trace (lx, ly), switches of more than two states, named lights, module titles, the maker strip, plug sizes, the start patch.
-- **ECCM manuals: commit the 165 MB of downloads to research, or not** (2026-12-09). research/studio/manuals/ holds 91 MB tracked; la67-buchla100 85 MB (44 MB .fpd) and liivatera 69 MB untracked. Asked the owner.
+- DONE 2026-12-09 (owner: "no manuals to commit, commit extracts we need"; research: extracts tracked, downloads ignored): **ECCM manuals: commit the 165 MB of downloads to research, or not** (2026-12-09). research/studio/manuals/ holds 91 MB tracked; la67-buchla100 85 MB (44 MB .fpd) and liivatera 69 MB untracked. Asked the owner.
 
 - DONE 2026-12-09 (63de9350, panel-full.mjs; the Formant keeps its traced panels on a phone): **Full screen and slide mode on /devices/bullfrog/ and /devices/formant/** (2026-12-09, *"fullscreen/slide mode for bullfrom and elektor"*). As the slidefied pages (demo/shell/slide.mjs, fullscreen.mjs; positron-xr for the full screen button). Given to the panel step 2 agent, which owns both pages now, after its step.
 
