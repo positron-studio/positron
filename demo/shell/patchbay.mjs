@@ -17,6 +17,8 @@ import { createBayDamage } from './bay-damage.mjs';
 export const MEDIUM_COLOURS = {
   midi: '#6fb8e8', audio: '#ee9a4d', clock: '#c9ced6', value: '#9ad16b',
   video: '#e07a5f', program: '#c39af0', file: '#d68fc6', state: '#8a9fc4',
+  // khaki: a patch cable on a modular, away from the brand yellow, the live green and the other warm media
+  voltage: '#c8b48a',
 };
 /** The `:root` `--md-*` properties and the `.md-*` colour classes, as CSS text. */
 export function mediumCss() {

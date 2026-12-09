@@ -1,5 +1,17 @@
 ## Open
 
+- DONE 2026-12-09 for the seam and the voltage medium (the Formant waits for its own turn): **Panel abstraction, owner's go 2026-12-09:** *"Yes formant yes"*: cut the seam now (plan-panel-abstraction §7 and §8 step 1), the second instrument is the Elektor Formant, and the bay gains the `voltage` medium (§4, §8 step 3).
+
+- **/circuit/ and /twelve/: an empty bordered box of about 160 px under the panel at 375 px** (found 2026-12-09 by the panel abstraction agent in shots). Not yet measured with rects.
+- **/muta/: the log looks clipped under its readout at 375 px** (found 2026-12-09, seen in a shot, not measured).
+- DONE 2026-12-09 (ids unique and dash free in bullfrog.mjs, overlaps() also checks section edges and is a selfcheck assert, MIX OUT and two VCF names moved; the settle time stays uncapped): **/devices/bullfrog/: defects the panel plan found** (2026-12-09): MIX OUT's name crosses the VCA/DELAY section edge and overlaps() cannot see section edges; ids clash (knob fm and section fm; LEDs eg1, eg2, sh and the sections; LEDs div2 to div16 and the jacks); the address joins a cable with "-" and nothing refuses an id containing one; the cables still move at 2.5 s and stop at about 2.9 s; no harness reads overlaps(). Part of the seam step in plans/plan-panel-abstraction.md.
+
+- PLANNED 2026-12-09 (plans/plan-bullfrog-sound.md; steps 1 and 2 in progress in demo/devices/bullfrog/sound/): **The Bullfrog sound, and how we know it sounds like the original** (2026-12-09). Asked *"Plan sound for bullfrog. How we know its sounds as original?"*. A background agent writes plans/plan-bullfrog-sound.md: what each section is in hardware and in SuperCollider, and a measurement protocol against recordings of the real unit. No code.
+
+- **A panel abstraction: how positron draws hardware from now on** (2026-12-09). Plan written: plans/plan-panel-abstraction.md. Owner 2026-12-09: *"Ideally want to convert circuit etc too"*, so the replicas are in scope (§3.4, step 6). Asked: should the Bullfrog drawing be abstracted (skinnable?) now or when the next instrument comes; is there a point of abstraction in the code or does the true-to-hardware drawing hold us down; wiring it to sound; phone views (pan and scroll, or a linear or two column layout of the same synth); convert the earlier hardware mockups (instrument panels) to it; cable physics reusable. *"go to background and make a good plan how to draw that stuff in the future"*. A background agent writes plans/plan-panel-abstraction.md, no code.
+
+- **v2in goes open source: where the research material goes** (2026-12-09). Asked *"V2in needs to go to open source. Lets figure out for my research tuff? Private repo in my gh? Aground kristjanjansen.ee r2? In bg"*. A background agent inventories ~/personal/v2in (files and history) for what cannot be public and proposes a home for each kind (private GitHub repo or the kristjanjansen.ee R2 bucket); nothing moved, no history rewritten, no repo made.
+
 - DONE 2026-12-09: **positron /devices/bullfrog/: lightweight physics on the cables** (2026-12-09). Asked *"Lighweight physics on cables?"* while the overlaps were being fixed. demo/devices/bullfrog/index.html.
 - DONE 2026-12-09 (0 overlaps measured at 1280 and 375): **positron /devices/bullfrog/: overlaps and z-index** (2026-12-09). Asked *"Work on overlaps and zindex"* with a crop of TUNE under the divider and the DIVIDER pill over its labels.
 

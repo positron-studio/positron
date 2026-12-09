@@ -16,14 +16,14 @@ import { readBack } from './drum-maps.mjs';
  * What a link can carry. New media go on the end: pages index the first three by position.
  * why: lessons/kit-bay.md#media
  */
-export const MEDIA = ['midi', 'audio', 'clock', 'value', 'video', 'program', 'file', 'state'];
+export const MEDIA = ['midi', 'audio', 'clock', 'value', 'video', 'program', 'file', 'state', 'voltage'];
 
 /**
  * The media a link carries a session for instead of bytes. `program` is light: a shader
  * arrives whole as one message.
  * why: lessons/kit-bay.md#heavy
  */
-export const HEAVY = ['audio', 'video', 'file', 'state'];
+export const HEAVY = ['audio', 'video', 'file', 'state', 'voltage'];
 
 /**
  * What a node is. Optional: a port with no node takes its place from its id.
@@ -68,6 +68,14 @@ export const TRANSPORTS = {
     'network':       { transport: 'ingest', says: 'R2 through ingest, no number measured' },
     'internet-one':  { transport: 'ingest', says: 'R2 through ingest, no number measured' },
     'internet-many': { transport: 'r2-hls', says: 'R2 plus HLS, no number measured' },
+  },
+  // A modular instrument's jack: every jack is a voltage, so any out may reach any in (plan-panel-abstraction §4).
+  // On one machine it is the engine's own bus; off it, voltergeist frames, the CV wire format.
+  voltage: {
+    'machine':       { transport: 'webaudio', says: 'the engine\'s own bus, no number measured' },
+    'network':       { transport: 'voltergeist', says: 'voltergeist frames over UDP or a WebSocket, no number measured here' },
+    'internet-one':  { transport: 'voltergeist', says: 'voltergeist frames through the relay, no number measured here' },
+    'internet-many': { transport: 'voltergeist', says: 'voltergeist frames through the relay, no number measured here' },
   },
   state: {
     'machine':       { transport: 'room', says: `a relay room as a bus, ${RELAY_CAP}` },

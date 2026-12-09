@@ -337,7 +337,7 @@ console.log('\n== the patch bay ==');
   // Eight media, the first three asserted in order because pages index them by position.
   // why: lessons/kit-bay.md#test-media
   ok('the media are the eight the plan names, the first three where they were',
-    MEDIA.join(',') === 'midi,audio,clock,value,video,program,file,state', MEDIA.join(','));
+    MEDIA.join(',') === 'midi,audio,clock,value,video,program,file,state,voltage', MEDIA.join(','));
 }
 
 // -- range, vrange and fixed, and the two traps in them --
@@ -647,15 +647,15 @@ function world() {
     try { b.addPort({ id: `here:m${i}:out`, label: m, dir: 'out', medium: m }); return true; }
     catch { return false; }
   });
-  ok('every one of the eight media is accepted by addPort', took.length === 8, took.join(', '));
+  ok('every one of the nine media is accepted by addPort', took.length === 9, took.join(', '));
   /* NEGATIVE CONTROL: or `accepted` would be true of a bay that checks nothing. */
   let threw = '';
   try { b.addPort({ id: 'here:smell:out', label: 'smell', dir: 'out', medium: 'smell' }); }
   catch (e) { threw = e.message; }
   ok('NEGATIVE CONTROL: a medium nobody declared is refused and the refusal lists the real ones',
     threw.includes('smell') && threw.includes('program') && threw.includes('state'), threw);
-  ok('the heavy media are audio, video, file and state, and program is light',
-    HEAVY.join(',') === 'audio,video,file,state' && !HEAVY.includes('program'), HEAVY.join(','));
+  ok('the heavy media are audio, video, file, state and voltage, and program is light',
+    HEAVY.join(',') === 'audio,video,file,state,voltage' && !HEAVY.includes('program'), HEAVY.join(','));
 }
 
 {
@@ -667,7 +667,7 @@ function world() {
       && typeof c.says === 'string' && c.says.length > 0);
   }
   ok('every heavy medium has a transport at every distance, from the table',
-    cells.length === 16 && cells.every(Boolean), `${cells.filter(Boolean).length} of ${cells.length}`);
+    cells.length === 20 && cells.every(Boolean), `${cells.filter(Boolean).length} of ${cells.length}`);
   ok('the cells that carry a number carry the plan\'s number',
     chooseTransport('audio', 'network').says === 'board round trip 4 ms'
     && chooseTransport('audio', 'internet-one').says.includes('p50 36 ms')
