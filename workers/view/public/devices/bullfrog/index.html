@@ -63,7 +63,8 @@
   import { createIconChoice } from '/shell/choice.mjs';
   import { setButtonFace } from '/shell/bar.mjs';
   import { faustRuntime } from '/shell/faust.mjs';
-  import { bootBullfrogFaust, parseAddress, AOT_URL, NET, INIT } from './faust/bullfrog-faust.mjs';
+  import { bootBullfrogFaust, createBullfrogFaust, parseAddress, AOT_URL, NET, INIT } from './faust/bullfrog-faust.mjs';
+  import { createBoard } from '/shell/board.mjs';
   import { mapSpec, unmapSpec } from '/shell/param-knobs.mjs';
   import { joinNet, senderLink, freshRoom, cleanRoom } from './net/net.mjs';
   import { startSender } from './net/voltergeist/web/sender.mjs';
@@ -418,11 +419,53 @@
       lever.setAttribute('transform', `translate(0 ${i === 0 ? 0 : SIZE.switch.h * 0.44})`);
     }
   }
+  // ── the Pi: the same panel driving posbullfrog on pi-1 (rig/board/bullfrog.mjs), heard as the board's stream on the
+  // relay room. Every engine write is a `bullfrog.set`, one message per task. Nothing opens until Play with Pi chosen. ──
+  const PI_ROOM = 'studio-1';
+  let where = new URLSearchParams(location.search).get('where') === 'pi' ? 'pi' : 'tab', board = null, piOpen = null;
+  async function bootPi() {
+    if (SELFCHECK) { d.log('A check is running, so nothing goes to the Pi; this tab plays instead', 'warn'); return bootBullfrogFaust(ctx ??= new AudioContext()); }
+    const t = performance.now();
+    piOpen ??= new Promise((r) => { board = createBoard({ room: PI_ROOM, of: 'Raspberry Pi', showName: false, cushionMs: 160, maxCushionMs: 400,
+      log: (line, kind) => d.log(line, kind), onOpen: () => r(true) }); });
+    if (!(await Promise.race([piOpen, new Promise((r) => setTimeout(() => r(false), 8000))]))) throw new Error(`the relay did not open ${PI_ROOM} within 8 s`);
+    await board.startAudio();
+    const r = await board.ask({ type: 'audio.start', source: 'bullfrog' }, 'audio.started', 20000);
+    if (!r?.ok) throw new Error(`the Pi could not start the Bullfrog${r?.reason ? `, it said ${r.reason}` : ''}`);
+    let pending = [];
+    const send = (p, v) => {
+      if (!pending.length) queueMicrotask(() => { board?.send({ type: 'bullfrog.set', pairs: pending }); pending = []; });
+      pending.push([p.slice(p.lastIndexOf('/') + 1), v]);
+    };
+    const pl = board.playout();
+    const an = pl ? board.ctx().createAnalyser() : null;
+    if (an) pl.connect(an);
+    return { node: an, engine: createBullfrogFaust({ send }), net: null, ms: performance.now() - t, pi: true };
+  }
+  function leavePi() {
+    if (!board) return;
+    board.send({ type: 'audio.stop', source: 'bullfrog' });
+    const b = board;
+    board = null; piOpen = null; booting = null; eng = null; meter = null;
+    setTimeout(() => b.close(), 300);
+  }
   function boot() {
     // The context is made inside the press; nothing is fetched or booted on a visit.
-    ctx ??= new AudioContext();
+    if (where !== 'pi') ctx ??= new AudioContext();
     booting ??= (async () => {
-      const b = await bootBullfrogFaust(ctx);
+      const b = where === 'pi' ? await bootPi() : await bootBullfrogFaust(ctx);
+      if (b.pi) {
+        meter = b.node;
+        if (meter) meter.fftSize = 2048;
+        const p = patchOf(at);
+        if (fromPhoto) cables = withNet(p.cables);
+        b.engine.start({ ...handPatch(at), cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
+        eng = b.engine;
+        draw();
+        bootMs = Math.round(b.ms);
+        d.log(`The Bullfrog is up on the Raspberry Pi in ${bootMs} ms, heard from room ${PI_ROOM}, preset: ${PRESETS[at].name}`);
+        return eng;
+      }
       meter = ctx.createAnalyser();
       meter.fftSize = 2048;
       b.node.connect(meter);
@@ -441,12 +484,11 @@
   }
   async function start() {
     on = true;
-    ctx ??= new AudioContext();
-    ctx.resume();
+    if (where !== 'pi') { ctx ??= new AudioContext(); ctx.resume(); }
     face();
     try { await boot(); } catch { on = false; face(); }
   }
-  function stop() { on = false; eng?.manual(false); if (net) leave(); ctx?.suspend(); face(); }
+  function stop() { on = false; eng?.manual(false); if (net) leave(); if (board) leavePi(); ctx?.suspend(); face(); }
   function choose(i) {
     at = i;
     hand = { knobs: {}, switches: {} };
@@ -491,6 +533,11 @@
     { id: 'square', icon: 'wave-square', label: 'Square' }, { id: 'ramp', icon: 'wave-saw', label: 'Ramp' }],
     onChange: (id) => { if (id === 'off') { leave(); return; } wave = id; if (tx) tx.setSignals(signals()); else { if (at !== PLAYED) choose(PLAYED); send(); } } });
   playRow.insertBefore(waves.el, picker.el);
+  // Where the sound is made: this tab's Faust, or the same program on the Raspberry Pi, heard as its stream.
+  const whereChoice = createIconChoice({ label: 'sound', value: where, options: [
+    { id: 'tab', icon: 'headphones', label: 'Tab' }, { id: 'pi', icon: 'board', label: 'Pi' }],
+    onChange: (id) => { if (on) stop(); meter?.disconnect(); booting = null; eng = null; meter = null; where = id; } });
+  playRow.insertBefore(whereChoice.el, waves.el);
   function setRoom(r) {
     room = r;
     const u = new URL(location.href);
@@ -556,7 +603,7 @@
     return rms > 0 ? 20 * Math.log10(rms) : -Infinity;
   }
   window.__frog = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; },
-    start, stop, choose, level, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; }, get bootMs() { return bootMs; },
+    start, stop, choose, level, get where() { return where; }, get board() { return board; }, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; }, get bootMs() { return bootMs; },
     ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n), manual: (v) => eng?.manual(v),
     join, leave, send, unsend, setWave: (id) => waves.set(id, false), get wave() { return wave; }, get tx() { return tx; }, rxFace, get delayMs() { return delayMs; }, get room() { return room; }, get net() { return net; }, get netIn() { return netIn; }, get ctx() { return ctx; }, get meter() { return meter; } };
   if (SELFCHECK) {
