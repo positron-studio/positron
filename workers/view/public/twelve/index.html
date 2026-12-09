@@ -165,6 +165,9 @@
     .rack-lane { justify-content: flex-end; }
     .rack-row > .strip-one > :first-child { margin-top: 0; }
     .rack-lane .strip-master { margin-top: 0; }
+    /* Strips at their own height on the lane's floor: the one-column lane is 200 px taller.
+       See lessons/page-twelve.md#twelve-phone-floor */
+    .rack-row { align-items: flex-end; }
   }
 </style>
 

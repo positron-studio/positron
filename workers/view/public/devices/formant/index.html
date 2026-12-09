@@ -26,6 +26,8 @@
   .bf-svg { display: block; width: 100%; height: auto; }
   /* Twelve panels side by side: below this width their names stop reading, so the box scrolls sideways. */
   .bf-svg { min-width: 1100px; }
+  /* On the slide the panels are the picture and take its width, whatever it is. */
+  body.pnl-slide .bf-svg { min-width: 0; }
   .bf-svg text { font-family: var(--mono); fill: #ecebe6; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .bf-title text { font-weight: 700; letter-spacing: 2px; }
   .bf-jack { cursor: pointer; }
@@ -34,7 +36,7 @@
   .bf-svg .pos-cable:hover { opacity: 1; stroke-width: 7; }
   .bf-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .bf-play { display: flex; flex-direction: column; gap: 16px; }
-  .bf-play > .bf-row > :last-child { margin-left: auto; }
+  .bf-play > .bf-row > .pos-pick { margin-left: auto; }
   /* A knob turns by a drag up or down (or the arrow keys), a switch steps on a click; neither scrolls the page. */
   .bf-knob { cursor: ns-resize; touch-action: none; }
   .bf-sw { cursor: pointer; }
@@ -54,6 +56,8 @@
   import { createPicker } from '/shell/picker.mjs';
   import { createButtonGroup } from '/shell/button-group.mjs';
   import { setButtonFace } from '/shell/bar.mjs';
+  import { createViewChooser } from '/shell/view.mjs';
+  import { createPanelFull } from '/shell/panel-full.mjs';
   import { faustRuntime } from '/shell/faust.mjs';
   import { bootFormantFaust, PRESETS, INIT, SWITCHES, AOT_URL } from './faust/formant-faust.mjs';
 
@@ -337,9 +341,18 @@
 
   const scroll = el('div', 'bf-scroll');
   scroll.append(svg);
-  d.stack.add(scroll, play, table.el, row);
+  // Full view (panel-full.mjs): on a desk the slide with the panels as its picture, on a phone the panels and the play
+  // row fill the screen (the traced panels, which scroll sideways there: the Formant has no kit skin yet).
+  const views = createViewChooser((v) => fv.slide(v === 'slide'));
+  const HOW = 'One Faust program in this tab is all twelve Formant modules. Each drawn cable is a plug in that program, and web:keys play its keyboard voltage and gate, as the housing wires them without a cord.';
+  const fv = createPanelFull({ views, panel: scroll, play, title: 'Formant', desc: HOW,
+    aspect: () => { const [, , w, h] = svg.getAttribute('viewBox').split(' ').map(Number); return `${w} / ${h}`; },
+    onChange: () => draw() });
+  playRow.append(fv.button);
+  d.stack.add(fv.el, table.el, row);
   pose();
   draw();
+  if (views.view() === 'slide') fv.slide(true);
   /** The engine's own output level in dBFS, read off the analyser after the Faust node; null before Start. */
   function level() {
     if (!meter) return null;
@@ -350,7 +363,7 @@
   }
   window.__formant = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; },
     start, stop, choose, turn, flip, get hand() { return structuredClone(hand); }, level, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; }, get bootMs() { return bootMs; },
-    ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n) };
+    ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n), full: () => fv.full(), get view() { return views.view(); }, get slide() { return fv.slid; } };
   if (SELFCHECK) {
     const found = overlaps();
     d.assert('no name overlaps a heading, a part, another name or its module\'s edge', found.length === 0, found.join(' | '));
@@ -369,6 +382,25 @@
     choose(at);
     d.assert('picking a preset puts every knob and switch back where it has them', knobsOf(at).vcf24q === (PRESETS[at].knobs.vcf24q ?? INIT.vcf24q) && !Object.keys(hand.knobs).length,
       `${knobsOf(at).vcf24q}`);
+    // Full view, both paths, each entered and left again: the slide on a desk, the cover on a phone.
+    const wrap = fv.el;
+    if (views.view() === 'mobile') {
+      await fv.full();
+      const r = wrap.getBoundingClientRect();
+      d.assert('phone full view: the panels and the play row fill the screen, the play row first, with a way out inside',
+        fv.covered && wrap.firstElementChild === play && r.width >= innerWidth - 1 && r.height >= innerHeight - 1 && !!wrap.querySelector('.pos-fsx'),
+        `${Math.round(r.width)}x${Math.round(r.height)} of ${innerWidth}x${innerHeight}`);
+      await fv.full();
+      d.assert('phone full view: leaving puts the panels back above the play row', !fv.covered && wrap.firstElementChild === scroll);
+    } else if (!fv.slid) {
+      views.setFull(true);
+      const m = document.querySelector('.prl-main')?.getBoundingClientRect(), sv = svg.getBoundingClientRect();
+      d.assert('desk full view: the slide holds the panels as its picture and the play row as its line, the page column hidden',
+        fv.slid && !!m && m.width > innerWidth * 0.5 && sv.width <= m.width + 1 && document.querySelector('.prl-main').contains(scroll) && document.querySelector('.prl-foot').contains(play)
+          && getComputedStyle(wrap.closest('body > *')).display === 'none', m ? `picture ${Math.round(m.width)}x${Math.round(m.height)}, panels ${Math.round(sv.width)}` : 'no slide');
+      views.setFull(false);
+      d.assert('desk full view: leaving puts the panels and the play row back on the page', !fv.slid && wrap.contains(scroll) && wrap.contains(play) && !document.querySelector('.prl'));
+    }
   }
   d.ready();
 </script>
