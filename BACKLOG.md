@@ -1,5 +1,7 @@
 ## Open
 
+- **PARKED 2026-12-09: can SuperSonic's wasm be rebuilt with a custom UGen?** Asked as worth knowing; parked the same minute (*"stop that sc wasm. i am on 5g. par it. lets focus on faust port"*): the test needs an Emscripten Docker image of about 3 GB, so it waits for a fixed line. Simplest form: SuperSonic's source, one trivial UGen added, built in a throwaway emsdk container, loaded in node through workers/cast/light/wasm-scsynth.mjs. Docker (OrbStack) is up; 35 GB free on 2026-12-09.
+
 - DONE 2026-12-09 (re-traced from the patch sheet, 0 overlaps at 1280 and 375): **/devices/bullfrog/: "Panel has placement issues"** (2026-12-09). The photo trace is off by perspective; re-trace TRACED from Erica's blank patch sheet (v2in research/studio/manuals/bullfrog-blank-patch-notes.png, a flat vector of the same panel): VCA/DELAY full height, MIXER under VCF, FM in the VCO column, the frog speaker between VCF and VCA, jack names above jacks, VCF OUT named as printed.
 - **Panel abstraction step 2, owner's go 2026-12-09 ("Go now"):** the positron-drawn skin that reflows on a phone (plan-panel-abstraction §2.2, §3.2, §8 step 2): an auto layout from the description, one column under about 560 px, two above, sections whole.
 
