@@ -73,7 +73,11 @@ static int process(jack_nframes_t n, void*) {
   }
   FAUSTFLOAT* outs[2] = {static_cast<FAUSTFLOAT*>(jack_port_get_buffer(out_port[0], n)),
                          static_cast<FAUSTFLOAT*>(jack_port_get_buffer(out_port[1], n))};
-  engine.compute(static_cast<int>(n), nullptr, outs);
+  // NET 1 to 8 are the program's inputs and compute() reads them: 0 V here until the Pi feeds them.
+  static FAUSTFLOAT silence[16384] = {0};
+  FAUSTFLOAT* ins[8] = {silence, silence, silence, silence, silence, silence, silence, silence};
+  if (n > 16384) { std::fill(outs[0], outs[0] + n, 0.f); std::fill(outs[1], outs[1] + n, 0.f); return 0; }
+  engine.compute(static_cast<int>(n), ins, outs);
   return 0;
 }
 static void on_shutdown(void*) { jack_gone.store(true); }

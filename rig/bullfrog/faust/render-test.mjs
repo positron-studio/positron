@@ -7,7 +7,7 @@ import { compileDsp, bootBullfrog, bootCompiler } from './faust-node.mjs';
 import { BULLFROG, partsOf, jacksOf } from '../../../demo/devices/bullfrog/bullfrog.mjs';
 import { parseAddress, normalBus, INIT } from '../../../demo/devices/bullfrog/engine/engine.mjs';
 import { PRESETS } from '../../../demo/devices/bullfrog/engine/presets.mjs';
-import { SOURCES, GUESSES, createBullfrogFaust, partsFromAot } from '../../../demo/devices/bullfrog/faust/bullfrog-faust.mjs';
+import { SOURCES, NET, GUESSES, createBullfrogFaust, partsFromAot } from '../../../demo/devices/bullfrog/faust/bullfrog-faust.mjs';
 import { AOT, sha } from './build-aot.mjs';
 import { readFileSync } from 'node:fs';
 
@@ -54,9 +54,9 @@ async function take(patch, play, compiled = C) {
   ok(`every knob, switch, button and input jack of the description (${counted}) is a control of bullfrog.dsp, inputs resting on their normal's index, knobs on INIT in the spec's range`,
     wrong.length === 0, wrong.join('; ') || `${byId.size} controls, ${C.json.outputs} outputs`);
   const order = (code) => /core\(([^)]*)\)/.exec(code)[1].split(',').map((x) => x.trim());
-  const want = [...Object.keys(SOURCES), 'supply'];
-  ok('the .dsp takes its sources in busMap\'s order from 0 (the indices the engine sends), then supply; no inputs, the speaker pair out',
-    order(C.code).join() === want.join() && C.json.inputs === 0 && C.json.outputs === 2, `${order(C.code).length} sources, ${C.json.inputs} in, ${C.json.outputs} out`);
+  const want = [...Object.keys(SOURCES).filter((k) => !NET.includes(k)), 'supply', ...NET];
+  ok('the .dsp takes its sources in busMap\'s order from 0 (the indices the engine sends), then supply, then NET 1 to 8 as its eight inputs; the speaker pair out',
+    order(C.code).join() === want.join() && C.json.inputs === NET.length && C.json.outputs === 2, `${order(C.code).length} sources, ${C.json.inputs} in, ${C.json.outputs} out`);
   ok('NEGATIVE CONTROL: two sources swapped in the .dsp are caught', order(C.code.replace('div2, div4,', 'div4, div2,')).join() !== want.join());
   const broken = await compileDsp(C.code.replace('nentry("reso"', 'nentry("resonance"').replace('hslider("reso"', 'hslider("resonance"'));
   const items2 = []; const walk2 = (x) => { for (const i of x) { if (i.items) walk2(i.items); else items2.push(i); } };
@@ -225,6 +225,44 @@ const fundamental = (x) => peak(x, 100, 600).hz;
   ok('NEGATIVE CONTROL: FEEDBACK at 12 o\'clock dies away, under -60 dBFS in the third second', dbfs(half.out[2]) < -60, `${dbfs(half.out[2]).toFixed(1)} dBFS`);
 }
 
+// ── NET 1 to 8: voltages from the network on the program's inputs, read by whichever jack is patched to them ──
+{
+  // The singing filter's pitch is its cutoff, so a CV on VCF CV2 reads as a frequency: +1 V is one octave.
+  const ramp = (secs, from, to) => { const n = Math.ceil((secs * SR) / 128) * 128, x = new Float32Array(n); for (let i = 0; i < n; i++) x[i] = from + ((to - from) * i) / n; return x; };
+  const held = (secs, v) => new Float32Array(Math.ceil((secs * SR) / 128) * 128).fill(v);
+  const run = (cables, ch) => take({ cables: [{ from: 'vcfout', to: 'vcain' }, ...cables], knobs: ringKnobs }, (r) => {
+    const on = (x) => { const a = []; a[ch] = x; return a; };
+    const settle = r.render(1, on(held(1, 0)));
+    const up = r.render(2, on(ramp(2, 0, 2)));
+    return { settle, up, top: r.render(1, on(held(1, 2))) };
+  });
+  const hzOf = (t) => {
+    const w = SR / 4, steps = [];
+    for (let i = 0; i + w <= t.up.length; i += w) steps.push(zeroCrossHz(t.up.subarray(i, i + w)));
+    return { start: zeroCrossHz(t.settle.subarray(SR / 2)), steps, top: zeroCrossHz(t.top.subarray(SR / 2)) };
+  };
+  const moved = hzOf((await run([{ from: 'net1', to: 'vcfcv2' }], 0)).out);
+  const rises = moved.steps.every((h, i) => i === 0 || h > moved.steps[i - 1]);
+  const oct = cents(moved.top, moved.start) / 1200;
+  ok('NET 1 patched to VCF CV2: a ramp of 0 to 2 V over 2 s raises the singing cutoff step by step, two octaves at 2 V within 25 cents',
+    rises && Math.abs(cents(moved.top, 4 * moved.start)) < 25,
+    `${moved.start.toFixed(1)} Hz at 0 V, ${moved.steps.map((h) => h.toFixed(0)).join(' ')} Hz by quarter second, ${moved.top.toFixed(1)} Hz at 2 V, ${oct.toFixed(3)} octaves`);
+  const still = hzOf((await run([], 0)).out);
+  const spread = (h) => cents(Math.max(...h.steps, h.top), Math.min(...h.steps, h.start));
+  ok('NEGATIVE CONTROL: the same ramp on NET 1 with VCF CV2 on its normal leaves the cutoff where it was, within 10 cents throughout',
+    Math.abs(spread(still)) < 10 && Math.abs(cents(still.top, fc)) < 10, `${still.top.toFixed(1)} Hz at the end, spread ${spread(still).toFixed(1)} cents`);
+  const other = hzOf((await run([{ from: 'net1', to: 'vcfcv2' }], 1)).out);
+  ok('NEGATIVE CONTROL: the ramp on NET 2 while NET 1 is the one patched moves nothing (the inputs are not crossed)',
+    Math.abs(spread(other)) < 10, `spread ${spread(other).toFixed(1)} cents`);
+  const last = hzOf((await run([{ from: 'net8', to: 'vcfcv2' }], 7)).out);
+  ok('NET 8, the last input, patched to VCF CV2 moves the cutoff the same two octaves',
+    Math.abs(cents(last.top, 4 * last.start)) < 25, `${last.start.toFixed(1)} Hz to ${last.top.toFixed(1)} Hz`);
+  let threw = false;
+  try { createBullfrogFaust().plug('net9', 'vcfcv2'); } catch { threw = true; }
+  ok('NEGATIVE CONTROL: the engine refuses a NET it does not have (net9), and takes net1 to net8 as sources 29 to 36',
+    threw && NET.map((n) => SOURCES[n]).join() === '29,30,31,32,33,34,35,36', NET.map((n) => `${n} ${SOURCES[n]}`).join(', '));
+}
+
 // ── the presets the page plays ──
 const presetLevels = {};
 {
@@ -249,7 +287,7 @@ const presetLevels = {};
   const aot = JSON.parse(readFileSync(AOT, 'utf8'));
   ok('bullfrog-aot.json is built from the .dsp on disk by this compiler (rig/bullfrog/faust/build-aot.mjs)',
     aot.source === sha(C.code) && aot.faust === version, `source ${aot.source.slice(0, 12)}, .dsp ${sha(C.code).slice(0, 12)}, Faust ${aot.faust}`);
-  ok('NEGATIVE CONTROL: one character changed in the .dsp makes it stale', aot.source !== sha(C.code.replace('NS = 29;', 'NS = 29; ')));
+  ok('NEGATIVE CONTROL: one character changed in the .dsp makes it stale', aot.source !== sha(C.code.replace('NF = 29;', 'NF = 29; ')));
   const parts = await partsFromAot(aot);
   const { fw } = await bootCompiler();
   const play = async (proc) => {

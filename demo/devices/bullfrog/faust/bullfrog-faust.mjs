@@ -9,8 +9,12 @@ import { faustCompile, faustNode, factoryFromParts } from '../../../shell/faust.
 
 export { parseAddress, toAddress, INIT, BEND_RANGE };
 
-/** Source index per name: busMap from 0, the order bullfrog.dsp's `core` takes them in. */
-export const SOURCES = busMap(BULLFROG, { base: 0 });
+/** The network inputs, voltages from voltergeist (an RX module's CV 1 to 8): the program's eight audio inputs, a source any input jack may read. */
+export const NET = ['net1', 'net2', 'net3', 'net4', 'net5', 'net6', 'net7', 'net8'];
+
+/** Source index per name: busMap from 0, the order bullfrog.dsp's `core` takes them in, then NET after them. */
+const FED = busMap(BULLFROG, { base: 0 });
+export const SOURCES = { ...FED, ...Object.fromEntries(NET.map((id, i) => [id, Object.keys(FED).length + i])) };
 
 /**
  * The SuperCollider engine's GUESSES with the entries this port changes replaced, matched by the start of `what`.
@@ -82,9 +86,9 @@ export function createBullfrogFaust({ send = () => {}, paths = null, desc = BULL
       state.cables = new Map((patch.cables ?? []).map((c) => [c.to, c.from]));
       return out(everything().filter(([id]) => !MIDI_CONTROLS.includes(id) && id !== 'manual'));
     },
-    /** A cable goes from an out jack to an in jack; an input holds one plug. */
+    /** A cable goes from an out jack (or NET 1 to 8) to an in jack; an input holds one plug. */
     check({ from, to }) {
-      if (jacks.get(from)?.dir !== 'out') throw new Error(`${from} is not an output jack`);
+      if (jacks.get(from)?.dir !== 'out' && !NET.includes(from)) throw new Error(`${from} is not an output jack or a NET input`);
       if (jacks.get(to)?.dir !== 'in') throw new Error(`${to} is not an input jack`);
     },
     plug(from, to) { api.check({ from, to }); state.cables.set(to, from); return out([[to, SOURCES[from]]]); },
@@ -115,9 +119,33 @@ export async function partsFromAot(aot) {
 }
 
 /**
+ * NET 1 to 8 fed from the main thread: one ConstantSourceNode per input, merged into the node's one 8 channel input.
+ * `set(i, volts, at)` schedules the value on the audio clock with setValueAtTime, so it lands on its own sample however
+ * late the timer that read it ran. The node must always have this input: with none connected Faust's worklet skips compute.
+ */
+export function netInputs(ctx, node) {
+  const merge = ctx.createChannelMerger(NET.length);
+  const sources = NET.map((_, i) => {
+    const c = ctx.createConstantSource();
+    c.offset.value = 0;
+    c.connect(merge, 0, i);
+    c.start();
+    return c;
+  });
+  merge.connect(node);
+  const volts = NET.map(() => 0);
+  return {
+    merge, sources, volts,
+    set(i, v, at = 0) { volts[i] = v; sources[i].offset.setValueAtTime(v, at); },
+    /** Every input to 0 V now, as a DAC with nobody sending it would rest. */
+    rest() { const t = ctx.currentTime; sources.forEach((c, i) => { volts[i] = 0; c.offset.cancelScheduledValues(t); c.offset.setValueAtTime(0, t); }); },
+  };
+}
+
+/**
  * A Faust node on `ctx` playing the Bullfrog, and its engine. By default the precompiled .json (70 kB, no compiler);
  * with `code`, that Faust text compiled in the tab (the 6 MB compiler, for a .dsp being worked on).
- * Resolves `{ node, engine, ms }`, `ms` from the call to a node with every control set.
+ * Resolves `{ node, engine, net, ms }`, `ms` from the call to a node with every control set, `net` its NET inputs.
  */
 export async function bootBullfrogFaust(ctx, { code = null } = {}) {
   const t = performance.now();
@@ -130,5 +158,6 @@ export async function bootBullfrogFaust(ctx, { code = null } = {}) {
   }
   const node = await faustNode(ctx, parts);
   const engine = createBullfrogFaust({ paths: node.getParams(), send: (p, v) => node.setParamValue(p, v) });
-  return { node, engine, ms: performance.now() - t };
+  const net = netInputs(ctx, node);
+  return { node, engine, net, ms: performance.now() - t };
 }

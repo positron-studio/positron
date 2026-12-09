@@ -47,8 +47,8 @@ export async function compileDsp(code = null, name = null) {
 }
 
 /**
- * One fresh instrument from a compiled `gen`: `{ engine, dsp, render(seconds), sent }`. `render` returns the left
- * speaker channel. The engine sets parameters on the offline DSP exactly as the page sets them on the node.
+ * One fresh instrument from a compiled `gen`: `{ engine, dsp, render(seconds, net), sent }`. `render` returns the left
+ * speaker channel; `net` is up to four Float32Arrays, the volts on NET 1 to 4 per sample (silence where absent). The engine sets parameters on the offline DSP exactly as the page sets them on the node.
  */
 export async function bootBullfrog(compiled) {
   const proc = await compiled.gen.createOfflineProcessor(SR, BLOCK);
@@ -56,6 +56,6 @@ export async function bootBullfrog(compiled) {
   const paths = dsp.getParams();
   const sent = [];
   const engine = createBullfrogFaust({ paths, send: (p, v) => { sent.push([p, v]); dsp.setParamValue(p, v); } });
-  const render = (seconds) => proc.render([], Math.ceil((seconds * SR) / BLOCK) * BLOCK)[0];
+  const render = (seconds, net = []) => proc.render(net, Math.ceil((seconds * SR) / BLOCK) * BLOCK)[0];
   return { engine, dsp, proc, paths, render, sent };
 }

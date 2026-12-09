@@ -3,6 +3,7 @@
 // 1.0 is 1 V. Every cable is one sample: all sources are fed back together through one `~`.
 // A jack input is a control holding the index of the source it reads (bullfrog-faust.mjs SOURCES), its normal the
 // default, so a cable is a control change and never a recompile. Controls are named by bullfrog.mjs ids.
+// The program's eight audio inputs are NET 1 to 8, voltages from the network (voltergeist), sources 29 to 36.
 
 declare name "bullfrog";
 import("stdfaust.lib");
@@ -11,7 +12,9 @@ import("stdfaust.lib");
 //  0 silent  1 gatesum  2 vcosine  3 vcopulse  4 noisegen  5 midinote  6 midigate  7 modwheel  8 manualgate
 //  9 voicecard  10 div2  11 div4  12 div8  13 div16  14 vcfout  15 mixout  16 sineout  17 pulseout  18 noiseout
 //  19 dryout  20 wetout  21 eg1out  22 bpout  23 eg2out  24 eg2bp  25 shpulse  26 shout  27 audioout  28 phones
-NS = 29;
+// then the inputs, not fed back: 29 net1  30 net2  31 net3  32 net4  33 net5  34 net6  35 net7  36 net8
+NF = 29;      // sources fed back through the `~`
+NS = NF + 8;  // and the eight network inputs after them, so no older index moves
 
 // Seams for the studio's quirks (plan-bullfrog-sound.md §6b), all 0 until measured, so the compiler drops them.
 FEED_VCF = 0.0;     // cutoff CV leaking into VCF OUT, volts per volt
@@ -55,7 +58,7 @@ with {
 // ── the instrument: last sample's sources in, this sample's sources out, then the speaker pair ──
 core(silent, gatesum, vcosine, vcopulse, noisegen, midinote, midigate, modwheel, manualgate, voicecard,
      div2, div4, div8, div16, vcfout, mixout, sineout, pulseout, noiseout, dryout, wetout,
-     eg1out, bpout, eg2out, eg2bp, shpulse, shout, audioout, phones, supply) =
+     eg1out, bpout, eg2out, eg2bp, shpulse, shout, audioout, phones, supply, net1, net2, net3, net4, net5, net6, net7, net8) =
   0, GATESUM, VCOSINE, VCOPULSE, NOISEGEN, MIDINOTE, MIDIGATE, MODWHEEL, MANUALGATE, 0,
   DIV2, DIV4, DIV8, DIV16, VCFOUT, MIXOUT, SINEOUT, PULSEOUT, NOISEOUT, DRYOUT, WETOUT,
   EG1OUT, BPOUT, EG2OUT, EG2BP, SHPULSE, SHOUT, AUDIOOUT, PHONES, SUPPLY,
@@ -63,7 +66,7 @@ core(silent, gatesum, vcosine, vcopulse, noisegen, midinote, midigate, modwheel,
 with {
   S = silent, gatesum, vcosine, vcopulse, noisegen, midinote, midigate, modwheel, manualgate, voicecard,
       div2, div4, div8, div16, vcfout, mixout, sineout, pulseout, noiseout, dryout, wetout,
-      eg1out, bpout, eg2out, eg2bp, shpulse, shout, audioout, phones;
+      eg1out, bpout, eg2out, eg2bp, shpulse, shout, audioout, phones, net1, net2, net3, net4, net5, net6, net7, net8;
   // An input jack: the source whose index the control holds.
   jack(i) = S : ba.selectn(NS, i);
 
@@ -176,4 +179,5 @@ with {
   SPEAKER = x * 0.2;
 };
 
-process = core ~ si.bus(NS + 1) : (si.block(NS + 1), _, _);
+// The `~` feeds core's first NF + 1 inputs; its last eight are left over and become the program's inputs, NET 1 to 8.
+process = core ~ si.bus(NF + 1) : (si.block(NF + 1), _, _);
