@@ -1,5 +1,7 @@
 ## Open
 
+- **Bullfrog voltergeist row to the minimum; the M1 is another demo** (2026-12-09, *"so complex. i do not get it. similify to minimum."*, then *"it does not need to go to m1 atm. can be anotehr demo"*). DONE: Send/Stop, the signal, the status. LATER: the M1 (VCV Bullfrog under voltergeist) as its own demo.
+
 - **The voltergeist row on /devices/bullfrog/ is confusing** (2026-12-09, screenshot of ROOM, LEAVE, STOP SENDING, COPY SENDER LINK, ROOM RECEIVING: *"lost what it is. simplify?"*).
 
 - **Other signals for SEND HERE** (2026-12-09, *"can hear m1. other signals?"*, after the M1 played the page's sine through vg-m1). The wave icon choice beside SEND HERE: voltergeist's own sine, square, ramp.
