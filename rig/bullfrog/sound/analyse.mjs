@@ -26,9 +26,10 @@ export function measureF0(x, fs, { expect, from, to } = {}) {
 }
 
 // Harmonic levels in dB relative to the fundamental, read at exact multiples of f0.
-export function harmonics(x, fs, f0, { count = 20, from, to } = {}) {
+// `maxHz`: a recorder's anti-alias filter starts near 20 kHz, so a harmonic above it reads the converter, not the unit.
+export function harmonics(x, fs, f0, { count = 20, from, to, maxHz = fs / 2 } = {}) {
   const r = region(x, fs, from, to), w = blackmanHarris(r.length), a1 = dtftAmp(r, w, fs, f0), out = [];
-  for (let k = 1; k <= count && k * f0 < fs / 2; k++) out.push({ k, db: 20 * Math.log10(dtftAmp(r, w, fs, k * f0) / a1) });
+  for (let k = 1; k <= count && k * f0 < Math.min(fs / 2, maxHz); k++) out.push({ k, db: 20 * Math.log10(dtftAmp(r, w, fs, k * f0) / a1) });
   return out;
 }
 
@@ -54,14 +55,40 @@ export function judge(measure, unit, model, { spread = 0 } = {}) {
 }
 
 // Harmonics: 1 dB where the unit's harmonic is within 30 dB of the fundamental, 3 dB where weaker.
-export const compareHarmonics = (unit, model) => unit.every((u, i) =>
-  Math.abs(u.db - model[i].db) <= (u.db >= -30 ? THRESHOLDS.harmonicStrongDb : THRESHOLDS.harmonicWeakDb));
+// `floorDb`: a harmonic under it on both sides agrees (the even harmonics of a square are noise on both,
+// and two noise readings 3 dB apart say nothing). One side above it and the other below still fails.
+export const compareHarmonics = (unit, model, { floorDb = -Infinity, spread = 0 } = {}) => unit.every((u, i) =>
+  (u.db < floorDb && model[i].db < floorDb)
+  || Math.abs(u.db - model[i].db) <= Math.max(u.db >= -30 ? THRESHOLDS.harmonicStrongDb : THRESHOLDS.harmonicWeakDb, 2 * spread));
 
-// Bands: every band within 1 dB, for noise and for noise through the filter at each mark.
+// Tuning after anchoring one note (plan 4.2): TUNE is a knob, so only the cents between notes are the VCO's.
+export function anchoredCents(rows, anchor) {
+  const a = rows.find((r) => r.note === anchor);
+  if (!a) throw new Error(`anchor note ${anchor} was not measured`);
+  return rows.map((r) => ({ ...r, anchored: r.cents - a.cents }));
+}
+
+// A filter response is the bands through it less the bands of the same noise bypassed (plan 4.3 (a)).
+export const responseDb = (through, bypass) => through.map((b, i) => ({ ...b, db: b.db - bypass[i].db }));
+
+// Responses within 1 dB from the passband down to `downTo` under the unit's loudest band; under that the
+// unit's reading is the room's floor, not the filter.
+export function compareResponse(unit, model, { downTo = -30, spread = 0 } = {}) {
+  const top = Math.max(...unit.filter((b) => !Number.isNaN(b.db)).map((b) => b.db));
+  const used = unit.map((u, i) => ({ u, m: model[i] })).filter(({ u }) => !Number.isNaN(u.db) && u.db >= top + downTo);
+  const diffs = used.map(({ u, m }) => ({ nominal: u.nominal, d: Math.abs(u.db - m.db) }));
+  const worst = diffs.reduce((w, x) => (x.d > w.d ? x : w), { d: 0, nominal: null });
+  return { pass: worst.d <= Math.max(THRESHOLDS.bandDb, 2 * spread), worst: worst.d, at: worst.nominal, bands: used.length };
+}
+
+// Bands: every band within 1 dB, for noise and for noise through the filter at each mark. `spread` is one number
+// or one per band: a scalar taken as the worst band of two short repeat takes is the 31.5 Hz band's estimate
+// scatter, and it widened every band's limit enough to pass a 2 dB level error (dryrun-test.mjs).
 export function compareBands(unit, model, { spread = 0 } = {}) {
-  const diffs = unit.map((u, i) => Math.abs(u.db - model[i].db)).filter((d) => !Number.isNaN(d));
-  const worst = Math.max(...diffs);
-  return { pass: worst <= Math.max(THRESHOLDS.bandDb, 2 * spread), worst };
+  const lim = (i) => Math.max(THRESHOLDS.bandDb, 2 * (Array.isArray(spread) ? spread[i] ?? 0 : spread));
+  const diffs = unit.map((u, i) => ({ d: Math.abs(u.db - model[i].db), at: u.nominal, over: Math.abs(u.db - model[i].db) - lim(i) })).filter((x) => !Number.isNaN(x.d));
+  const w = diffs.reduce((a, x) => (x.over > a.over ? x : a), { over: -Infinity, d: -Infinity, at: null });
+  return { pass: w.over <= 0, worst: w.d, at: w.at, limit: w.d - w.over };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

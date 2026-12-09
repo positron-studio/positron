@@ -33,3 +33,24 @@ export function readChannel(path, ch = 0) {
   if (ch >= w.channels.length) throw new Error(`${path} has ${w.channels.length} channels, asked for channel ${ch}`);
   return { x: w.channels[ch], fs: w.fs };
 }
+
+// WAV writer: PCM 16 or 24 bit (clipped to full scale, counted) or float 32, any channel count.
+export function encodeWav(channels, fs, { bits = 24, float = false } = {}) {
+  const nch = channels.length, n = channels[0].length, bytes = float ? 4 : bits / 8;
+  if (!float && bits !== 16 && bits !== 24) throw new Error(`PCM at ${bits} bits is not written`);
+  if (channels.some((c) => c.length !== n)) throw new Error('channels differ in length');
+  const b = Buffer.alloc(44 + n * nch * bytes), full = 2 ** (bits - 1);
+  b.write('RIFF', 0, 'ascii'); b.writeUInt32LE(b.length - 8, 4); b.write('WAVE', 8, 'ascii');
+  b.write('fmt ', 12, 'ascii'); b.writeUInt32LE(16, 16); b.writeUInt16LE(float ? 3 : 1, 20); b.writeUInt16LE(nch, 22);
+  b.writeUInt32LE(fs, 24); b.writeUInt32LE(fs * nch * bytes, 28); b.writeUInt16LE(nch * bytes, 32); b.writeUInt16LE(float ? 32 : bits, 34);
+  b.write('data', 36, 'ascii'); b.writeUInt32LE(n * nch * bytes, 40);
+  let clipped = 0;
+  for (let i = 0, o = 44; i < n; i++) for (let c = 0; c < nch; c++, o += bytes) {
+    const v = channels[c][i];
+    if (float) { b.writeFloatLE(v, o); continue; }
+    let q = Math.round(v * full);
+    if (q > full - 1 || q < -full) { clipped++; q = Math.max(-full, Math.min(full - 1, q)); }
+    b.writeIntLE(q, o, bytes);
+  }
+  return { buf: b, clipped };
+}

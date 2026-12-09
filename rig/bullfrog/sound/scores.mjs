@@ -1,5 +1,6 @@
 // The visit's MIDI driven takes, cut to the minimum (plans/plan-bullfrog-sound.md 6.4). Knob
-// settings are text for the person at the panel: MIDI cannot turn them (6.5).
+// settings are text for the person at the panel: MIDI cannot turn them (6.5). The level knobs are named because
+// in the emulation SINE, PULSE and NOISE OUT come after them (bullfrog.dsp); whether the unit's do is checked there.
 
 import { SCORE_FORMAT } from './score.mjs';
 
@@ -29,20 +30,20 @@ export const PATCHES = ['manual p.38', 'manual p.39 VCF patch 2', 'manual p.43',
 
 const repeat = (n, when) => {
   const s = build('R', `repeat${n}`, `the unit against itself, ${when}: the tuning notes and 10 s of noise`,
-    'SHAPE at 12; SINE OUT on ch 2, NOISE OUT on ch 4; never changed between the two repeat takes',
+    'SHAPE at 12, SINE LVL and NOISE LVL full; SINE OUT on ch 2, NOISE OUT on ch 4; never changed between the two repeat takes',
     (s) => { for (const n of TUNING_NOTES) s.note(n, 2000); s.push({ marker: 'noise', click: true }); s.rest(10000); });
   s.before = when;
   return s;
 };
 
-const tuning = () => build('V', 'tuning', 'VCO tuning: 9 notes an octave apart, 2 s each', 'SHAPE at 12; SINE OUT on ch 2',
+const tuning = () => build('V', 'tuning', 'VCO tuning: 9 notes an octave apart, 2 s each', 'SHAPE at 12, SINE LVL full; SINE OUT on ch 2',
   (s) => { for (const n of TUNING_NOTES) s.note(n, 2000); });
 
 const shape = (mark) => build('S', `shape-${mark}`, `SHAPE at ${mark}: one note per octave`,
-  `SHAPE at the ${mark} mark, photographed with the take number; SINE OUT ch 2, PULSE OUT ch 3`,
+  `SHAPE at the ${mark} mark, photographed with the take number; SINE LVL and PULSE LVL full; SINE OUT ch 2, PULSE OUT ch 3`,
   (s) => { for (const n of OCTAVE_NOTES) s.note(n, 2000); });
 
-const noise = () => build('N', 'noise', '60 s of noise', 'NOISE OUT on ch 4', (s) => s.note(48, 60000));
+const noise = () => build('N', 'noise', '60 s of noise', 'NOISE LVL full; NOISE OUT on ch 4', (s) => s.note(48, 60000));
 
 const filter = (c, r) => build('F', c ? `cut${c}-res${r}` : 'bypass',
   c ? `noise through the VCF, cutoff mark ${c} of 3, resonance mark ${r} of 2` : 'the same noise with the VCF bypassed, the reference',
