@@ -63,12 +63,13 @@
     return e;
   };
   const BACK_Y = TOP.y + TOP.h + TRACED.back.gap, BACK_H = TRACED.back.h;
-  // voltergeist's VCV RX module on the desk above the Bullfrog, drawn from its own panel and C++ placements
-  // (net/vcv/voltergeist-rx.mjs): its CV 1 to 8 are NET 1 to 8 of the Faust program. MM is drawing units per mm.
-  const MM = 4.2, RXAT = { x: TOP.x + 380, y: TOP.y - RX.mm.h * MM - 40 };
+  // voltergeist's VCV RX module left of the Bullfrog, touching it and as tall as its top panel, as two modules in
+  // one rack; drawn from its own panel and C++ placements (net/vcv/voltergeist-rx.mjs): its CV 1 to 8 are NET 1 to 8
+  // of the Faust program. MM is drawing units per mm.
+  const MM = TOP.h / RX.mm.h, RXAT = { x: TOP.x - RX.mm.w * MM, y: TOP.y };
   const mm = (a) => ({ x: RXAT.x + a.x * MM, y: RXAT.y + a.y * MM });
-  const svg = s('svg', { class: 'bf-svg', viewBox: `${TOP.x - 16} ${RXAT.y - 16} ${TOP.w + 32} ${BACK_Y + BACK_H + 16 - (RXAT.y - 16)}`, role: 'img',
-    'aria-label': 'A voltergeist RX module with eight outputs, and the Bullfrog under it, top panel and back panel, with the patch cables' });
+  const svg = s('svg', { class: 'bf-svg', viewBox: `${RXAT.x - 16} ${TOP.y - 16} ${TOP.x + TOP.w - RXAT.x + 32} ${BACK_Y + BACK_H + 16 - (TOP.y - 16)}`, role: 'img',
+    'aria-label': 'A voltergeist RX module with eight outputs beside the Bullfrog, its top panel and back panel, with the patch cables' });
 
   // Layers, bottom to top: panels, section boxes, headings, parts (knobs, switches, lights), jacks, every name,
   // cables. A name is never under a part, and a cable is over everything, as on the instrument.
@@ -468,7 +469,7 @@
     d.assert('no name overlaps a heading, a part, another name or its section\'s edge', found.length === 0, found.join(' | '));
     d.assert('every jack in the description is drawn', [...JACKS.keys()].every((id) => pos.has(id)), [...JACKS.keys()].filter((id) => !pos.has(id)).join(' '));
     const rxJacks = [...RXJ.keys()];
-    d.assert('every jack of the RX module is drawn above the Bullfrog, where VoltergeistRX.cpp places it', rxJacks.length === 10 && rxJacks.every((id) => pos.has(id) && pos.get(id).y < TOP.y),
+    d.assert('every jack of the RX module is drawn left of the Bullfrog within its height, where VoltergeistRX.cpp places it', rxJacks.length === 10 && rxJacks.every((id) => pos.has(id) && pos.get(id).x < TOP.x && pos.get(id).y > TOP.y && pos.get(id).y < TOP.y + TOP.h),
       rxJacks.filter((id) => !pos.has(id)).join(' ') || `${rxJacks.length} jacks`);
     d.assert('CV 1 to 8 each patch to the engine\'s NET 1 to 8, POLY to NET 1, GATES to nothing', NET.every((n, i) => RXSRC[`${RX.id}cv${i + 1}`] === n) && RXSRC[`${RX.id}poly`] === 'net1' && !RXSRC[`${RX.id}gates`]);
     d.assert('every light, the DELAY knob, the STREAM button and the display of the module are drawn', RX.parts.filter((p) => p.is === 'led').every((p) => lights.has(p.id)) && dispLines.length === 3);
