@@ -20,6 +20,7 @@
   .bf-svg .pos-cable { cursor: pointer; opacity: .92; }
   .bf-svg .pos-cable:hover { opacity: 1; stroke-width: 7; }
   .bf-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bf-play { display: flex; flex-direction: column; gap: 8px; }
 </style>
 <script type="module">
   import { conceptNav } from '/shell/concept-nav.mjs';
@@ -29,6 +30,11 @@
   import { SELFCHECK } from '/shell/selfcheck.mjs';
   import { FORMANT, partsOf, jacksOf } from './formant.mjs';
   import { TRACED, START } from './traced.mjs';
+  import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
+  import { createPicker } from '/shell/picker.mjs';
+  import { createButtonGroup } from '/shell/button-group.mjs';
+  import { faustRuntime } from '/shell/faust.mjs';
+  import { bootFormantFaust, PRESETS, INIT, SWITCHES, AOT_URL } from './faust/formant-faust.mjs';
 
   // The Formant drawn from its description (formant.mjs) placed by the traced skin (traced.mjs), and a patch made
   // by clicking jacks. An output goes to an input; an input holds one cable. The patch lives in the address.
@@ -85,20 +91,20 @@
     if (!at) continue;
     const sec = p.section;
     if (p.is === 'knob') {
-      const g = s('g'), a = (-135 + 270 * (START.knobs[p.id] ?? 0.5)) * Math.PI / 180, skirt = at.r, r = skirt * 0.77, ring = skirt * INK.dots;
+      const g = s('g'), skirt = at.r, r = skirt * 0.77, ring = skirt * INK.dots;
       for (let i = 0; i <= 10; i++) {
         const t = (-135 + 27 * i) * Math.PI / 180;
         g.append(s('circle', { cx: at.x + ring * Math.sin(t), cy: at.y - ring * Math.cos(t), r: 2.2, fill: PRINT }));
       }
       g.append(s('circle', { class: 'bf-box', cx: at.x, cy: at.y, r: skirt, fill: '#050505', stroke: '#5a5a58' }),
         s('circle', { cx: at.x, cy: at.y, r, fill: '#1d1d1d' }),
-        s('line', { x1: at.x + r * 0.2 * Math.sin(a), y1: at.y - r * 0.2 * Math.cos(a), x2: at.x + r * 0.9 * Math.sin(a), y2: at.y - r * 0.9 * Math.cos(a), stroke: PRINT, 'stroke-width': 3.5, 'stroke-linecap': 'round' }));
+        s('line', { x1: at.x, y1: at.y - r * 0.2, x2: at.x, y2: at.y - r * 0.9, stroke: PRINT, 'stroke-width': 3.5, 'stroke-linecap': 'round', class: 'bf-pointer', 'data-knob': p.id }));
       L.parts.append(g);
       named(at, at.y - skirt - 20, p.label, p.main ? INK.main : INK.label, {}, sec);
     } else if (p.is === 'switch') {
       const { w, h } = SIZE.switch, hide = at.hide || [];
       L.parts.append(s('rect', { class: 'bf-box', x: at.x - w / 2, y: at.y - h / 2, width: w, height: h, rx: w / 2, fill: '#8d8d89' }),
-        s('line', { x1: at.x, y1: at.y, x2: at.x, y2: at.y - h / 2 + 3, stroke: '#e2e2de', 'stroke-width': 4, 'stroke-linecap': 'round' }));
+        s('line', { x1: at.x, y1: at.y, x2: at.x, y2: at.y - h / 2 + 3, stroke: '#e2e2de', 'stroke-width': 4, 'stroke-linecap': 'round', 'data-switch': p.id }));
       if (p.label) label(at.x, at.y - h / 2 - 8, p.label, INK.jackLabel, {}, sec);
       else {
         if (!hide.includes(0)) label(at.x, at.y - h / 2 - 8, p.states[0], INK.jackLabel, {}, sec);
@@ -163,7 +169,7 @@
   const ropes = createCables(L.cables, {
     where: (id) => pos.get(id), width: 9, slack: (span) => span * 1.12 + 70,
     label: (c) => `${name(c.from)} to ${name(c.to)}: click to unplug`,
-    onUnplug: (c) => { cables = cables.filter((x) => x !== c); draw(); },
+    onUnplug: (c) => { cables = cables.filter((x) => x !== c); eng?.unplug(c.to); draw(); },
   });
 
   function press(id) {
@@ -179,6 +185,7 @@
     // An input holds one plug: a new cable into it takes the place of the old one.
     cables = cables.filter((c) => c.to !== to);
     cables.push({ from, to });
+    eng?.plug(from, to);
     draw();
   }
 
@@ -192,7 +199,7 @@
   // ── the patch as a list, and the way to clear it ──
   const table = createTable({ columns: [{ key: 'from', label: 'from', width: 220, hi: true }, { key: 'to', label: 'to', grow: true, hi: true }], empty: 'no cables', minRows: 4 });
   const clear = el('button', '', 'Clear', { type: 'button' });
-  clear.onclick = () => { cables = []; draw(); };
+  clear.onclick = () => { for (const c of cables) eng?.unplug(c.to); cables = []; draw(); };
   const row = el('div', 'bf-row');
   row.append(clear);
 
@@ -202,11 +209,89 @@
     .filter((c) => JACKS.get(c.from)?.dir === 'out' && JACKS.get(c.to)?.dir === 'in');
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && armed) { pos.get(armed).g.classList.remove('armed'); armed = null; } });
 
+  // ── sound: the Faust engine (faust/formant-faust.mjs, one program for the twelve panels) playing the book's
+  // patches. A preset sets its knobs, switches and cables; a cable drawn or pulled by hand reaches the engine too. ──
+  let at = 0, eng = null, meter = null, ctx = null, booting = null, on = false, bootMs = null;
+  const knobsOf = (i) => ({ ...INIT, ...PRESETS[i].knobs }), switchesOf = (i) => ({ ...SWITCHES, ...PRESETS[i].switches });
+  /** Every pointer and lever where the current preset has it. */
+  function pose() {
+    const k = knobsOf(at), w = switchesOf(at);
+    for (const line of svg.querySelectorAll('[data-knob]')) {
+      const id = line.dataset.knob, c = pos.get(id) ?? TRACED.at[id];
+      line.setAttribute('transform', `rotate(${-135 + 270 * (k[id] ?? 0.5)} ${c.x} ${c.y})`);
+    }
+    for (const line of svg.querySelectorAll('[data-switch]')) {
+      const id = line.dataset.switch, n = PARTS.get(id).states.length, i = PARTS.get(id).states.indexOf(w[id]), c = TRACED.at[id];
+      line.setAttribute('transform', `rotate(${n === 2 ? i * 180 : -60 + (120 * i) / (n - 1)} ${c.x} ${c.y})`);
+    }
+  }
+  function boot() {
+    // The context is made inside the press; nothing is fetched or booted on a visit.
+    ctx ??= new AudioContext();
+    booting ??= (async () => {
+      const b = await bootFormantFaust(ctx);
+      meter = ctx.createAnalyser();
+      meter.fftSize = 2048;
+      b.node.connect(meter);
+      meter.connect(ctx.destination);
+      b.engine.start({ ...PRESETS[at], cables });
+      eng = b.engine;
+      bootMs = Math.round(b.ms);
+      d.log(`Faust up in ${bootMs} ms, one program for the twelve panels, preset: ${PRESETS[at].name} (book ${PRESETS[at].src})`);
+      return eng;
+    })().catch((err) => { booting = null; d.log(`The engine did not start: ${err?.message || err}`, 'bad'); throw err; });
+    return booting;
+  }
+  async function start() {
+    on = true;
+    ctx ??= new AudioContext();
+    ctx.resume();
+    face();
+    try { await boot(); } catch { on = false; face(); }
+  }
+  function stop() { on = false; eng?.stop(); ctx?.suspend(); face(); }
+  function choose(i) {
+    at = i;
+    picker.show(PRESETS[i].name, i);
+    cables = PRESETS[i].cables.slice();
+    eng?.apply({ ...PRESETS[i], cables });
+    pose();
+    draw();
+  }
+  const buttons = createButtonGroup({ buttons: [{ id: 'start', label: 'Start', primary: true, onPress: () => (on ? stop() : start()) }] });
+  const [startBtn] = buttons.buttons;
+  const face = () => { startBtn.textContent = on ? 'Stop' : 'Start'; };
+  const picker = createPicker({ label: 'preset', what: 'preset', onPick: choose,
+    prev: () => choose((at + PRESETS.length - 1) % PRESETS.length), next: () => choose((at + 1) % PRESETS.length) });
+  picker.options(PRESETS.map((x) => x.name), 0);
+  const playRow = el('div', 'bf-row');
+  playRow.append(buttons.el, picker.el);
+  const keysHost = el('div');
+  // A key is a press too, so it may start the engine; the note is sent once it is up.
+  createKeyboard(keysHost, { ...keyRange(21), base: 48,
+    onDown: (n, how) => { if (how === 'midi') return; if (!on) start(); boot().then((e) => e.noteOn(n)).catch(() => {}); },
+    onUp: (n, how) => { if (how !== 'midi') eng?.noteOff(n); } });
+  // On intent, never on load: the runtime and the precompiled program, so Start has little left to fetch.
+  for (const ev of ['pointerenter', 'focusin', 'touchstart']) playRow.addEventListener(ev, () => { faustRuntime().catch(() => {}); fetch(AOT_URL).catch(() => {}); }, { once: true, passive: true });
+  const play = el('div', 'bf-play');
+  play.append(playRow, keysHost);
+
   const scroll = el('div', 'bf-scroll');
   scroll.append(svg);
-  d.stack.add(scroll, table.el, row);
+  d.stack.add(scroll, play, table.el, row);
+  pose();
   draw();
-  window.__formant = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; } };
+  /** The engine's own output level in dBFS, read off the analyser after the Faust node; null before Start. */
+  function level() {
+    if (!meter) return null;
+    const buf = new Float32Array(meter.fftSize);
+    meter.getFloatTimeDomainData(buf);
+    const rms = Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length);
+    return rms > 0 ? 20 * Math.log10(rms) : -Infinity;
+  }
+  window.__formant = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; },
+    start, stop, choose, level, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; }, get bootMs() { return bootMs; },
+    ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n) };
   if (SELFCHECK) {
     const found = overlaps();
     d.assert('no name overlaps a heading, a part, another name or its module\'s edge', found.length === 0, found.join(' | '));
@@ -214,6 +299,10 @@
     const before = cables.length;
     press('comout2'); press('vco1fm');
     d.assert('the 6.3 mm OUT 2 refuses a 3.5 mm cord', cables.length === before, `${cables.length} cables`);
+    const bad = PRESETS.filter((x) => !x.cables.every((c) => JACKS.get(c.from)?.dir === 'out' && JACKS.get(c.to)?.dir === 'in'));
+    d.assert('every preset\'s cables go from an output to an input', bad.length === 0, bad.map((x) => x.name).join(', '));
+    const unknown = PRESETS.flatMap((x) => [...Object.keys(x.knobs), ...Object.keys(x.switches)]).filter((id) => !PARTS.has(id));
+    d.assert('every preset names only knobs and switches on the panels', unknown.length === 0, unknown.join(' '));
   }
   d.ready();
 </script>

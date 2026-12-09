@@ -18,11 +18,11 @@ const vco = (n) => ({ id: `vco${n}`, label: 'VCO', size: '6U', src: 'p.39 figure
     { id: `vco${n}fine`, is: 'knob', label: 'FINE', spec: { min: -1, max: 1 }, says: 'P2', src: 'p.41' },
     { id: `vco${n}pw`, is: 'knob', label: 'PW', spec: { min: 0.01, max: 0.99, unit: 'duty' }, says: 'P5, 1 to 99 %', src: 'p.39' },
     { id: `vco${n}coarse`, is: 'knob', label: 'COARSE', main: true, spec: { min: -5, max: 5, unit: 'oct' }, says: 'P1, under OCTAVES', src: 'p.39, p.41' },
-    { id: `vco${n}lvl`, is: 'knob', label: 'OUT', spec: DIAL, says: 'P6, output level', src: 'p.41' },
+    { id: `vco${n}lvl`, is: 'knob', label: 'OUT', spec: DIAL, says: 'P6, the IOS level into the filters; the OUT socket is not set by it', src: 'p.41, p.38 figure 2b' },
     // S2 to S6 put each wave on the one output; more than one may be on.
     ...[['saw', 'SAW'], ['spaced', 'SPACED'], ['square', 'SQR'], ['tri', 'TRI'], ['sine', 'SIN']].map(([w, l]) =>
       ({ id: `vco${n}${w}`, is: 'switch', label: l, states: ['ON', 'OFF'], src: 'p.39, p.41' })),
-    { id: `vco${n}out`, is: 'jack', label: 'OUT', dir: 'out', kind: 'audio', volts: null, by: `vco${n}lvl`, says: 'EOS, trimmed to about 2.5 V in calibration', src: 'p.41' },
+    { id: `vco${n}out`, is: 'jack', label: 'OUT', dir: 'out', kind: 'audio', volts: null, says: 'EOS, each wave trimmed to about 2.5 V p-p in calibration', src: 'p.41, p.42' },
   ] });
 
 const vcfParts = (m) => [
@@ -47,7 +47,7 @@ export const FORMANT = {
   signals: [
     { id: 'kov', kind: 'cv', says: 'keyboard output voltage, 1 V per octave', src: 'p.3, p.27' },
     { id: 'gate', kind: 'gate', says: 'the keyboard gate, set to +5 V', src: 'p.21' },
-    { id: 'env', kind: 'cv', says: 'ADSR output to the VCFs and the VCA; which ADSR feeds which is in the wiring diagram, not read', src: 'p.67, p.99' },
+    { id: 'env', kind: 'cv', says: 'ADSR output inside the housing: ADSR 1 to the VCF, ADSR 2 to the VCA (figure 5); the 24 dB VCF is not in that drawing', src: 'p.67, p.86' },
     ...[1, 2, 3].map((n) => ({ id: `vco${n}ios`, kind: 'audio', says: `VCO ${n} into every VCF`, src: 'p.41, p.46' })),
     { id: 'vcfios', kind: 'audio', src: 'p.46' },
     { id: 'vcf24ios', kind: 'audio', src: 'p.55' },
