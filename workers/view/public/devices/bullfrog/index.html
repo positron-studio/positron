@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta property="og:site_name" content="positron.studio">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Bullfrog">
+<meta property="og:description" content="The Bullfrog&apos;s panels, traced from a photo. Click two jacks to plug a cable between them.">
+<meta property="og:url" content="https://positron.studio/devices/bullfrog/">
+<meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="positron.studio: Connect anything to everything. Create live, interactive experiences, from the web up to the cloud and down to microcontrollers.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-3c00f93a.png">
+<link rel="manifest" href="/icons/manifest-1f3e8adf.webmanifest">
+<meta name="ps-artwork" content="/icons/artwork-800ba60e.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>Bullfrog</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<style>
+  /* The panel is the instrument's own colours, not the site's: a light object on the dark page. */
+  .bf-scroll { overflow-x: auto; }
+  .bf-svg { display: block; width: 100%; height: auto; }
+  /* On a phone the panel keeps a size where its names read, and its box scrolls sideways. */
+  @media (max-width: 560px) { .bf-svg { min-width: 640px; } }
+  .bf-svg text { font-family: var(--mono); fill: #2a2a2a; }
+  .bf-pill text { fill: #f2f2ee; font-weight: 600; }
+  .bf-jack { cursor: pointer; }
+  .bf-jack:hover .bf-ring, .bf-jack.armed .bf-ring { stroke: var(--hi); stroke-width: 3; }
+  .bf-cable { fill: none; stroke-linecap: round; cursor: pointer; opacity: .92; }
+  .bf-cable:hover { opacity: 1; stroke-width: 7; }
+  .bf-row { display: flex; gap: 8px; align-items: center; }
+</style>
+<script type="module">
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { createTable } from '/shell/table.mjs';
+  import { PILL, TOP, SECTIONS, CAPS, KNOBS, JACKS, SWITCHES, BUTTONS, LEDS, BACK, PATCHABLE } from './panel.mjs';
+
+  // The Bullfrog's two panels drawn from data traced off a photo, and a patch made by clicking jacks.
+  // An output goes to an input; an input holds one cable. The patch lives in the address, so a link
+  // to this page is the patch, for whoever stands at the instrument.
+  const d = mount({ name: 'Bullfrog', what: '', readout: null, index: '/', indexLabel: 'positron' });
+  conceptNav('devices/bullfrog');
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const s = (tag, attrs = {}, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const BACK_Y = TOP.y + TOP.h + 26, BACK_H = 70;
+  const svg = s('svg', { class: 'bf-svg', viewBox: `${TOP.x - 10} ${TOP.y - 10} ${TOP.w + 20} ${TOP.h + BACK_H + 56}`, role: 'img',
+    'aria-label': 'The Bullfrog, top panel and back panel, with the patch cables' });
+
+  // Layers, bottom to top: panels, section boxes, headings, parts (knobs, switches, lights), jacks, every name,
+  // cables. A name is never under a part, and a cable is over everything, as on the instrument.
+  const L = Object.fromEntries(['panel', 'sections', 'pills', 'parts', 'jacks', 'text', 'cables'].map((k) => [k, s('g')]));
+  svg.append(...Object.values(L));
+  const label = (x, y, text, size = 7.5, extra = {}) => L.text.append(s('text', { x, y, 'text-anchor': 'middle', 'font-size': size, ...extra }, text));
+
+  // ── the top panel ──
+  L.panel.append(s('rect', { x: TOP.x, y: TOP.y, width: TOP.w, height: TOP.h, rx: 14, fill: '#ecebe6', stroke: '#bdbcb6' }));
+  // the voice card slot, the speaker and the name, as on the instrument
+  L.panel.append(s('rect', { x: 365, y: 204, width: 170, height: 16, rx: 2, fill: '#2b55c6' }));
+  // The speaker sits in the free top corner of the VCA/DELAY section, over the section box.
+  const grill = s('g', { fill: '#3a3a3a' });
+  for (let i = 0; i < 13; i++) { const t = i * 2.4, rr = 2 + Math.sqrt(i) * 4.4; grill.append(s('circle', { cx: 452 + rr * Math.cos(t), cy: 288 + rr * Math.sin(t), r: 1.9 })); }
+  L.parts.append(grill);
+  L.panel.append(s('circle', { cx: 778, cy: 222, r: 28, fill: '#2a2a2a' }));
+  label(778, 216, 'bull', 12, { style: 'fill:#f2f2ee' });
+  label(778, 236, 'frog', 12, { style: 'fill:#f2f2ee' });
+
+  for (const sec of SECTIONS) {
+    L.sections.append(s('rect', { x: sec.x, y: sec.y, width: sec.w, height: sec.h, rx: 8, fill: '#dddcd6' }));
+    if (!sec.label) continue;
+    const w = sec.label.length * 6.4 + 18, g = s('g', { class: 'bf-pill' });
+    g.append(s('rect', { class: 'bf-box', x: sec.x + sec.w / 2 - w / 2, y: sec.y + PILL.top, width: w, height: PILL.h, rx: PILL.h / 2, fill: '#1e1e1e' }),
+      s('text', { x: sec.x + sec.w / 2, y: sec.y + PILL.top + PILL.h - 3.5, 'text-anchor': 'middle', 'font-size': 9 }, sec.label));
+    L.pills.append(g);
+  }
+
+  for (const k of KNOBS) {
+    const g = s('g'), a = (-135 + 270 * k.at) * Math.PI / 180, skirt = k.r * 1.3;
+    for (let i = 0; i <= 10; i++) {
+      const t = (-135 + 27 * i) * Math.PI / 180, rr = skirt + 4;
+      g.append(s('circle', { cx: k.x + rr * Math.sin(t), cy: k.y - rr * Math.cos(t), r: 1.2, fill: '#2a2a2a' }));
+    }
+    g.append(s('circle', { class: 'bf-box', cx: k.x, cy: k.y, r: skirt, fill: '#c8c7c1', stroke: '#a9a8a2' }),
+      s('circle', { cx: k.x, cy: k.y, r: k.r, fill: CAPS[k.section] ?? CAPS.other }),
+      s('line', { x1: k.x + k.r * 0.2 * Math.sin(a), y1: k.y - k.r * 0.2 * Math.cos(a), x2: k.x + k.r * 0.9 * Math.sin(a), y2: k.y - k.r * 0.9 * Math.cos(a), stroke: '#f4f4f0', 'stroke-width': 2.2, 'stroke-linecap': 'round' }));
+    L.parts.append(g);
+    label(k.x, k.y - skirt - 8, k.label, k.r > 20 ? 9 : 7.5);
+  }
+  for (const w of SWITCHES) {
+    L.parts.append(s('rect', { class: 'bf-box', x: w.x - 9, y: w.y - 14, width: 18, height: 28, rx: 3, fill: '#1e1e1e' }));
+    label(w.x, w.y - 19, w.top);
+    label(w.x, w.y + 25, w.bottom);
+  }
+  for (const b of BUTTONS) {
+    L.parts.append(s('rect', { class: 'bf-box', x: b.x - 15, y: b.y - 12, width: 30, height: 26, rx: 3, fill: '#f6f6f2', stroke: '#a9a8a2' }));
+    label(b.x, b.y - 18, b.label);
+  }
+  for (const l of LEDS) L.parts.append(s('circle', { class: 'bf-box', cx: l.x, cy: l.y, r: 3.2, fill: '#3f8f45' }));
+
+  // ── jacks: a ring to press and the hole; the name goes on the text layer ──
+  const pos = new Map();
+  function jack(j, x, y, labelBelow = false) {
+    const g = s('g', { class: 'bf-jack', 'data-id': j.id, tabindex: '0', role: 'button', 'aria-label': `${j.label}, ${j.dir === 'out' ? 'output' : 'input'}` });
+    g.append(s('circle', { class: 'bf-ring bf-box', cx: x, cy: y, r: j.big ? 11 : 8, fill: '#b9b8b2', stroke: '#6e6d68', 'stroke-width': 1.2 }),
+      s('circle', { cx: x, cy: y, r: j.big ? 5.5 : 3.8, fill: '#111' }));
+    g.addEventListener('click', () => press(j.id));
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(j.id); } });
+    pos.set(j.id, { x, y, g });
+    L.jacks.append(g);
+    label(x, labelBelow ? y + 22 : y - 12, j.label, 7, { 'font-weight': j.dir === 'out' ? 600 : 400 });
+  }
+  for (const j of JACKS) jack(j, j.x, j.y);
+
+  // ── the back, as seen from behind ──
+  L.panel.append(s('rect', { x: TOP.x, y: BACK_Y, width: TOP.w, height: BACK_H, rx: 10, fill: '#ecebe6', stroke: '#bdbcb6' }));
+  L.text.append(s('text', { x: TOP.x + 10, y: BACK_Y - 8, 'font-size': 9, style: 'fill:var(--dim)' }, 'BACK, SEEN FROM BEHIND'));
+  BACK.forEach((b, i) => {
+    const x = TOP.x + 60 + i * ((TOP.w - 120) / (BACK.length - 1)), y = BACK_Y + 28;
+    if (b.dir && b.kind !== 'din') { jack(b, x, y, true); return; }
+    if (b.kind === 'din') L.parts.append(s('circle', { cx: x, cy: y, r: 13, fill: '#2a2a2a' }));
+    else if (b.kind === 'usb') L.parts.append(s('rect', { x: x - 10, y: y - 4, width: 20, height: 8, rx: 4, fill: '#2a2a2a' }));
+    else if (b.kind === 'power') L.parts.append(s('rect', { x: x - 7, y: y - 9, width: 14, height: 18, rx: 2, fill: '#2a2a2a' }));
+    else L.parts.append(s('circle', { cx: x, cy: y, r: 3, fill: '#2a2a2a' }));
+    label(x, y + 22, b.label);
+  });
+
+  // Every name that touches a heading, another name or a part, measured off the drawn boxes, so a
+  // layout change is checked rather than looked at.
+  function overlaps() {
+    const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const names = [...L.text.querySelectorAll('text')].map((t) => ({ t: t.textContent, b: t.getBBox() }));
+    const solid = [...svg.querySelectorAll('.bf-box')].map((e) => ({ t: e.closest('[data-id]')?.dataset.id ?? e.tagName, b: e.getBBox() }));
+    const out = [];
+    names.forEach((n, i) => {
+      for (const m of names.slice(i + 1)) if (hit(n.b, m.b)) out.push(`${n.t} / ${m.t}`);
+      for (const p of solid) if (hit(n.b, p.b)) out.push(`${n.t} / ${p.t}`);
+    });
+    return out;
+  }
+
+  // ── cables ──
+  const COLOURS = ['#d9473f', '#1e1e1e', '#2f6fc0', '#e0b33a', '#3aa06a', '#c35bb3'];
+  const cableLayer = L.cables;
+  let cables = [], armed = null;
+  const name = (id) => { const j = PATCHABLE.get(id); return j ? `${j.label} (${j.where === 'back' ? 'back' : j.section.toUpperCase()})` : id; };
+
+  function press(id) {
+    if (!armed) { armed = id; pos.get(id).g.classList.add('armed'); return; }
+    const first = armed;
+    pos.get(first).g.classList.remove('armed');
+    armed = null;
+    if (first === id) return;
+    const a = PATCHABLE.get(first), b = PATCHABLE.get(id);
+    if (a.dir === b.dir) { d.log(`${name(first)} and ${name(id)} are both ${a.dir === 'out' ? 'outputs' : 'inputs'}, so a cable between them carries nothing.`, 'warn'); return; }
+    const [from, to] = a.dir === 'out' ? [first, id] : [id, first];
+    // An input holds one plug: a new cable into it takes the place of the old one.
+    cables = cables.filter((c) => c.to !== to);
+    cables.push({ from, to });
+    draw();
+  }
+
+  // Each cable is a rope of N points, pinned at both jacks: gravity, then the segments pulled back to their
+  // length (Verlet). A new cable drops and swings, the loop stops once every point is still, and a rope that
+  // stays plugged keeps its shape when another cable is added. Reduced motion settles before drawing.
+  const N = 16, GRAVITY = 0.35, DAMP = 0.96, STILL = 0.02;
+  const ropes = new Map();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function rope(c) {
+    const k = `${c.from}-${c.to}`;
+    if (ropes.has(k)) return ropes.get(k);
+    const A = pos.get(c.from), B = pos.get(c.to), span = Math.hypot(B.x - A.x, B.y - A.y);
+    // slack: a short patch still hangs, a long one droops by about a fifth
+    const seg = (span * 1.12 + 40) / (N - 1);
+    const pts = Array.from({ length: N }, (_, i) => { const x = A.x + (B.x - A.x) * i / (N - 1), y = A.y + (B.y - A.y) * i / (N - 1); return { x, y, px: x, py: y }; });
+    const r = { pts, seg, A, B };
+    ropes.set(k, r);
+    if (reduced) for (let i = 0; i < 400; i++) step(r);
+    return r;
+  }
+  function step(r) {
+    let moved = 0;
+    for (const p of r.pts.slice(1, -1)) {
+      const vx = (p.x - p.px) * DAMP, vy = (p.y - p.py) * DAMP + GRAVITY;
+      p.px = p.x; p.py = p.y; p.x += vx; p.y += vy;
+    }
+    for (let it = 0; it < 12; it++) {
+      Object.assign(r.pts[0], { x: r.A.x, y: r.A.y }); Object.assign(r.pts[N - 1], { x: r.B.x, y: r.B.y });
+      for (let i = 0; i < N - 1; i++) {
+        const p = r.pts[i], q = r.pts[i + 1], dx = q.x - p.x, dy = q.y - p.y, dist = Math.hypot(dx, dy) || 1;
+        const f = (dist - r.seg) / dist / 2, ox = dx * f, oy = dy * f;
+        if (i > 0) { p.x += ox; p.y += oy; }
+        if (i + 1 < N - 1) { q.x -= ox; q.y -= oy; }
+      }
+    }
+    // how far a point really went this step, after the rope held it
+    for (const p of r.pts.slice(1, -1)) moved = Math.max(moved, Math.abs(p.x - p.px), Math.abs(p.y - p.py));
+    return moved;
+  }
+  // A smooth line through the rope: quadratic curves through the midpoints.
+  const shape = (pts) => {
+    let d = `M${pts[0].x} ${pts[0].y}`;
+    for (let i = 1; i < pts.length - 1; i++) d += ` Q${pts[i].x} ${pts[i].y} ${(pts[i].x + pts[i + 1].x) / 2} ${(pts[i].y + pts[i + 1].y) / 2}`;
+    return d + ` L${pts.at(-1).x} ${pts.at(-1).y}`;
+  };
+  let paths = [], raf = 0;
+  function frame() {
+    let moved = 0;
+    for (const { r, path } of paths) { moved = Math.max(moved, step(r)); path.setAttribute('d', shape(r.pts)); }
+    raf = moved > STILL ? requestAnimationFrame(frame) : 0;
+  }
+
+  function draw() {
+    cableLayer.replaceChildren();
+    const keep = new Set(cables.map((c) => `${c.from}-${c.to}`));
+    for (const k of [...ropes.keys()]) if (!keep.has(k)) ropes.delete(k);
+    paths = cables.map((c, i) => {
+      const r = rope(c), colour = COLOURS[i % COLOURS.length];
+      const path = s('path', { class: 'bf-cable', d: shape(r.pts), stroke: colour, 'stroke-width': 5 });
+      path.append(s('title', {}, `${name(c.from)} to ${name(c.to)}: click to unplug`));
+      path.addEventListener('click', () => { cables = cables.filter((x) => x !== c); draw(); });
+      cableLayer.append(path, s('circle', { cx: r.A.x, cy: r.A.y, r: 5, fill: colour }), s('circle', { cx: r.B.x, cy: r.B.y, r: 5, fill: colour }));
+      return { r, path };
+    });
+    if (!raf && !reduced) raf = requestAnimationFrame(frame);
+    table.set(cables.map((c) => ({ from: name(c.from), to: name(c.to) })));
+    const hash = cables.map((c) => `${c.from}-${c.to}`).join(',');
+    history.replaceState(null, '', hash ? `#patch=${hash}` : location.pathname + location.search);
+  }
+
+  // ── the patch as a list, and the way to clear it ──
+  const table = createTable({ columns: [{ key: 'from', label: 'from', width: 220, hi: true }, { key: 'to', label: 'to', grow: true, hi: true }], empty: 'no cables', minRows: 4 });
+  const clear = el('button', '', 'Clear', { type: 'button' });
+  clear.onclick = () => { cables = []; draw(); };
+  const row = el('div', 'bf-row');
+  row.append(clear);
+
+  // The patch in the address, else the one in the photo (2026-12-08): mixer out to the shape CV,
+  // the filter into the VCA, envelope 2 opening the VCA.
+  const PHOTO = [{ from: 'mixout', to: 'shcv' }, { from: 'vcfout', to: 'vcain' }, { from: 'eg2out', to: 'vcacv2' }];
+  const given = /#patch=([^&]*)/.exec(location.hash)?.[1];
+  cables = (given !== undefined ? given.split(',').filter(Boolean).map((p) => { const [from, to] = p.split('-'); return { from, to }; }) : PHOTO)
+    .filter((c) => PATCHABLE.get(c.from)?.dir === 'out' && PATCHABLE.get(c.to)?.dir === 'in');
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && armed) { pos.get(armed).g.classList.remove('armed'); armed = null; } });
+
+  const scroll = el('div', 'bf-scroll');
+  scroll.append(svg);
+  d.stack.add(scroll, table.el, row);
+  draw();
+  window.__frog = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return !!raf; } };
+  d.ready();
+</script>
