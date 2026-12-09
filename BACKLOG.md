@@ -1,5 +1,8 @@
 ## Open
 
+- DONE 2026-12-09 (re-traced from the patch sheet, 0 overlaps at 1280 and 375): **/devices/bullfrog/: "Panel has placement issues"** (2026-12-09). The photo trace is off by perspective; re-trace TRACED from Erica's blank patch sheet (v2in research/studio/manuals/bullfrog-blank-patch-notes.png, a flat vector of the same panel): VCA/DELAY full height, MIXER under VCF, FM in the VCO column, the frog speaker between VCF and VCA, jack names above jacks, VCF OUT named as printed.
+- **Panel abstraction step 2, owner's go 2026-12-09 ("Go now"):** the positron-drawn skin that reflows on a phone (plan-panel-abstraction §2.2, §3.2, §8 step 2): an auto layout from the description, one column under about 560 px, two above, sections whole.
+
 - DONE 2026-12-09 for the seam and the voltage medium (the Formant waits for its own turn): **Panel abstraction, owner's go 2026-12-09:** *"Yes formant yes"*: cut the seam now (plan-panel-abstraction §7 and §8 step 1), the second instrument is the Elektor Formant, and the bay gains the `voltage` medium (§4, §8 step 3).
 
 - **/circuit/ and /twelve/: an empty bordered box of about 160 px under the panel at 375 px** (found 2026-12-09 by the panel abstraction agent in shots). Not yet measured with rects.

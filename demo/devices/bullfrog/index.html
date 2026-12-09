@@ -38,7 +38,7 @@
 
   const PARTS = partsOf(BULLFROG), JACKS = jacksOf(BULLFROG);
   const CAPS = { vco: '#2f63b5', vcofm: '#2f63b5', vcf: '#2e9b55', vca: '#c4252d' }, CAP = '#1c1c1c';
-  const { box: TOP, pill: PILL } = TRACED;
+  const { box: TOP, pill: PILL, ink: INK, sizes: SIZE } = TRACED;
   const NS = 'http://www.w3.org/2000/svg';
   const s = (tag, attrs = {}, text) => {
     const e = document.createElementNS(NS, tag);
@@ -47,35 +47,35 @@
     return e;
   };
   const BACK_Y = TOP.y + TOP.h + TRACED.back.gap, BACK_H = TRACED.back.h;
-  const svg = s('svg', { class: 'bf-svg', viewBox: `${TOP.x - 10} ${TOP.y - 10} ${TOP.w + 20} ${TOP.h + BACK_H + 56}`, role: 'img',
+  const svg = s('svg', { class: 'bf-svg', viewBox: `${TOP.x - 16} ${TOP.y - 16} ${TOP.w + 32} ${TOP.h + TRACED.back.gap + BACK_H + 32}`, role: 'img',
     'aria-label': 'The Bullfrog, top panel and back panel, with the patch cables' });
 
   // Layers, bottom to top: panels, section boxes, headings, parts (knobs, switches, lights), jacks, every name,
   // cables. A name is never under a part, and a cable is over everything, as on the instrument.
   const L = Object.fromEntries(['panel', 'sections', 'pills', 'parts', 'jacks', 'text', 'cables'].map((k) => [k, s('g')]));
   svg.append(...Object.values(L));
-  const label = (x, y, text, size = 7.5, extra = {}, section = '') =>
+  const label = (x, y, text, size = INK.label, extra = {}, section = '') =>
     L.text.append(s('text', { x, y, 'text-anchor': 'middle', 'font-size': size, 'data-section': section, ...extra }, text));
 
   // ── the top panel, its furniture, its sections ──
-  L.panel.append(s('rect', { x: TOP.x, y: TOP.y, width: TOP.w, height: TOP.h, rx: 14, fill: '#ecebe6', stroke: '#bdbcb6' }),
+  L.panel.append(s('rect', { x: TOP.x, y: TOP.y, width: TOP.w, height: TOP.h, rx: 24, fill: '#ecebe6', stroke: '#bdbcb6', 'stroke-width': 2 }),
     s('rect', { x: TRACED.slot.x, y: TRACED.slot.y, width: TRACED.slot.w, height: TRACED.slot.h, rx: 2, fill: '#2b55c6' }),
     s('circle', { cx: TRACED.logo.x, cy: TRACED.logo.y, r: TRACED.logo.r, fill: '#2a2a2a' }));
   // The speaker sits in the free top corner of the VCA/DELAY section, over the section box.
   const grill = s('g', { fill: '#3a3a3a' });
-  for (let i = 0; i < 13; i++) { const t = i * 2.4, rr = 2 + Math.sqrt(i) * 4.4; grill.append(s('circle', { cx: TRACED.grill.x + rr * Math.cos(t), cy: TRACED.grill.y + rr * Math.sin(t), r: 1.9 })); }
+  for (let i = 0; i < 14; i++) { const t = i * 2.4, rr = 3 + Math.sqrt(i) * 9; grill.append(s('circle', { cx: TRACED.grill.x + rr * Math.cos(t), cy: TRACED.grill.y + rr * Math.sin(t), r: 4.5 })); }
   L.parts.append(grill);
-  label(TRACED.logo.x, TRACED.logo.y - 6, 'bull', 12, { style: 'fill:#f2f2ee' });
-  label(TRACED.logo.x, TRACED.logo.y + 14, 'frog', 12, { style: 'fill:#f2f2ee' });
+  label(TRACED.logo.x, TRACED.logo.y - 8, 'bull', 22, { style: 'fill:#f2f2ee' });
+  label(TRACED.logo.x, TRACED.logo.y + 28, 'frog', 22, { style: 'fill:#f2f2ee' });
 
   for (const sec of BULLFROG.sections) {
-    const b = TRACED.sections[sec.id];
-    if (!b) continue;
-    L.sections.append(s('rect', { class: 'bf-section', 'data-section': sec.id, x: b.x, y: b.y, width: b.w, height: b.h, rx: 8, fill: '#dddcd6' }));
+    const rects = TRACED.sections[sec.id];
+    if (!rects) continue;
+    for (const r of rects) L.sections.append(s('rect', { class: 'bf-section', 'data-section': sec.id, x: r.x, y: r.y, width: r.w, height: r.h, rx: 10, fill: '#dddcd6' }));
     if (!sec.label) continue;
-    const w = sec.label.length * 6.4 + 18, g = s('g', { class: 'bf-pill' });
+    const b = rects[0], w = sec.label.length * INK.pill * 0.66 + 30, g = s('g', { class: 'bf-pill' });
     g.append(s('rect', { class: 'bf-box', x: b.x + b.w / 2 - w / 2, y: b.y + PILL.top, width: w, height: PILL.h, rx: PILL.h / 2, fill: '#1e1e1e' }),
-      s('text', { x: b.x + b.w / 2, y: b.y + PILL.top + PILL.h - 3.5, 'text-anchor': 'middle', 'font-size': 9 }, sec.label));
+      s('text', { x: b.x + b.w / 2, y: b.y + PILL.top + PILL.h - 4.5, 'text-anchor': 'middle', 'font-size': INK.pill, 'letter-spacing': 1.5 }, sec.label));
     L.pills.append(g);
   }
 
@@ -86,25 +86,28 @@
     if (!at) continue;
     const sec = p.section === 'top' ? '' : p.section;
     if (p.is === 'knob') {
-      const g = s('g'), a = (-135 + 270 * (PHOTO.knobs[p.id] ?? 0.5)) * Math.PI / 180, r = at.r, skirt = r * 1.3;
+      const g = s('g'), a = (-135 + 270 * (PHOTO.knobs[p.id] ?? 0.5)) * Math.PI / 180, skirt = at.r, r = skirt * 0.77, ring = skirt * INK.dots;
       for (let i = 0; i <= 10; i++) {
-        const t = (-135 + 27 * i) * Math.PI / 180, rr = skirt + 4;
-        g.append(s('circle', { cx: at.x + rr * Math.sin(t), cy: at.y - rr * Math.cos(t), r: 1.2, fill: '#2a2a2a' }));
+        const t = (-135 + 27 * i) * Math.PI / 180;
+        g.append(s('circle', { cx: at.x + ring * Math.sin(t), cy: at.y - ring * Math.cos(t), r: skirt > 50 ? 3.4 : 2.4, fill: '#2a2a2a' }));
       }
       g.append(s('circle', { class: 'bf-box', cx: at.x, cy: at.y, r: skirt, fill: '#c8c7c1', stroke: '#a9a8a2' }),
         s('circle', { cx: at.x, cy: at.y, r, fill: CAPS[p.section] ?? CAP }),
-        s('line', { x1: at.x + r * 0.2 * Math.sin(a), y1: at.y - r * 0.2 * Math.cos(a), x2: at.x + r * 0.9 * Math.sin(a), y2: at.y - r * 0.9 * Math.cos(a), stroke: '#f4f4f0', 'stroke-width': 2.2, 'stroke-linecap': 'round' }));
+        s('line', { x1: at.x + r * 0.2 * Math.sin(a), y1: at.y - r * 0.2 * Math.cos(a), x2: at.x + r * 0.9 * Math.sin(a), y2: at.y - r * 0.9 * Math.cos(a), stroke: '#f4f4f0', 'stroke-width': skirt > 50 ? 5 : 3.5, 'stroke-linecap': 'round' }));
       L.parts.append(g);
-      label(at.x, at.y - skirt - 8, p.label, r > 20 ? 9 : 7.5, {}, sec);
+      // the sheet's offsets: a knob's name sits 20 above its skirt, a main knob's 21
+      label(at.x, at.y - skirt - (skirt > 50 ? 21 : 20), p.label, skirt > 50 ? INK.main : INK.label, {}, sec);
     } else if (p.is === 'switch') {
-      L.parts.append(s('rect', { class: 'bf-box', x: at.x - 9, y: at.y - 14, width: 18, height: 28, rx: 3, fill: '#1e1e1e' }));
-      label(at.x, at.y - 19, p.states[0], 7.5, {}, sec);
-      label(at.x, at.y + 25, p.states[1], 7.5, {}, sec);
+      const { w, h } = SIZE.switch;
+      L.parts.append(s('rect', { class: 'bf-box', x: at.x - w / 2, y: at.y - h / 2, width: w, height: h, rx: 6, fill: '#1e1e1e' }));
+      label(at.x, at.y - h / 2 - 9, p.states[0], INK.jackLabel, {}, sec);
+      label(at.x, at.y + h / 2 + 18, p.states[1], INK.jackLabel, {}, sec);
     } else if (p.is === 'button') {
-      L.parts.append(s('rect', { class: 'bf-box', x: at.x - 15, y: at.y - 12, width: 30, height: 26, rx: 3, fill: '#f6f6f2', stroke: '#a9a8a2' }));
-      label(at.x, at.y - 18, p.label, 7.5, {}, sec);
+      const { w, h } = SIZE.button;
+      L.parts.append(s('rect', { class: 'bf-box', x: at.x - w / 2, y: at.y - h / 2, width: w, height: h, rx: 6, fill: '#f6f6f2', stroke: '#a9a8a2', 'stroke-width': 2 }));
+      label(at.x, at.y - h / 2 - 12, p.label, INK.label, {}, sec);
     } else if (p.is === 'led') {
-      L.parts.append(s('circle', { class: 'bf-box', cx: at.x, cy: at.y, r: 3.2, fill: '#3f8f45' }));
+      L.parts.append(s('circle', { class: 'bf-box', cx: at.x, cy: at.y, r: INK.led, fill: '#3f8f45' }));
     } else if (p.is === 'jack') {
       jack(p, at.x, at.y, false, sec);
     }
@@ -119,26 +122,26 @@
   function jack(j, x, y, labelBelow, sec) {
     const g = s('g', { class: 'bf-jack', 'data-id': j.id, tabindex: '0', role: 'button', 'aria-label': `${j.label}, ${j.dir === 'out' ? 'output' : 'input'}` });
     g.append(s('title', {}, facts(j)),
-      s('circle', { class: 'bf-ring bf-box', cx: x, cy: y, r: j.big ? 11 : 8, fill: '#b9b8b2', stroke: '#6e6d68', 'stroke-width': 1.2 }),
-      s('circle', { cx: x, cy: y, r: j.big ? 5.5 : 3.8, fill: '#111' }));
+      s('circle', { class: 'bf-ring bf-box', cx: x, cy: y, r: INK.jack * (j.big ? 1.35 : 1), fill: '#b9b8b2', stroke: '#6e6d68', 'stroke-width': 2 }),
+      s('circle', { cx: x, cy: y, r: INK.jack * (j.big ? 0.65 : 0.48), fill: '#111' }));
     g.addEventListener('click', () => press(j.id));
     g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(j.id); } });
     pos.set(j.id, { x, y, g });
     L.jacks.append(g);
-    label(x, labelBelow ? y + 22 : y - 12, j.label, 7, { 'font-weight': j.dir === 'out' ? 600 : 400 }, sec);
+    label(x, labelBelow ? y + INK.jack + 22 : y - INK.jack - 7, j.label, INK.jackLabel, { 'font-weight': j.dir === 'out' ? 600 : 400 }, sec);
   }
 
   // ── the back, as seen from behind, in description order ──
-  L.panel.append(s('rect', { x: TOP.x, y: BACK_Y, width: TOP.w, height: BACK_H, rx: 10, fill: '#ecebe6', stroke: '#bdbcb6' }));
-  L.text.append(s('text', { x: TOP.x + 10, y: BACK_Y - 8, 'font-size': 9, style: 'fill:var(--dim)' }, 'BACK, SEEN FROM BEHIND'));
+  L.panel.append(s('rect', { x: TOP.x, y: BACK_Y, width: TOP.w, height: BACK_H, rx: 18, fill: '#ecebe6', stroke: '#bdbcb6', 'stroke-width': 2 }));
+  L.text.append(s('text', { x: TOP.x + 16, y: BACK_Y - 14, 'font-size': INK.pill, style: 'fill:var(--dim)' }, 'BACK, SEEN FROM BEHIND'));
   BULLFROG.back.forEach((b, i) => {
-    const x = TOP.x + 60 + i * ((TOP.w - 120) / (BULLFROG.back.length - 1)), y = BACK_Y + 28;
+    const x = TOP.x + 110 + i * ((TOP.w - 220) / (BULLFROG.back.length - 1)), y = BACK_Y + 52;
     if (b.is === 'jack') { jack(b, x, y, true, ''); return; }
-    if (b.is === 'din') L.parts.append(s('circle', { cx: x, cy: y, r: 13, fill: '#2a2a2a' }));
-    else if (b.is === 'usb') L.parts.append(s('rect', { x: x - 10, y: y - 4, width: 20, height: 8, rx: 4, fill: '#2a2a2a' }));
-    else if (b.is === 'power') L.parts.append(s('rect', { x: x - 7, y: y - 9, width: 14, height: 18, rx: 2, fill: '#2a2a2a' }));
-    else L.parts.append(s('circle', { cx: x, cy: y, r: 3, fill: '#2a2a2a' }));
-    label(x, y + 22, b.label);
+    if (b.is === 'din') L.parts.append(s('circle', { cx: x, cy: y, r: 24, fill: '#2a2a2a' }));
+    else if (b.is === 'usb') L.parts.append(s('rect', { x: x - 18, y: y - 7, width: 36, height: 14, rx: 7, fill: '#2a2a2a' }));
+    else if (b.is === 'power') L.parts.append(s('rect', { x: x - 13, y: y - 16, width: 26, height: 32, rx: 4, fill: '#2a2a2a' }));
+    else L.parts.append(s('circle', { cx: x, cy: y, r: 5, fill: '#2a2a2a' }));
+    label(x, y + INK.jack + 22, b.label, INK.jackLabel);
   });
 
   // Every name that touches a heading, another name or a part, or crosses its own section's edge, measured off
@@ -148,12 +151,13 @@
     const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
     const names = [...L.text.querySelectorAll('text')].map((t) => ({ t: t.textContent, sec: t.dataset.section, b: t.getBBox() }));
     const solid = [...svg.querySelectorAll('.bf-box')].map((e) => ({ t: e.closest('[data-id]')?.dataset.id ?? e.tagName, b: e.getBBox() }));
-    const boxes = Object.fromEntries([...svg.querySelectorAll('.bf-section')].map((e) => [e.dataset.section, e.getBBox()]));
+    const boxes = {};
+    for (const e of svg.querySelectorAll('.bf-section')) (boxes[e.dataset.section] ||= []).push(e.getBBox());
     const out = [];
     names.forEach((n, i) => {
       for (const m of names.slice(i + 1)) if (hit(n.b, m.b)) out.push(`${n.t} / ${m.t}`);
       for (const p of solid) if (hit(n.b, p.b)) out.push(`${n.t} / ${p.t}`);
-      if (n.sec && boxes[n.sec] && !inside(n.b, boxes[n.sec])) out.push(`${n.t} crosses the ${n.sec} edge`);
+      if (n.sec && boxes[n.sec] && !boxes[n.sec].some((b) => inside(n.b, b))) out.push(`${n.t} crosses the ${n.sec} edge`);
     });
     return out;
   }
@@ -162,7 +166,7 @@
   let cables = [], armed = null;
   const name = (id) => { const j = JACKS.get(id); return j ? `${j.label} (${j.section === 'back' ? 'back' : j.section.toUpperCase()})` : id; };
   const ropes = createCables(L.cables, {
-    where: (id) => pos.get(id),
+    where: (id) => pos.get(id), width: 9, slack: (span) => span * 1.12 + 70,
     label: (c) => `${name(c.from)} to ${name(c.to)}: click to unplug`,
     onUnplug: (c) => { cables = cables.filter((x) => x !== c); draw(); },
   });
