@@ -1,0 +1,24 @@
+{
+  "name": "voltergeist",
+  "version": "0.3.0",
+  "commit": "3b628d72c5767a899b2b611cbb9b59c75aac3c3c",
+  "date": "2026-12-09T09:13:59+02:00",
+  "entry": "web/listener.mjs",
+  "files": [
+    "src/clock.mjs",
+    "src/frame.mjs",
+    "src/limit.mjs",
+    "src/map.mjs",
+    "src/midi-encode.mjs",
+    "src/playout.mjs",
+    "src/receiver.mjs",
+    "src/stats.mjs",
+    "web/common.mjs",
+    "web/listener.mjs",
+    "web/rtc.mjs",
+    "plugins/vcv/res/VoltergeistRX.svg"
+  ],
+  "source": "https://github.com/positron-studio/voltergeist",
+  "copied": "verbatim, by rig/bullfrog/vendor-voltergeist.mjs",
+  "license": "MIT License\n\nCopyright (c) 2026 voltergeist authors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n"
+}

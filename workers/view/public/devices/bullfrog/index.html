@@ -4,7 +4,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Bullfrog">
-<meta property="og:description" content="The Bullfrog&apos;s panels, drawn from Erica&apos;s patch sheet. Click two jacks to plug a cable between them.">
+<meta property="og:description" content="The Bullfrog in Faust under a voltergeist RX. Join a room and patch its CV to drive it from a phone.">
 <meta property="og:url" content="https://positron.studio/devices/bullfrog/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -30,10 +30,14 @@
   .bf-pill text { fill: #f2f2ee; font-weight: 600; }
   .bf-jack { cursor: pointer; }
   .bf-jack:hover .bf-ring, .bf-jack.armed .bf-ring { stroke: var(--hi); stroke-width: 3; }
+  .bf-rx-knob, .bf-rx-btn { cursor: pointer; touch-action: none; }
+  .bf-rx-knob:focus-visible circle, .bf-rx-btn:focus-visible circle { stroke: var(--hi); stroke-width: 3; }
+  .bf-svg .bf-rx-text { fill: #f9df1c; }
   .bf-svg .pos-cable { cursor: pointer; opacity: .92; }
   .bf-svg .pos-cable:hover { opacity: 1; stroke-width: 7; }
   .bf-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .bf-play { display: flex; flex-direction: column; gap: 8px; }
+  .bf-net { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 </style>
 <script type="module">
   import { conceptNav } from '/shell/concept-nav.mjs';
@@ -47,7 +51,12 @@
   import { createPicker } from '/shell/picker.mjs';
   import { createButtonGroup } from '/shell/button-group.mjs';
   import { faustRuntime } from '/shell/faust.mjs';
-  import { bootBullfrogFaust, parseAddress, AOT_URL } from './faust/bullfrog-faust.mjs';
+  import { bootBullfrogFaust, parseAddress, AOT_URL, NET } from './faust/bullfrog-faust.mjs';
+  import { joinNet, senderLink, freshRoom, cleanRoom } from './net/net.mjs';
+  import { MODULE as RX } from './net/vcv/voltergeist-rx.mjs';
+  import { createField } from '/shell/field.mjs';
+  import { createPresence } from '/shell/presence.mjs';
+  import { RELAY_BASE } from '/shell/wire.mjs';
   import { PRESETS } from './engine/presets.mjs';
 
   // The Bullfrog drawn from its description (bullfrog.mjs) placed by the traced skin (traced.mjs), and a patch made
@@ -67,8 +76,12 @@
     return e;
   };
   const BACK_Y = TOP.y + TOP.h + TRACED.back.gap, BACK_H = TRACED.back.h;
-  const svg = s('svg', { class: 'bf-svg', viewBox: `${TOP.x - 16} ${TOP.y - 16} ${TOP.w + 32} ${TOP.h + TRACED.back.gap + BACK_H + 32}`, role: 'img',
-    'aria-label': 'The Bullfrog, top panel and back panel, with the patch cables' });
+  // voltergeist's VCV RX module on the desk above the Bullfrog, drawn from its own panel and C++ placements
+  // (net/vcv/voltergeist-rx.mjs): its CV 1 to 8 are NET 1 to 8 of the Faust program. MM is drawing units per mm.
+  const MM = 4.2, RXAT = { x: TOP.x + 380, y: TOP.y - RX.mm.h * MM - 40 };
+  const mm = (a) => ({ x: RXAT.x + a.x * MM, y: RXAT.y + a.y * MM });
+  const svg = s('svg', { class: 'bf-svg', viewBox: `${TOP.x - 16} ${RXAT.y - 16} ${TOP.w + 32} ${BACK_Y + BACK_H + 16 - (RXAT.y - 16)}`, role: 'img',
+    'aria-label': 'A voltergeist RX module with eight outputs, and the Bullfrog under it, top panel and back panel, with the patch cables' });
 
   // Layers, bottom to top: panels, section boxes, headings, parts (knobs, switches, lights), jacks, every name,
   // cables. A name is never under a part, and a cable is over everything, as on the instrument.
@@ -137,9 +150,9 @@
   function facts(j) {
     const volts = Array.isArray(j.volts) ? `${j.volts[0]} to ${j.volts[1]} V` : j.volts === null ? 'range not stated' : (j.volts ?? '');
     const normal = j.normal === null ? 'normalled: not stated' : j.normal ? `normalled to ${[j.normal].flat().join(', ')}` : '';
-    return [`${j.label}, ${j.dir === 'out' ? 'output' : 'input'}, ${j.kind}`, normal, volts, j.src ? `manual ${j.src}` : ''].filter(Boolean).join('\n');
+    return [`${j.label}, ${j.dir === 'out' ? 'output' : 'input'}, ${j.kind}`, normal, volts, j.says ?? '', j.src ? `manual ${j.src}` : ''].filter(Boolean).join('\n');
   }
-  function jack(j, x, y, labelBelow, sec) {
+  function jack(j, x, y, labelBelow, sec, ink = null) {
     const g = s('g', { class: 'bf-jack', 'data-id': j.id, tabindex: '0', role: 'button', 'aria-label': `${j.label}, ${j.dir === 'out' ? 'output' : 'input'}` });
     g.append(s('title', {}, facts(j)),
       s('circle', { class: 'bf-ring bf-box', cx: x, cy: y, r: INK.jack * (j.big ? 1.35 : 1), fill: '#b9b8b2', stroke: '#6e6d68', 'stroke-width': 2 }),
@@ -148,7 +161,8 @@
     g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(j.id); } });
     pos.set(j.id, { x, y, g });
     L.jacks.append(g);
-    label(x, labelBelow ? y + INK.jack + 22 : y - INK.jack - 7, j.label, INK.jackLabel, { 'font-weight': j.dir === 'out' ? 600 : 400 }, sec);
+    // a module's panel art carries its own names
+    if (ink !== false) label(x, labelBelow ? y + INK.jack + 22 : y - INK.jack - 7, j.label, INK.jackLabel, { 'font-weight': j.dir === 'out' ? 600 : 400, ...ink }, sec);
   }
 
   // ── the back, as seen from behind, in description order ──
@@ -163,6 +177,87 @@
     else L.parts.append(s('circle', { cx: x, cy: y, r: 5, fill: '#2a2a2a' }));
     label(x, y + INK.jack + 22, b.label, INK.jackLabel);
   });
+
+  // ── the RX module: its panel art, then its widgets where VoltergeistRX.cpp puts them ──
+  const RXPARTS = new Map(RX.parts.map((p) => [p.id, p]));
+  // CV n is NET n. A poly cable into a mono jack reads its first channel, as in VCV, so POLY is NET 1. GATES carries
+  // the events stream, which this page does not play, so it is drawn and refuses a cable.
+  const RXSRC = { ...Object.fromEntries(NET.map((n, i) => [`${RX.id}cv${i + 1}`, n])), [`${RX.id}poly`]: NET[0] };
+  const RXJ = new Map(RX.parts.filter((p) => p.is === 'jack').map((p) => [p.id, { ...p, section: 'rx', src: '',
+    says: RXSRC[p.id] ? `a voltage from the voltergeist room, 1.0 is 1 V${p.poly ? '; its first channel, as a mono jack reads a poly cable' : ''}` : 'events, not played on this page' }]));
+  const rxArt = s('g', { 'aria-hidden': 'true' });
+  L.panel.append(rxArt, s('rect', { x: RXAT.x, y: RXAT.y, width: RX.mm.w * MM, height: RX.mm.h * MM, fill: 'none', stroke: '#bdbcb6', 'stroke-width': 1.5 }));
+  // The art is a same-site file, the vendored panel itself; the widgets below do not wait for it.
+  fetch(new URL(`./net/vcv/${RX.panel.file}`, location.href.replace(/[?#].*$/, ''))).then((r) => (r.ok ? r.text() : '')).then((t) => {
+    const doc = new DOMParser().parseFromString(t, 'image/svg+xml').documentElement;
+    if (doc.nodeName !== 'svg') return;
+    rxArt.setAttribute('transform', `translate(${RXAT.x} ${RXAT.y}) scale(${(RX.mm.w * MM) / RX.panel.units.w})`);
+    for (const n of [...doc.childNodes]) rxArt.append(document.importNode(n, true));
+  }).catch(() => {});
+  const lights = new Map();
+  const disp = RXPARTS.get(`${RX.id}display`), D = mm(disp.at), DW = disp.size.w * MM, DH = disp.size.h * MM;
+  L.sections.append(s('rect', { class: 'bf-section', 'data-section': 'rxdisplay', x: D.x, y: D.y, width: DW, height: DH, rx: 1.5 * MM, fill: '#111' }));
+  // The RX display's three lines where VoltergeistDisplay sets them, at 16, 31 and 46 px of a 75 dpi panel; 10 px
+  // rather than its 11, since the mono face here is taller than Share Tech Mono and 11 makes the lines touch.
+  const PX = 25.4 / 75;
+  const dispLines = [16, 31, 46].map((y) => { const t = s('text', { class: 'bf-rx-text', x: D.x + 6 * PX * MM, y: D.y + y * PX * MM, 'font-size': 10 * PX * MM, 'data-section': 'rxdisplay' }, ''); L.text.append(t); return t; });
+  let delayMs = Math.min(RXPARTS.get(`${RX.id}delay`).spec.max, Math.max(RXPARTS.get(`${RX.id}delay`).spec.min, Number(new URLSearchParams(location.search).get('delay')) || 150));
+  for (const p of RX.parts) {
+    const { x, y } = mm(p.at);
+    if (p.is === 'jack') jack(RXJ.get(p.id), x, y, false, 'rx', false);
+    else if (p.is === 'led') {
+      const r = (/Small/.test(p.widget) ? 2.2 : 3.2) / 2 * MM;
+      const c = s('circle', { class: 'bf-box', cx: x, cy: y, r, fill: '#3a3a3a' });
+      c.append(s('title', {}, p.label ?? `activity of ${RXJ.get(p.of)?.label}`));
+      lights.set(p.id, c);
+      L.parts.append(c);
+    } else if (p.is === 'knob') {
+      const g = s('g', { class: 'bf-rx-knob', tabindex: '0', role: 'slider', 'aria-label': p.label, 'aria-valuemin': p.spec.min, 'aria-valuemax': p.spec.max });
+      const hand = s('line', { x1: x, y1: y, x2: x, y2: y - 4.2 * MM, stroke: '#f4f4f0', 'stroke-width': 3, 'stroke-linecap': 'round' });
+      g.append(s('title', {}, `${p.label}, ${p.spec.min} to ${p.spec.max} ${p.spec.unit}: drag, scroll or arrow keys`),
+        s('circle', { class: 'bf-box', cx: x, cy: y, r: 5 * MM, fill: '#1c1c1c', stroke: '#000' }), hand);
+      L.parts.append(g);
+      const show = () => {
+        const a = -150 + 300 * (delayMs - p.spec.min) / (p.spec.max - p.spec.min);
+        hand.setAttribute('transform', `rotate(${a} ${x} ${y})`);
+        g.setAttribute('aria-valuenow', delayMs);
+      };
+      const turn = (ms) => { delayMs = Math.round(Math.min(p.spec.max, Math.max(p.spec.min, ms))); show(); net?.setDelay(delayMs); rxFace(); };
+      g.addEventListener('wheel', (e) => { e.preventDefault(); turn(delayMs - Math.sign(e.deltaY) * 5); }, { passive: false });
+      g.addEventListener('keydown', (e) => { const k = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5 }[e.key]; if (k) { e.preventDefault(); turn(delayMs + k); } });
+      g.addEventListener('pointerdown', (e) => {
+        const y0 = e.clientY, v0 = delayMs;
+        g.setPointerCapture(e.pointerId);
+        const move = (m) => turn(v0 + (y0 - m.clientY));
+        g.addEventListener('pointermove', move);
+        g.addEventListener('pointerup', () => g.removeEventListener('pointermove', move), { once: true });
+      });
+      show();
+    } else if (p.is === 'button') {
+      const g = s('g', { class: 'bf-rx-btn', tabindex: '0', role: 'button', 'aria-label': p.label });
+      g.append(s('title', {}, `${p.label}: the outputs take the next stream heard in the last 5 s`), s('circle', { class: 'bf-box', cx: x, cy: y, r: 3.6 * MM, fill: '#2a2a2a', stroke: '#000' }));
+      const step = () => { const id = net?.next(); d.log(id == null ? 'STREAM: no stream heard in the last 5 s.' : `STREAM: CV 1 to 8 now carry stream ${id}.`); rxFace(); };
+      g.addEventListener('click', step);
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); step(); } });
+      L.parts.append(g);
+    }
+  }
+  const LIGHT = { ok: '#2fd34a', late: '#f2c230', lost: '#e2382c', off: '#3a3a3a' };
+  const fit = (t) => (t.length > 20 ? `${t.slice(0, 19)}…` : t);
+  /** The display, the LINK and CLOCK lights and a light per CV, as the RX module shows them. */
+  function rxFace() {
+    const f = net?.streams().find((x) => x.followed), heard = net?.heard() ?? [];
+    const at = heard.findIndex((x) => x.followed);
+    dispLines[0].textContent = fit(`${room}  ${f ? `${f.name}${heard.length > 1 ? ` ${at + 1}/${heard.length}` : ''}` : net ? 'no stream' : ''}`.trim());
+    dispLines[1].textContent = fit(!f ? (net ? 'no sender yet' : 'press JOIN') : f.offset?.how === 'clock' ? `clock ${f.offset.ms >= 0 ? '+' : ''}${f.offset.ms.toFixed(2)}ms` : f.offset ? 'clock from transit' : 'clock not set');
+    dispLines[2].textContent = fit(f ? `lost ${f.stats.lost}  late ${f.stats.late}` : `delay ${delayMs} ms`);
+    lights.get(`${RX.id}link`).setAttribute('fill', LIGHT[net?.link ?? 'off']);
+    lights.get(`${RX.id}clock`).setAttribute('fill', net?.clock === 'clock' ? LIGHT.ok : LIGHT.off);
+    NET.forEach((_, i) => {
+      const v = net?.receiving ? net.st.values[i]?.v : undefined;
+      lights.get(`${RX.id}cv${i + 1}led`).setAttribute('fill', !Number.isFinite(v) || Math.abs(v) < 0.01 ? LIGHT.off : v > 0 ? LIGHT.ok : LIGHT.lost);
+    });
+  }
 
   // Every name that touches a heading, another name or a part, or crosses its own section's edge, measured off
   // the drawn boxes, so a layout change is checked rather than looked at.
@@ -184,11 +279,12 @@
 
   // ── cables, the kit's hanging ropes ──
   let cables = [], armed = null;
-  const name = (id) => { const j = JACKS.get(id); return j ? `${j.label} (${j.section === 'back' ? 'back' : j.section.toUpperCase()})` : id; };
+  const jackOf = (id) => JACKS.get(id) ?? RXJ.get(id);
+  const name = (id) => { const j = jackOf(id); return !j ? id : j.section === 'rx' ? `${j.id.slice(RX.id.length).replace(/^cv(\d)/, 'CV $1').toUpperCase()} (RX)` : `${j.label} (${j.section === 'back' ? 'back' : j.section.toUpperCase()})`; };
   const ropes = createCables(L.cables, {
     where: (id) => pos.get(id), width: 9, slack: (span) => span * 1.12 + 70,
     label: (c) => `${name(c.from)} to ${name(c.to)}: click to unplug`,
-    onUnplug: (c) => { cables = cables.filter((x) => x !== c); draw(); },
+    onUnplug: (c) => { fromPhoto = false; cables = cables.filter((x) => x !== c); draw(); },
   });
 
   function press(id) {
@@ -197,9 +293,11 @@
     pos.get(first).g.classList.remove('armed');
     armed = null;
     if (first === id) return;
-    const a = JACKS.get(first), b = JACKS.get(id);
+    fromPhoto = false;
+    const a = jackOf(first), b = jackOf(id);
     if (a.dir === b.dir) { d.log(`${name(first)} and ${name(id)} are both ${a.dir === 'out' ? 'outputs' : 'inputs'}, so a cable between them carries nothing.`, 'warn'); return; }
     const [from, to] = a.dir === 'out' ? [first, id] : [id, first];
+    if (RXJ.has(from) && !RXSRC[from]) { d.log(`${name(from)} carries the events stream (gates and triggers), which this page does not play yet.`, 'warn'); return; }
     // An input holds one plug: a new cable into it takes the place of the old one.
     cables = cables.filter((c) => c.to !== to);
     cables.push({ from, to });
@@ -208,6 +306,7 @@
 
   function draw() {
     ropes.set(cables);
+    sync();
     table.set(cables.map((c) => ({ from: name(c.from), to: name(c.to) })));
     const hash = cables.map((c) => `${c.from}-${c.to}`).join(',');
     history.replaceState(null, '', hash ? `#patch=${hash}` : location.pathname + location.search);
@@ -216,20 +315,29 @@
   // ── the patch as a list, and the way to clear it ──
   const table = createTable({ columns: [{ key: 'from', label: 'from', width: 220, hi: true }, { key: 'to', label: 'to', grow: true, hi: true }], empty: 'no cables', minRows: 4 });
   const clear = el('button', '', 'Clear', { type: 'button' });
-  clear.onclick = () => { cables = []; draw(); };
+  clear.onclick = () => { fromPhoto = false; cables = []; draw(); };
   const row = el('div', 'bf-row');
   row.append(clear);
 
-  // The patch in the address, else the one in the photo.
+  // The patch in the address, else the one in the photo. The photo's patch is only a picture: Start plays the preset.
   const given = /#patch=([^&]*)/.exec(location.hash)?.[1];
+  let fromPhoto = given === undefined;
   cables = (given !== undefined ? given.split(',').filter(Boolean).map((p) => { const [from, to] = p.split('-'); return { from, to }; }) : PHOTO.cables)
-    .filter((c) => JACKS.get(c.from)?.dir === 'out' && JACKS.get(c.to)?.dir === 'in');
+    .filter((c) => (JACKS.get(c.from)?.dir === 'out' || RXSRC[c.from]) && JACKS.get(c.to)?.dir === 'in');
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && armed) { pos.get(armed).g.classList.remove('armed'); armed = null; } });
 
-  // ── sound: the Faust engine (faust/bullfrog-faust.mjs, one program for the whole panel) playing the manual's
-  // patches. The drawing is not wired to it yet: a preset shows its cables there, and a cable drawn by hand changes
-  // nothing heard. ──
-  let at = 0, eng = null, meter = null, ctx = null, booting = null, on = false, bootMs = null;
+  // ── sound: the Faust engine (faust/bullfrog-faust.mjs, one program for the whole panel). The drawn cables are the
+  // engine's: a press or an unplug is one plug or unplug. ──
+  let at = 0, eng = null, meter = null, ctx = null, booting = null, on = false, bootMs = null, netIn = null;
+  /** The engine's cables made the drawing's, input by input. */
+  function sync() {
+    if (!eng) return;
+    const want = new Map(cables.map((c) => [c.to, RXSRC[c.from] ?? c.from]));
+    for (const to of new Set([...eng.state.cables.keys(), ...want.keys()])) {
+      if (!want.has(to)) eng.unplug(to);
+      else if (eng.state.cables.get(to) !== want.get(to)) eng.plug(want.get(to), to);
+    }
+  }
   const patchOf = (i) => parseAddress(PRESETS[i].address);
   function boot() {
     // The context is made inside the press; nothing is fetched or booted on a visit.
@@ -240,8 +348,12 @@
       meter.fftSize = 2048;
       b.node.connect(meter);
       meter.connect(ctx.destination);
-      b.engine.start(patchOf(at));
+      netIn = b.net;
+      const p = patchOf(at);
+      if (fromPhoto) cables = p.cables;
+      b.engine.start({ ...p, cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
       eng = b.engine;
+      draw();
       bootMs = Math.round(b.ms);
       d.log(`Faust up in ${bootMs} ms, one program for the whole panel, preset: ${PRESETS[at].name}`);
       return eng;
@@ -258,6 +370,7 @@
   function stop() { on = false; eng?.manual(false); ctx?.suspend(); face(); }
   function choose(i) {
     at = i;
+    fromPhoto = false;
     picker.show(PRESETS[i].name, i);
     eng?.apply(patchOf(i));
     cables = patchOf(i).cables;
@@ -286,10 +399,70 @@
   const play = el('div', 'bf-play');
   play.append(playRow, keysHost);
 
+  // ── the network: a voltergeist relay room into NET 1 to 4. Nothing opens on a visit; Join opens the room. ──
+  const q = new URLSearchParams(location.search);
+  let room = cleanRoom(q.get('room')) || freshRoom(), net = null;
+  const roomField = createField({ label: 'room', value: room, placeholder: 'vg-abc123' });
+  const badge = createPresence({ of: 'room', says: { unknown: 'not joined', checking: 'joining', coming: 'joining', online: 'receiving', offline: 'no sender' },
+    can: ['unknown', 'coming', 'online', 'offline'], state: 'unknown' });
+  const netButtons = createButtonGroup({ buttons: [
+    { id: 'join', label: 'JOIN', title: 'open this room on the relay; its first samples stream drives the RX module\'s CV 1 to 8', onPress: () => (net ? leave() : join()) },
+    { id: 'copy', label: 'COPY SENDER LINK', title: 'a voltergeist sender in this room, for a phone', onPress: () => copyLink() },
+  ] });
+  const joinBtn = netButtons.button('join');
+  const netRow = el('div', 'bf-net');
+  netRow.append(roomField.el, netButtons.el, badge.el);
+  function setRoom(r) {
+    room = r;
+    roomField.set(r);
+    const u = new URL(location.href);
+    u.searchParams.set('room', r);
+    history.replaceState(null, '', u);
+    draw();
+  }
+  function join() {
+    setRoom(cleanRoom(roomField.value()) || freshRoom());
+    // A press, so it may start the sound too: what arrives is heard at once.
+    if (!on) start();
+    net = joinNet({ relay: RELAY_BASE, room, delayMs, follow: q.get('stream') || '', ctx: () => ctx,
+      apply: (i, v, t) => netIn?.set(i, v, t) });
+    joinBtn.textContent = 'LEAVE';
+    d.log(`Joined room ${room}. A sender: ${senderLink(room)}`);
+  }
+  function leave() {
+    net?.leave();
+    net = null;
+    netIn?.rest();
+    joinBtn.textContent = 'JOIN';
+    d.log(`Left room ${room}; CV 1 to 8 rest at 0 V.`);
+    face();
+  }
+  async function copyLink() {
+    const link = senderLink(cleanRoom(roomField.value()) || room);
+    try { await navigator.clipboard.writeText(link); d.log(`Copied ${link}`); } catch { d.log(`Copy this to the phone: ${link}`); }
+  }
+
+  // Which CV carries what, its last value and the jacks it is patched to.
+  const netTable = createTable({ columns: [{ key: 'net', label: 'net', width: 70, hi: true }, { key: 'carries', label: 'carries', grow: true },
+    { key: 'volts', label: 'volts', width: 80 }, { key: 'to', label: 'patched to', width: 150 }], empty: 'no outputs', minRows: 8 });
+  const fmt = (v) => (v >= 0 ? ' ' : '') + v.toFixed(3);
+  function netFace() {
+    const live = net?.receiving;
+    badge.set(!net ? 'unknown' : net.state !== 'open' ? 'coming' : live ? 'online' : 'offline');
+    rxFace();
+    netTable.set(NET.map((id, i) => {
+      const x = net?.st.values[i];
+      const to = cables.filter((c) => RXSRC[c.from] === id).map((c) => name(c.to)).join(', ');
+      return { net: `CV ${i + 1}`, carries: x ? `${x.stream} / ${x.channel}` : '', volts: x ? fmt(x.v) : '', to };
+    }));
+  }
+  setInterval(netFace, 250);
+
   const scroll = el('div', 'bf-scroll');
   scroll.append(svg);
-  d.stack.add(scroll, play, table.el, row);
+  d.stack.add(netRow, scroll, play, table.el, row, netTable.el);
   draw();
+  netFace();
   /** The engine's own output level, read off the analyser after the Faust node; null before Start. */
   function level() {
     if (!meter) return null;
@@ -300,11 +473,18 @@
   }
   window.__frog = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; },
     start, stop, choose, level, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; }, get bootMs() { return bootMs; },
-    ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n), manual: (v) => eng?.manual(v) };
+    ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n), manual: (v) => eng?.manual(v),
+    join, leave, rxFace, get delayMs() { return delayMs; }, get room() { return room; }, get net() { return net; }, get netIn() { return netIn; }, get ctx() { return ctx; }, get meter() { return meter; } };
   if (SELFCHECK) {
+    rxFace();
     const found = overlaps();
     d.assert('no name overlaps a heading, a part, another name or its section\'s edge', found.length === 0, found.join(' | '));
     d.assert('every jack in the description is drawn', [...JACKS.keys()].every((id) => pos.has(id)), [...JACKS.keys()].filter((id) => !pos.has(id)).join(' '));
+    const rxJacks = [...RXJ.keys()];
+    d.assert('every jack of the RX module is drawn above the Bullfrog, where VoltergeistRX.cpp places it', rxJacks.length === 10 && rxJacks.every((id) => pos.has(id) && pos.get(id).y < TOP.y),
+      rxJacks.filter((id) => !pos.has(id)).join(' ') || `${rxJacks.length} jacks`);
+    d.assert('CV 1 to 8 each patch to the engine\'s NET 1 to 8, POLY to NET 1, GATES to nothing', NET.every((n, i) => RXSRC[`${RX.id}cv${i + 1}`] === n) && RXSRC[`${RX.id}poly`] === 'net1' && !RXSRC[`${RX.id}gates`]);
+    d.assert('every light, the DELAY knob, the STREAM button and the display of the module are drawn', RX.parts.filter((p) => p.is === 'led').every((p) => lights.has(p.id)) && dispLines.length === 3);
     const bad = PRESETS.filter((x) => !patchOf(PRESETS.indexOf(x)).cables.every((c) => JACKS.get(c.from)?.dir === 'out' && JACKS.get(c.to)?.dir === 'in'));
     d.assert('every preset\'s cables go from an output to an input', bad.length === 0, bad.map((x) => x.name).join(', '));
   }
