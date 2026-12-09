@@ -80,7 +80,9 @@
   // of the Faust program. MM is drawing units per mm.
   const MM = TOP.h / RX.mm.h, RXAT = { x: TOP.x - TRACED.back.gap - RX.mm.w * MM, y: TOP.y };
   const mm = (a) => ({ x: RXAT.x + a.x * MM, y: RXAT.y + a.y * MM });
-  const svg = s('svg', { class: 'bf-svg', viewBox: `${RXAT.x - 16} ${TOP.y - 16} ${TOP.x + TOP.w - RXAT.x + 32} ${BACK_Y + BACK_H + 16 - (TOP.y - 16)}`, role: 'img',
+  // Room under the back panel for the cables that hang from the RX to its CV IN and GATE IN.
+  const HANG = 210;
+  const svg = s('svg', { class: 'bf-svg', viewBox: `${RXAT.x - 16} ${TOP.y - 16} ${TOP.x + TOP.w - RXAT.x + 32} ${BACK_Y + BACK_H + HANG - (TOP.y - 16)}`, role: 'img',
     'aria-label': 'A voltergeist RX module with eight outputs beside the Bullfrog, its top panel and back panel, with the patch cables' });
 
   // Layers, bottom to top: panels, section boxes, headings, parts (knobs, switches, lights), jacks, every name,
@@ -326,20 +328,21 @@
   }
 
   // ── the patch as a list, and the way to clear it ──
-  const table = createTable({ columns: [{ key: 'from', label: 'from', width: 220, hi: true }, { key: 'to', label: 'to', grow: true, hi: true }], empty: 'no cables', minRows: 4 });
+  const table = createTable({ columns: [{ key: 'from', label: 'from', width: 160, hi: true }, { key: 'to', label: 'to', grow: true, hi: true }], empty: 'no cables', minRows: 6 });
   const clear = el('button', '', 'Clear', { type: 'button' });
   clear.onclick = () => { fromPhoto = false; cables = []; draw(); };
   const row = el('div', 'bf-row');
   row.append(clear);
 
   // The patch in the address, else the one in the photo. The photo's patch is only a picture: Start plays the preset.
-  // The network's cable: RX CV 1 into VCF CV 2, so a voltage sent from anywhere moves the cutoff; at 0 V it adds nothing.
-  const NETCABLE = { from: `${RX.id}cv1`, to: 'vcfcv2' };
+  // The network's cables: RX CV 1 into the back's CV IN (pitch, 1 V per octave on the held note), CV 2 into GATE IN
+  // (the envelopes' gate), CV 3 into VCF CV 2 (cutoff). At 0 V each adds nothing.
+  const NETCABLES = [{ from: `${RX.id}cv1`, to: 'cvin' }, { from: `${RX.id}cv2`, to: 'gatein' }, { from: `${RX.id}cv3`, to: 'vcfcv2' }];
   /** A patch's own cables, and every RX cable already plugged into an input the patch leaves free. */
   const withNet = (list) => [...list, ...cables.filter((c) => RXJ.has(c.from) && !list.some((x) => x.to === c.to))];
   const given = /#patch=([^&]*)/.exec(location.hash)?.[1];
   let fromPhoto = given === undefined;
-  cables = (given !== undefined ? given.split(',').filter(Boolean).map((p) => { const [from, to] = p.split('-'); return { from, to }; }) : [...PHOTO.cables, NETCABLE])
+  cables = (given !== undefined ? given.split(',').filter(Boolean).map((p) => { const [from, to] = p.split('-'); return { from, to }; }) : [...PHOTO.cables, ...NETCABLES])
     .filter((c) => (JACKS.get(c.from)?.dir === 'out' || RXSRC[c.from]) && JACKS.get(c.to)?.dir === 'in');
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && armed) { pos.get(armed).g.classList.remove('armed'); armed = null; } });
 
@@ -466,12 +469,14 @@
   // ── the network: a voltergeist relay room into NET 1 to 4. Nothing opens on a visit; Send or Phone opens the room. ──
   const q = new URLSearchParams(location.search);
   let room = cleanRoom(q.get('room')) || freshRoom(), net = null, tx = null, wave = 'sine';
-  // Voltergeist is one choice beside Play: a wave joins a room of its own on the relay, sends it (1 Hz, 0 to 1 V) and
-  // hears it back on CV 1; off leaves. Picking a wave starts the sound too.
+  // Voltergeist is one choice beside Play: a wave joins a room of its own on the relay and sends three channels, heard
+  // back on CV 1 to 3: a note phrase (0 to 2 V), its gate (0 or 5 V) and the picked wave (1 Hz, 0 to 1 V) for the
+  // filter. Off leaves. The first wave starts the sound and picks the preset whose VCA the gate opens.
+  const PLAYED = PRESETS.findIndex((x) => x.id === 'played');
   const waves = createIconChoice({ label: 'voltergeist', value: 'off', options: [
     { id: 'off', icon: 'close', label: 'Off' }, { id: 'sine', icon: 'wave-sine', label: 'Sine' },
     { id: 'square', icon: 'wave-square', label: 'Square' }, { id: 'ramp', icon: 'wave-saw', label: 'Ramp' }],
-    onChange: (id) => { if (id === 'off') { leave(); return; } wave = id; if (tx) tx.setSignals(id); else send(); } });
+    onChange: (id) => { if (id === 'off') { leave(); return; } wave = id; if (tx) tx.setSignals(signals()); else { if (at !== PLAYED) choose(PLAYED); send(); } } });
   playRow.insertBefore(waves.el, picker.el);
   function setRoom(r) {
     room = r;
@@ -488,12 +493,13 @@
       apply: (i, v, t) => netIn?.set(i, v, t) });
     d.log(`Joined room ${room}. A sender: ${senderLink(room)}`);
   }
-  // The demo without a phone: this page sends into its own room, so what CV 1 carries went out to the relay and back.
+  // The demo without a phone: this page sends into its own room, so what CV 1 to 3 carry went out to the relay and back.
+  const signals = () => `notes,gate,${wave}`;
   function send() {
     if (!net) join();
     tx = startSender({ url: `${RELAY_BASE.replace(/\/+$/, '')}/room/${encodeURIComponent(room)}/ws`,
-      p: { source: 'test', rate: 200, channels: 1, batch: 4, redundant: 0, signals: wave, name: 'this page', stream: 1 + Math.floor(Math.random() * 65533) } });
-    d.log(`Sending a 1 Hz ${wave} from this page into room ${room}.`);
+      p: { source: 'test', rate: 200, channels: 3, ranges: '0:2,0:5,0:1', batch: 4, redundant: 0, signals: signals(), name: 'this page', stream: 1 + Math.floor(Math.random() * 65533) } });
+    d.log(`Sending a note phrase on CV 1, its gate on CV 2 and a 1 Hz ${wave} on CV 3 from this page into room ${room}.`);
   }
   function unsend() {
     tx?.stop();
@@ -549,7 +555,9 @@
     d.assert('every jack of the RX module is drawn left of the Bullfrog within its height, where VoltergeistRX.cpp places it', rxJacks.length === 10 && rxJacks.every((id) => pos.has(id) && pos.get(id).x < TOP.x && pos.get(id).y > TOP.y && pos.get(id).y < TOP.y + TOP.h),
       rxJacks.filter((id) => !pos.has(id)).join(' ') || `${rxJacks.length} jacks`);
     d.assert('CV 1 to 8 each patch to the engine\'s NET 1 to 8, POLY to NET 1, GATES to nothing', NET.every((n, i) => RXSRC[`${RX.id}cv${i + 1}`] === n) && RXSRC[`${RX.id}poly`] === 'net1' && !RXSRC[`${RX.id}gates`]);
-    d.assert('the RX module is cabled to the Bullfrog from the start, CV 1 into VCF CV 2', given !== undefined || cables.some((c) => c.from === NETCABLE.from && c.to === NETCABLE.to), JSON.stringify(cables));
+    d.assert('the RX module is cabled to the Bullfrog from the start, CV 1 into CV IN, CV 2 into GATE IN, CV 3 into VCF CV 2', given !== undefined || NETCABLES.every((n) => cables.some((c) => c.from === n.from && c.to === n.to)), JSON.stringify(cables));
+    const pp = PLAYED >= 0 ? patchOf(PLAYED) : null;
+    d.assert('the preset voltergeist picks opens the VCA only by EG 1, and leaves GATE 1, CV IN and GATE IN free for the RX', !!pp && pp.knobs.vcaoffset === 0 && pp.cables.some((c) => c.from === 'eg1out' && c.to === 'vcacv1') && !pp.cables.some((c) => ['gate1', 'cvin', 'gatein', 'vcfcv2'].includes(c.to)), JSON.stringify(pp));
     d.assert('every light, the DELAY knob, the STREAM button and the display of the module are drawn', RX.parts.filter((p) => p.is === 'led').every((p) => lights.has(p.id)) && dispLines.length === 3);
     const bad = PRESETS.filter((x) => !patchOf(PRESETS.indexOf(x)).cables.every((c) => JACKS.get(c.from)?.dir === 'out' && JACKS.get(c.to)?.dir === 'in'));
     d.assert('every preset\'s cables go from an output to an input', bad.length === 0, bad.map((x) => x.name).join(', '));

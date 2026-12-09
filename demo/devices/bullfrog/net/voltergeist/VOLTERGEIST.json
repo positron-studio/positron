@@ -1,8 +1,8 @@
 {
   "name": "voltergeist",
   "version": "0.3.0",
-  "commit": "3b628d72c5767a899b2b611cbb9b59c75aac3c3c",
-  "date": "2026-12-09T09:13:59+02:00",
+  "commit": "d4b9f2c45447cc4798329f84c6d3dfc6dbf38b42",
+  "date": "2026-12-09T16:43:03+02:00",
   "entry": "web/listener.mjs",
   "files": [
     "src/batcher.mjs",

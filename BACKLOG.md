@@ -1,7 +1,7 @@
 ## Open
 
 - **One start button: the Send icon is useless, two init buttons** (2026-12-09, *"send icon is useless. do we need 2 init buttons?"*). Voltergeist becomes a choice: off, sine, square, ramp; Play stays the one start.
-- **Which CV ins voltergeist should target; are the back ins useful** (2026-12-09, asked). ANSWERED in reply: CV IN (pitch) and GATE IN (gate) on the back, then VCF CV 2, VCA CV 2. Proposed default CV 1 to CV IN, CV 2 to GATE IN, CV 3 to VCF CV 2; owner not yet answered.
+- **Which CV ins voltergeist should target; are the back ins useful** (2026-12-09, asked). ANSWERED in reply: CV IN (pitch) and GATE IN (gate) on the back, then VCF CV 2, VCA CV 2. Proposed default CV 1 to CV IN, CV 2 to GATE IN, CV 3 to VCF CV 2; owner 2026-12-09: *"ok. what is gate in btw?"* (answered in reply). An agent builds it.
 
 - **Make the buttons work on the Bullfrog** (2026-12-09, *"make buttons work on frog?"*). The panel's knobs and switches in the browser, as the Formant's already turn and step.
 
