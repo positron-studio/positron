@@ -448,6 +448,71 @@ const { KEYED } = M;
     w(d2) === '0.25,0.25' && w(d1) === '0.25', `2 channels of [0.25]: ${w(d2)}; 1 channel of [0.25, 0.5]: ${w(d1)}`);
 }
 
+// ── the Bullfrog's UGens and outs programs ──
+// Signatures read off Version-3.13.0 (Trig.sc, Filter.sc, MoogFF.sc, InOut.sc, Osc.sc, Line.sc).
+// why: lessons/kit-sclang-lite.md#test-bullfrog
+
+{
+  const outs = (src) => { const r = compile(src, { outs: true }); return { r, d: r.ok ? readSynthDef(r.bytes).defs[0] : null }; };
+  const { r, d } = outs(String.raw`{ var x = InFeedback.ar(\vcfin.kr(20)); Out.ar(\vcfout.kr(21), x * 0.5); Out.ar(4, [x, x]) }`);
+  const o = d && byName(d, 'Out');
+  ok('an outs program writes its own buses: Out.ar(\\vcfout.kr(21), ...) is the bus control then the channel, no output, and no speaker line is added',
+    r.ok && o.length === 2 && o[0].outputs.length === 0 && ins(d, o[0])[0].startsWith('Control') && ins(d, o[0])[1].startsWith('BinaryOpUGen')
+      && ins(d, o[1]).length === 3 && inp(d, o[1].inputs[0]) === 4 && r.warnings.length === 0,
+    r.ok ? o.map((b) => ins(d, b).join(' ')).join(' | ') : r.message);
+  const inf = d && byName(d, 'InFeedback')[0];
+  ok('InFeedback.ar(bus) is one audio block, one output, the bus control its only input',
+    inf && inf.rate === 2 && inf.outputs.length === 1 && inf.inputs.length === 1 && ins(d, inf)[0].startsWith('Control'),
+    inf ? `${inf.outputs.length} outputs, ${ins(d, inf).join(' ')}` : 'no InFeedback');
+  ok('the bus controls carry their defaults, which is how a normal is honoured before any n_set',
+    r.ok && r.controls.map((c) => `${c.name}=${c.value}`).join() === 'vcfin=20,vcfout=21', r.ok ? r.controls.map((c) => `${c.name}=${c.value}`).join() : '');
+  const plain = compile(String.raw`{ Out.ar(4, SinOsc.ar) }`);
+  ok('NEGATIVE CONTROL: the same Out without { outs: true } is still refused, so /collide/ programs are unchanged',
+    !plain.ok && /leave Out out/.test(plain.error), plain.ok ? 'it compiled' : plain.error);
+  const none = compile('{ SinOsc.ar(300) }', { outs: true });
+  ok('NEGATIVE CONTROL: an outs program that writes nothing is refused', !none.ok && /needs at least one Out/.test(none.error), none.ok ? 'it compiled' : none.error);
+  const kr = compile('{ Out.ar(4, LFNoise1.kr(1)) }', { outs: true });
+  ok('Out.ar of a control rate signal is refused, AbstractOut.checkInputs, while its bus may be anything',
+    !kr.ok && /every channel it writes has to be audio rate/.test(kr.error), kr.ok ? 'it compiled' : kr.error);
+  const okr = outs(String.raw`{ Out.kr(\cv.kr(3), LFNoise1.kr(1)) }`);
+  ok('Out.kr is a control rate block', okr.r.ok && byName(okr.d, 'Out')[0].rate === 1, okr.r.ok ? '' : okr.r.message);
+  const listed = compile('{ Blip.ar }');
+  ok('the default refusal does not offer Out among the UGens it knows', !listed.ok && !/\bOut\b/.test(listed.error), listed.error);
+}
+{
+  const { r, d } = def('{ var p = LFPulse.ar(3); var t = Schmidt.ar(p, 0.2, 0.8); var h = Latch.ar(WhiteNoise.ar, t); var f = ToggleFF.ar(t); var c = Clip.ar(h, -0.5, 0.5); K2A.ar(LFNoise1.kr(2)) * c * f * 0.1 }');
+  const one = (n) => d && byName(d, n)[0];
+  const got = (n) => (one(n) ? `${n} ${ins(d, one(n)).join(' ')}` : `no ${n}`);
+  ok('LFPulse is freq, iphase, width with sclang\'s defaults 0 and 0.5', one('LFPulse') && ins(d, one('LFPulse')).join() === '3,0,0.5', got('LFPulse'));
+  ok('Schmidt is in, lo, hi', one('Schmidt') && ins(d, one('Schmidt')).join() === `LFPulse:0,${f32(0.2)},${f32(0.8)}`, got('Schmidt'));
+  ok('Latch is in, then trig', one('Latch') && ins(d, one('Latch')).join() === 'WhiteNoise:0,Schmidt:0', got('Latch'));
+  ok('ToggleFF is its trig alone', one('ToggleFF') && ins(d, one('ToggleFF')).join() === 'Schmidt:0', got('ToggleFF'));
+  ok('Clip is in, lo, hi', one('Clip') && ins(d, one('Clip')).join() === 'Latch:0,-0.5,0.5', got('Clip'));
+  ok('K2A.ar of a control signal is one audio rate block', one('K2A') && one('K2A').rate === 2 && ins(d, one('K2A')).join() === 'LFNoise1:0', got('K2A'));
+  ok('none of the six takes mul or add, so each is exactly its own inputs', r.ok && ['Schmidt', 'Latch', 'ToggleFF', 'Clip', 'K2A'].every((n) => one(n).inputs.length === (n === 'ToggleFF' || n === 'K2A' ? 1 : n === 'Latch' ? 2 : 3)));
+  const sd = def('{ Clip.ar(SinOsc.ar) }');
+  ok('Schmidt and Clip default to lo 0 and hi 1, InRange\'s own', sd.d && ins(sd.d, byName(sd.d, 'Clip')[0]).join() === 'SinOsc:0,0,1');
+  const u = compile('{ SinOsc.ar(LFPulse.kr(2).range(200, 800)) }');
+  const um = compile('{ SinOsc.ar(LFPulse.kr(2, mul: 600, add: 200)) }');
+  ok('LFPulse says unipolar, as Osc.sc\'s signalRange does, so .range is mul hi - lo and add lo',
+    u.ok && um.ok && sameBytes(u.bytes, um.bytes), u.ok ? `${u.bytes.length} B` : u.message);
+}
+{
+  const { d } = def('{ var x = Pulse.ar(110) * 0.1; MoogFF.ar(x) + MoogFF.ar(x, 900, 3.5) + LagUD.ar(x, 0.01, 0.2) }');
+  const m = d && byName(d, 'MoogFF');
+  ok('MoogFF is in, freq, gain, reset with defaults 100, 2 and 0',
+    m && m.length === 2 && ins(d, m[0]).slice(1).join() === '100,2,0' && ins(d, m[1]).slice(1).join() === '900,3.5,0',
+    m ? m.map((b) => ins(d, b).join(' ')).join(' | ') : 'no MoogFF');
+  const l = d && byName(d, 'LagUD')[0];
+  ok('LagUD is in, lagTimeU, lagTimeD', l && ins(d, l).slice(1).join() === `${f32(0.01)},${f32(0.2)}`, l ? ins(d, l).join(' ') : 'no LagUD');
+  const z = def('{ LagUD.ar(Pulse.ar(110), 0, 0.2) * 0.1 }');
+  const lz = def('{ Lag.ar(Pulse.ar(110), 0) * 0.1 }');
+  ok('NEGATIVE CONTROL: LagUD with lagTimeU 0 is still a LagUD, its class tests only in.rate, while Lag with lagTime 0 passes its input',
+    z.d && byName(z.d, 'LagUD').length === 1 && lz.d && byName(lz.d, 'Lag').length === 0);
+  const s = def('{ SinOsc.ar(300 + LagUD.ar(0.5, 0.1, 0.1)) * 0.1 }');
+  ok('LagUD of a number is that number, LagUD\'s scalar early return', s.d && byName(s.d, 'LagUD').length === 0 && inp(s.d, byName(s.d, 'SinOsc')[0].inputs[0]) === 300.5);
+}
+
 // ── refusals, each with a line and a column ───────────────────────────────────
 
 const REFUSE = [
@@ -509,6 +574,13 @@ const REFUSE = [
   ['DelayC.ar of a control rate signal', '{ DelayC.ar(LFNoise1.kr(1), 0.2, 0.1) }', 1, 3, /first input is control rate/],
   ['a LocalIn channel count that is a signal', '{ Mix(LocalIn.ar(SinOsc.kr(1))) }', 1, 7, /how many outputs it has/],
   ['a keyword a named control does not take', String.raw`{ SinOsc.ar(\x.kr(300, 0.1, spec: [20, 600], mull: 2)) }`, 1, 46, /no argument called mull/],
+  // the Bullfrog's UGens
+  ['NEGATIVE CONTROL: InFeedback at control rate, which SuperCollider does not have either', '{ SinOsc.ar(InFeedback.kr(20)) }', 1, 13, /InFeedback\.kr does not exist/],
+  ['K2A at control rate', '{ SinOsc.ar(K2A.kr(1)) }', 1, 13, /K2A\.kr does not exist/],
+  ['MoogFF with no input, whose in has no default in MoogFF.sc', '{ MoogFF.ar() }', 1, 3, /needs its in argument/],
+  ['NEGATIVE CONTROL: MoogFF.ar on a control rate signal, Filter\'s checkSameRateAsFirstInput', '{ MoogFF.ar(LFNoise1.kr(3)) }', 1, 3, /first input is control rate/],
+  ['LagUD.ar on a control rate signal', '{ SinOsc.ar * LagUD.ar(LFNoise1.kr(3)) }', 1, 15, /first input is control rate/],
+  ['Clip with a fourth argument', '{ Clip.ar(SinOsc.ar, 0, 1, 2) }', 1, 28, /Clip\.ar takes 3 arguments and this is argument 4/],
 ];
 for (const [name, src, line, col, re] of REFUSE) {
   const r = compile(src);

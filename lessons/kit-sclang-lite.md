@@ -491,3 +491,39 @@ reach an engine, which is counted as caught. The CombC and CombL control rate ve
 14.9 dB in the harmonics, so the comb threshold is 25 dB, not 10: a 10 dB threshold let them pass
 on the first run. A class the engine lacks (Ringz renamed Ringy) answers
 `/fail /d_recv UGen 'Ringy' not installed.`, so the `/done` check can fail too.
+
+<a id="ugens-bullfrog"></a>
+
+## sclang-lite.mjs, UGENS, the Bullfrog's sections, and `outs` programs
+
+Added 2026-12-09 for `plans/plan-bullfrog-sound.md` §2 and `plans/plan-panel-abstraction.md` §6: one SynthDef per
+section, every jack a bus control. Read off the class files of supercollider tag `Version-3.13.0`: `InOut.sc`
+(InFeedback, Out), `Line.sc` (K2A), `Osc.sc` (LFPulse, `signalRange { ^\unipolar }`), `Trig.sc` (Latch, ToggleFF, and
+`Clip`, `Schmidt` as empty subclasses of `InRange`: in, lo 0, hi 1, with `*ir` too, which this subset leaves out),
+`Filter.sc` (LagUD), `MoogFF.sc` (`in` has no default, so it is REQUIRED here). Only the ten the section programs
+use were added; PulseDivider, VOsc, Sweep, OnePole and the rest of the plan's list of about 15 were not needed.
+
+What each row carries that is not obvious:
+- `Out` is allowed only under `compile(src, { outs: true })`. Without it the old refusal stands ("leave Out out"), so
+  /code/collide/ programs and the Pi's `sc.load` behave as before. `AbstractOut.checkInputs` tests the channels and
+  not the bus (`numFixedArgs` 1), so `allAudio` skips `fixedArgs` inputs and a bus may be a control.
+- An `outs` program's last line goes nowhere, needs at least one Out, and gets none of a keyed voice's warnings.
+- `LagUD`'s scalar early return tests `in.rate == \scalar` only, unlike `Lag`, which also passes at `lagTime == 0`;
+  `scalarPass: 'in'` says so.
+- `InFeedback` has only `*ar`.
+
+Checked against the vendored wasm by loading, not by `strings`: `strings` finds neither `Out` nor `Clip` in
+`scsynth-nrt.wasm`, yet all eleven Bullfrog definitions using them answer `/done /d_recv` with no `/fail` in the node
+host (`rig/bullfrog/engine/render-test.mjs`), and a missing class answers `/fail ... not installed`.
+
+MEASURED in the same host, 2026-12-09: `MoogFF` holds its gain at 4. Gains 4, 4.05, 4.2 and 5 on noise at -100 dB
+all sat between -90 and -104 dBFS for 4 s with no growth, so MoogFF never self oscillates and the Bullfrog's VCF adds
+its ring as a sine at the cutoff. `Pulse.ar` swings +-0.5, not +-1.
+
+<a id="test-bullfrog"></a>
+
+## sclang-lite-test.mjs, the Bullfrog's UGens
+
+Structure only, as the rest of this file: input order and defaults per class, LFPulse's unipolar `.range` byte for
+byte against `mul:`/`add:`, LagUD's scalar rule against Lag's, and refusals for the rates the classes do not have.
+Sound is graded in `rig/bullfrog/engine/render-test.mjs`.

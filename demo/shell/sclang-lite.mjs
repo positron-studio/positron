@@ -73,6 +73,20 @@ export const UGENS = {
   Limiter:    { file: 'Compander.sc', args: [['in', 0], ['level', 1], ['dur', 0.01]], rates: ['ar'] },
   LFNoise2:   { file: 'Noise.sc',   args: [['freq', 500]], madd: true },
   VarSaw:     { file: 'Osc.sc',     args: [['freq', 440], ['iphase', 0], ['width', 0.5]], madd: true },
+  // The Bullfrog's sections, read off Version-3.13.0. `fixedArgs` is AbstractOut's numFixedArgs, `outsOnly` is
+  // allowed only under compile(src, { outs: true }), `scalarPass: 'in'` is LagUD's test of `in` alone.
+  // why: lessons/kit-sclang-lite.md#ugens-bullfrog
+  InFeedback: { file: 'InOut.sc',   args: [['bus', 0], ['numChannels', 1]], chans: 'numChannels', rates: ['ar'] },
+  Out:        { file: 'InOut.sc',   args: [['bus', REQUIRED], ['channelsArray', REQUIRED]], inline: 'channelsArray',
+                order: ['bus', 'channelsArray'], outputs: 0, allAudio: true, fixedArgs: 1, outsOnly: true },
+  K2A:        { file: 'Line.sc',    args: [['in', 0]], rates: ['ar'] },
+  LFPulse:    { file: 'Osc.sc',     args: [['freq', 440], ['iphase', 0], ['width', 0.5]], madd: true, unipolar: true },
+  Latch:      { file: 'Trig.sc',    args: [['in', 0], ['trig', 0]] },
+  ToggleFF:   { file: 'Trig.sc',    args: [['trig', 0]] },
+  Schmidt:    { file: 'Trig.sc',    args: [['in', 0], ['lo', 0], ['hi', 1]] },
+  Clip:       { file: 'Trig.sc',    args: [['in', 0], ['lo', 0], ['hi', 1]] },
+  LagUD:      { file: 'Filter.sc',  args: [['in', 0], ['lagTimeU', 0.1], ['lagTimeD', 0.1]], madd: true, first: 'same', scalarPass: 'in' },
+  MoogFF:     { file: 'MoogFF.sc',  args: [['in', REQUIRED], ['freq', 100], ['gain', 2], ['reset', 0]], madd: true, first: 'same' },
 };
 
 /** `Env`'s class methods, from `Env.sc`, arguments and defaults verbatim. */
@@ -279,17 +293,18 @@ const RATE_WORD = ['scalar', 'control', 'audio'];
  * Compile one function literal to a SynthDef.
  *
  * @param {string} src
- * @param {{name?: string, bus?: number}} [o]  `bus` is the output bus the last line goes to,
+ * @param {{name?: string, bus?: number, outs?: boolean}} [o]  `bus` is the output bus the last line goes to,
  *   0 by default; the engine must be booted with that many output channels, or the bus is an input.
+ *   `outs: true` lets the program write its own buses with Out.ar and Out.kr, and the last line goes nowhere.
  * @returns {{ok: true, bytes: Uint8Array, name: string, params: {name: string, value: number}[],
  *   channels: number, blocks: number, wires: number, gate: boolean, gateUsed: boolean,
  *   freesItself: boolean, kinds: string[], warnings: string[]}
  *   | {ok: false, error: string, line: number, col: number, message: string}}
  * why: lessons/kit-sclang-lite.md#compile
  */
-export function compile(src, { name = 'collide', bus = 0 } = {}) {
+export function compile(src, { name = 'collide', bus = 0, outs = false } = {}) {
   try {
-    return compileOrThrow(String(src ?? ''), name, Math.max(0, Math.floor(Number(bus) || 0)));
+    return compileOrThrow(String(src ?? ''), name, Math.max(0, Math.floor(Number(bus) || 0)), !!outs);
   } catch (e) {
     if (!(e instanceof SclError)) throw e;
     return { ok: false, error: e.message, line: e.line, col: e.col,
@@ -297,7 +312,7 @@ export function compile(src, { name = 'collide', bus = 0 } = {}) {
   }
 }
 
-function compileOrThrow(src, name, bus = 0) {
+function compileOrThrow(src, name, bus = 0, outs = false) {
   const toks = lex(src);
   let p = 0;
   const peek = (k = 0) => toks[Math.min(p + k, toks.length - 1)];
@@ -484,7 +499,7 @@ function compileOrThrow(src, name, bus = 0) {
 
   function one(cls, spec, rate, vals, at) {
     // Lag.sc: `if (in.rate == \scalar || lagTime == 0) { ^in.madd(mul, add) }`, per channel here.
-    if (spec.scalarPass && (isNum(vals[0]) || (isNum(vals[1]) && vals[1].v === 0))) return vals[0];
+    if (spec.scalarPass && (isNum(vals[0]) || (spec.scalarPass !== 'in' && isNum(vals[1]) && vals[1].v === 0))) return vals[0];
     let ins, meta = {};
     if (cls === 'EnvGen') {
       const [env, ...rest] = vals;
@@ -510,7 +525,7 @@ function compileOrThrow(src, name, bus = 0) {
         if (by.get('inputArray').items.some((x) => rateOf(x) !== RATE.sample)) throw new SclError('BufWr.ar: what it writes has to be audio rate', at);
       }
       // LocalOut's `AbstractOut.checkInputs`: at audio rate every channel is audio rate.
-      if (spec.allAudio && rate === RATE.sample && ins.some((x) => rateOf(x) !== RATE.sample)) {
+      if (spec.allAudio && rate === RATE.sample && ins.slice(spec.fixedArgs ?? 0).some((x) => rateOf(x) !== RATE.sample)) {
         throw new SclError(`${cls}.ar: every channel it writes has to be audio rate`, at);
       }
     } else {
@@ -759,12 +774,12 @@ function compileOrThrow(src, name, bus = 0) {
     else if (!is('punc', '(')) throw new SclError(`${t.v} on its own is not something this can play; write ${t.v}.ar(...)`, t);
     // The class and method are judged before the arguments, so `Mix.fill(3, { ... })` names the cause.
     // why: lessons/kit-sclang-lite.md#class-before-args
-    if (t.v === 'Out') throw new SclError('leave Out out: the last line is what reaches the speakers', t);
+    if (t.v === 'Out' && !outs) throw new SclError('leave Out out: the last line is what reaches the speakers', t);
     if (t.v === 'SynthDef') throw new SclError('write the function itself, this page makes the SynthDef', t);
     if (t.v === 'Env' && !ENVS[method]) throw new SclError(`Env.${method} is not in this subset, only Env.adsr, Env.perc and Env.new`, t);
     if (t.v === 'Mix' && method !== 'new' && method !== 'ar') throw new SclError(`Mix.${method} is not in this subset, only Mix(...), Mix.new and Mix.ar`, t);
     if (t.v !== 'Env' && t.v !== 'Mix') {
-      if (!UGENS[t.v]) throw new SclError(`${t.v} is not in this subset, which knows ${Object.keys(UGENS).join(', ')}, Env and Mix`, t);
+      if (!UGENS[t.v] || (UGENS[t.v].outsOnly && !outs)) throw new SclError(`${t.v} is not in this subset, which knows ${Object.keys(UGENS).filter((k) => outs || !UGENS[k].outsOnly).join(', ')}, Env and Mix`, t);
       if (method === 'new') throw new SclError(`${t.v}(...) needs a rate: ${t.v}.ar(...) or ${t.v}.kr(...)`, t);
       if (method !== 'ar' && method !== 'kr') throw new SclError(`${t.v}.${method} is not in this subset, only ${t.v}.ar and ${t.v}.kr`, t);
       const rates = UGENS[t.v].rates;
@@ -935,8 +950,27 @@ function compileOrThrow(src, name, bus = 0) {
   if (!is('eof')) throw new SclError('nothing may follow the function', peek());
   if (!last) throw new SclError('the function is empty, so there is nothing to play', close);
 
-  // ── the last line, into Out.ar(0, ...) ─────────────────────────────────────
+  /** An `outs` program: every Out it wrote, no speaker line, none of a keyed voice's warnings. */
+  function finishOuts() {
+    if (!blocks.some((b) => b.cls === 'Out')) throw new SclError('nothing is written anywhere: an outs program needs at least one Out', lastAt);
+    const bytes = g.bytes();
+    const fit = fitsCeiling(bytes);
+    if (!fit.fits) throw new SclError(`that is ${fit.bytes} bytes and the engine takes ${SIZE_CEILING}`, lastAt);
+    const wires = wirePeak(blocks);
+    if (wires > WIRE_CEILING) throw new SclError(`that keeps ${wires} audio signals alive at once and the engine has ${WIRE_CEILING}`, lastAt);
+    return {
+      ok: true, bytes, name, outs: true,
+      params: params.map(({ name: n, value }) => ({ name: n, value })),
+      controls: controls.map((c) => ({ ...c, spec: { ...c.spec } })),
+      knobs: controls.filter((c) => !KEYED.includes(c.name)).map((c) => ({ ...c, spec: { ...c.spec } })),
+      channels: 0, blocks: g.count(), wires, gate: false, gateUsed: false, freesItself: false,
+      kinds: [...new Set(blocks.map((b) => b.cls))], warnings: [],
+    };
+  }
 
+  // ── the last line, into Out.ar(0, ...), unless the program writes its own buses ──
+
+  if (outs) return finishOuts();
   let chans = last.k === 'arr' ? last.items : [last];
   if (chans.length > MAX_CHANNELS) {
     throw new SclError(`the last line has ${chans.length} channels and this plays ${MAX_CHANNELS}; Mix or Pan2 it down`, lastAt);

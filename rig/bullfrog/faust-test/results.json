@@ -1,0 +1,1692 @@
+{
+ "version": "2.89.2",
+ "bootMs": 43.257166999999995,
+ "sr": 48000,
+ "fc": 632.46,
+ "flags": "-ftz 2",
+ "filters": [
+  {
+   "name": "moog_vcf",
+   "compileMs": 50.23662500000002,
+   "wasmBytes": 3388,
+   "params": [
+    "/moog_vcf_1796810769833/fc",
+    "/moog_vcf_1796810769833/res"
+   ],
+   "runs": [
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max 1 (clamped 0.999999)",
+     "res": 1,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max 1 (clamped 0.999999)",
+     "res": 1,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "below 0.95",
+     "res": 0.95,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "below 0.95",
+     "res": 0.95,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max 1 (clamped 0.999999)",
+     "res": 1,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -40.80664436638456,
+     "peakDb": -36.54446785182409,
+     "peakHz": 660.0032163889881,
+     "peakAmpDb": -38.004373935385686,
+     "cents": 73.79857904750851,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0008025950877,
+      "db": -83.63823731214464,
+      "centsFromF0": -34.44498745430904
+     },
+     "at660": {
+      "hz": 660.0032163889881,
+      "db": -38.004373935385686
+     }
+    },
+    {
+     "label": "max 1 (clamped 0.999999)",
+     "res": 1,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -20.806641792565554,
+     "peakDb": -16.544459265748607,
+     "peakHz": 660.0032163889839,
+     "peakAmpDb": -18.004371306208593,
+     "cents": 73.79857904749782,
+     "driftDb": 0.0000011979231473446816,
+     "lastMinusPrevDb": 7.159491488550884e-8,
+     "atF0": {
+      "hz": 620.0008025812962,
+      "db": -63.638222458046506,
+      "centsFromF0": -34.44498749281936
+     },
+     "at660": {
+      "hz": 660.0032163889839,
+      "db": -18.004371306208593
+     }
+    },
+    {
+     "label": "max 1 (clamped 0.999999)",
+     "res": 1,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -6.806644986670596,
+     "peakDb": -2.5444671246295867,
+     "peakHz": 660.003216388987,
+     "peakAmpDb": -4.004374578489032,
+     "cents": 73.79857904750557,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0008026467754,
+      "db": -49.638256507859545,
+      "centsFromF0": -34.444987309981194
+     },
+     "at660": {
+      "hz": 660.003216388987,
+      "db": -4.004374578489032
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -42.69266145236615,
+     "peakDb": -40.20712990549417,
+     "peakHz": 220.00472645440445,
+     "peakAmpDb": -39.68549060806109,
+     "cents": -1828.1276654176688,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001728993576,
+      "db": -95.57149944378112,
+      "centsFromF0": -34.446745760487936
+     },
+     "at660": {
+      "hz": 660.0032162299096,
+      "db": -59.46472611875731
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -22.69265824776049,
+     "peakDb": -20.207125100434276,
+     "peakHz": 220.0047264544043,
+     "peakAmpDb": -19.685487354715054,
+     "cents": -1828.12766541767,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001728978038,
+      "db": -75.57148017770267,
+      "centsFromF0": -34.44674576482653
+     },
+     "at660": {
+      "hz": 660.0032162299095,
+      "db": -39.46472715389763
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -8.692659152652858,
+     "peakDb": -6.207127469488455,
+     "peakHz": 220.00472645440456,
+     "peakAmpDb": -5.685488260995992,
+     "cents": -1828.1276654176677,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001729032614,
+      "db": -61.57156675703024,
+      "centsFromF0": -34.44674574958733
+     },
+     "at660": {
+      "hz": 660.0032162299104,
+      "db": -25.464728027942147
+     }
+    }
+   ],
+   "cpu": 0.0014145969999999957,
+   "cpuMedian": 0.0011711806666666765
+  },
+  {
+   "name": "moog_vcf_2bn",
+   "compileMs": 32.08937499999996,
+   "wasmBytes": 4587,
+   "params": [
+    "/moog_vcf_2bn_1796810770012/fc",
+    "/moog_vcf_2bn_1796810770012/res"
+   ],
+   "runs": [
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max 1",
+     "res": 1,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": -160.52535820285155,
+     "peakDb": -157.35294587490455,
+     "peakHz": 632.4503300649807,
+     "peakAmpDb": -157.4450000579732,
+     "cents": -0.02646973522184791,
+     "driftDb": 0.614246652546683,
+     "lastMinusPrevDb": -0.32565571825793427
+    },
+    {
+     "label": "max 1",
+     "res": 1,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": -60.525266573462275,
+     "peakDb": -57.35332858431552,
+     "peakHz": 632.4503300338104,
+     "peakAmpDb": -57.444856855392814,
+     "cents": -0.026469820545712636,
+     "driftDb": 0.6140956043007719,
+     "lastMinusPrevDb": -0.3256018015684816
+    },
+    {
+     "label": "below 0.95",
+     "res": 0.95,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "below 0.95",
+     "res": 0.95,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max 1",
+     "res": 1,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -41.585119860934974,
+     "peakDb": -34.335673946103945,
+     "peakHz": 660.0032187617319,
+     "peakAmpDb": -41.5873475867932,
+     "cents": 73.79858527137975,
+     "driftDb": 0.8856592382437967,
+     "lastMinusPrevDb": -0.08606955005030414,
+     "atF0": {
+      "hz": 632.4503255337972,
+      "db": -42.137973559050636,
+      "centsFromF0": -0.026482138629130635
+     },
+     "at660": {
+      "hz": 660.0032187617319,
+      "db": -41.5873475867932
+     }
+    },
+    {
+     "label": "max 1",
+     "res": 1,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -21.58467955906076,
+     "peakDb": -14.33527985849459,
+     "peakHz": 660.0032186701585,
+     "peakAmpDb": -21.58735347537344,
+     "cents": 73.7985850311763,
+     "driftDb": 0.8855168130740978,
+     "lastMinusPrevDb": -0.08593096823405588,
+     "atF0": {
+      "hz": 632.4503277683491,
+      "db": -22.136966585028112,
+      "centsFromF0": -0.026476021892315856
+     },
+     "at660": {
+      "hz": 660.0032186701585,
+      "db": -21.58735347537344
+     }
+    },
+    {
+     "label": "max 1",
+     "res": 1,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -7.584869220948853,
+     "peakDb": -0.33548889940729026,
+     "peakHz": 660.0032187810942,
+     "peakAmpDb": -7.587350129753919,
+     "cents": 73.79858532216825,
+     "driftDb": 0.8855857612455296,
+     "lastMinusPrevDb": -0.08600397380889646,
+     "atF0": {
+      "hz": 632.4503240239304,
+      "db": -8.137390150877327,
+      "centsFromF0": -0.02648627165398973
+     },
+     "at660": {
+      "hz": 660.0032187810942,
+      "db": -7.587350129753919
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -42.85346220897417,
+     "peakDb": -40.273256716446596,
+     "peakHz": 220.0047264545235,
+     "peakAmpDb": -39.839939228375904,
+     "cents": -1828.1276654167318,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.00016821349,
+      "db": -96.29510463059395,
+      "centsFromF0": -34.4467588448933
+     },
+     "at660": {
+      "hz": 660.0032162393614,
+      "db": -60.237422502385165
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -22.853459975019447,
+     "peakDb": -20.27324987117074,
+     "peakHz": 220.00472645452405,
+     "peakAmpDb": -19.83993697240646,
+     "cents": -1828.1276654167275,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001682163463,
+      "db": -76.29511164572067,
+      "centsFromF0": -34.44675883691764
+     },
+     "at660": {
+      "hz": 660.0032162393602,
+      "db": -40.237421194978026
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -8.853460446787512,
+     "peakDb": -6.273250124298623,
+     "peakHz": 220.0047264545242,
+     "peakAmpDb": -5.839937500861942,
+     "cents": -1828.1276654167266,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001682174392,
+      "db": -62.29510349146047,
+      "centsFromF0": -34.446758833866035
+     },
+     "at660": {
+      "hz": 660.0032162393592,
+      "db": -26.23741589654565
+     }
+    }
+   ],
+   "cpu": 0.001044083333333333,
+   "cpuMedian": 0.0006621250000000031
+  },
+  {
+   "name": "moogLadder",
+   "compileMs": 14.644584000000009,
+   "wasmBytes": 3208,
+   "params": [
+    "/moogLadder_1796810770142/nf",
+    "/moogLadder_1796810770142/res"
+   ],
+   "runs": [
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max Q 25 (k 4)",
+     "res": 25,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": -159.7123458864827,
+     "peakDb": -156.7016908676991,
+     "peakHz": 632.4548032954659,
+     "peakAmpDb": -156.63261529370808,
+     "cents": -0.014225008370487182,
+     "driftDb": 0.016765484845194578,
+     "lastMinusPrevDb": 0.0000704087374572282
+    },
+    {
+     "label": "max Q 25 (k 4)",
+     "res": 25,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": -59.712298379627,
+     "peakDb": -56.701626882081435,
+     "peakHz": 632.4548026884902,
+     "peakAmpDb": -56.632569006872124,
+     "cents": -0.014226669860196285,
+     "driftDb": 0.016774468624106476,
+     "lastMinusPrevDb": 0.00009491531044858448
+    },
+    {
+     "label": "below Q 24",
+     "res": 24,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "below Q 24",
+     "res": 24,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "over Q 26 (k 4.17)",
+     "res": 26,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakHz": null,
+     "cents": null,
+     "driftDb": null,
+     "note": "NaN or inf (blew up)"
+    },
+    {
+     "label": "over Q 26 (k 4.17)",
+     "res": 26,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakHz": null,
+     "cents": null,
+     "driftDb": null,
+     "note": "NaN or inf (blew up)"
+    },
+    {
+     "label": "max Q 25 (k 4)",
+     "res": 25,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -41.21223432189823,
+     "peakDb": -34.06135236818817,
+     "peakHz": 660.003218321806,
+     "peakAmpDb": -41.586050614531956,
+     "cents": 73.79858411742349,
+     "driftDb": 0.715509044090922,
+     "lastMinusPrevDb": 0.05501684057406919,
+     "atF0": {
+      "hz": 632.4547999938177,
+      "db": -41.32417765592229,
+      "centsFromF0": -0.014234046053299598
+     },
+     "at660": {
+      "hz": 660.003218321806,
+      "db": -41.586050614531956
+     }
+    },
+    {
+     "label": "max Q 25 (k 4)",
+     "res": 25,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -21.212246340408516,
+     "peakDb": -14.061347468559365,
+     "peakHz": 660.0032183110278,
+     "peakAmpDb": -21.586050609623864,
+     "cents": 73.79858408915153,
+     "driftDb": 0.7155097709014697,
+     "lastMinusPrevDb": 0.05498727348825838,
+     "atF0": {
+      "hz": 632.4548006867802,
+      "db": -21.324208719536543,
+      "centsFromF0": -0.014232149189950145
+     },
+     "at660": {
+      "hz": 660.0032183110278,
+      "db": -21.586050609623864
+     }
+    },
+    {
+     "label": "max Q 25 (k 4)",
+     "res": 25,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -7.212267978894907,
+     "peakDb": -0.06137607933700871,
+     "peakHz": 660.0032183510249,
+     "peakAmpDb": -7.586051058468704,
+     "cents": 73.79858419406669,
+     "driftDb": 0.7155028357372544,
+     "lastMinusPrevDb": 0.05499062554724965,
+     "atF0": {
+      "hz": 632.4547996832388,
+      "db": -7.324247336155909,
+      "centsFromF0": -0.014234896208487722
+     },
+     "at660": {
+      "hz": 660.0032183510249,
+      "db": -7.586051058468704
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -42.85321305115252,
+     "peakDb": -40.27292364159607,
+     "peakHz": 220.0047264545242,
+     "peakAmpDb": -39.83968638206901,
+     "cents": -1828.1276654167266,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001682179015,
+      "db": -96.29525769704092,
+      "centsFromF0": -34.44675883257492
+     },
+     "at660": {
+      "hz": 660.0032162393609,
+      "db": -60.237559491181976
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -22.853212860718717,
+     "peakDb": -20.272921304273833,
+     "peakHz": 220.00472645452393,
+     "peakAmpDb": -19.839686178451906,
+     "cents": -1828.1276654167284,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001682119113,
+      "db": -76.29519459288831,
+      "centsFromF0": -34.4467588493017
+     },
+     "at660": {
+      "hz": 660.0032162393617,
+      "db": -40.23756059280344
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -8.853213627405141,
+     "peakDb": -6.272923934639457,
+     "peakHz": 220.00472645452382,
+     "peakAmpDb": -5.839686913020882,
+     "cents": -1828.1276654167295,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001682104136,
+      "db": -62.2951643651999,
+      "centsFromF0": -34.446758853483644
+     },
+     "at660": {
+      "hz": 660.0032162393607,
+      "db": -26.23756514985454
+     }
+    }
+   ],
+   "cpu": 0.001256986333333316,
+   "cpuMedian": 0.0011705139999999877
+  },
+  {
+   "name": "diodeLadder",
+   "compileMs": 15.310915999999906,
+   "wasmBytes": 3980,
+   "params": [
+    "/diodeLadder_1796810770271/nf",
+    "/diodeLadder_1796810770271/res"
+   ],
+   "runs": [
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max Q 25",
+     "res": 25,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max Q 25",
+     "res": 25,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "below Q 24",
+     "res": 24,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "below Q 24",
+     "res": 24,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "over Q 26",
+     "res": 26,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "over Q 26",
+     "res": 26,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max Q 25",
+     "res": 25,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -24.23449390897875,
+     "peakDb": -19.766372493448515,
+     "peakHz": 220.0047264548152,
+     "peakAmpDb": -21.373891140612457,
+     "cents": -1828.1276654144363,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001018482582,
+      "db": -69.6104142124372,
+      "centsFromF0": -34.44694415735135
+     },
+     "at660": {
+      "hz": 660.0032162299942,
+      "db": -34.8984883879028
+     }
+    },
+    {
+     "label": "max Q 25",
+     "res": 25,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -24.23449390897875,
+     "peakDb": -19.766372493448515,
+     "peakHz": 220.0047264548152,
+     "peakAmpDb": -21.373891140612457,
+     "cents": -1828.1276654144363,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001018482582,
+      "db": -69.6104142124372,
+      "centsFromF0": -34.44694415735135
+     },
+     "at660": {
+      "hz": 660.0032162299942,
+      "db": -34.8984883879028
+     }
+    },
+    {
+     "label": "max Q 25",
+     "res": 25,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -24.23449390897875,
+     "peakDb": -19.766372493448515,
+     "peakHz": 220.0047264548152,
+     "peakAmpDb": -21.373891140612457,
+     "cents": -1828.1276654144363,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001018482582,
+      "db": -69.6104142124372,
+      "centsFromF0": -34.44694415735135
+     },
+     "at660": {
+      "hz": 660.0032162299942,
+      "db": -34.8984883879028
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -15.899999457144636,
+     "peakDb": -12.295283391889916,
+     "peakHz": 220.00472645559,
+     "peakAmpDb": -12.856495811460096,
+     "cents": -1828.1276654083395,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001629246169,
+      "db": -75.0581195692526,
+      "centsFromF0": -34.446773613078406
+     },
+     "at660": {
+      "hz": 660.0032162183819,
+      "db": -39.144693484250006
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -15.899999457144636,
+     "peakDb": -12.295283391889916,
+     "peakHz": 220.00472645559,
+     "peakAmpDb": -12.856495811460096,
+     "cents": -1828.1276654083395,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001629246169,
+      "db": -75.0581195692526,
+      "centsFromF0": -34.446773613078406
+     },
+     "at660": {
+      "hz": 660.0032162183819,
+      "db": -39.144693484250006
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -15.899999457144636,
+     "peakDb": -12.295283391889916,
+     "peakHz": 220.00472645559,
+     "peakAmpDb": -12.856495811460096,
+     "cents": -1828.1276654083395,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001629246169,
+      "db": -75.0581195692526,
+      "centsFromF0": -34.446773613078406
+     },
+     "at660": {
+      "hz": 660.0032162183819,
+      "db": -39.144693484250006
+     }
+    }
+   ],
+   "cpu": 0.0022340973333333145,
+   "cpuMedian": 0.0016194723333333438
+  },
+  {
+   "name": "korg35LPF",
+   "compileMs": 9.855749999999944,
+   "wasmBytes": 2957,
+   "params": [
+    "/korg35LPF_1796810770434/nf",
+    "/korg35LPF_1796810770434/res"
+   ],
+   "runs": [
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max Q 10 (K 2)",
+     "res": 10,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": -144.65715739982463,
+     "peakDb": -141.64614378331555,
+     "peakHz": 632.4547529798448,
+     "peakAmpDb": -141.57773480174862,
+     "cents": -0.01436273856016642,
+     "driftDb": 0.02248848802830139,
+     "lastMinusPrevDb": 0.001341161279157177
+    },
+    {
+     "label": "max Q 10 (K 2)",
+     "res": 10,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": -44.65717429801781,
+     "peakDb": -41.64621455655965,
+     "peakHz": 632.454752360297,
+     "peakAmpDb": -41.577754664008914,
+     "cents": -0.014364434463743143,
+     "driftDb": 0.02243266484967421,
+     "lastMinusPrevDb": 0.0012968236648944753
+    },
+    {
+     "label": "below Q 9.5",
+     "res": 9.5,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "below Q 9.5",
+     "res": 9.5,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "over Q 10.5",
+     "res": 10.5,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakHz": null,
+     "cents": null,
+     "driftDb": null,
+     "note": "NaN or inf (blew up)"
+    },
+    {
+     "label": "over Q 10.5",
+     "res": 10.5,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakHz": null,
+     "cents": null,
+     "driftDb": null,
+     "note": "NaN or inf (blew up)"
+    },
+    {
+     "label": "max Q 10 (K 2)",
+     "res": 10,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -26.158151590092093,
+     "peakDb": -19.106397192187764,
+     "peakHz": 660.0032183333187,
+     "peakAmpDb": -26.43782775088318,
+     "cents": 73.79858414762236,
+     "driftDb": 0.7376796123000986,
+     "lastMinusPrevDb": 0.05808161210178753,
+     "atF0": {
+      "hz": 632.4547493086259,
+      "db": -26.269948206053808,
+      "centsFromF0": -0.014372787878553332
+     },
+     "at660": {
+      "hz": 660.0032183333187,
+      "db": -26.43782775088318
+     }
+    },
+    {
+     "label": "max Q 10 (K 2)",
+     "res": 10,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -6.157921303012305,
+     "peakDb": 0.8938031934324869,
+     "peakHz": 660.0032183660894,
+     "peakAmpDb": -6.437825460200572,
+     "cents": 73.798584233582,
+     "driftDb": 0.7377103248946568,
+     "lastMinusPrevDb": 0.05814904592403636,
+     "atF0": {
+      "hz": 632.4547487424638,
+      "db": -6.269491696808124,
+      "centsFromF0": -0.014374337647977332
+     },
+     "at660": {
+      "hz": 660.0032183660894,
+      "db": -6.437825460200572
+     }
+    },
+    {
+     "label": "max Q 10 (K 2)",
+     "res": 10,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": 7.842037665462139,
+     "peakDb": 14.893743626498829,
+     "peakHz": 660.0032183244871,
+     "peakAmpDb": 7.562171579441844,
+     "cents": 73.79858412445638,
+     "driftDb": 0.7376909146925099,
+     "lastMinusPrevDb": 0.058135827880259505,
+     "atF0": {
+      "hz": 632.4547482566978,
+      "db": 7.730440322979423,
+      "centsFromF0": -0.01437566734728611
+     },
+     "at660": {
+      "hz": 660.0032183244871,
+      "db": 7.562171579441844
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -41.750073517875244,
+     "peakDb": -40.02007934808378,
+     "peakHz": 220.00472645677013,
+     "peakAmpDb": -38.84851565708629,
+     "cents": -1828.1276653990528,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0002166571685,
+      "db": -90.44574856258643,
+      "centsFromF0": -34.446623575022876
+     },
+     "at660": {
+      "hz": 660.0032162051577,
+      "db": -53.83833229686135
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -21.750072824844906,
+     "peakDb": -20.020079510245527,
+     "peakHz": 220.0047264567701,
+     "peakAmpDb": -18.848514950416245,
+     "cents": -1828.1276653990533,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0002166556266,
+      "db": -70.4457321428803,
+      "centsFromF0": -34.44662357932853
+     },
+     "at660": {
+      "hz": 660.003216205158,
+      "db": -33.83833165831565
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.707107,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -7.75007389175954,
+     "peakDb": -6.020081173964858,
+     "peakHz": 220.00472645677004,
+     "peakAmpDb": -4.848515952887512,
+     "cents": -1828.1276653990537,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.000216655946,
+      "db": -56.445740727747165,
+      "centsFromF0": -34.44662357843642
+     },
+     "at660": {
+      "hz": 660.003216205158,
+      "db": -19.838334732118597
+     }
+    }
+   ],
+   "cpu": 0.000933639000000009,
+   "cpuMedian": 0.0008760556666666919
+  },
+  {
+   "name": "oberheimLPF",
+   "compileMs": 10.083624999999984,
+   "wasmBytes": 3110,
+   "params": [
+    "/oberheimLPF_1796810770540/nf",
+    "/oberheimLPF_1796810770540/res"
+   ],
+   "runs": [
+    {
+     "label": "zero (control)",
+     "res": 0.5,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.5,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max Q 10",
+     "res": 10,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "max Q 10",
+     "res": 10,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "below Q 9.5",
+     "res": 9.5,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "below Q 9.5",
+     "res": 9.5,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "over Q 1e6 (R 0)",
+     "res": 1000000,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": -144.70397268263076,
+     "peakDb": -141.68529373125355,
+     "peakHz": 632.454874265596,
+     "peakAmpDb": -141.62460607717605,
+     "cents": -0.014030740103262893,
+     "driftDb": 0.04747415718699699,
+     "lastMinusPrevDb": -0.017440783216073896
+    },
+    {
+     "label": "over Q 1e6 (R 0)",
+     "res": 1000000,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": -49.513345190792094,
+     "peakDb": -45.89800621731855,
+     "peakHz": 632.4540557454907,
+     "peakAmpDb": -46.452271135774964,
+     "cents": -0.016271296466772608,
+     "driftDb": 2.6460135744715103,
+     "lastMinusPrevDb": -1.3948944451886263
+    },
+    {
+     "label": "max Q 10",
+     "res": 10,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -32.47512506092273,
+     "peakDb": -27.09693270778303,
+     "peakHz": 660.003216324266,
+     "peakAmpDb": -30.357793522442627,
+     "cents": 73.79857887773795,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 619.9997490258357,
+      "db": -65.40752624786613,
+      "centsFromF0": -34.44792934810044
+     },
+     "at660": {
+      "hz": 660.003216324266,
+      "db": -30.357793522442627
+     }
+    },
+    {
+     "label": "max Q 10",
+     "res": 10,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -16.163429537363154,
+     "peakDb": -10.763045226956919,
+     "peakHz": 660.0032162738765,
+     "peakAmpDb": -15.443504544075497,
+     "cents": 73.7985787455631,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0000712046431,
+      "db": -52.055819207195306,
+      "centsFromF0": -34.44702972390379
+     },
+     "at660": {
+      "hz": 660.0032162738765,
+      "db": -15.443504544075497
+     }
+    },
+    {
+     "label": "max Q 10",
+     "res": 10,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -6.162764252014407,
+     "peakDb": -2.5180649613865222,
+     "peakHz": 220.00472644962736,
+     "peakAmpDb": -3.6863158717790214,
+     "cents": -1828.12766545526,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001538234926,
+      "db": -48.33765770772438,
+      "centsFromF0": -34.44679902625947
+     },
+     "at660": {
+      "hz": 660.0032162300586,
+      "db": -12.398132928831236
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.5,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -41.7502779107197,
+     "peakDb": -40.02008988860339,
+     "peakHz": 220.00472645676976,
+     "peakAmpDb": -38.84869290520433,
+     "cents": -1828.1276653990558,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0002166514543,
+      "db": -90.4466168395253,
+      "centsFromF0": -34.44662359097891
+     },
+     "at660": {
+      "hz": 660.0032162051549,
+      "db": -53.83930016139252
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.5,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -21.770227307234542,
+     "peakDb": -20.021039560829198,
+     "peakHz": 220.00472645674083,
+     "peakAmpDb": -18.8660125854452,
+     "cents": -1828.1276653992834,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0002163925345,
+      "db": -70.53583131962627,
+      "centsFromF0": -34.44662431396347
+     },
+     "at660": {
+      "hz": 660.0032162049189,
+      "db": -33.933879735138895
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0.5,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -8.136265027023107,
+     "peakDb": -6.0428437091934315,
+     "peakHz": 220.0047264561764,
+     "peakAmpDb": -5.189046242966448,
+     "cents": -1828.1276654037251,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0002119033637,
+      "db": -58.27202485087698,
+      "centsFromF0": -34.44663684912922
+     },
+     "at660": {
+      "hz": 660.0032161997509,
+      "db": -21.76909563766867
+     }
+    }
+   ],
+   "cpu": 0.0018880139999999984,
+   "cpuMedian": 0.00141091666666667
+  },
+  {
+   "name": "nlLadder",
+   "compileMs": 7.749000000000024,
+   "wasmBytes": 2918,
+   "params": [
+    "/nlLadder_1796810770675/fc",
+    "/nlLadder_1796810770675/res"
+   ],
+   "runs": [
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": null,
+     "peakDb": null,
+     "peakHz": 20.5078125,
+     "peakAmpDb": -600,
+     "cents": -5936.0744659496095,
+     "driftDb": null,
+     "lastMinusPrevDb": null
+    },
+    {
+     "label": "k 4.5",
+     "res": 4.5,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": -18.903317389293505,
+     "peakDb": -15.888304212461719,
+     "peakHz": 632.4107689598678,
+     "peakAmpDb": -15.831918059518207,
+     "cents": -0.13476547182923665,
+     "driftDb": 0.02156128606084451,
+     "lastMinusPrevDb": -0.00024073884939568302
+    },
+    {
+     "label": "k 4.5",
+     "res": 4.5,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": -18.902569577146416,
+     "peakDb": -15.888303406249065,
+     "peakHz": 632.4107695164296,
+     "peakAmpDb": -15.831918526708439,
+     "cents": -0.13476394823300755,
+     "driftDb": 0.0218098576592638,
+     "lastMinusPrevDb": -0.0004279742959063526
+    },
+    {
+     "label": "k 4.05",
+     "res": 4.05,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": -28.15140582739348,
+     "peakDb": -25.140473600372758,
+     "peakHz": 632.4584813047386,
+     "peakAmpDb": -25.072980056755824,
+     "cents": -0.0041571326303991366,
+     "driftDb": 18.103214132742906,
+     "lastMinusPrevDb": 1.1231066525692945
+    },
+    {
+     "label": "k 4.05",
+     "res": 4.05,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": -28.151328558346496,
+     "peakDb": -25.14047886346219,
+     "peakHz": 632.4584829340012,
+     "peakAmpDb": -25.0729818667492,
+     "cents": -0.0041526728360978295,
+     "driftDb": 0.021871037378033975,
+     "lastMinusPrevDb": -0.0001407756050291198
+    },
+    {
+     "label": "below k 3.9",
+     "res": 3.9,
+     "seed": 0.000001,
+     "input": "silent, seed 0.000001",
+     "level": -611.6364913133493,
+     "peakDb": -591.7649715172379,
+     "peakHz": 628.4722758143503,
+     "peakAmpDb": -599.9462161780463,
+     "cents": -10.950162886389188,
+     "driftDb": null,
+     "lastMinusPrevDb": -217.5319531686814
+    },
+    {
+     "label": "below k 3.9",
+     "res": 3.9,
+     "seed": 0.1,
+     "input": "silent, seed 0.1",
+     "level": -511.6668059351748,
+     "peakDb": -491.79524550637154,
+     "peakHz": 628.4734480590731,
+     "peakAmpDb": -544.1524942468731,
+     "cents": -10.946933741423786,
+     "driftDb": 413.3125948741167,
+     "lastMinusPrevDb": -217.531962794808
+    },
+    {
+     "label": "k 4.5",
+     "res": 4.5,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.4107689598678,
+     "level": -18.911359992897253,
+     "peakDb": -15.544643172579043,
+     "peakHz": 632.4524937345967,
+     "peakAmpDb": -15.83824213767275,
+     "cents": -0.020547037541483848,
+     "driftDb": 0.04101604332971931,
+     "lastMinusPrevDb": -0.00024617926722925176,
+     "atF0": {
+      "hz": 632.4524937345967,
+      "db": -15.83824213767275,
+      "centsFromF0": 0.11421843428765242
+     },
+     "at660": {
+      "hz": 660.0030789620948,
+      "db": -49.95821651532425
+     }
+    },
+    {
+     "label": "k 4.5",
+     "res": 4.5,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.4107689598678,
+     "level": -21.767527544766576,
+     "peakDb": -14.509458624163074,
+     "peakHz": 660.0031818298386,
+     "peakAmpDb": -21.7118476062392,
+     "cents": 73.7984883964689,
+     "driftDb": 0.7895322116809531,
+     "lastMinusPrevDb": -0.04071825642219551,
+     "atF0": {
+      "hz": 637.2332515412131,
+      "db": -22.61178327893127,
+      "centsFromF0": 13.15153863779102
+     },
+     "at660": {
+      "hz": 660.0031818298386,
+      "db": -21.7118476062392
+     }
+    },
+    {
+     "label": "k 4.5",
+     "res": 4.5,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.4107689598678,
+     "level": -16.024334544719796,
+     "peakDb": -10.291090650143392,
+     "peakHz": 660.0032162641869,
+     "peakAmpDb": -14.445838776749596,
+     "cents": 73.7985787201464,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 619.9999690617739,
+      "db": -48.82586300097694,
+      "centsFromF0": -34.31254946692508
+     },
+     "at660": {
+      "hz": 660.0032162641869,
+      "db": -14.445838776749596
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "input": "220 Hz pulse -40 dBFS",
+     "f0": 632.46,
+     "level": -42.853473880432944,
+     "peakDb": -40.27319911612295,
+     "peakHz": 220.00472645452385,
+     "peakAmpDb": -39.83994811962732,
+     "cents": -1828.127665416729,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001682096439,
+      "db": -96.29533326211582,
+      "centsFromF0": -34.446758855632744
+     },
+     "at660": {
+      "hz": 660.0032162393609,
+      "db": -60.23772612538823
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "input": "220 Hz pulse -20 dBFS",
+     "f0": 632.46,
+     "level": -22.8820704604258,
+     "peakDb": -20.301797110075714,
+     "peakHz": 220.00472645452382,
+     "peakAmpDb": -19.868544731905477,
+     "cents": -1828.1276654167295,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001682130462,
+      "db": -76.32396500425591,
+      "centsFromF0": -34.446758846132454
+     },
+     "at660": {
+      "hz": 660.0032162393608,
+      "db": -40.266319522737874
+     }
+    },
+    {
+     "label": "zero (control)",
+     "res": 0,
+     "input": "220 Hz pulse -6 dBFS",
+     "f0": 632.46,
+     "level": -9.54062126711088,
+     "peakDb": -6.960346505665031,
+     "peakHz": 220.00472645452385,
+     "peakAmpDb": -6.527095563098395,
+     "cents": -1828.127665416729,
+     "driftDb": 0,
+     "lastMinusPrevDb": 0,
+     "atF0": {
+      "hz": 620.0001682136726,
+      "db": -62.9825244957777,
+      "centsFromF0": -34.446758844383325
+     },
+     "at660": {
+      "hz": 660.0032162393609,
+      "db": -26.92486764795229
+     }
+    }
+   ],
+   "cpu": 0.003613708333333344,
+   "cpuMedian": 0.0029947220000000625
+  }
+ ]
+}

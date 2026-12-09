@@ -1,0 +1,18 @@
+diodeLadder Q 25 {"db":"-Infinity","hz":null}
+diodeLadder Q 30 {"db":"669.7","hz":494.84064358039876}
+diodeLadder Q 40 {"db":"NaN"}
+diodeLadder Q 60 {"db":"NaN"}
+diodeLadder Q 100 {"db":"NaN"}
+nlLadder k 4.5 fc 100 rms -18.9 dBFS, zero crossing f 99.99 Hz, -0.1 cents
+nlLadder k 4.5 fc 250 rms -18.9 dBFS, zero crossing f 249.98 Hz, -0.1 cents
+nlLadder k 4.5 fc 632.46 rms -18.9 dBFS, zero crossing f 632.41 Hz, -0.1 cents
+nlLadder k 4.5 fc 1000 rms -18.9 dBFS, zero crossing f 999.92 Hz, -0.1 cents
+nlLadder k 4.5 fc 2000 rms -18.9 dBFS, zero crossing f 1999.86 Hz, -0.1 cents
+nlLadder k 4.5 fc 5000 rms -19.0 dBFS, zero crossing f 4999.92 Hz, -0.0 cents
+nlLadder fc 632.46 k 3.95 rms -390.1 dBFS 630.48 Hz
+nlLadder fc 632.46 k 4 rms -159.7 dBFS 632.46 Hz
+nlLadder fc 632.46 k 4.02 rms -42.7 dBFS 633.18 Hz
+nlLadder fc 632.46 k 4.1 rms -25.2 dBFS 632.46 Hz
+nlLadder fc 632.46 k 4.5 rms -18.9 dBFS 632.41 Hz
+nlLadder fc 632.46 k 5 rms -16.6 dBFS 632.28 Hz
+nlLadder fc 632.46 k 6 rms -14.9 dBFS 631.91 Hz
