@@ -1,5 +1,7 @@
 ## Open
 
+- **VCV Bullfrog panel placement** (2026-12-09, from the widget screenshot): MIX OUT on NOISE LVL; crowded mixer jacks; ATTACK 1 and RELEASE 1 names on the CV jacks; lights near knob names. In ~/personal/positron-vcv (bullfrog/geometry.mjs, kit/panel-svg.mjs); an overlap check like positron's page has would catch these.
+
 - **The Formant in Faust** (2026-12-09, "Go"). From book 1's schematics where they exist (white-box, unlike the Bullfrog), starting with the classic voice (one VCO, VCF 24 dB, one ADSR, the VCA, the hardwired keyboard to COM path), then the rest. One program with a one-sample loop and a cable matrix, as the Bullfrog's. A Listen block on /devices/formant/. A background agent builds it.
 
 - DONE 2026-12-09 (the real VCV RX module above the Bullfrog, NET 1 to 8, panel cables drive the sound; send to applied p50 164 ms at a 150 ms delay): **voltergeist into the Faust Bullfrog** (2026-12-09). Asked *"Connecting voltergeist to faust bullfrog? This is why we here"*. Network sources (NET 1 to 4) in bullfrog.dsp that any input jack can select; the page joins a voltergeist relay room on a press and schedules received values onto them; network cables drawn from off the panel; the panel's own cables wired to the engine on the way (the LATER item). A background agent builds it.
