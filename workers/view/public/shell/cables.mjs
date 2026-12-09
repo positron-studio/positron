@@ -1,9 +1,9 @@
 // demo/shell/cables.mjs: patch cables that hang. Each cable is a rope of points pinned at two jacks (Verlet:
-// gravity, then the segments pulled back to length). A new cable drops and swings, the loop stops once nothing
-// moves, a kept cable keeps its shape, and reduced motion or a re-pin settles offline. Plan: plan-panel-abstraction §5.
+// gravity, then the segments pulled back to length), always settled offline. The cables a page opens with are drawn
+// hanging; a cable plugged later drops into its hang in DROP_MS; reduced motion skips that. Plan: plan-panel-abstraction §5.
 
 const NS = 'http://www.w3.org/2000/svg';
-const GRAVITY = 0.35, DAMP = 0.96, STILL = 0.02, ITERATIONS = 12, OFFLINE = 400;
+const GRAVITY = 0.35, DAMP = 0.96, ITERATIONS = 12, OFFLINE = 400, DROP_MS = 220;
 // Saturated colours only: black vanishes on a black panel (the Formant), white on a light one (the Bullfrog).
 export const CABLE_COLOURS = ['#d9473f', '#2f6fc0', '#e0b33a', '#3aa06a', '#c35bb3', '#e8893a'];
 
@@ -58,7 +58,7 @@ export function ropePath(pts) {
 
 /**
  * Cables drawn into an SVG group. The renderer answers `where(id)`, a jack's centre in the SVG's units.
- * `set(cables)` keeps every rope that stays and drops each new one; `repin()` follows moved jacks without a drop.
+ * `set(cables)` keeps every rope that stays, draws the first set hanging and drops each later one in; `repin()` follows moved jacks without a drop.
  * @param {SVGGElement} g
  * @param {{ where:(id:string)=>{x:number,y:number}, colours?:string[], slack?:(span:number)=>number,
  *   points?:number, label?:(c:{from:string,to:string})=>string, onUnplug?:(c:{from:string,to:string})=>void }} o
@@ -66,29 +66,35 @@ export function ropePath(pts) {
 export function createCables(g, { where, colours = CABLE_COLOURS, slack, points = 16, width = 5, label = () => '', onUnplug } = {}) {
   const ropes = new Map(), key = (c) => `${c.from} ${c.to}`;
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
-  let drawn = [], raf = 0, cables = [];
+  let drawn = [], raf = 0, cables = [], first = true;
+  // A plugged cable's straight line, eased into its settled rope: key to { from, t0 }.
+  const drops = new Map();
   const el = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 
-  function frame() {
+  function frame(now) {
     raf = 0;
-    if (document.hidden) return;
-    let moved = 0;
-    for (const { r, path } of drawn) { moved = Math.max(moved, stepRope(r)); path.setAttribute('d', ropePath(r.pts)); }
-    if (moved > STILL) raf = requestAnimationFrame(frame);
+    for (const { k, r, path } of drawn) {
+      const drop = drops.get(k);
+      if (!drop) continue;
+      drop.t0 ??= now;
+      const u = Math.min(1, (now - drop.t0) / DROP_MS), e = 1 - (1 - u) ** 3;
+      path.setAttribute('d', ropePath(r.pts.map((p, i) => ({ x: drop.from[i].x + (p.x - drop.from[i].x) * e, y: drop.from[i].y + (p.y - drop.from[i].y) * e }))));
+      if (u >= 1) drops.delete(k);
+    }
+    if (drops.size) raf = requestAnimationFrame(frame);
   }
-  const wake = () => { if (!raf && !reduced) raf = requestAnimationFrame(frame); };
-  document.addEventListener('visibilitychange', wake);
+  const wake = () => { if (!raf && drops.size) raf = requestAnimationFrame(frame); };
 
   function draw() {
     g.replaceChildren();
     drawn = cables.map((c, i) => {
-      const r = ropes.get(key(c)), colour = colours[i % colours.length];
-      const path = el('path', { class: 'pos-cable', d: ropePath(r.pts), stroke: colour, 'stroke-width': width, fill: 'none', 'stroke-linecap': 'round' });
+      const k = key(c), r = ropes.get(k), colour = colours[i % colours.length];
+      const path = el('path', { class: 'pos-cable', d: ropePath(drops.get(k)?.from ?? r.pts), stroke: colour, 'stroke-width': width, fill: 'none', 'stroke-linecap': 'round' });
       const title = label(c);
       if (title) { const t = el('title', {}); t.textContent = title; path.append(t); }
       if (onUnplug) path.addEventListener('click', () => onUnplug(c));
       g.append(path, el('circle', { cx: r.A.x, cy: r.A.y, r: width, fill: colour }), el('circle', { cx: r.B.x, cy: r.B.y, r: width, fill: colour }));
-      return { r, path };
+      return { k, r, path };
     });
   }
 
@@ -99,10 +105,13 @@ export function createCables(g, { where, colours = CABLE_COLOURS, slack, points 
       for (const k of [...ropes.keys()]) if (!keep.has(k)) ropes.delete(k);
       for (const c of cables) {
         if (ropes.has(key(c))) continue;
-        const r = createRope(where(c.from), where(c.to), { points, slack });
-        if (reduced) settleRope(r);
+        const r = createRope(where(c.from), where(c.to), { points, slack }), from = r.pts.map((p) => ({ ...p }));
+        settleRope(r);
         ropes.set(key(c), r);
+        if (!first && !reduced) drops.set(key(c), { from });
       }
+      for (const k of [...drops.keys()]) if (!keep.has(k)) drops.delete(k);
+      first = false;
       draw();
       wake();
     },
@@ -115,6 +124,6 @@ export function createCables(g, { where, colours = CABLE_COLOURS, slack, points 
       draw();
     },
     get moving() { return !!raf; },
-    destroy() { if (raf) cancelAnimationFrame(raf); raf = 0; document.removeEventListener('visibilitychange', wake); g.replaceChildren(); },
+    destroy() { if (raf) cancelAnimationFrame(raf); raf = 0; drops.clear(); g.replaceChildren(); },
   };
 }
