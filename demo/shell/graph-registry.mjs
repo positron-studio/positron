@@ -118,6 +118,8 @@ export const JACK_ENDS = {
   // Plaits as a native JACK client (rig/board/plaits/posplaits.cc): the shim's main output only,
   // since its aux output is a different signal and not a right channel.
   plaits: ['posplaits:out_1'],
+  // The Bullfrog (rig/bullfrog/faust/posbullfrog, rig/board/bullfrog.mjs): out_1 only, out_2 is the same signal.
+  bullfrog: ['posbullfrog:out_1'],
   pappusIn: ['SuperCollider:in_1', 'SuperCollider:in_2'],
   pappusOut: ['SuperCollider:out_1', 'SuperCollider:out_2'],
   capture: ['posboard:input_1'],

@@ -39,7 +39,8 @@ echo "== shipping to $IP:$DEST"
 # imports, so a module one of those imports in turn (bay.mjs's link-options.mjs) is listed by name.
 # why: lessons/rig-board-io.md#push-tar
 ( cd "$SRC/../.." && COPYFILE_DISABLE=1 tar cf - --no-xattrs --exclude=node_modules --exclude='._*' \
-    rig/board rig/vis demo/muta/build/plaits_shim.cc demo/muta/vendor/PROVENANCE-plaits.json \
+    rig/board rig/vis rig/bullfrog/faust/build.sh rig/bullfrog/faust/posbullfrog-arch.cpp demo/devices/bullfrog/faust/bullfrog.dsp \
+    demo/muta/build/plaits_shim.cc demo/muta/vendor/PROVENANCE-plaits.json \
     demo/resources/pico/oled-ui.wasm demo/shell/panel-screen.mjs demo/shell/rings.mjs demo/shell/bay-oled.mjs demo/shell/dither-oled.mjs demo/shell/steps-oled.mjs demo/shell/bay-layout.mjs \
     demo/shell/link-options.mjs demo/shell/midi-kinds.mjs \
     $(cd rig/board && grep -ho "from '\.\./\.\./[^']*'" ./*.mjs | sed "s|from '\.\./\.\./||; s|'$||" | sort -u) \
@@ -66,6 +67,10 @@ echo "== building Plaits (posplaits), if its recipe, shim or host changed"
 # says so and the rest of the push goes on; the board then announces no plaits node.
 ssh "$USER_@$IP" "bash $DEST/rig/board/plaits/build.sh" || echo "   posplaits not built, see above"
 
+echo "== building the Bullfrog (posbullfrog), if bullfrog.dsp, its architecture, faust or g++ changed"
+# rig/bullfrog/faust/pi.md: about 21 s when it builds, and it refuses a silent or non-finite binary.
+ssh "$USER_@$IP" "bash $DEST/rig/bullfrog/faust/build.sh" || echo "   posbullfrog not built, see above"
+
 # sclang reads classes only from its Extensions directory, so engine classes are copied there too.
 # `/home/$USER_`, not `$HOME`, which the local shell would expand.
 # why: lessons/rig-board-io.md#push-sc-ext
@@ -89,19 +94,19 @@ ssh "$USER_@$IP" "md5sum $DEST/rig/board/board.mjs $DEST/rig/board/jacksynth.mjs
   $DEST/rig/board/scollide.mjs $DEST/rig/board/norns/poscollide-defs.scd \
   $DEST/demo/shell/sclang-lite.mjs $DEST/demo/shell/synthdef.mjs \
   $DEST/rig/board/beat.mjs $DEST/demo/shell/graph-registry.mjs \
-  $DEST/rig/board/plaits.mjs $DEST/rig/board/plaits/posplaits.cc $DEST/demo/shell/plaits-params.mjs \
+  $DEST/rig/board/plaits.mjs $DEST/rig/board/bullfrog.mjs $DEST/rig/board/plaits/posplaits.cc $DEST/demo/shell/plaits-params.mjs \
   $DEST/rig/board/sequencer.mjs $DEST/rig/board/keyboard.mjs $DEST/rig/board/circuit-drums.mjs $DEST/rig/board/inputs.mjs $DEST/demo/shell/bay.mjs $DEST/demo/shell/drum-pattern.mjs $DEST/demo/shell/drum-maps.mjs $DEST/demo/shell/link-options.mjs \
   $SC_EXT/pappus/lib/Engine_Pappus.sc $SC_EXT/pappus/lib/PosSource.sc 2>/dev/null"
 md5sum "$SRC/board.mjs" "$SRC/jacksynth.mjs" "$SRC/pappus.mjs" "$SRC/scsampler.mjs" "$SRC/sampler.mjs" "$SRC/norns/possampler-defs.scd" "$SRC/norns/run-pappus.scd" \
   "$SRC/scollide.mjs" "$SRC/norns/poscollide-defs.scd" "$SRC/../../demo/shell/sclang-lite.mjs" "$SRC/../../demo/shell/synthdef.mjs" \
   "$SRC/beat.mjs" "$SRC/../../demo/shell/graph-registry.mjs" \
-  "$SRC/plaits.mjs" "$SRC/plaits/posplaits.cc" "$SRC/../../demo/shell/plaits-params.mjs" \
+  "$SRC/plaits.mjs" "$SRC/bullfrog.mjs" "$SRC/plaits/posplaits.cc" "$SRC/../../demo/shell/plaits-params.mjs" \
   "$SRC/sequencer.mjs" "$SRC/keyboard.mjs" "$SRC/circuit-drums.mjs" "$SRC/inputs.mjs" "$SRC/../../demo/shell/bay.mjs" "$SRC/../../demo/shell/drum-pattern.mjs" "$SRC/../../demo/shell/drum-maps.mjs" "$SRC/../../demo/shell/link-options.mjs" \
   "$SRC/norns/Engine_Pappus.sc" "$SRC/norns/PosSource.sc" 2>/dev/null \
   || md5 -r "$SRC/board.mjs" "$SRC/jacksynth.mjs" "$SRC/pappus.mjs" "$SRC/scsampler.mjs" "$SRC/sampler.mjs" "$SRC/norns/possampler-defs.scd" "$SRC/norns/run-pappus.scd" \
      "$SRC/scollide.mjs" "$SRC/norns/poscollide-defs.scd" "$SRC/../../demo/shell/sclang-lite.mjs" "$SRC/../../demo/shell/synthdef.mjs" \
      "$SRC/beat.mjs" "$SRC/../../demo/shell/graph-registry.mjs" \
-     "$SRC/plaits.mjs" "$SRC/plaits/posplaits.cc" "$SRC/../../demo/shell/plaits-params.mjs" \
+     "$SRC/plaits.mjs" "$SRC/bullfrog.mjs" "$SRC/plaits/posplaits.cc" "$SRC/../../demo/shell/plaits-params.mjs" \
      "$SRC/sequencer.mjs" "$SRC/keyboard.mjs" "$SRC/circuit-drums.mjs" "$SRC/inputs.mjs" "$SRC/../../demo/shell/bay.mjs" "$SRC/../../demo/shell/drum-pattern.mjs" "$SRC/../../demo/shell/drum-maps.mjs" "$SRC/../../demo/shell/link-options.mjs" \
      "$SRC/norns/Engine_Pappus.sc" "$SRC/norns/PosSource.sc"
 

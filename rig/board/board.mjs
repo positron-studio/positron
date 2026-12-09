@@ -14,6 +14,7 @@ import { startScSampler, samplerAvailable, startPlan, stopPlan, isForSampler, SE
 import { PATCHES as PLAITS_PATCHES } from '../../demo/shell/plaits-params.mjs';
 import { createCollideService, collideAvailable, ENGINES } from './scollide.mjs';
 import { createPlaitsService, plaitsAvailable, PLAITS_PARAMS } from './plaits.mjs';
+import { createBullfrogService } from './bullfrog.mjs';
 import { createMixer, collideAdapter, plaitsAdapter, samplerAdapter, MIX_SOURCES } from './mix.mjs';
 import { createHolders } from './holders.mjs';
 import { captureHolders } from './jacksynth.mjs';
@@ -99,6 +100,8 @@ const glow = createCollideService({ engine: ENGINES.glow, onFrame: (f) => sendPc
 // Plaits as a JACK source beside the sampler and collide (plaits.mjs); starts nothing until
 // audio.start {source: 'plaits'}. A held note is released once its page has been quiet 15 s.
 const plaits = createPlaitsService({ onFrame: (f) => sendPcm(f), log: (l) => log('plaits:', l), heardAt: (f) => clientSeen.get(f) });
+// The Bullfrog (bullfrog.dsp built natively, bullfrog.mjs), summed into the same capture; starts on audio.start {source: 'bullfrog'}.
+const bullfrog = createBullfrogService({ onFrame: (f) => sendPcm(f), log: (l) => log('bullfrog:', l), heardAt: (f) => clientSeen.get(f) });
 // mix.set / mix.get and audio.status's list of sources, each level at its engine's last stage.
 // (plans/plan-pi-multi.md 2.1 and 2.5)
 const holderOf = (src) => () => holders.holder(src);
@@ -711,6 +714,7 @@ async function handle(msg, replyVia = null) {
   if (glow.handles(msg)) return glow.handle(msg, reply).then(() => true);
   if (collide.handles(msg)) return collide.handle(msg, reply).then(() => true);
   if (plaits.handles(msg)) return plaits.handle(msg, reply).then(() => true);
+  if (bullfrog.handles(msg)) return bullfrog.handle(msg, reply).then(() => true);
   if (drumSeq.handles(msg)) return drumSeq.handle(msg, reply).then(() => true);
   if (kbd.handles(msg)) return kbd.handle(msg, reply).then(() => true);
   if (cdrums.handles(msg)) return cdrums.handle(msg, reply).then(() => true);
@@ -1115,6 +1119,7 @@ async function handle(msg, replyVia = null) {
         // The sampler beside it, never in place of it (option b).
         sampler: samp ? samp.status() : { ok: false, available: samplerAvailable(), starting: !!sampStarting },
         plaits: plaits.status(),
+        bullfrog: bullfrog.status(),
         // The main socket's direct listeners, or null on a board without the library.
         direct: mainDirect ? mainDirect.status() : null }));
     case 'mix.set':
@@ -1495,7 +1500,7 @@ function sweepOrphans() {
   // Names nothing here starts any more stay listed: an old build's process can still hold JACK or a
   // device after a restart. `alsa_in` holds its card while it runs.
   // why: lessons/rig-board.md#orphan-names
-  for (const name of ['fluidsynth', 'jack-dssi-host', 'yoshimi', 'sclang', 'scsynth', 'posplaits', 'csound', 'ffmpeg', 'alsa_in', 'alsa_out', 'jack_metro', 'jackd']) {
+  for (const name of ['fluidsynth', 'jack-dssi-host', 'yoshimi', 'sclang', 'scsynth', 'posplaits', 'posbullfrog', 'csound', 'ffmpeg', 'alsa_in', 'alsa_out', 'jack_metro', 'jackd']) {
     try { execFileSync('pkill', ['-9', '-x', name], { stdio: 'pipe' }); log(`swept a stray ${name}`); }
     catch { /* nothing of that name, which is the normal case */ }
   }
@@ -1622,6 +1627,7 @@ stopper = createStop({
     { name: 'collide', up: () => !!collide.core(), held: () => collide.core()?.stats().live ?? 0, panic: () => collide.core()?.panic(), down: () => { holders.stopped('collide'); return collide.stop(); } },
     { name: 'glow', up: () => !!glow.core(), held: () => glow.core()?.stats().live ?? 0, panic: () => glow.core()?.panic(), down: () => { holders.stopped('glow'); return glow.stop(); } },
     { name: 'plaits', up: () => !!plaits.core(), held: () => plaits.core()?.stats().held ?? 0, panic: () => plaits.core()?.panic(), down: () => { holders.stopped('plaits'); return plaits.stop(); } },
+    { name: 'bullfrog', up: () => !!bullfrog.core(), held: () => bullfrog.core()?.stats().held.length ?? 0, panic: () => bullfrog.core()?.panic(), down: () => bullfrog.stop() },
     { name: 'sampler', up: () => !!samp, held: () => null, panic: () => samp?.panic(), down: () => { holders.stopped('sampler'); return stopSampler(); } },
   ],
   jack: {
@@ -1645,5 +1651,5 @@ stopper = createStop({
   log: (l) => log(l),
 });
 
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { drumSeq.stop(); kbd.stop(); cdrums.stop(); camera?.stop(); screenCam?.stop(); hdmi.stop('the board is stopping'); stopAudio(); collide.stop(); glow.stop(); plaits.stop(); stopSampler(); hwInputs.close(); outs.close(); mainDirect?.close(); try { ws?.close(); } catch {} process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { drumSeq.stop(); kbd.stop(); cdrums.stop(); camera?.stop(); screenCam?.stop(); hdmi.stop('the board is stopping'); stopAudio(); collide.stop(); glow.stop(); plaits.stop(); bullfrog.stop(); stopSampler(); hwInputs.close(); outs.close(); mainDirect?.close(); try { ws?.close(); } catch {} process.exit(0); });
 connect();
