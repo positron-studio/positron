@@ -7,8 +7,8 @@ import { el } from './shell.mjs';
 import { createButtonGroup } from './button-group.mjs';
 import { createPresentKeys } from './present-keys.mjs';
 
-/** How it works as a paragraph: every node name in it (`web:keys`, `orca:hydrophone`, `v2in:icecast`) in white monospace. */
-const NODE_NAME = /\b([a-z][a-z0-9]*:[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?::[a-z][a-z0-9-]*)?)\b/g;
+/** How it works as a paragraph: every node name in it (`web:keys`, `pi-1:bullfrog`, `v2in:icecast`) in white monospace. */
+const NODE_NAME = /\b([a-z][a-z0-9]*(?:-[a-z0-9]+)*:[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?::[a-z][a-z0-9-]*)?)\b/g;
 export function descPara(cls, text) {
   const p = el('p', cls);
   let at = 0;
@@ -144,6 +144,17 @@ const CSS = `
   .prl-how .prl-how-h { margin-top: 0; margin-bottom: 12px; font: 600 clamp(22px, 2.4vw, 32px)/1.2 var(--mono); letter-spacing: 0; color: var(--fg); }
   .prl-how .prl-desc { margin-top: 0; margin-bottom: var(--pr-m); max-width: 32em; font: 400 clamp(18px, 1.9vw, 24px)/1.45 var(--sans); color: var(--how-ink); text-wrap: pretty; }
   @media (prefers-reduced-motion: reduce) { .prl-main, .prl-line, .prl-how, body.prl-open .prl-line, body.prl-open .prl-how { transition: none; } }
+  /* wide (an instrument's full view): the picture across the whole slide under the top bar, and under it the title,
+     its line and the page's play row on the left, the side (the keys) on the right; desk only, a phone is as below */
+  @media (min-width: 761px) {
+    .prl.prl-wide { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-areas: "eye top" "main main" "foot foot"; }
+    .prl-wide .prl-main { justify-items: center; }
+    .prl-wide .prl-foot { display: grid; grid-template-columns: minmax(16em, 1fr) minmax(0, 2.4fr); gap: 0 var(--pr-m); align-items: end; }
+    .prl-wide .prl-foot > .prl-head { grid-area: auto; margin-top: 0; }
+    .prl-wide .prl-foot > .prl-side { min-width: 0; justify-self: end; }
+  }
+  .prl-wide .prl-head > .prl-line { margin-top: 24px; }
   /* a phone: one column that scrolls, the picture full width under the title */
   @media (max-width: 760px) {
     .prl { position: relative; inset: auto; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto auto auto;
@@ -164,10 +175,13 @@ const CSS = `
  * `main` is the picture (a kit video panel, usually; null when the page draws under the whole layout itself), `aspect` its shape as a CSS ratio ('4 / 3') and `extra` the
  * height under the picture inside it (its footer, a CSS length). `line` goes across the bottom, `patch` is the
  * patchbay block How it works shows under `desc`. `pages` is a walk for the arrows, none by default: every page stands alone. `banner`, a video or canvas, is redrawn blurred under everything
- * while `moving()` says it moves; it keeps its last frame until `blank()` says to clear it. Answers `{ root, setHow, how, keys, go }`.
+ * while `moving()` says it moves; it keeps its last frame until `blank()` says to clear it. `wide` puts the picture across
+ * the whole slide and the title, `sub` and `line` under it on the left, with `side` on the right; `toolsEnd` are buttons
+ * right of How it works. Answers `{ root, setHow, how, keys, go }`.
  */
 export function createPresentLayout({ title, sub = '', desc = '', main, line = null, patch = null, aspect = '4 / 3', extra = '0px',
-  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], onRaid = () => {}, pages = [], gain = 1, leave = null }) {
+  banner = null, moving = () => false, blank = () => false, onHow = () => {}, actions = [], tools = [], toolsEnd = [], onRaid = () => {}, pages = [], gain = 1, leave = null,
+  wide = false, side = null }) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   const volTag = el('div', 'prl-vol');
   document.body.append(volTag);
@@ -238,7 +252,8 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   // `tools`: a page's own buttons in the top bar, left of How it works (e.g. a camera mode)
   // the deck's arrows first, set apart: moving between slides, then this slide's own buttons
   arrows.el.classList.add('prl-arrows');
-  top.append(...(here < 0 ? [] : [arrows.el]), ...tools, howGroup.el);
+  // `toolsEnd`: a page's buttons right of How it works (an instrument's way out of its full view)
+  top.append(...(here < 0 ? [] : [arrows.el]), ...tools, howGroup.el, ...toolsEnd);
 
   const mainBox = el('div', 'prl-main');
   mainBox.style.setProperty('--prl-aspect', aspect);
@@ -247,10 +262,17 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   const howBox = el('div', 'prl-how');
   howBox.append(el('h2', 'prl-how-h', 'How it works'), ...(desc ? [descPara('prl-desc', desc)] : []), ...(patch ? [patch] : []));
   const foot = el('div', 'prl-foot');
-  if (line) { line.classList.add('prl-line'); foot.append(line); }
+  if (line) line.classList.add('prl-line');
+  // wide: the title and the line stand in the foot's left column and `side` in its right; How it works still rises
+  // over the whole foot
+  if (wide) {
+    if (line) head.append(line);
+    foot.append(head);
+    if (side) { side.classList.add('prl-side', 'prl-line'); foot.append(side); }
+  } else if (line) foot.append(line);
   foot.append(howBox);
-  const root = el('div', `prl pres-ui pos-out${main ? '' : ' prl-under'}`);
-  root.append(eye, top, head, mainBox, foot);
+  const root = el('div', `prl pres-ui pos-out${main ? '' : ' prl-under'}${wide ? ' prl-wide' : ''}`);
+  root.append(eye, top, ...(wide ? [] : [head]), mainBox, foot);
 
   const parts = [root];
   if (banner) parts.unshift(createBanner(banner, moving, blank));
@@ -258,7 +280,7 @@ export function createPresentLayout({ title, sub = '', desc = '', main, line = n
   const keys = createPresentKeys({ prev: () => go(-1), next: () => go(1), escape: () => { if (how) setHow(false); }, onRaid });
   if (new URLSearchParams(location.search).get('how') === '1') setHow(true);
   // destroy: a page that switches views live (view.mjs) takes the slide away and keeps its sound; the volume stays
-  const destroy = () => { removeEventListener('keydown', onVol); removeEventListener('resize', onResize); keys.destroy(); for (const p of parts) p.remove(); volTag.remove(); document.body.classList.remove('prl-open'); };
+  const destroy = () => { line?.classList.remove('prl-line'); side?.classList.remove('prl-side', 'prl-line'); removeEventListener('keydown', onVol); removeEventListener('resize', onResize); keys.destroy(); for (const p of parts) p.remove(); volTag.remove(); document.body.classList.remove('prl-open'); };
   return { root, setHow, how: () => how, keys, go, destroy };
 }
 

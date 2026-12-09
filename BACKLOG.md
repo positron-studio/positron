@@ -1,5 +1,9 @@
 ## Open
 
+- DONE 2026-12-09 as the owner's layout (present-layout wide; at 1280x900 the panel is 570 px of 1184, held by its shape and the rows under it): **/devices/bullfrog/ full view: the RX and the Bullfrog full width** (2026-12-09, *"rx and bullfrog should be full w"*). The slide drew the panel in the right half beside the title. Then the layout, verbatim: *"header   works+fullscreenbutton / rx bullfrog--------fullw------- / title     keyboard / shortdesc / play / settings"*: eyebrow left, How it works and the full screen button right; RX and Bullfrog full width; under it title, short description, play, settings on the left, the keyboard on the right. Same for the Formant.
+
+- DONE 2026-12-09 (a bay on the page, in How it works and at the foot; no engine in the text): **/devices/bullfrog/ full view: How it works has no patchbay** (2026-12-09, screenshot of the How it works slide, an empty picture above the text: *"patchbay?"*). And its text names Faust (owner: no engine in copy).
+
 - **The Formant in the kit skin** (from panel step 2, 2026-12-09): the page still draws its own SVG with knobs in real units; the renderer needs a switch name beside its states, unlabelled knobs, names placed by the trace (lx, ly), switches of more than two states, named lights, module titles, the maker strip, plug sizes, the start patch.
 - DONE 2026-12-09 (owner: "no manuals to commit, commit extracts we need"; research: extracts tracked, downloads ignored): **ECCM manuals: commit the 165 MB of downloads to research, or not** (2026-12-09). research/studio/manuals/ holds 91 MB tracked; la67-buchla100 85 MB (44 MB .fpd) and liivatera 69 MB untracked. Asked the owner.
 

@@ -47,6 +47,7 @@
   import { createPanelFull } from '/shell/panel-full.mjs';
   import { faustRuntime } from '/shell/faust.mjs';
   import { bootFormantFaust, PRESETS, INIT, SWITCHES, AOT_URL } from './faust/formant-faust.mjs';
+  import { CONCEPTS } from '/shell/concept-list.mjs';
 
   // The Formant drawn from its description (formant.mjs) placed by the traced skin (traced.mjs), and a patch made
   // by clicking jacks. An output goes to an input; an input holds one cable. The patch lives in the address.
@@ -283,7 +284,7 @@
       b.engine.start(patch());
       eng = b.engine;
       bootMs = Math.round(b.ms);
-      d.log(`Faust up in ${bootMs} ms, one program for the twelve panels, preset: ${PRESETS[at].name} (book ${PRESETS[at].src})`);
+      d.log(`The Formant is up in this tab in ${bootMs} ms, preset: ${PRESETS[at].name} (book ${PRESETS[at].src})`);
       return eng;
     })().catch((err) => { booting = null; d.log(`The engine did not start: ${err?.message || err}`, 'bad'); throw err; });
     return booting;
@@ -331,8 +332,9 @@
   // Full view (panel-full.mjs): on a desk the slide with the panels as its picture, on a phone the panels and the play
   // row fill the screen (the traced panels, which scroll sideways there: the Formant has no kit skin yet).
   const views = createViewChooser((v) => fv.slide(v === 'slide'));
-  const HOW = 'One Faust program in this tab is all twelve Formant modules. Each drawn cable is a plug in that program, and web:keys play its keyboard voltage and gate, as the housing wires them without a cord.';
+  const HOW = 'All twelve Formant modules sound in this tab as one instrument, and each drawn cable is one of its patch cords. web:keys play its keyboard voltage and gate, wired inside the housing as on the real one.';
   const fv = createPanelFull({ views, panel: scroll, play, title: 'Formant', desc: HOW,
+    sub: CONCEPTS.find((c) => c.id === 'devices/formant')?.say ?? '', keys: keysHost, settings: [picker.el],
     aspect: () => { const [, , w, h] = svg.getAttribute('viewBox').split(' ').map(Number); return `${w} / ${h}`; },
     onChange: () => draw() });
   playRow.append(fv.button);
