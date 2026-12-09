@@ -1,3 +1,13 @@
+# Handoff, 2026-12-09, session 116: today's open lines done in parallel
+
+- **https://positron.studio/devices/bullfrog/** (BUILD 63de9350-201759-bb97): on a phone the kit skin (panel-auto, panel-svg, panel-state), one column, two from 560 px; the traced skin on a desk (?skin=true|kit); a full view button on it and on /devices/formant/ (panel-full.mjs). ?where=pi now tells the Pi the voltergeist room (piNet), never tried in a browser.
+- **The Pi**: bullfrog.net {room, delayMs} feeds NET 1 to 8 from voltergeist; pi-1:bullfrog in the board graph; rig/board/bullfrog-test.mjs 56 ok, --live 66 ok; value to sound p50 182 to 190 ms at the 150 ms delay, 100 ms at 60 ms. The board service was restarted for it.
+- **Phones**: /circuit/ /twelve/ /evo/ /shape/ /kit/hardware/ empty MIDI reserve draws no edge; /muta/ log whole lines and a flat scope line when silent; /twelve/ strips stand on the master floor.
+- **Bullfrog sound step 2**: rig/bullfrog/sound/dryrun.mjs runs the visit offline against a stand-in unit and L-12; 7 measures pass, each sabotage turns its own red. The visit still has to supply the live MIDI and click sink, calibration per input, the L-12 file layout.
+- **voltergeist** bd71ca7 (deployed): /hardware/#return, the sound leg out of scope, return CV Rack only, the Pico input stage proposed.
+- **ECCM** (research ae381d9): notes per instrument; the Eurorack is Liivatera, the touch board a DIMI-A; B&K 1022 remote pin c carries about +100 V. 165 MB of downloaded manuals uncommitted, owner asked.
+- **Open**: the Formant kit skin; the manuals decision; positron-vcv delete (owner). OrbStack k8s stopped (orb stop k8s, its setting still on).
+
 # Handoff, 2026-12-09, session 115 end: one Bullfrog in the tab, on the Pi and in VCV, voltergeist playing it
 
 - **https://positron.studio/devices/bullfrog/** (BUILD 3a2b0808-150933-4ea2). One row: Play; SOUND, this tab or the Pi (?where=pi); VOLTERGEIST off, sine, square, ramp; the preset picker. Knobs drag or take arrows, switches flip, a preset puts them back. The keyboard has no Stop of its own (keyboard.mjs stop: false).
