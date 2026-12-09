@@ -18,7 +18,10 @@
   .bf-jack { cursor: pointer; }
   .bf-jack:hover .bf-ring, .bf-jack.armed .bf-ring { stroke: var(--hi); stroke-width: 3; }
   .bf-rx-knob, .bf-rx-btn { cursor: pointer; touch-action: none; }
+  /* A panel part shows focus as its own ring, never the browser's box. */
+  .bf-jack:focus, .bf-rx-knob:focus, .bf-rx-btn:focus { outline: none; }
   .bf-rx-knob:focus-visible circle, .bf-rx-btn:focus-visible circle { stroke: var(--hi); stroke-width: 3; }
+  .bf-jack:focus-visible .bf-ring { stroke: var(--hi); stroke-width: 3; }
   .bf-svg .bf-rx-text { fill: #f9df1c; }
   .bf-svg .pos-cable { cursor: pointer; opacity: .92; }
   .bf-svg .pos-cable:hover { opacity: 1; stroke-width: 7; }
@@ -409,7 +412,7 @@
   const netButtons = createButtonGroup({ buttons: [
     { id: 'send', label: 'SEND', title: 'this page sends the wave below at 1 Hz, 0 to 1 V, through the relay; the RX gets it back on CV 1', onPress: () => (net ? leave() : send()) } ] });
   const sendBtn = netButtons.button('send');
-  const sendFace = () => setButtonFace(sendBtn, net ? { icon: 'stop', label: 'Stop' } : { icon: 'upload', label: 'Send' });
+  const sendFace = () => setButtonFace(sendBtn, net ? { icon: 'stop', label: 'Stop sending' } : { icon: 'upload', label: 'Send' });
   sendFace();
   const netRow = el('div', 'bf-net');
   // What SEND sends: voltergeist's own test signals, 1 Hz, 0 to 1 V.

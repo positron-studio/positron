@@ -1,5 +1,7 @@
 ## Open
 
+- **Bullfrog: icon and word glued, two STOP buttons** (2026-12-09, phone screenshot: *"you broke button?"*). And **a jack's focus outline is a mess** (screenshot of CV IN with a blue rounded square, *"focus / outlne is a mess"*).
+
 - **Bullfrog voltergeist row to the minimum; the M1 is another demo** (2026-12-09, *"so complex. i do not get it. similify to minimum."*, then *"it does not need to go to m1 atm. can be anotehr demo"*). DONE: Send/Stop, the signal, the status. LATER: the M1 (VCV Bullfrog under voltergeist) as its own demo.
 
 - **The voltergeist row on /devices/bullfrog/ is confusing** (2026-12-09, screenshot of ROOM, LEAVE, STOP SENDING, COPY SENDER LINK, ROOM RECEIVING: *"lost what it is. simplify?"*).
