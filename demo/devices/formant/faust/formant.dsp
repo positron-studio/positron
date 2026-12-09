@@ -220,7 +220,8 @@ with {
   WHITE = no.noise * 1.25;
   K2 = 2 * ma.SR; wz = 2 * ma.PI * 900; wp = 2 * ma.PI * 90;
   COLOURED = WHITE : fi.tf1((K2 + wz) / (K2 + wp), (wz - K2) / (K2 + wp), (wp - K2) / (K2 + wp)) : *(0.3);
-  RANDOM = COLOURED : fi.lowpass(2, 20 * pow(0.01, knob(hslider("noiserate", 0.5, 0, 1, 0.0001)))) : *(13);
+  // The TPT state variable at Q 0.707 is the same Butterworth; fi.lowpass(2) under 1 Hz went unstable in float32 (NaN in 4 s).
+  RANDOM = svf(20 * pow(0.01, knob(hslider("noiserate", 0.5, 0, 1, 0.0001))), 0.7071, COLOURED) : (!, !, _) : *(13);
 
   // ── RFM (p.58 to p.64): three resonant stages, each fo, Q and boost, on the ES input; BYPASS passes it ──
   rfmin = jack(nentry("rfmes", 0, 0, NS - 1, 1)) * logpot(knob(hslider("rfmesamt", 0, 0, 1, 0.0001)));

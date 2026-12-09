@@ -1,5 +1,17 @@
 ## Open
 
+- **voltergeist connected, in VCV and in the browser** (2026-12-09, *"vcv: conntect voltergeist? browser: connect too. i see box but but connected"*). Browser: the RX module is drawn on /devices/bullfrog/ but reads as not connected. VCV: a patch on the M1 with voltergeist RX into the Bullfrog module.
+
+- **No Bullfrog circle logo and no centre holes, in VCV and the browser** (2026-12-09, *"rm bullfrog circle logo from vcv and browser. we do not own it and holes too in center"*). demo/devices/bullfrog/ (bullfrog.mjs, traced.mjs, index.html) and ~/personal/research/vcv (the panel agent).
+
+- **Yellow Start buttons become the standard play and stop buttons with icons, as the slidefied ones** (2026-12-09, *"replace yellow staet buttosn with standar play stop uttons with icons (see slidefied ones)"*). /devices/bullfrog/ and /devices/formant/ Start rows (createButtonGroup primary). Find the slide pages' play/stop kit control first.
+- **positron-vcv moved into kristjanjansen/research as vcv/** (2026-12-09, *"kristjanjansen/positron-vcv -> kristjanjansen/research perhaps under /vcv ? rm that extra repo. you never asked btw"*). Moved with history (research 6ff1468), clone at ~/personal/research; the GitHub repo delete waits on the delete_repo scope.
+- **Restart Rack on the M1; install faust on the Pi** (2026-12-09, asked).
+
+- **Go on, in parallel** (2026-12-09, *"and go on. in parallel if needed"*, Pi and M1 available). Three tracks: (1) the NaN fixes and the stuck key race on both pages, deployed; (2) the Bullfrog on the Pi with faust from apt (rig/bullfrog/faust/pi.md), an agent; (3) the VCV Bullfrog panel placement in ~/personal/positron-vcv, an agent. M1 Rack restart asked first.
+
+- **The sound died and the keys did not retrigger** (2026-12-09, reported after a context loss: *"last time the sound just died and keyb did not retrigger"*). Page not said: /devices/bullfrog/ or /devices/formant/ (both Faust, both with feedback loops). First suspect: a NaN or inf in a feedback loop latches the program silent for good.
+
 - **VCV Bullfrog panel placement** (2026-12-09, from the widget screenshot): MIX OUT on NOISE LVL; crowded mixer jacks; ATTACK 1 and RELEASE 1 names on the CV jacks; lights near knob names. In ~/personal/positron-vcv (bullfrog/geometry.mjs, kit/panel-svg.mjs); an overlap check like positron's page has would catch these.
 
 - **The Formant in Faust** (2026-12-09, "Go"). From book 1's schematics where they exist (white-box, unlike the Bullfrog), starting with the classic voice (one VCO, VCF 24 dB, one ADSR, the VCA, the hardwired keyboard to COM path), then the rest. One program with a one-sample loop and a cable matrix, as the Bullfrog's. A Listen block on /devices/formant/. A background agent builds it.

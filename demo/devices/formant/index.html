@@ -299,19 +299,22 @@
     pose();
     draw();
   }
-  const buttons = createButtonGroup({ buttons: [{ id: 'start', label: 'Start', primary: true, onPress: () => (on ? stop() : start()) }] });
-  const [startBtn] = buttons.buttons;
-  const face = () => { startBtn.textContent = on ? 'Stop' : 'Start'; };
+  // Play (Stop while playing), one icon, as the present pages have it.
+  const buttons = createButtonGroup({ buttons: [{ id: 'start', icon: 'play', label: 'Play', onPress: () => (on ? stop() : start()) }] });
+  buttons.button('start').classList.add('pos-lg');
+  const face = () => { buttons.setIcon('start', on ? 'stop' : 'play', on ? 'Stop' : 'Play'); };
   const picker = createPicker({ label: 'preset', what: 'preset', onPick: choose,
     prev: () => choose((at + PRESETS.length - 1) % PRESETS.length), next: () => choose((at + 1) % PRESETS.length) });
   picker.options(PRESETS.map((x) => x.name), 0);
   const playRow = el('div', 'bf-row');
   playRow.append(buttons.el, picker.el);
   const keysHost = el('div');
-  // A key is a press too, so it may start the engine; the note is sent once it is up.
+  // A key is a press too, so it may start the engine; the note is sent once it is up, and only if the key still is,
+  // or a tap released during boot would stay held and no later key would raise the gate again.
+  const down = new Set();
   createKeyboard(keysHost, { ...keyRange(21), base: 48,
-    onDown: (n, how) => { if (how === 'midi') return; if (!on) start(); boot().then((e) => e.noteOn(n)).catch(() => {}); },
-    onUp: (n, how) => { if (how !== 'midi') eng?.noteOff(n); } });
+    onDown: (n, how) => { if (how === 'midi') return; down.add(n); if (!on) start(); boot().then((e) => { if (down.has(n)) e.noteOn(n); }).catch(() => {}); },
+    onUp: (n, how) => { if (how === 'midi') return; down.delete(n); eng?.noteOff(n); } });
   // On intent, never on load: the runtime and the precompiled program, so Start has little left to fetch.
   for (const ev of ['pointerenter', 'focusin', 'touchstart']) playRow.addEventListener(ev, () => { faustRuntime().catch(() => {}); fetch(AOT_URL).catch(() => {}); }, { once: true, passive: true });
   const play = el('div', 'bf-play');

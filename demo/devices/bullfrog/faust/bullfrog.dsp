@@ -87,7 +87,8 @@ with {
   shape = knob(hslider("shape", 0.5, 0.1, 0.9, 0.0001));
   shapecv = knob(hslider("shapecv", 0, 0, 1, 0.0001));
   fmamt = knob(hslider("fmamt", 0, 0, 1, 0.0001));
-  drift = no.lfnoiseN(2, 0.2) * (3 / 1200);
+  // Held noise through two one poles: no.lfnoiseN(2, 0.2) is a float32 Butterworth at 0.2 Hz that went NaN in 11 s.
+  drift = no.lfnoise0(0.2) : si.smooth(dp) : si.smooth(dp) : *(3 / 1200) with { dp = exp(-2 * ma.PI * 0.2 / ma.SR); };
   volts = jack(nentry("voct", 0, 0, NS - 1, 1)) + MIDINOTE + jack(nentry("fmin", 0, 0, NS - 1, 1)) * fmamt + drift + supply * SUPPLY_PITCH;
   freq = tune * pow2(volts) : clip(0.01, 20000);
   skew = shape + jack(nentry("shcv", 0, 0, NS - 1, 1)) * shapecv * 0.1 : clip(0.05, 0.95);

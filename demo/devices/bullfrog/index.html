@@ -83,14 +83,8 @@
 
   // ── the top panel, its furniture, its sections ──
   L.panel.append(s('rect', { x: TOP.x, y: TOP.y, width: TOP.w, height: TOP.h, rx: 24, fill: '#ecebe6', stroke: '#bdbcb6', 'stroke-width': 2 }),
-    s('rect', { x: TRACED.slot.x, y: TRACED.slot.y, width: TRACED.slot.w, height: TRACED.slot.h, rx: 2, fill: '#2b55c6' }),
-    s('circle', { cx: TRACED.logo.x, cy: TRACED.logo.y, r: TRACED.logo.r, fill: '#2a2a2a' }));
-  // The speaker sits in the free top corner of the VCA/DELAY section, over the section box.
-  const grill = s('g', { fill: '#3a3a3a' });
-  for (let i = 0; i < 14; i++) { const t = i * 2.4, rr = 3 + Math.sqrt(i) * 9; grill.append(s('circle', { cx: TRACED.grill.x + rr * Math.cos(t), cy: TRACED.grill.y + rr * Math.sin(t), r: 4.5 })); }
-  L.parts.append(grill);
-  label(TRACED.logo.x, TRACED.logo.y - 8, 'bull', 22, { style: 'fill:#f2f2ee' });
-  label(TRACED.logo.x, TRACED.logo.y + 28, 'frog', 22, { style: 'fill:#f2f2ee' });
+    s('rect', { x: TRACED.slot.x, y: TRACED.slot.y, width: TRACED.slot.w, height: TRACED.slot.h, rx: 2, fill: '#2b55c6' }));
+  // No maker logo and no speaker holes: the logo is not ours to draw.
 
   for (const sec of BULLFROG.sections) {
     const rects = TRACED.sections[sec.id];
@@ -383,19 +377,22 @@
     eng?.apply({ ...patchOf(i), cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
     draw();
   }
-  const buttons = createButtonGroup({ buttons: [{ id: 'start', label: 'Start', primary: true, onPress: () => (on ? stop() : start()) }] });
-  const [startBtn] = buttons.buttons;
-  const face = () => { startBtn.textContent = on ? 'Stop' : 'Start'; };
+  // Play (Stop while playing), one icon, as the present pages have it.
+  const buttons = createButtonGroup({ buttons: [{ id: 'start', icon: 'play', label: 'Play', onPress: () => (on ? stop() : start()) }] });
+  buttons.button('start').classList.add('pos-lg');
+  const face = () => { buttons.setIcon('start', on ? 'stop' : 'play', on ? 'Stop' : 'Play'); };
   const picker = createPicker({ label: 'preset', what: 'preset', onPick: choose,
     prev: () => choose((at + PRESETS.length - 1) % PRESETS.length), next: () => choose((at + 1) % PRESETS.length) });
   picker.options(PRESETS.map((x) => x.name), 0);
   const playRow = el('div', 'bf-row');
   playRow.append(buttons.el, picker.el);
   const keysHost = el('div');
-  // A key is a press too, so it may start the engine; the note is sent once it is up.
+  // A key is a press too, so it may start the engine; the note is sent once it is up, and only if the key still is,
+  // or a tap released during boot would stay held and no later key would raise the gate again.
+  const down = new Set();
   createKeyboard(keysHost, { ...keyRange(21), base: 48,
-    onDown: (n) => { if (!on) start(); boot().then((e) => e.noteOn(n)).catch(() => {}); },
-    onUp: (n) => { eng?.noteOff(n); } });
+    onDown: (n) => { down.add(n); if (!on) start(); boot().then((e) => { if (down.has(n)) e.noteOn(n); }).catch(() => {}); },
+    onUp: (n) => { down.delete(n); eng?.noteOff(n); } });
   // On intent, never on load: the runtime and the 70 kB precompiled program, so Start has little left to fetch.
   for (const ev of ['pointerenter', 'focusin', 'touchstart']) playRow.addEventListener(ev, () => { faustRuntime().catch(() => {}); fetch(AOT_URL).catch(() => {}); }, { once: true, passive: true });
   const play = el('div', 'bf-play');

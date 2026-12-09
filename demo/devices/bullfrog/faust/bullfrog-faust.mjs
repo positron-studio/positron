@@ -26,7 +26,7 @@ const CHANGED = {
   'RESONANCE reaches MoogFF gain 3.9': { at: 'vcf', what: 'RESONANCE 0 to 1 is ladder feedback k 0 to 5.71, linear, threshold k 4 at 0.7 (2 PM)', measure: 'block F, 4 resonance marks and self oscillation' },
   'input drive 5 tanh(in / 5)': { at: 'vcf', what: 'input enters the ladder at 1/5 V and shares its tanh with the resonance (drive inside the loop); output compensation 1 + k / 4; 1e-7 of noise at the ladder input starts the oscillation', measure: 'block F, passband loss against resonance and the sweep at two levels' },
   'the delay loop is one block': { at: 'vca', what: 'the delay loop is exactly DELAY TIME (the feedback\'s one sample is taken off the line), the first repeat one sample early', measure: 'block D, click onsets at 6 marks' },
-  'drift 3 cents by LFNoise2': { at: 'vco', what: 'drift 3 cents by Faust\'s lfnoiseN(2, 0.2): held noise through a 2nd order low pass, not SC\'s quadratic interpolation', measure: 'block R repeated four times' },
+  'drift 3 cents by LFNoise2': { at: 'vco', what: 'drift 3 cents by held noise at 0.2 Hz through two one pole low passes, not SC\'s quadratic interpolation', measure: 'block R repeated four times' },
   'SHAPE bends the sine as sin(skewed triangle)': { at: 'vco', what: 'SHAPE bends the sine as sin(skewed triangle), skew = SHAPE, not a captured sharkfin; one phase drives sine and pulse, the pulse is PolyBLEP', measure: 'block S, 11 marked SHAPE positions, to become tables' },
 };
 export const GUESSES = SC_GUESSES.flatMap((g) => {

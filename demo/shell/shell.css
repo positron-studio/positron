@@ -2779,6 +2779,8 @@ button.pos-sm { height: var(--ctl-sm); padding: 0 calc(var(--pad-btn) / 2); }
 button.pos-lg { height: var(--ctl-lg); padding: 0 var(--pad-btn); font-size: 15px;
   display: inline-flex; align-items: center; gap: 10px; }
 button.pos-sm[data-glyph="1"] { width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; }
+/* The large icon square: pos-lg's side padding left the 34 px square 0 px for its icon. */
+button.pos-lg[data-glyph="1"] { width: var(--ctl-lg); height: var(--ctl-lg); padding: 0; display: grid; }
 
 /* Icon button (demo/shell/icon-button.mjs). The square is the rules above via
    `data-glyph`. An svg has no baseline so `place-items: center` centres its
