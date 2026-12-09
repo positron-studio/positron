@@ -6,7 +6,7 @@
 export const KIT_PARTS = [
   { part: 'views', label: 'VIEWS', ids: [] },
   { part: 'input', label: 'INPUT', ids: [
-    'keyboard-wheels', 'crossfader', 'link-button', 'code-box', 'knobs-under-the-code', 'compile-on-a-pause', 'toggle',
+    'icon-choice', 'keyboard-wheels', 'crossfader', 'link-button', 'code-box', 'knobs-under-the-code', 'compile-on-a-pause', 'toggle',
     'range-slider', 'checkbox', 'choice-standing-up', 'drop-target', 'button-group',
     'control-row', 'stepper', 'slider', 'slider-group', 'slider-group-paired',
     'invisible-hand', 'choice', 'choice-pending', 'field', 'piano-roll', 'keyboard',

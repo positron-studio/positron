@@ -31,7 +31,7 @@
   import { createToggle } from '/shell/toggle.mjs';
   import { createRoll } from '/shell/roll.mjs';
   import { MOVE_GLYPH } from '/shell/hand.mjs';
-  import { createChoice } from '/shell/choice.mjs';
+  import { createChoice, createIconChoice } from '/shell/choice.mjs';
   import { createKeyboard, QWERTY_CHROMATIC, SHARP_KEYS } from '/shell/keyboard.mjs';
   import { createPicker } from '/shell/picker.mjs';
   import { createField } from '/shell/field.mjs';
@@ -113,6 +113,26 @@
   // to kit too. behave like real ones"*, then *"Use existing sliders, add features if needed"*: two faders with
   // fader.mjs's new spring and relative options.
   let whlSpec = null;
+
+  // Asked 2026-12-09: *"add waveform icons to positron ... and add iconradiobutton"*: createChoice with icons.
+  let iconSpec = null;
+  section('ICON CHOICE',
+    'One of these, as icon squares. Arrow keys move the choice.',
+    `createIconChoice({ label: 'wave', value: 'sine', onChange: (id) => ...,
+  options: [{ id: 'sine', icon: 'wave-sine', label: 'Sine' }, ...] })   // set(id), value()`,
+    (box) => {
+      const o = out('sine');
+      const heard = [];
+      const c = createIconChoice({
+        label: 'wave', value: 'sine',
+        options: [['sine', 'Sine'], ['triangle', 'Triangle'], ['saw', 'Saw'], ['square', 'Square']]
+          .map(([id, label]) => ({ id, label, icon: `wave-${id}` })),
+        onChange: (id) => { heard.push(id); o.textContent = id; },
+      });
+      box.append(c.el, o);
+      iconSpec = { c, heard };
+    });
+
   section('KEYBOARD WHEELS',
     'Pitch and mod wheels left of the keys. Pitch springs back to the middle when let go, mod stays where it is left.',
     `createKeyboard(parent, { wheels: { onBend, onMod } })   // onBend -1 to 1, onMod 0 to 1
@@ -1461,6 +1481,38 @@ createKeyboard(parent, { letters: false })   // a second one on the same page`,
       && [...standSpec.empty.el.querySelectorAll('button')]
         .every((b) => b.getAttribute('aria-pressed') === 'false'),
       `at ${standSpec.empty.get()}, and no option is armed`);
+  }
+
+  if (SELFCHECK && iconSpec) {
+    const { c, heard } = iconSpec;
+    const bs = c.buttons;
+    const sq = bs.map((b) => b.getBoundingClientRect());
+    d.assert('ICON CHOICE is four 34 px squares on one line, one tab stop, the chosen one checked',
+      bs.length === 4 && sq.every((r) => Math.abs(r.width - 34) < 0.5 && Math.abs(r.height - 34) < 0.5)
+      && new Set(sq.map((r) => r.top.toFixed(1))).size === 1
+      && bs.filter((b) => b.tabIndex === 0).length === 1 && bs[0].tabIndex === 0
+      && c.el.querySelector('[role="radiogroup"]') && bs.every((b) => b.getAttribute('role') === 'radio')
+      && bs.map((b) => b.getAttribute('aria-checked')).join() === 'true,false,false,false'
+      && bs.every((b) => !b.hasAttribute('aria-pressed') && b.getAttribute('aria-label')),
+      sq.map((r) => `${r.width.toFixed(1)}x${r.height.toFixed(1)}`).join(' '));
+    const ink = (b) => getComputedStyle(b).color;
+    d.assert('ICON CHOICE lights the chosen square in the armed colour and no other',
+      ink(bs[0]) !== ink(bs[1]) && ink(bs[1]) === ink(bs[2]), `chosen ${ink(bs[0])}, others ${ink(bs[1])}`);
+    bs[0].focus();
+    const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    key('ArrowRight'); key('ArrowRight'); const two = c.value();
+    key('ArrowLeft'); key('ArrowLeft'); key('ArrowLeft'); const wrapped = c.value();
+    key('Home'); const home = c.value();
+    d.assert('ICON CHOICE: arrows move the choice and the focus, wrapping; Home goes to the first',
+      two === 'saw' && wrapped === 'square' && home === 'sine' && document.activeElement === bs[0]
+      && heard.join() === 'triangle,saw,triangle,sine,square,sine',
+      `after two rights ${two}, three lefts ${wrapped}, Home ${home}; heard ${heard.join(' ')}`);
+    const n = heard.length; c.set('saw');
+    d.assert('ICON CHOICE: set(id) moves the choice and the tab stop without calling onChange, and an unknown id throws',
+      c.value() === 'saw' && heard.length === n && bs[2].tabIndex === 0 && bs[0].tabIndex === -1
+      && (() => { try { c.set('noise'); return false; } catch { return true; } })(),
+      `value ${c.value()}, onChange calls ${heard.length - n}`);
+    c.set('sine');
   }
 
   /**
