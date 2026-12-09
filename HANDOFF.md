@@ -1,3 +1,13 @@
+# Handoff, 2026-12-09, session 115: the Bullfrog plays everywhere and voltergeist drives it
+
+- **https://positron.studio/devices/bullfrog/** (BUILD 6f485a20-133649-ca30): SEND HERE is a voltergeist sender in the page (sine, square, ramp by the kit's wave icons, switched on the running stream). ?room=vg-m1 drives the M1 too. Play is the kit button with its word. No logo, no speaker holes. Fixed: the drift noise went NaN after 11 s and silenced the program for good; a tap during boot stuck a key.
+- **/devices/formant/**: NOISE RANDOM went NaN at RATE 0.75; now the TPT state variable.
+- **voltergeist** (a370755, b19bb1f, deployed site): receivers ignore a CLOCK offset more than 10 s from the last transit (two receivers in one room: the VCV RX answers PINGs on a clock from boot, 57 years off); sender setSignals(). Home demo wave is an icon choice. The rebuilt VCV RX 2.2.0 (plugins/vcv/dist) is NOT on the M1 yet: needs a Rack restart.
+- **VCV** lives in kristjanjansen/research vcv/ (moved from positron-vcv; that GitHub repo still to delete, needs the delete_repo scope). Module 2.1.0 plays the Faust Bullfrog (C++ made on the Pi by faust 2.79.3), panel without overlaps, logo or grille.
+- **M1**: Rack runs rig/m1/vcv/bullfrog-voltergeist.vcv (RX CV 1 into VCF CV 2, the page's first preset, speakers). `npx voltergeist relay --room vg-m1 --port 9101 --to 127.0.0.1:9100` runs there (log ~/positron-studio/logs/vg-relay.log).
+- **Pi**: faust installed; posbullfrog builds and runs natively (5 % of a core, 0 xruns), rig/bullfrog/faust/build.sh. Not yet in the board graph or push.sh.
+- **Kit**: wave-sine/triangle/saw/square icons, createIconChoice in choice.mjs.
+
 # Handoff, 2026-12-09, session 114 later: voltergeist drives the Faust Bullfrog; VCV planned; two agents still running
 
 - **https://positron.studio/devices/bullfrog/** (BUILD a9f1df4d-111250-3016): voltergeist's real VCV RX module above the Bullfrog (vendored voltergeist 0.3.0 3b628d72c576 in demo/devices/bullfrog/net/, its panel art, widgets placed from VoltergeistRX.cpp by rig/vcv/import-module.mjs). JOIN joins a ws.positron.studio room and starts the sound; COPY SENDER LINK opens voltergeist /try as a phone sender; RX CV 1 to 8 patch into any Bullfrog jack (NET 1 to 8 in bullfrog.dsp, sources 29 to 36). The panel's cables now drive the Faust engine. render-test 48 ok. Measured through the relay: 7,865 samples, 0 lost, send to applied p50 164 ms at the 150 ms default delay (80 ms gave 69 % late). Not yet: GATES (no event hook in voltergeist's listener), a real phone test, the Pi's NET feed, the DAC's volt scaling.
