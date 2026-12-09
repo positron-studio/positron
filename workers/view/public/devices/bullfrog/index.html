@@ -4,7 +4,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Bullfrog">
-<meta property="og:description" content="The Bullfrog in Faust under a voltergeist RX. Press Send and voltergeist moves its filter.">
+<meta property="og:description" content="The Bullfrog in Faust under a voltergeist RX. Pick a wave and voltergeist moves its filter.">
 <meta property="og:url" content="https://positron.studio/devices/bullfrog/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -42,6 +42,10 @@
   .bf-play { display: flex; flex-direction: column; gap: 16px; }
   .bf-play > .bf-row > :last-child { margin-left: auto; }
   .bf-press { cursor: pointer; touch-action: none; }
+  /* A knob turns by a drag up or down (or the arrow keys), a switch steps on a click; neither scrolls the page. */
+  .bf-knob, .bf-sw { cursor: pointer; touch-action: none; }
+  .bf-knob:focus, .bf-sw:focus { outline: none; }
+  .bf-knob:focus-visible .bf-box, .bf-sw:focus-visible .bf-box, .bf-knob:hover .bf-box, .bf-sw:hover .bf-box { stroke: var(--hi); stroke-width: 3; }
   .bf-press:hover { stroke: var(--hi); stroke-width: 3; }
   .bf-net { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 </style>
@@ -59,11 +63,11 @@
   import { createIconChoice } from '/shell/choice.mjs';
   import { setButtonFace } from '/shell/bar.mjs';
   import { faustRuntime } from '/shell/faust.mjs';
-  import { bootBullfrogFaust, parseAddress, AOT_URL, NET } from './faust/bullfrog-faust.mjs';
+  import { bootBullfrogFaust, parseAddress, AOT_URL, NET, INIT } from './faust/bullfrog-faust.mjs';
+  import { mapSpec, unmapSpec } from '/shell/param-knobs.mjs';
   import { joinNet, senderLink, freshRoom, cleanRoom } from './net/net.mjs';
   import { startSender } from './net/voltergeist/web/sender.mjs';
   import { MODULE as RX } from './net/vcv/voltergeist-rx.mjs';
-  import { createPresence } from '/shell/presence.mjs';
   import { RELAY_BASE } from '/shell/wire.mjs';
   import { PRESETS } from './engine/presets.mjs';
 
@@ -122,20 +126,27 @@
     if (!at) continue;
     const sec = p.section === 'top' ? '' : p.section;
     if (p.is === 'knob') {
-      const g = s('g'), a = (-135 + 270 * (PHOTO.knobs[p.id] ?? 0.5)) * Math.PI / 180, skirt = at.r, r = skirt * 0.77, ring = skirt * INK.dots;
+      const g = s('g', { class: 'bf-knob', tabindex: 0, role: 'slider', 'aria-label': p.label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'data-id': p.id }), skirt = at.r, r = skirt * 0.77, ring = skirt * INK.dots;
       for (let i = 0; i <= 10; i++) {
         const t = (-135 + 27 * i) * Math.PI / 180;
         g.append(s('circle', { cx: at.x + ring * Math.sin(t), cy: at.y - ring * Math.cos(t), r: skirt > 50 ? 3.4 : 2.4, fill: '#2a2a2a' }));
       }
       g.append(s('circle', { class: 'bf-box', cx: at.x, cy: at.y, r: skirt, fill: '#c8c7c1', stroke: '#a9a8a2' }),
         s('circle', { cx: at.x, cy: at.y, r, fill: CAPS[p.section] ?? CAP }),
-        s('line', { x1: at.x + r * 0.2 * Math.sin(a), y1: at.y - r * 0.2 * Math.cos(a), x2: at.x + r * 0.9 * Math.sin(a), y2: at.y - r * 0.9 * Math.cos(a), stroke: '#f4f4f0', 'stroke-width': skirt > 50 ? 5 : 3.5, 'stroke-linecap': 'round' }));
+        s('line', { 'data-knob': p.id, x1: at.x, y1: at.y - r * 0.2, x2: at.x, y2: at.y - r * 0.9, stroke: '#f4f4f0', 'stroke-width': skirt > 50 ? 5 : 3.5, 'stroke-linecap': 'round' }));
       L.parts.append(g);
+      grip(g, p.id);
       // the sheet's offsets: a knob's name sits 20 above its skirt, a main knob's 21
       label(at.x, at.y - skirt - (skirt > 50 ? 21 : 20), p.label, skirt > 50 ? INK.main : INK.label, {}, sec);
     } else if (p.is === 'switch') {
       const { w, h } = SIZE.switch;
-      L.parts.append(s('rect', { class: 'bf-box', x: at.x - w / 2, y: at.y - h / 2, width: w, height: h, rx: 6, fill: '#1e1e1e' }));
+      const g = s('g', { class: 'bf-sw', tabindex: 0, role: 'button', 'aria-label': p.states.join(' or '), 'data-id': p.id });
+      // The lever: up is the first state, down the second.
+      g.append(s('rect', { class: 'bf-box', x: at.x - w / 2, y: at.y - h / 2, width: w, height: h, rx: 6, fill: '#1e1e1e' }),
+        s('rect', { 'data-switch': p.id, x: at.x - w * 0.3, y: at.y - h * 0.42, width: w * 0.6, height: h * 0.4, rx: 4, fill: '#e8e7e2' }));
+      L.parts.append(g);
+      g.addEventListener('click', () => flip(p.id));
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(p.id); } });
       label(at.x, at.y - h / 2 - 9, p.states[0], INK.jackLabel, {}, sec);
       label(at.x, at.y + h / 2 + 18, p.states[1], INK.jackLabel, {}, sec);
     } else if (p.is === 'button') {
@@ -264,7 +275,7 @@
     const f = net?.streams().find((x) => x.followed), heard = net?.heard() ?? [];
     const at = heard.findIndex((x) => x.followed);
     dispLines[0].textContent = fit(`${room}  ${f ? `${f.name}${heard.length > 1 ? ` ${at + 1}/${heard.length}` : ''}` : net ? 'no stream' : ''}`.trim());
-    dispLines[1].textContent = fit(!f ? (net ? 'no sender yet' : 'press SEND') : f.offset?.how === 'clock' ? `clock ${f.offset.ms >= 0 ? '+' : ''}${f.offset.ms.toFixed(2)}ms` : f.offset ? 'clock from transit' : 'clock not set');
+    dispLines[1].textContent = fit(!f ? (net ? 'no sender yet' : 'pick a wave') : f.offset?.how === 'clock' ? `clock ${f.offset.ms >= 0 ? '+' : ''}${f.offset.ms.toFixed(2)}ms` : f.offset ? 'clock from transit' : 'clock not set');
     dispLines[2].textContent = fit(f ? `lost ${f.stats.lost}  late ${f.stats.late}` : `delay ${delayMs} ms`);
     lights.get(`${RX.id}link`).setAttribute('fill', LIGHT[net?.link ?? 'off']);
     lights.get(`${RX.id}clock`).setAttribute('fill', net?.clock === 'clock' ? LIGHT.ok : LIGHT.off);
@@ -358,6 +369,52 @@
     }
   }
   const patchOf = (i) => parseAddress(PRESETS[i].address);
+  // What the hand turned since the preset was picked, over the preset; picking a preset clears it. Knobs as 0 to 1 of travel.
+  let hand = { knobs: {}, switches: {} };
+  const spec = (id) => PARTS.get(id).spec;
+  const travelOf = (i, id) => hand.knobs[id] ?? unmapSpec(patchOf(i).knobs[id] ?? INIT[id], spec(id));
+  const switchOf = (i, id) => hand.switches[id] ?? patchOf(i).switches[id] ?? PARTS.get(id).states.at(-1);
+  /** The preset with what the hand changed, as the engine takes it. */
+  const handPatch = (i) => {
+    const p = patchOf(i);
+    return { ...p, knobs: { ...p.knobs, ...Object.fromEntries(Object.entries(hand.knobs).map(([id, t]) => [id, mapSpec(t, spec(id))])) },
+      switches: { ...p.switches, ...hand.switches } };
+  };
+  function turn(id, t) {
+    t = Math.min(1, Math.max(0, t));
+    hand.knobs[id] = t;
+    eng?.knob(id, mapSpec(t, spec(id)));
+    pose();
+  }
+  function flip(id) {
+    const states = PARTS.get(id).states, next = states[(states.indexOf(switchOf(at, id)) + 1) % states.length];
+    hand.switches[id] = next;
+    eng?.switch(id, next);
+    pose();
+  }
+  /** Drag up to turn right, down to turn left: 200 px is the whole travel. Arrow keys step 2 %. */
+  function grip(g, id) {
+    let from = null;
+    g.addEventListener('pointerdown', (e) => { e.preventDefault(); g.setPointerCapture(e.pointerId); g.focus({ preventScroll: true }); from = { y: e.clientY, t: travelOf(at, id) }; });
+    g.addEventListener('pointermove', (e) => { if (from) turn(id, from.t + (from.y - e.clientY) / 200); });
+    for (const ev of ['pointerup', 'pointercancel']) g.addEventListener(ev, () => { from = null; });
+    g.addEventListener('keydown', (e) => {
+      const step = { ArrowUp: 0.02, ArrowRight: 0.02, ArrowDown: -0.02, ArrowLeft: -0.02 }[e.key];
+      if (step) { e.preventDefault(); turn(id, travelOf(at, id) + step); }
+    });
+  }
+  /** Every pointer and lever where the preset and the hand have it. */
+  function pose() {
+    for (const line of svg.querySelectorAll('[data-knob]')) {
+      const id = line.dataset.knob, c = TRACED.at[id], t = travelOf(at, id);
+      line.setAttribute('transform', `rotate(${-135 + 270 * t} ${c.x} ${c.y})`);
+      line.closest('.bf-knob')?.setAttribute('aria-valuenow', Math.round(t * 100));
+    }
+    for (const lever of svg.querySelectorAll('[data-switch]')) {
+      const id = lever.dataset.switch, c = TRACED.at[id], i = PARTS.get(id).states.indexOf(switchOf(at, id));
+      lever.setAttribute('transform', `translate(0 ${i === 0 ? 0 : SIZE.switch.h * 0.44})`);
+    }
+  }
   function boot() {
     // The context is made inside the press; nothing is fetched or booted on a visit.
     ctx ??= new AudioContext();
@@ -370,7 +427,7 @@
       netIn = b.net;
       const p = patchOf(at);
       if (fromPhoto) cables = withNet(p.cables);
-      b.engine.start({ ...p, cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
+      b.engine.start({ ...handPatch(at), cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
       eng = b.engine;
       draw();
       bootMs = Math.round(b.ms);
@@ -386,14 +443,16 @@
     face();
     try { await boot(); } catch { on = false; face(); }
   }
-  function stop() { on = false; eng?.manual(false); ctx?.suspend(); face(); }
+  function stop() { on = false; eng?.manual(false); if (net) leave(); ctx?.suspend(); face(); }
   function choose(i) {
     at = i;
+    hand = { knobs: {}, switches: {} };
     fromPhoto = false;
     picker.show(PRESETS[i].name, i);
     cables = withNet(patchOf(i).cables);
     eng?.apply({ ...patchOf(i), cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
     draw();
+    pose();
   }
   // Play (Stop while playing): the kit size, an icon and its word.
   const buttons = createButtonGroup({ buttons: [{ id: 'start', label: 'Play', onPress: () => (on ? stop() : start()) }] });
@@ -402,6 +461,7 @@
   const picker = createPicker({ label: 'preset', what: 'preset', onPick: choose,
     prev: () => choose((at + PRESETS.length - 1) % PRESETS.length), next: () => choose((at + 1) % PRESETS.length) });
   picker.options(PRESETS.map((x) => x.name), 0);
+  pose();
   const playRow = el('div', 'bf-row');
   playRow.append(buttons.el, picker.el);
   const keysHost = el('div');
@@ -419,20 +479,13 @@
   // ── the network: a voltergeist relay room into NET 1 to 4. Nothing opens on a visit; Send or Phone opens the room. ──
   const q = new URLSearchParams(location.search);
   let room = cleanRoom(q.get('room')) || freshRoom(), net = null, tx = null, wave = 'sine';
-  const badge = createPresence({ of: 'voltergeist', says: { unknown: 'off', checking: 'connecting', coming: 'connecting', online: 'CV arriving', offline: 'waiting for a sender' },
-    can: ['unknown', 'coming', 'online', 'offline'], state: 'unknown' });
-  // Send joins a room of its own on the relay, sends the wave and hears it back on CV 1.
-  const netButtons = createButtonGroup({ buttons: [
-    { id: 'send', label: 'SEND', title: 'this page sends the wave below at 1 Hz, 0 to 1 V, through the relay; the RX gets it back on CV 1', onPress: () => (net ? leave() : send()) } ] });
-  const sendBtn = netButtons.button('send');
-  const sendFace = () => setButtonFace(sendBtn, net ? { icon: 'stop', label: 'Stop sending' } : { icon: 'upload', label: 'Send' });
-  sendFace();
-  const netRow = el('div', 'bf-net');
-  // What SEND sends: voltergeist's own test signals, 1 Hz, 0 to 1 V.
-  const waves = createIconChoice({ label: 'signal', value: wave, options: [
-    { id: 'sine', icon: 'wave-sine', label: 'Sine' }, { id: 'square', icon: 'wave-square', label: 'Square' }, { id: 'ramp', icon: 'wave-saw', label: 'Ramp' }],
-    onChange: (id) => { wave = id; tx?.setSignals(id); } });
-  netRow.append(netButtons.el, waves.el, badge.el);
+  // Voltergeist is one choice beside Play: a wave joins a room of its own on the relay, sends it (1 Hz, 0 to 1 V) and
+  // hears it back on CV 1; off leaves. Picking a wave starts the sound too.
+  const waves = createIconChoice({ label: 'voltergeist', value: 'off', options: [
+    { id: 'off', icon: 'close', label: 'Off' }, { id: 'sine', icon: 'wave-sine', label: 'Sine' },
+    { id: 'square', icon: 'wave-square', label: 'Square' }, { id: 'ramp', icon: 'wave-saw', label: 'Ramp' }],
+    onChange: (id) => { if (id === 'off') { leave(); return; } wave = id; if (tx) tx.setSignals(id); else send(); } });
+  playRow.insertBefore(waves.el, picker.el);
   function setRoom(r) {
     room = r;
     const u = new URL(location.href);
@@ -446,7 +499,6 @@
     if (!on) start();
     net = joinNet({ relay: RELAY_BASE, room, delayMs, follow: q.get('stream') || '', ctx: () => ctx,
       apply: (i, v, t) => netIn?.set(i, v, t) });
-    sendFace();
     d.log(`Joined room ${room}. A sender: ${senderLink(room)}`);
   }
   // The demo without a phone: this page sends into its own room, so what CV 1 carries went out to the relay and back.
@@ -465,7 +517,7 @@
     net?.leave();
     net = null;
     netIn?.rest();
-    sendFace();
+    waves.set('off');
     d.log(`Left room ${room}; CV 1 to 8 rest at 0 V.`);
     face();
   }
@@ -475,8 +527,6 @@
     { key: 'volts', label: 'volts', width: 80 }, { key: 'to', label: 'patched to', width: 150 }], empty: 'no outputs', minRows: 8 });
   const fmt = (v) => (v >= 0 ? ' ' : '') + v.toFixed(3);
   function netFace() {
-    const live = net?.receiving;
-    badge.set(!net ? 'unknown' : net.state !== 'open' ? 'coming' : live ? 'online' : 'offline');
     rxFace();
     netTable.set(NET.map((id, i) => {
       const x = net?.st.values[i];
@@ -488,7 +538,7 @@
 
   const scroll = el('div', 'bf-scroll');
   scroll.append(svg);
-  d.stack.add(netRow, scroll, play, table.el, row, netTable.el);
+  d.stack.add(scroll, play, table.el, row, netTable.el);
   draw();
   netFace();
   /** The engine's own output level, read off the analyser after the Faust node; null before Start. */
