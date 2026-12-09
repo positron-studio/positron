@@ -29,7 +29,7 @@ export const TRACED = {
     cutoff: { x: 670, y: 490, r: 65 }, vcfin: { x: 568, y: 583 }, vcfcv2: { x: 772, y: 583 },
     cv1lvl: { x: 600, y: 690, r: 38 }, reso: { x: 742, y: 690, r: 38 }, vcfcv1: { x: 568, y: 768 }, vcfout: { x: 710, y: 768 },
     sinelvl: { x: 458, y: 888, r: 38 }, pulselvl: { x: 598, y: 888, r: 38 }, noiselvl: { x: 738, y: 888, r: 38 },
-    mixout: { x: 795, y: 822 },
+    mixout: { x: 790, y: 824 },
     in1: { x: 418, y: 965 }, sineout: { x: 502, y: 965 }, in2: { x: 557, y: 965 }, pulseout: { x: 641, y: 965 },
     in3: { x: 697, y: 965 }, noiseout: { x: 781, y: 965 },
     vcaoffset: { x: 990, y: 490, r: 65 }, vcain: { x: 885, y: 583 }, vcacv2: { x: 1090, y: 583 },
