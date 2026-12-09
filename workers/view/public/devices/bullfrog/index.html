@@ -32,7 +32,8 @@
   .bf-jack:hover .bf-ring, .bf-jack.armed .bf-ring { stroke: var(--hi); stroke-width: 3; }
   .bf-svg .pos-cable { cursor: pointer; opacity: .92; }
   .bf-svg .pos-cable:hover { opacity: 1; stroke-width: 7; }
-  .bf-row { display: flex; gap: 8px; align-items: center; }
+  .bf-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bf-play { display: flex; flex-direction: column; gap: 8px; }
 </style>
 <script type="module">
   import { conceptNav } from '/shell/concept-nav.mjs';
@@ -42,6 +43,12 @@
   import { SELFCHECK } from '/shell/selfcheck.mjs';
   import { BULLFROG, partsOf, jacksOf } from './bullfrog.mjs';
   import { TRACED, PHOTO } from './traced.mjs';
+  import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
+  import { createPicker } from '/shell/picker.mjs';
+  import { createButtonGroup } from '/shell/button-group.mjs';
+  import { bootScsynth, loadScsynth } from '/shell/scsynth.mjs';
+  import { createBullfrogEngine, parseAddress } from './engine/engine.mjs';
+  import { PRESETS } from './engine/presets.mjs';
 
   // The Bullfrog drawn from its description (bullfrog.mjs) placed by the traced skin (traced.mjs), and a patch made
   // by clicking jacks. An output goes to an input; an input holds one cable. The patch lives in the address, so a
@@ -219,15 +226,85 @@
     .filter((c) => JACKS.get(c.from)?.dir === 'out' && JACKS.get(c.to)?.dir === 'in');
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && armed) { pos.get(armed).g.classList.remove('armed'); armed = null; } });
 
+  // ── sound: the engine (engine/engine.mjs) playing the manual's patches. The drawing is not wired to it yet: a
+  // preset shows its cables there, and a cable drawn by hand changes nothing heard. ──
+  let at = 0, eng = null, sc = null, ctx = null, booting = null, on = false;
+  const patchOf = (i) => parseAddress(PRESETS[i].address);
+  function boot() {
+    // The context is made inside the press; nothing is fetched or booted on a visit.
+    ctx ??= new AudioContext();
+    booting ??= (async () => {
+      sc = await bootScsynth({ audioContext: ctx });
+      const e = createBullfrogEngine({ send: (...m) => sc.send(...m), base: 4 });
+      for (const def of e.defs) {
+        const got = await sc.sendAndWait((m) => (m[0] === '/done' || m[0] === '/fail') && m[1] === '/d_recv', 5000, '/d_recv', def.bytes);
+        if (got?.[0] !== '/done') throw new Error(`the engine did not take ${def.name}: ${got ? got.slice(2).join(' ') : 'no answer'}`);
+      }
+      e.start(patchOf(at));
+      eng = e;
+      d.log(`SuperCollider up in ${Math.round(sc.bootMs)} ms, ${e.defs.length} sections loaded, preset: ${PRESETS[at].name}`);
+      return e;
+    })().catch((err) => { booting = null; d.log(`The engine did not start: ${err?.message || err}`, 'bad'); throw err; });
+    return booting;
+  }
+  async function start() {
+    on = true;
+    ctx ??= new AudioContext();
+    ctx.resume();
+    face();
+    try { await boot(); } catch { on = false; face(); }
+  }
+  function stop() { on = false; eng?.manual(false); ctx?.suspend(); face(); }
+  function choose(i) {
+    at = i;
+    picker.show(PRESETS[i].name, i);
+    eng?.apply(patchOf(i));
+    cables = patchOf(i).cables;
+    draw();
+  }
+  const buttons = createButtonGroup({ buttons: [
+    { id: 'start', label: 'Start', primary: true, onPress: () => (on ? stop() : start()) },
+    { id: 'gate', label: 'MANUAL GATE', title: 'held down, it is the gate the envelopes and the S&H read, as on the panel' },
+  ] });
+  const [startBtn, gateBtn] = buttons.buttons;
+  const face = () => { startBtn.textContent = on ? 'Stop' : 'Start'; };
+  gateBtn.addEventListener('pointerdown', () => eng?.manual(true));
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) gateBtn.addEventListener(ev, () => eng?.manual(false));
+  const picker = createPicker({ label: 'preset', what: 'preset', onPick: choose,
+    prev: () => choose((at + PRESETS.length - 1) % PRESETS.length), next: () => choose((at + 1) % PRESETS.length) });
+  picker.options(PRESETS.map((x) => x.name), 0);
+  const playRow = el('div', 'bf-row');
+  playRow.append(buttons.el, picker.el);
+  const keysHost = el('div');
+  // A key is a press too, so it may start the engine; the note is sent once it is up.
+  createKeyboard(keysHost, { ...keyRange(21), base: 48,
+    onDown: (n) => { if (!on) start(); boot().then((e) => e.noteOn(n)).catch(() => {}); },
+    onUp: (n) => { eng?.noteOff(n); } });
+  for (const ev of ['pointerenter', 'focusin', 'touchstart']) playRow.addEventListener(ev, () => loadScsynth().catch(() => {}), { once: true, passive: true });
+  const play = el('div', 'bf-play');
+  play.append(playRow, keysHost);
+
   const scroll = el('div', 'bf-scroll');
   scroll.append(svg);
-  d.stack.add(scroll, table.el, row);
+  d.stack.add(scroll, play, table.el, row);
   draw();
-  window.__frog = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; } };
+  /** The engine's own output level, read off the analyser scsynth.mjs puts in the path; null before Start. */
+  function level() {
+    if (!sc?.meter) return null;
+    const buf = new Float32Array(sc.meter.fftSize);
+    sc.meter.getFloatTimeDomainData(buf);
+    const rms = Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length);
+    return rms > 0 ? 20 * Math.log10(rms) : -Infinity;
+  }
+  window.__frog = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; },
+    start, stop, choose, level, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; },
+    ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n), manual: (v) => eng?.manual(v) };
   if (SELFCHECK) {
     const found = overlaps();
     d.assert('no name overlaps a heading, a part, another name or its section\'s edge', found.length === 0, found.join(' | '));
     d.assert('every jack in the description is drawn', [...JACKS.keys()].every((id) => pos.has(id)), [...JACKS.keys()].filter((id) => !pos.has(id)).join(' '));
+    const bad = PRESETS.filter((x) => !patchOf(PRESETS.indexOf(x)).cables.every((c) => JACKS.get(c.from)?.dir === 'out' && JACKS.get(c.to)?.dir === 'in'));
+    d.assert('every preset\'s cables go from an output to an input', bad.length === 0, bad.map((x) => x.name).join(', '));
   }
   d.ready();
 </script>
