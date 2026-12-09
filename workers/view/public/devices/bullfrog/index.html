@@ -61,6 +61,10 @@
   import { MODULE as RX } from './net/vcv/voltergeist-rx.mjs';
   import { RELAY_BASE } from '/shell/wire.mjs';
   import { PRESETS } from './engine/presets.mjs';
+  import { createBay } from '/shell/bay.mjs';
+  import { createPatchbay } from '/shell/patchbay.mjs';
+  import { BOARD_SITE } from '/shell/graph-registry.mjs';
+  import { CONCEPTS } from '/shell/concept-list.mjs';
 
   // The Bullfrog drawn from its description (bullfrog.mjs) by the kit's panel renderer (panel-svg.mjs) in one of two
   // skins: true (traced.mjs, the instrument's own colours, a desk's default) and kit (panel-auto.mjs, the site's
@@ -394,7 +398,7 @@
       eng = b.engine;
       draw();
       bootMs = Math.round(b.ms);
-      d.log(`Faust up in ${bootMs} ms, one program for the whole panel, preset: ${PRESETS[at].name}`);
+      d.log(`The Bullfrog is up in this tab in ${bootMs} ms, preset: ${PRESETS[at].name}`);
       return eng;
     })().catch((err) => { booting = null; d.log(`The engine did not start: ${err?.message || err}`, 'bad'); throw err; });
     return booting;
@@ -427,13 +431,41 @@
   const playRow = el('div', 'bf-row');
   playRow.append(buttons.el, picker.el);
 
+  // ── the patch: the keys, the panel, the Bullfrog in this tab or on pi-1, the speakers, and the voltergeist room ──
+  // The keys reach the engine only along their link; the rest is drawn as the code joins it.
+  const bay = createBay();
+  const B = { KEYS: 'web:keys:midi-out', PANEL: 'web:panel:value-out', SPEAKER: 'web:speaker:audio-in', SEND: 'web:sender:voltage-out',
+    ROOM_IN: 'cf-relay:voltergeist:voltage-in', ROOM_OUT: 'cf-relay:voltergeist:voltage-out' };
+  const engineAt = (w) => (w === 'pi' ? `${BOARD_SITE}:bullfrog` : 'web:bullfrog');
+  bay.addNode({ id: 'web:keys', kind: 'person', label: 'keyboard' });
+  bay.addNode({ id: 'web:panel', kind: 'person', label: 'panel' });
+  bay.addNode({ id: 'web:bullfrog', kind: 'engine', label: 'Bullfrog in this tab' });
+  bay.addNode({ id: `${BOARD_SITE}:bullfrog`, kind: 'engine', label: 'Bullfrog on the Pi', place: BOARD_SITE });
+  bay.addNode({ id: 'web:speaker', kind: 'screen', label: 'speakers' });
+  bay.addNode({ id: 'web:sender', kind: 'engine', label: 'voltergeist sender' });
+  bay.addNode({ id: 'cf-relay:voltergeist', kind: 'endpoint', label: 'voltergeist room', place: 'cloudflare' });
+  const toEngine = (ev) => { if (ev.cls !== 'note') return; if (ev.d2 > 0) eng?.noteOn(ev.d1); else eng?.noteOff(ev.d1); };
+  bay.addPort({ id: B.KEYS, dir: 'out', medium: 'midi', emits: ['note'], label: 'keys:midi-out' });
+  bay.addPort({ id: B.PANEL, dir: 'out', medium: 'value', shape: { of: 'param' }, label: 'panel:value-out' });
+  for (const n of ['web:bullfrog', `${BOARD_SITE}:bullfrog`]) {
+    bay.addPort({ id: `${n}:midi-in`, dir: 'in', medium: 'midi', accepts: ['note'], label: 'bullfrog:midi-in', deliver: toEngine });
+    bay.addPort({ id: `${n}:value-in`, dir: 'in', medium: 'value', shape: { of: 'param' }, label: 'bullfrog:value-in' });
+    bay.addPort({ id: `${n}:voltage-in`, dir: 'in', medium: 'voltage', label: 'bullfrog:voltage-in' });
+    bay.addPort({ id: `${n}:audio-out`, dir: 'out', medium: 'audio', label: 'bullfrog:audio-out' });
+  }
+  bay.addPort({ id: B.SPEAKER, dir: 'in', medium: 'audio', label: 'speaker:audio-in' });
+  bay.addPort({ id: B.SEND, dir: 'out', medium: 'voltage', label: 'sender:voltage-out' });
+  bay.addPort({ id: B.ROOM_IN, dir: 'in', medium: 'voltage', label: 'room:voltage-in' });
+  bay.addPort({ id: B.ROOM_OUT, dir: 'out', medium: 'voltage', label: 'room:voltage-out' });
+  const keyNote = (n, d2) => bay.send(B.KEYS, { cls: 'note', ch: 1, d1: n, d2 });
+
   const keysHost = el('div');
   // A key is a press too, so it may start the engine; the note is sent once it is up, and only if the key still is,
   // or a tap released during boot would stay held and no later key would raise the gate again.
   const down = new Set();
   createKeyboard(keysHost, { ...keyRange(21), base: 48, stop: false,
-    onDown: (n) => { down.add(n); if (!on) start(); boot().then((e) => { if (down.has(n)) e.noteOn(n); }).catch(() => {}); },
-    onUp: (n) => { down.delete(n); eng?.noteOff(n); } });
+    onDown: (n) => { down.add(n); if (!on) start(); boot().then(() => { if (down.has(n)) keyNote(n, 100); }).catch(() => {}); },
+    onUp: (n) => { down.delete(n); keyNote(n, 0); } });
   // On intent, never on load: the runtime and the 70 kB precompiled program, so Start has little left to fetch.
   for (const ev of ['pointerenter', 'focusin', 'touchstart']) playRow.addEventListener(ev, () => { faustRuntime().catch(() => {}); fetch(AOT_URL).catch(() => {}); }, { once: true, passive: true });
   const play = el('div', 'bf-play');
@@ -509,14 +541,38 @@
   }
   setInterval(netFace, 250);
 
+  // The links follow the page: where the sound is made, and whether a room is joined and this page sends into it.
+  const held = new Map();
+  function relink() {
+    const E = engineAt(where);
+    const want = [[B.KEYS, `${E}:midi-in`], [B.PANEL, `${E}:value-in`], [`${E}:audio-out`, B.SPEAKER],
+      ...(net ? [[B.ROOM_OUT, `${E}:voltage-in`]] : []), ...(tx ? [[B.SEND, B.ROOM_IN]] : [])].map(([a, b]) => `${a} ${b}`);
+    for (const [k, lid] of held) if (!want.includes(k)) { bay.unlink(lid); held.delete(k); }
+    for (const k of want) {
+      if (held.has(k)) continue;
+      const [a, b] = k.split(' ');
+      const r = bay.link(a, b, [], { site: 'web' });
+      if (r.ok) held.set(k, r.id); else d.log(`${a} -> ${b} refused: ${r.why}`, 'warn');
+    }
+  }
+  const linked = () => new Set(bay.links().flatMap((l) => [l.from, l.to].map((id) => id.split(':').slice(0, 2).join(':'))));
+  const pb = createPatchbay({
+    nodes: () => { const s = linked(); return bay.nodes().filter((n) => s.has(n.id)); },
+    ports: () => { const s = linked(); return bay.ports().filter((p) => s.has(p.id.split(':').slice(0, 2).join(':'))); },
+    links: () => bay.links(),
+  }, { room: PI_ROOM, flowing: (l, medium) => (medium === 'audio' ? on && !!meter : medium === 'voltage' ? !!net : false) });
+  relink();
+  setInterval(() => { relink(); pb.refresh?.(); }, 250);
+
   // Full view (panel-full.mjs): on a desk the slide with the true skin as its picture, on a phone the cover with the kit skin.
-  const HOW = 'One Faust program in this tab, or posbullfrog on pi-1, is the whole Bullfrog. Each drawn cable is a plug in that program, web:keys play its 1V/OCT and gate, and the RX module\'s CV 1 to 3 arrive from a voltergeist relay room.';
+  const HOW = 'web:bullfrog in this tab, or pi-1:bullfrog with its sound sent back through the relay, is the whole panel, and each drawn cable is one of its patch cords. web:keys play its 1V/OCT and gate. A wave sends three voltages from this page into a voltergeist room, and the RX module\'s CV 1 to 3 bring them back into the Bullfrog.';
   const fv = createPanelFull({ views, panel: host, play, title: 'Bullfrog', desc: HOW,
+    sub: CONCEPTS.find((c) => c.id === 'devices/bullfrog')?.say ?? '', keys: keysHost, settings: [whereChoice.el, waves.el, picker.el], patch: pb,
     aspect: () => { const [, , w, h] = P.svg.getAttribute('viewBox').split(' ').map(Number); return `${w} / ${h}`; },
     onChange: () => { if (P) draw(); } });
   playRow.append(fv.button);
   const fullWrap = fv.el;
-  d.stack.add(fullWrap, table.el, row, netTable.el);
+  d.stack.add(fullWrap, table.el, row, netTable.el, pb.el);
   build();
   draw();
   if (views.view() === 'slide') fv.slide(true);
@@ -561,6 +617,9 @@
     }
     forced = null;
     build();
+    d.assert('the patchbay holds keys into the Bullfrog in this tab and its sound into the speakers, and no room until one is joined',
+      held.has(`${B.KEYS} web:bullfrog:midi-in`) && held.has(`web:bullfrog:audio-out ${B.SPEAKER}`) && !net && ![...held.keys()].some((k) => k.includes('voltergeist')),
+      [...held.keys()].join(' | '));
     d.assert('CV 1 to 8 each patch to the engine\'s NET 1 to 8, POLY to NET 1, GATES to nothing', NET.every((n, i) => RXSRC[`${RX.id}cv${i + 1}`] === n) && RXSRC[`${RX.id}poly`] === 'net1' && !RXSRC[`${RX.id}gates`]);
     d.assert('the RX module is cabled to the Bullfrog from the start, CV 1 into CV IN, CV 2 into GATE IN, CV 3 into VCF CV 2', given || NETCABLES.every((n) => ST.cables.some((c) => c.from === n.from && c.to === n.to)), JSON.stringify(ST.cables));
     const pp = PLAYED >= 0 ? patchOf(PLAYED) : null;

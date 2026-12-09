@@ -16,10 +16,16 @@ import { toggle, watch, createFullscreenExit } from './fullscreen.mjs';
  * @param {string} o.title   @param {string} [o.desc]  How it works, technical (present-layout)
  * @param {() => string} [o.aspect]  the panel's shape as a CSS ratio, read when the slide opens
  * @param {() => void} [o.onChange]  after any change of view (a page rewrites its address here)
+ * @param {string} [o.sub]  the slide's short line under the title (the card's)
+ * @param {Element} [o.keys]  the keyboard inside `play`: given, the slide is wide (the panel across it, the title, the
+ *   play row and the settings left under it, the keys right) and the full view button stands beside How it works
+ * @param {Element[]} [o.settings]  controls of the play row that the wide slide puts on a row of their own
+ * @param {{ el: Element, refresh?: () => void }} [o.patch]  the page's patchbay block, lent to How it works
  * @returns {{ el: Element, button: HTMLButtonElement, full: () => Promise<void>, slide: (on:boolean) => void,
  *   readonly slid: boolean, readonly covered: boolean }}
  */
-export function createPanelFull({ views, panel, play, title, desc = '', aspect = () => '16 / 9', onChange = () => {} }) {
+export function createPanelFull({ views, panel, play, title, desc = '', aspect = () => '16 / 9', onChange = () => {},
+  sub = '', keys = null, settings = [], patch = null }) {
   const wrap = el('div', 'pnl-full');
   wrap.append(panel, play);
   const btn = createIconButton({ icon: 'fullscreen', label: 'full view', onPress: () => full() });
@@ -38,16 +44,31 @@ export function createPanelFull({ views, panel, play, title, desc = '', aspect =
     onChange();
   }
 
-  let layout = null;
+  let layout = null, back = [];
+  /** A part lent to the slide leaves a mark where it stood, and goes back to it when the slide closes. */
+  const lend = (node) => { if (!node?.isConnected) return node; const mark = document.createComment('lent'); node.replaceWith(mark); back.push(() => mark.replaceWith(node)); return node; };
   /** The slide: the page column steps aside and the layout holds the panel and the play row; back, both return. */
   function slide(on) {
     if (on && !layout) {
-      layout = createPresentLayout({ title, desc, main: panel, line: play, aspect: aspect() });
+      const wide = !!keys;
+      let row = null;
+      if (wide) {
+        lend(keys); lend(btn.el);
+        row = el('div', 'pnl-settings');
+        row.append(...settings.map(lend));
+        play.append(row);
+        back.push(() => row.remove());
+      }
+      const pb = patch ? lend(patch.el) : null;
+      layout = createPresentLayout({ title, sub: wide ? sub : '', desc, main: panel, line: play, aspect: aspect(), wide, side: wide ? keys : null,
+        toolsEnd: wide ? [btn.el] : [], patch: pb, onHow: (open) => { if (open) patch?.refresh?.(); } });
       document.body.classList.add('pnl-slide');
     } else if (!on && layout) {
       wrap.append(panel, play);
       layout.destroy();
       layout = null;
+      for (const f of back.reverse()) f();
+      back = [];
       document.body.classList.remove('pnl-slide');
     }
     face(on);

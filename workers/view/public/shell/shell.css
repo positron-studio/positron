@@ -4357,3 +4357,5 @@ button.pos-linkbtn:active { background: none; }
 /* the slide: the layout owns the screen and the page column steps aside */
 body.pnl-slide > :not(.prl):not(.prl-vol):not(.prl-banner) { display: none; }
 body.pnl-slide .prl-main > * { align-self: center; }
+/* the wide slide's settings: the play row's choices on a row of their own under it */
+.pnl-settings { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
