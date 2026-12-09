@@ -1,5 +1,10 @@
 ## Open
 
+- **Play button smaller, with its label** (2026-12-09, screenshot of the 44 px icon square on /devices/bullfrog/: *"smaller with label"*). Both device pages: the kit size, icon and word (setButtonFace, as /huddersfield/).
+- **Demo voltergeist on the Bullfrog page itself** (2026-12-09, *"make demoing htis simpler https://positron.studio/devices/bullfrog/#patch=mixout-vcfin,vcfout-vcain,rxcv1-vcfcv2 - can it not just be on-page (voltergeist("*). A sender on the page into the same room, so no phone is needed.
+
+- **Waveform icons into positron's kit (the ones on voltergeist /try), and an icon radio button on /try and the voltergeist front page demo** (2026-12-09, *"in bg add waveform icons to positron (ones in \"/try\") and add iconradiobutton on both \"/try\" and frontpage demo"*). A background agent; the session commits and deploys.
+
 - **voltergeist connected, in VCV and in the browser** (2026-12-09, *"vcv: conntect voltergeist? browser: connect too. i see box but but connected"*). Browser: the RX module is drawn on /devices/bullfrog/ but reads as not connected. VCV: a patch on the M1 with voltergeist RX into the Bullfrog module.
 
 - **No Bullfrog circle logo and no centre holes, in VCV and the browser** (2026-12-09, *"rm bullfrog circle logo from vcv and browser. we do not own it and holes too in center"*). demo/devices/bullfrog/ (bullfrog.mjs, traced.mjs, index.html) and ~/personal/research/vcv (the panel agent).

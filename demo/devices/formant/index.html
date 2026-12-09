@@ -39,6 +39,7 @@
   import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
   import { createPicker } from '/shell/picker.mjs';
   import { createButtonGroup } from '/shell/button-group.mjs';
+  import { setButtonFace } from '/shell/bar.mjs';
   import { faustRuntime } from '/shell/faust.mjs';
   import { bootFormantFaust, PRESETS, INIT, SWITCHES, AOT_URL } from './faust/formant-faust.mjs';
 
@@ -299,10 +300,10 @@
     pose();
     draw();
   }
-  // Play (Stop while playing), one icon, as the present pages have it.
-  const buttons = createButtonGroup({ buttons: [{ id: 'start', icon: 'play', label: 'Play', onPress: () => (on ? stop() : start()) }] });
-  buttons.button('start').classList.add('pos-lg');
-  const face = () => { buttons.setIcon('start', on ? 'stop' : 'play', on ? 'Stop' : 'Play'); };
+  // Play (Stop while playing): the kit size, an icon and its word.
+  const buttons = createButtonGroup({ buttons: [{ id: 'start', label: 'Play', onPress: () => (on ? stop() : start()) }] });
+  const face = () => { setButtonFace(buttons.button('start'), on ? { icon: 'stop', label: 'Stop' } : { icon: 'play', label: 'Play' }); };
+  face();
   const picker = createPicker({ label: 'preset', what: 'preset', onPick: choose,
     prev: () => choose((at + PRESETS.length - 1) % PRESETS.length), next: () => choose((at + 1) % PRESETS.length) });
   picker.options(PRESETS.map((x) => x.name), 0);

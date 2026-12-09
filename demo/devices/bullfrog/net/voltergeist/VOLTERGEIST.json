@@ -5,6 +5,8 @@
   "date": "2026-12-09T09:13:59+02:00",
   "entry": "web/listener.mjs",
   "files": [
+    "src/batcher.mjs",
+    "src/clash.mjs",
     "src/clock.mjs",
     "src/frame.mjs",
     "src/limit.mjs",
@@ -12,10 +14,12 @@
     "src/midi-encode.mjs",
     "src/playout.mjs",
     "src/receiver.mjs",
+    "src/signals.mjs",
     "src/stats.mjs",
     "web/common.mjs",
     "web/listener.mjs",
     "web/rtc.mjs",
+    "web/sender.mjs",
     "plugins/vcv/res/VoltergeistRX.svg"
   ],
   "source": "https://github.com/positron-studio/voltergeist",

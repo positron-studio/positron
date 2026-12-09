@@ -51,7 +51,7 @@ export const CONCEPTS = [
   { id: 'devices/hdmi', title: 'Pi HDMI screen', say: 'The Pi\'s camera or a test pattern full screen on its HDMI, drawn by the GPU.' },
   { id: 'devices/dimi', title: 'DIMI camera', say: 'The camera picks chord tones from a 32 x 48 organ memory.' },
   { id: 'devices/usb', title: 'Circuit over USB', say: 'Play the Circuit plugged into this laptop and hear it back through a microphone or a line in.' },
-  { id: 'devices/bullfrog', title: 'Bullfrog', say: 'The Bullfrog in Faust under a voltergeist RX. Join a room and patch its CV to drive it from a phone.' },
+  { id: 'devices/bullfrog', title: 'Bullfrog', say: 'The Bullfrog in Faust under a voltergeist RX. Send from this page or a phone to move its filter.' },
   { id: 'devices/formant', title: 'Formant', say: 'Twelve Formant panels, drawn from Elektor\'s book. Click two jacks to plug a cable.' },
   // why: lessons/kit-concept-list.md#draw
   { id: 'radio/blend', title: 'Blend', say: 'Listen to Vikerraadio and Ida Radio Tallinn live and blend between them on a crossfader.' },

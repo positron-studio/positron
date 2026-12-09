@@ -40,9 +40,11 @@
   import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
   import { createPicker } from '/shell/picker.mjs';
   import { createButtonGroup } from '/shell/button-group.mjs';
+  import { setButtonFace } from '/shell/bar.mjs';
   import { faustRuntime } from '/shell/faust.mjs';
   import { bootBullfrogFaust, parseAddress, AOT_URL, NET } from './faust/bullfrog-faust.mjs';
   import { joinNet, senderLink, freshRoom, cleanRoom } from './net/net.mjs';
+  import { startSender } from './net/voltergeist/web/sender.mjs';
   import { MODULE as RX } from './net/vcv/voltergeist-rx.mjs';
   import { createField } from '/shell/field.mjs';
   import { createPresence } from '/shell/presence.mjs';
@@ -377,10 +379,10 @@
     eng?.apply({ ...patchOf(i), cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
     draw();
   }
-  // Play (Stop while playing), one icon, as the present pages have it.
-  const buttons = createButtonGroup({ buttons: [{ id: 'start', icon: 'play', label: 'Play', onPress: () => (on ? stop() : start()) }] });
-  buttons.button('start').classList.add('pos-lg');
-  const face = () => { buttons.setIcon('start', on ? 'stop' : 'play', on ? 'Stop' : 'Play'); };
+  // Play (Stop while playing): the kit size, an icon and its word.
+  const buttons = createButtonGroup({ buttons: [{ id: 'start', label: 'Play', onPress: () => (on ? stop() : start()) }] });
+  const face = () => { setButtonFace(buttons.button('start'), on ? { icon: 'stop', label: 'Stop' } : { icon: 'play', label: 'Play' }); };
+  face();
   const picker = createPicker({ label: 'preset', what: 'preset', onPick: choose,
     prev: () => choose((at + PRESETS.length - 1) % PRESETS.length), next: () => choose((at + 1) % PRESETS.length) });
   picker.options(PRESETS.map((x) => x.name), 0);
@@ -400,15 +402,16 @@
 
   // ── the network: a voltergeist relay room into NET 1 to 4. Nothing opens on a visit; Join opens the room. ──
   const q = new URLSearchParams(location.search);
-  let room = cleanRoom(q.get('room')) || freshRoom(), net = null;
+  let room = cleanRoom(q.get('room')) || freshRoom(), net = null, tx = null;
   const roomField = createField({ label: 'room', value: room, placeholder: 'vg-abc123' });
   const badge = createPresence({ of: 'room', says: { unknown: 'not joined', checking: 'joining', coming: 'joining', online: 'receiving', offline: 'no sender' },
     can: ['unknown', 'coming', 'online', 'offline'], state: 'unknown' });
   const netButtons = createButtonGroup({ buttons: [
     { id: 'join', label: 'JOIN', title: 'open this room on the relay; its first samples stream drives the RX module\'s CV 1 to 8', onPress: () => (net ? leave() : join()) },
+    { id: 'send', label: 'SEND HERE', title: 'a voltergeist sender in this page: a 1 Hz sine, 0 to 1 V, through the relay into this room', onPress: () => (tx ? unsend() : send()) },
     { id: 'copy', label: 'COPY SENDER LINK', title: 'a voltergeist sender in this room, for a phone', onPress: () => copyLink() },
   ] });
-  const joinBtn = netButtons.button('join');
+  const joinBtn = netButtons.button('join'), sendBtn = netButtons.button('send');
   const netRow = el('div', 'bf-net');
   netRow.append(roomField.el, netButtons.el, badge.el);
   function setRoom(r) {
@@ -428,7 +431,21 @@
     joinBtn.textContent = 'LEAVE';
     d.log(`Joined room ${room}. A sender: ${senderLink(room)}`);
   }
+  // The demo without a phone: this page sends into its own room, so what CV 1 carries went out to the relay and back.
+  function send() {
+    if (!net) join();
+    tx = startSender({ url: `${RELAY_BASE.replace(/\/+$/, '')}/room/${encodeURIComponent(room)}/ws`,
+      p: { source: 'test', rate: 200, channels: 1, batch: 4, redundant: 0, signals: 'sine', name: 'this page', stream: 1 + Math.floor(Math.random() * 65533) } });
+    sendBtn.textContent = 'STOP SENDING';
+    d.log(`Sending a 1 Hz sine from this page into room ${room}.`);
+  }
+  function unsend() {
+    tx?.stop();
+    tx = null;
+    sendBtn.textContent = 'SEND HERE';
+  }
   function leave() {
+    unsend();
     net?.leave();
     net = null;
     netIn?.rest();
@@ -473,7 +490,7 @@
   window.__frog = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; },
     start, stop, choose, level, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; }, get bootMs() { return bootMs; },
     ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n), manual: (v) => eng?.manual(v),
-    join, leave, rxFace, get delayMs() { return delayMs; }, get room() { return room; }, get net() { return net; }, get netIn() { return netIn; }, get ctx() { return ctx; }, get meter() { return meter; } };
+    join, leave, send, unsend, get tx() { return tx; }, rxFace, get delayMs() { return delayMs; }, get room() { return room; }, get net() { return net; }, get netIn() { return netIn; }, get ctx() { return ctx; }, get meter() { return meter; } };
   if (SELFCHECK) {
     rxFace();
     const found = overlaps();
