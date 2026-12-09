@@ -1,5 +1,6 @@
 // Writes demo/shell/icons.mjs from Feather as Iconify publishes it; no page asks npm.
 // Run: node demo/resources/build-icons.mjs [path/to/icons.json]. Add [name, feather] below.
+// Feather has no oscillator shapes, so `waves` is drawn here on its grid: [name, { drawn: body }].
 // Paint attributes are stripped so icon() sets them; two names may not share one icon.
 // See lessons/page-resources.md#resources-1
 
@@ -43,6 +44,13 @@ export const GROUPS = [
     ['info', 'info'], ['warning', 'alert-triangle'], ['error', 'alert-circle'], ['check', 'check'],
     ['close', 'x'], ['help', 'help-circle'],
   ]],
+  // Drawn here, not Feather: one period each, x 2 to 22, y 5 to 19, every one starting upward from the middle.
+  ['waves', [
+    ['wave-sine', { drawn: '<path d="M2 12C5 2.67 9 2.67 12 12s7 9.33 10 0"/>' }],
+    ['wave-triangle', { drawn: '<path d="M2 12l5-7l10 14l5-7"/>' }],
+    ['wave-saw', { drawn: '<path d="M2 12l10-7v14l10-7"/>' }],
+    ['wave-square', { drawn: '<path d="M2 12V5h10v14h10v-7"/>' }],
+  ]],
   ['moving around', [
     ['plus', 'plus'], ['minus', 'minus'], ['arrow-left', 'arrow-left'], ['arrow-right', 'arrow-right'],
     ['chevron-left', 'chevron-left'], ['chevron-right', 'chevron-right'], ['chevron-down', 'chevron-down'], ['chevron-up', 'chevron-up'], ['hash', 'hash'], ['zoom-in', 'zoom-in'], ['zoom-out', 'zoom-out'],
@@ -68,7 +76,13 @@ const set = loadSet(process.argv[2]);
 if (set.prefix !== 'feather') throw new Error(`expected the feather set, got ${set.prefix}`);
 const seen = new Map();
 const rows = [];
-for (const [group, icons] of GROUPS) for (const [name, src] of icons) {
+for (const [group, icons] of GROUPS) for (const [name, from] of icons) {
+  if (typeof from === 'object') {
+    if (rows.some((r) => r.name === name)) throw new Error(`${name} is listed twice`);
+    rows.push({ group, name, src: 'drawn', body: from.drawn });
+    continue;
+  }
+  const src = from;
   const ico = set.icons[src];
   if (!ico) throw new Error(`Feather has no icon called ${src} (for ${name})`);
   if (seen.has(src)) throw new Error(`${name} and ${seen.get(src)} are both Feather's ${src}`);
@@ -99,7 +113,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** [group, [names]] in the order the sample sheet shows them. */
 export const GROUPS = ${JSON.stringify(GROUPS.map(([g, icons]) => [g, icons.map(([n]) => n)]))};
 
-/** Each name's Feather name, so the sheet can say where it came from. */
+/** Each name's Feather name, or \`drawn\` for one drawn here, so the sheet can say where it came from. */
 export const SOURCE = {
 ${rows.map((r) => `  ${JSON.stringify(r.name)}: ${JSON.stringify(r.src)},`).join('\n')}
 };

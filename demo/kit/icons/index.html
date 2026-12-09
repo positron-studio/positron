@@ -42,7 +42,7 @@
    */
   const { d, section, out, land, checkPage } = createKitPage({
     part: 'icons',
-    what: 'Every icon in the kit, drawn from the Feather set in the ink of the text around it.',
+    what: 'Every icon in the kit, from the Feather set or drawn here, in the ink of the text around it.',
   });
 
   // The blocks, newest first. ICON BUTTON: one square button per icon at both
@@ -90,13 +90,14 @@ createButtonGroup({ buttons: [{ id: 'play', icon: 'play', label: 'Play' }] })
     const grid = el('div', 'ico-sheet');
     for (const [, names] of GROUPS) for (const name of names) {
       const cell = el('div', 'ico-cell');
-      cell.title = `Feather ${SOURCE[name]}`;
+      cell.title = SOURCE[name] === 'drawn' ? 'drawn for the kit' : `Feather ${SOURCE[name]}`;
       cell.append(icon(name, { size: 24 }), el('span', 'ico-name', name));
       grid.append(cell);
       cells.push({ name, cell });
     }
     box.append(grid);
-    box.append(out(`${NAMES.length} icons from Feather, MIT`));
+    { const drawn = NAMES.filter((n) => SOURCE[n] === 'drawn').length;
+      box.append(out(`${NAMES.length - drawn} icons from Feather, MIT, and ${drawn} drawn for the kit`)); }
   });
 
   const SIZES = [16, 20, 24, 32];
