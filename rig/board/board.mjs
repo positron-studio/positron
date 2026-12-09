@@ -14,7 +14,7 @@ import { startScSampler, samplerAvailable, startPlan, stopPlan, isForSampler, SE
 import { PATCHES as PLAITS_PATCHES } from '../../demo/shell/plaits-params.mjs';
 import { createCollideService, collideAvailable, ENGINES } from './scollide.mjs';
 import { createPlaitsService, plaitsAvailable, PLAITS_PARAMS } from './plaits.mjs';
-import { createBullfrogService } from './bullfrog.mjs';
+import { createBullfrogService, bullfrogAvailable } from './bullfrog.mjs';
 import { createMixer, collideAdapter, plaitsAdapter, samplerAdapter, MIX_SOURCES } from './mix.mjs';
 import { createHolders } from './holders.mjs';
 import { captureHolders } from './jacksynth.mjs';
@@ -1372,11 +1372,13 @@ function connect() {
                           // Glow's own scsynth, the same binaries (scollide.mjs `ENGINES.glow`).
                           glow: collideAvailable(),
                           // posplaits, built on this board (plaits/build.sh), announced as `plaits`.
-                          plaits: plaitsAvailable() };
+                          plaits: plaitsAvailable(),
+                          // posbullfrog, built on this board (rig/bullfrog/faust/build.sh), announced as `bullfrog`.
+                          bullfrog: bullfrogAvailable() };
     // `jack`: this board has a JACK graph (the sampler, or an input on JACK), so its JACK ends are
     // announced.
     // why: lessons/rig-board.md#jack-announce
-    const jack = samplerAvailable() || instruments.plaits || [...inputsCfg.inputs.values()].some((i) => i.via === 'jack');
+    const jack = samplerAvailable() || instruments.plaits || instruments.bullfrog || [...inputsCfg.inputs.values()].some((i) => i.via === 'jack');
     graphFacts = { room: ROOM, site: SITE, net: NET, instruments, inputs: inputsCfg.inputs, ports: s.ports, jack, plaitsParams: PLAITS_PARAMS,
                    // Patch names on each instrument's midi-in, for a `patch` transform (bay.mjs), in program order.
                    patches: { sampler: Object.values(SAMPLER_SETS).sort((a, b) => a.program - b.program).map((x) => x.name),

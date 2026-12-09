@@ -50,7 +50,6 @@ Cmajor toolchain, not tried).
 1. **Packages** (Debian Trixie, `rig/board/README.md`):
    `sudo apt-get install -y --no-install-recommends faust libjack-jackd2-dev build-essential`. MEASURED: the
    candidate is `2.79.3+ds-2`, it installed, and it compiles this .dsp. A source build of 2.89.2 was not needed.
-   `push.sh` does not ship `bullfrog.dsp` or this folder yet; it would have to, and then call `build.sh`.
 2. **Generate** with this folder's architecture file, which needs no Faust headers:
    `faust -a rig/bullfrog/faust/posbullfrog-arch.cpp -cn bullfrog -ftz 2 demo/devices/bullfrog/faust/bullfrog.dsp -o /tmp/posbullfrog.cpp`.
    `-ftz 2` is the flag the browser build uses (`FAUST_FLAGS` in `demo/shell/faust.mjs`).
@@ -68,7 +67,7 @@ Cmajor toolchain, not tried).
    with no JACK and prints `render {"seconds","rms_db","peak","nonfinite","first_nonfinite_s","cpu_pct"}`.
    NOT RUN: a second copy refused by `JackUseExactName`, and a `gone` line when jackd stops.
 
-## How it joins the board's JACK graph (INFERRED, nothing of it written yet)
+## How it joins the board's JACK graph (written 2026-12-09 as rig/board/bullfrog.mjs, announced as `pi-1:bullfrog`)
 
 As Plaits does: a JACK source summed into the capture beside the sampler and collide, not in the `inst` slot
 (`.claude/skills/positron-hardware/SKILL.md`). A `rig/board/bullfrog.mjs` would copy `plaits.mjs`'s shape:
@@ -90,6 +89,32 @@ paths). So a board verb `bullfrog.set {pairs: [[id, value], ...]}` forwarded lin
 path; a cable on the page is `set vcfin 15`. Writes are queued and applied at the start of a JACK period, one
 producer and one consumer, no lock. OSC (`faust2jackconsole -osc`) would also work and was not chosen, because
 it adds a second port and a second protocol beside a path the board already has.
+
+## NET 1 to 8 from voltergeist (MEASURED 2026-12-09)
+
+`net <n> <volts>` on stdin sets NET n (1 to 8), held from the next JACK period on, through the same queue as `set`.
+`--render` takes `netN=volts` too. `build.sh` refuses a binary whose NET 2 does not gate the voice: GATE IN from NET 2
+(`gatein=30`) into EG 1 into the VCA rendered -10.7 dBFS at 5 V and -199.5 dBFS at 0 V on the board; the same patch with
+GATE IN on NET 3 is -199.5 at NET 2 = 5 V, so the inputs are not crossed.
+
+The board joins the room itself: `bullfrog.net {room, delayMs}` (rig/board/bullfrog.mjs) runs voltergeist's own browser
+receiver (`demo/devices/bullfrog/net/voltergeist/web/listener.mjs`, shipped by push.sh) in node 24, follows the first
+samples stream, and writes a `net` line whenever a value moves by 0.1 mV. `{room: null}`, audio.stop, the binary
+exiting, or the asking page quiet for 15 s lets go and rests NET 1 to 8 at 0 V. A machine's own room (`studio-*`,
+`m1-*`) is refused.
+
+`node rig/board/bullfrog-test.mjs --live [--delay ms]`, a node sender on this laptop into `vg-bftest-*`, a 2 Hz 0 to 5 V
+square on NET 2 into GATE IN, timed from each rising edge to the first frame of the board's capture back here that crosses
+the level (out over the relay, the playout delay, a 1024 frame period on the dummy clock, a 20 ms capture frame, back
+over the relay), 21 edges a run, 0 lost:
+
+| delay | p50 | p90 | min | max | late on the Pi |
+| --- | --- | --- | --- | --- | --- |
+| 150 ms (the page's) | 182 to 190 ms | 202 to 209 ms | 164 to 176 ms | 386 to 434 ms | 75 of 2,344 |
+| 60 ms | 100 to 102 ms | 117 to 124 ms | 89 to 90 ms | 151 to 176 ms | 86 of 2,320 |
+
+So about 35 to 40 ms past the delay at p50. Frame age on arrival at the Pi (sender clock to receipt): p50 35 to 37 ms,
+p95 60 to 85 ms.
 
 ## Cost
 

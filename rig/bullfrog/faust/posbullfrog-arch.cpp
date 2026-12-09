@@ -2,8 +2,9 @@
 // `faust -a posbullfrog-arch.cpp -cn bullfrog -ftz 2 bullfrog.dsp -o posbullfrog.cpp` fills the marker below with
 // the generated class. One JACK client, two outputs, control as one text line per command on stdin:
 //   set <id> <value>      a control of bullfrog.dsp by its id (a cable is `set vcfin 15`), as bullfrog-faust.mjs sends
+//   net <n> <volts>       NET n (1 to 8), the program's inputs, held from the next period on (voltergeist on the board)
 //   quit
-// `posbullfrog --render <seconds> [id=value ...]` renders offline at 48 kHz with no JACK and prints one
+// `posbullfrog --render <seconds> [id=value ...] [netN=volts ...]` renders offline at 48 kHz with no JACK and prints one
 // `render {...}` line: level, peak, the count of non-finite samples and the CPU it took (a build check, no sound).
 // Replies are one line each on stdout: `ready {...}`, `fail {...}`, `refused {...}`, `gone {...}`.
 
@@ -59,6 +60,8 @@ static bullfrog engine;
 static UI controls;
 static std::atomic<bool> quitting{false};
 static std::atomic<bool> jack_gone{false};
+// NET 1 to 8: one held voltage each, written through the same queue as a control, so a value lands at a period start.
+static FAUSTFLOAT net_volts[8] = {0};
 
 // One producer (the stdin loop) and one consumer (the process callback), no lock: a control is written at the
 // start of a period, never while compute() reads it.
@@ -79,10 +82,11 @@ static int process(jack_nframes_t n, void*) {
   }
   FAUSTFLOAT* outs[2] = {static_cast<FAUSTFLOAT*>(jack_port_get_buffer(out_port[0], n)),
                          static_cast<FAUSTFLOAT*>(jack_port_get_buffer(out_port[1], n))};
-  // NET 1 to 8 are the program's inputs and compute() reads them: 0 V here until the Pi feeds them.
-  static FAUSTFLOAT silence[16384] = {0};
-  FAUSTFLOAT* ins[8] = {silence, silence, silence, silence, silence, silence, silence, silence};
+  // NET 1 to 8 are the program's inputs and compute() reads them: each held at its last `net` value for the period.
+  static FAUSTFLOAT net_buf[8][16384];
   if (n > 16384) { std::fill(outs[0], outs[0] + n, 0.f); std::fill(outs[1], outs[1] + n, 0.f); return 0; }
+  FAUSTFLOAT* ins[8];
+  for (int i = 0; i < 8; i++) { std::fill(net_buf[i], net_buf[i] + n, net_volts[i]); ins[i] = net_buf[i]; }
   engine.compute(static_cast<int>(n), ins, outs);
   return 0;
 }
@@ -94,16 +98,25 @@ static bool line(char* s) {
   float v = 0;
   const int got = std::sscanf(s, "%15s %63s %f", word, id, &v);
   if (got >= 1 && !std::strcmp(word, "quit")) return false;
-  if (got == 3 && !std::strcmp(word, "set") && finite(v)) {
-    auto z = controls.zones.find(id);
-    if (z == controls.zones.end()) { say("refused", "{\"reason\":\"no such control\"}"); return true; }
+  const bool net = got == 3 && !std::strcmp(word, "net");
+  if ((net || (got == 3 && !std::strcmp(word, "set"))) && finite(v)) {
+    FAUSTFLOAT* zone = nullptr;
+    if (net) {
+      const int i = std::atoi(id);
+      if (i < 1 || i > 8 || std::strlen(id) > 1) { say("refused", "{\"reason\":\"no such NET, they are 1 to 8\"}"); return true; }
+      zone = &net_volts[i - 1];
+    } else {
+      auto z = controls.zones.find(id);
+      if (z == controls.zones.end()) { say("refused", "{\"reason\":\"no such control\"}"); return true; }
+      zone = z->second;
+    }
     const unsigned h = head.load(std::memory_order_relaxed), next = (h + 1) % kQueue;
     if (next == tail.load(std::memory_order_acquire)) { say("refused", "{\"reason\":\"queue full\"}"); return true; }
-    queue[h] = {z->second, static_cast<FAUSTFLOAT>(v)};
+    queue[h] = {zone, static_cast<FAUSTFLOAT>(v)};
     head.store(next, std::memory_order_release);
     return true;
   }
-  say("refused", "{\"reason\":\"not set <id> <value> or quit\"}");
+  say("refused", "{\"reason\":\"not set <id> <value>, net <n> <volts> or quit\"}");
   return true;
 }
 
@@ -112,14 +125,19 @@ static int render(int argc, char** argv) {
   const int rate = 48000, block = 256;
   engine.init(rate);
   engine.buildUserInterface(&controls);
+  static FAUSTFLOAT netv[8][block] = {}, l[block], r[block];
   for (int i = 3; i < argc; i++) {
     char id[64] = {0};
     float v = 0;
-    if (std::sscanf(argv[i], "%63[^=]=%f", id, &v) != 2 || !controls.zones.count(id)) { say("refused", "{\"reason\":\"not id=value of a control\"}"); return 2; }
+    int k = 0;
+    if (std::sscanf(argv[i], "%63[^=]=%f", id, &v) == 2 && std::sscanf(id, "net%d", &k) == 1 && k >= 1 && k <= 8 && std::strlen(id) == 4) {
+      std::fill(netv[k - 1], netv[k - 1] + block, v);
+      continue;
+    }
+    if (std::sscanf(argv[i], "%63[^=]=%f", id, &v) != 2 || !controls.zones.count(id)) { say("refused", "{\"reason\":\"not id=value of a control or netN=volts\"}"); return 2; }
     *controls.zones[id] = v;
   }
-  static FAUSTFLOAT silence[block] = {0}, l[block], r[block];
-  FAUSTFLOAT* ins[8] = {silence, silence, silence, silence, silence, silence, silence, silence};
+  FAUSTFLOAT* ins[8] = {netv[0], netv[1], netv[2], netv[3], netv[4], netv[5], netv[6], netv[7]};
   FAUSTFLOAT* outs[2] = {l, r};
   const long frames = static_cast<long>(seconds * rate);
   double sum = 0, peak = 0, first_bad = -1;

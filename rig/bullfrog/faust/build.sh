@@ -60,6 +60,15 @@ esac
 DB="$(echo "$CHECK" | sed -n 's/.*"rms_db":\(-\{0,1\}[0-9.]*\).*/\1/p')"
 awk -v d="$DB" 'BEGIN { exit !(d > -40) }' || { echo "   REFUSED: the offline render is silent (${DB} dBFS)" >&2; exit 6; }
 
+# NET 1 to 8 reach the program: GATE IN from NET 2 opens EG 1 into the VCA at 5 V and leaves it shut at 0 V.
+NETPATCH=(vcfin=15 vcain=14 vcaoffset=0 vcacv1=21 vcacv1lvl=1 cutoff=0.6 pulselvl=0.5 gatein=30)
+ON="$("$WORK/posbullfrog" --render 4 "${NETPATCH[@]}" net2=5)"
+OFF="$("$WORK/posbullfrog" --render 4 "${NETPATCH[@]}" net2=0)"
+ON_DB="$(echo "$ON" | sed -n 's/.*"rms_db":\(-\{0,1\}[0-9.]*\).*/\1/p')"
+OFF_DB="$(echo "$OFF" | sed -n 's/.*"rms_db":\(-\{0,1\}[0-9.]*\).*/\1/p')"
+echo "   NET 2 into GATE IN: 5 V ${ON_DB} dBFS, 0 V ${OFF_DB} dBFS"
+awk -v on="$ON_DB" -v off="$OFF_DB" 'BEGIN { exit !(on > -40 && off < -60) }' || { echo "   REFUSED: NET 2 does not gate the voice (5 V ${ON_DB}, 0 V ${OFF_DB} dBFS)" >&2; exit 6; }
+
 mv -f "$WORK/posbullfrog" "$BIN"
 echo "$WANT" > "$STAMP"
 say "built posbullfrog in $(( $(date +%s) - T0 )) s"

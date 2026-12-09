@@ -40,6 +40,7 @@ echo "== shipping to $IP:$DEST"
 # why: lessons/rig-board-io.md#push-tar
 ( cd "$SRC/../.." && COPYFILE_DISABLE=1 tar cf - --no-xattrs --exclude=node_modules --exclude='._*' \
     rig/board rig/vis rig/bullfrog/faust/build.sh rig/bullfrog/faust/posbullfrog-arch.cpp demo/devices/bullfrog/faust/bullfrog.dsp \
+    demo/devices/bullfrog/net/voltergeist/src demo/devices/bullfrog/net/voltergeist/web \
     demo/muta/build/plaits_shim.cc demo/muta/vendor/PROVENANCE-plaits.json \
     demo/resources/pico/oled-ui.wasm demo/shell/panel-screen.mjs demo/shell/rings.mjs demo/shell/bay-oled.mjs demo/shell/dither-oled.mjs demo/shell/steps-oled.mjs demo/shell/bay-layout.mjs \
     demo/shell/link-options.mjs demo/shell/midi-kinds.mjs \

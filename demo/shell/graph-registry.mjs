@@ -184,7 +184,7 @@ export function boardGraph({ room, site = BOARD_SITE, net = null, instruments = 
   // The synths the board can start. `pappusFx` is an insert on another sound,
   // not a sound of its own, so it is not a node here.
   for (const [k, ok] of Object.entries(instruments)) {
-    if (!ok || k === 'pappusFx' || k === 'collide' || k === 'plaits' || k === 'glow') continue;
+    if (!ok || k === 'pappusFx' || k === 'collide' || k === 'plaits' || k === 'glow' || k === 'bullfrog') continue;
     const n = slug(k);
     node(n, 'engine', k);
     // A synth lives in the board's MAIN room: `audio.start` and `note.on` go
@@ -246,6 +246,17 @@ export function boardGraph({ room, site = BOARD_SITE, net = null, instruments = 
     port('plaits', 'value-in', { label: 'Plaits', dir: 'in', medium: 'value',
       shape: { of: 'param', ...(Array.isArray(plaitsParams) && plaitsParams.length ? { names: [...plaitsParams] } : {}) }, address: room });
     port('plaits', 'audio-out', { label: 'Plaits', dir: 'out', medium: 'audio', shape: { rate: 48000, channels: 1, frameMs },
+      address: room, transports: [...BOARD_TRANSPORTS.audio, ...(j ? ['jack'] : [])], ...(j ? { jack: [...j] } : {}) });
+  }
+  // The Bullfrog, bullfrog.dsp built natively (rig/board/bullfrog.mjs), the same program as the browser's.
+  // Its voltage-in is NET 1 to 8: a voltergeist room the board joins on `bullfrog.net {room}`, so no fixed address.
+  if (instruments.bullfrog) {
+    const j = jack ? JACK_ENDS.bullfrog : null;
+    node('bullfrog', 'engine', 'Bullfrog');
+    port('bullfrog', 'midi-in', { label: 'Bullfrog', dir: 'in', medium: 'midi', accepts: ['note'], never: [], address: room });
+    port('bullfrog', 'value-in', { label: 'Bullfrog', dir: 'in', medium: 'value', shape: { of: 'param' }, address: room });
+    port('bullfrog', 'voltage-in', { label: 'Bullfrog NET 1 to 8', dir: 'in', medium: 'voltage', shape: { channels: 8 }, transports: ['voltergeist'] });
+    port('bullfrog', 'audio-out', { label: 'Bullfrog', dir: 'out', medium: 'audio', shape: { rate: 48000, channels: 1, frameMs },
       address: room, transports: [...BOARD_TRANSPORTS.audio, ...(j ? ['jack'] : [])], ...(j ? { jack: [...j] } : {}) });
   }
   // The shader: rig/vis/v3dpipe on the VideoCore GPU, sent as H.264. `value-in` is video.params,
