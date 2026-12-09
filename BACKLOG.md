@@ -1,5 +1,7 @@
 ## Open
 
+- DONE 2026-12-09: **voltergeist timing model, round two** (2026-12-09). Asked *"more compact? see chart labels, perhaps move sliders to left or event to header as in try? reset not needed. same color coding"*. site-src/timing-model.mjs, home.html, style.css svg rules: shorter chart, lane labels as /try draws them, controls in a left column as /try's Send, no Reset, source and output in /try's sent and played colours with the key in the heading.
+
 - DONE 2026-12-09: **voltergeist: "How timing works" on the home page takes /try's styles and kit components** (2026-12-09). Asked *"take styles / components from try to How timing works"*. site-src/home.html #timing and site-src/timing-model.mjs: kit bar, choice, sliders and readout in place of the hand-rolled select, ranges and meta list; the page styles /try uses move to one shared file.
 
 - DONE 2026-12-08 (see HANDOFF): **voltergeist /try redone on the positron kit, and the kit usable outside positron** (2026-12-08). Asked *"redo try. use positron styles / kit if possible"* with a screenshot (one panel: Start, WebSocket | WebRTC, status, Copy room; Send, Signal scope, Receive columns; readout rows; Playout delay slider), then *"make it reusable outside if needed"*. Plan: `demo/shell/export-kit.mjs <dir> <module...>` copies the modules, their imports, shell.css and the fonts verbatim; voltergeist vendors that and builds /try on it.
