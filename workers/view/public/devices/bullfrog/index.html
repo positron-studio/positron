@@ -76,10 +76,10 @@
     return e;
   };
   const BACK_Y = TOP.y + TOP.h + TRACED.back.gap, BACK_H = TRACED.back.h;
-  // voltergeist's VCV RX module left of the Bullfrog, touching it and as tall as its top panel, as two modules in
-  // one rack; drawn from its own panel and C++ placements (net/vcv/voltergeist-rx.mjs): its CV 1 to 8 are NET 1 to 8
+  // voltergeist's VCV RX module left of the Bullfrog, as tall as its top panel and as far from it as the back panel is
+  // (one gap between every panel), as two modules in one rack; drawn from its own panel and C++ placements (net/vcv/voltergeist-rx.mjs): its CV 1 to 8 are NET 1 to 8
   // of the Faust program. MM is drawing units per mm.
-  const MM = TOP.h / RX.mm.h, RXAT = { x: TOP.x - RX.mm.w * MM, y: TOP.y };
+  const MM = TOP.h / RX.mm.h, RXAT = { x: TOP.x - TRACED.back.gap - RX.mm.w * MM, y: TOP.y };
   const mm = (a) => ({ x: RXAT.x + a.x * MM, y: RXAT.y + a.y * MM });
   const svg = s('svg', { class: 'bf-svg', viewBox: `${RXAT.x - 16} ${TOP.y - 16} ${TOP.x + TOP.w - RXAT.x + 32} ${BACK_Y + BACK_H + 16 - (TOP.y - 16)}`, role: 'img',
     'aria-label': 'A voltergeist RX module with eight outputs beside the Bullfrog, its top panel and back panel, with the patch cables' });
