@@ -1,5 +1,7 @@
 ## Open
 
+- **The voltergeist row on /devices/bullfrog/ is confusing** (2026-12-09, screenshot of ROOM, LEAVE, STOP SENDING, COPY SENDER LINK, ROOM RECEIVING: *"lost what it is. simplify?"*).
+
 - **Other signals for SEND HERE** (2026-12-09, *"can hear m1. other signals?"*, after the M1 played the page's sine through vg-m1). The wave icon choice beside SEND HERE: voltergeist's own sine, square, ramp.
 
 - **Play button smaller, with its label** (2026-12-09, screenshot of the 44 px icon square on /devices/bullfrog/: *"smaller with label"*). Both device pages: the kit size, icon and word (setButtonFace, as /huddersfield/).

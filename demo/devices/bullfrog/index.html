@@ -249,7 +249,7 @@
     const f = net?.streams().find((x) => x.followed), heard = net?.heard() ?? [];
     const at = heard.findIndex((x) => x.followed);
     dispLines[0].textContent = fit(`${room}  ${f ? `${f.name}${heard.length > 1 ? ` ${at + 1}/${heard.length}` : ''}` : net ? 'no stream' : ''}`.trim());
-    dispLines[1].textContent = fit(!f ? (net ? 'no sender yet' : 'press JOIN') : f.offset?.how === 'clock' ? `clock ${f.offset.ms >= 0 ? '+' : ''}${f.offset.ms.toFixed(2)}ms` : f.offset ? 'clock from transit' : 'clock not set');
+    dispLines[1].textContent = fit(!f ? (net ? 'no sender yet' : 'press SEND') : f.offset?.how === 'clock' ? `clock ${f.offset.ms >= 0 ? '+' : ''}${f.offset.ms.toFixed(2)}ms` : f.offset ? 'clock from transit' : 'clock not set');
     dispLines[2].textContent = fit(f ? `lost ${f.stats.lost}  late ${f.stats.late}` : `delay ${delayMs} ms`);
     lights.get(`${RX.id}link`).setAttribute('fill', LIGHT[net?.link ?? 'off']);
     lights.get(`${RX.id}clock`).setAttribute('fill', net?.clock === 'clock' ? LIGHT.ok : LIGHT.off);
@@ -401,20 +401,23 @@
   const play = el('div', 'bf-play');
   play.append(playRow, keysHost);
 
-  // ── the network: a voltergeist relay room into NET 1 to 4. Nothing opens on a visit; Join opens the room. ──
+  // ── the network: a voltergeist relay room into NET 1 to 4. Nothing opens on a visit; Send or Phone opens the room. ──
   const q = new URLSearchParams(location.search);
   let room = cleanRoom(q.get('room')) || freshRoom(), net = null, tx = null, wave = 'sine';
   const roomField = createField({ label: 'room', value: room, placeholder: 'vg-abc123' });
-  const badge = createPresence({ of: 'room', says: { unknown: 'not joined', checking: 'joining', coming: 'joining', online: 'receiving', offline: 'no sender' },
+  const badge = createPresence({ of: 'voltergeist', says: { unknown: 'off', checking: 'connecting', coming: 'connecting', online: 'CV arriving', offline: 'waiting for a sender' },
     can: ['unknown', 'coming', 'online', 'offline'], state: 'unknown' });
+  // Two ways in: SEND, this page sends the wave into the room and hears it back on CV 1; PHONE, copy a link and listen
+  // for a phone. Either one joins; STOP leaves.
   const netButtons = createButtonGroup({ buttons: [
-    { id: 'join', label: 'JOIN', title: 'open this room on the relay; its first samples stream drives the RX module\'s CV 1 to 8', onPress: () => (net ? leave() : join()) },
-    { id: 'send', label: 'SEND HERE', title: 'a voltergeist sender in this page: the chosen wave at 1 Hz, 0 to 1 V, through the relay into this room', onPress: () => (tx ? unsend() : send()) },
-    { id: 'copy', label: 'COPY SENDER LINK', title: 'a voltergeist sender in this room, for a phone', onPress: () => copyLink() },
+    { id: 'send', label: 'SEND', title: 'this page sends the wave below at 1 Hz, 0 to 1 V, through the relay; the RX gets it back on CV 1', onPress: () => (net ? leave() : send()) },
+    { id: 'copy', label: 'PHONE', title: 'copy a link that makes a phone the sender, and listen for it', onPress: () => phone() },
   ] });
-  const joinBtn = netButtons.button('join'), sendBtn = netButtons.button('send');
+  const sendBtn = netButtons.button('send');
+  const sendFace = () => setButtonFace(sendBtn, net ? { icon: 'stop', label: 'Stop' } : { icon: 'upload', label: 'Send' });
+  sendFace();
   const netRow = el('div', 'bf-net');
-  // What SEND HERE sends: voltergeist's own test signals, 1 Hz, 0 to 1 V.
+  // What SEND sends: voltergeist's own test signals, 1 Hz, 0 to 1 V.
   const waves = createIconChoice({ label: 'signal', value: wave, options: [
     { id: 'sine', icon: 'wave-sine', label: 'Sine' }, { id: 'square', icon: 'wave-square', label: 'Square' }, { id: 'ramp', icon: 'wave-saw', label: 'Ramp' }],
     onChange: (id) => { wave = id; tx?.setSignals(id); } });
@@ -433,7 +436,7 @@
     if (!on) start();
     net = joinNet({ relay: RELAY_BASE, room, delayMs, follow: q.get('stream') || '', ctx: () => ctx,
       apply: (i, v, t) => netIn?.set(i, v, t) });
-    joinBtn.textContent = 'LEAVE';
+    sendFace();
     d.log(`Joined room ${room}. A sender: ${senderLink(room)}`);
   }
   // The demo without a phone: this page sends into its own room, so what CV 1 carries went out to the relay and back.
@@ -441,25 +444,25 @@
     if (!net) join();
     tx = startSender({ url: `${RELAY_BASE.replace(/\/+$/, '')}/room/${encodeURIComponent(room)}/ws`,
       p: { source: 'test', rate: 200, channels: 1, batch: 4, redundant: 0, signals: wave, name: 'this page', stream: 1 + Math.floor(Math.random() * 65533) } });
-    sendBtn.textContent = 'STOP SENDING';
     d.log(`Sending a 1 Hz ${wave} from this page into room ${room}.`);
   }
   function unsend() {
     tx?.stop();
     tx = null;
-    sendBtn.textContent = 'SEND HERE';
   }
   function leave() {
     unsend();
     net?.leave();
     net = null;
     netIn?.rest();
-    joinBtn.textContent = 'JOIN';
+    sendFace();
     d.log(`Left room ${room}; CV 1 to 8 rest at 0 V.`);
     face();
   }
-  async function copyLink() {
-    const link = senderLink(cleanRoom(roomField.value()) || room);
+  async function phone() {
+    unsend();
+    if (!net) join();
+    const link = senderLink(room);
     try { await navigator.clipboard.writeText(link); d.log(`Copied ${link}`); } catch { d.log(`Copy this to the phone: ${link}`); }
   }
 
