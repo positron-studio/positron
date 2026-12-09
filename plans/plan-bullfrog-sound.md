@@ -511,6 +511,43 @@ frame.
   VCA CV, ATTACK CV, RELEASE CV and 1V/OCT turns the hand-set sweeps into scripted ones and measures every CV
   scaling the manual leaves out (manuals.md, "not stated anywhere"). Negative voltages are out of its range.
 
+## 6b. Quirks to listen for at the studio, and which engine models each better
+
+Asked 2026-12-09: *"note what in bullfrog hw testing we can find more quirks. can they be modelleed in faust beter?"*.
+An analogue instrument's character is mostly its quirks: what it does wrong, at the edges, and between sections. The
+visit (section 6, cut to about an hour) measures the core; these are listened for and noted on the take sheet during
+it, with a phone recording when one shows up, and a short extra take only where marked. "Faust" means the one-program
+port (one-sample feedback, every section in one graph); "SC" means the SuperCollider engine (block-based, 2.7 ms
+between sections). INFERRED from how such circuits usually behave, none measured on this unit.
+
+| section | quirk to listen for | how to hear it at the panel | better in |
+| --- | --- | --- | --- |
+| VCO | warm-up drift and slow wander | the start and end repeat takes (R) already catch it; note minutes since power on | either (a slow random walk) |
+| VCO | tracking error at the extremes | the tuning take (V) catches it | either (a table) |
+| VCO | exponential FM shifting the pitch, not only adding sidebands | FM IN from the pulse at FM 12 o'clock, by ear against FM 0 (extra take, 30 s) | Faust: audio-rate FM inside one graph; SC is fine inside one synth only |
+| VCO | the pulse's edges and DC: tilt, overshoot, a thump when SHAPE moves | scope on PULSE OUT, a photo | either |
+| Mixer | soft clipping when all three levels are up | turn all three to full, by ear | either (a waveshaper) |
+| Mixer | bleed: a channel heard with its level at zero | sine at 0, pulse at 0, listen at full volume | either |
+| VCF | bass loss as resonance rises (the classic ladder trait) | the F block's band levels show it; also by ear on the p.39 patch | Faust: it comes out of the real resonance loop; SC fakes it with a gain law |
+| VCF | self-oscillation: level and pitch against cutoff, how input pulls it, the ping on a gate | p.39 "singing" patch, sweep CUTOFF slowly, then patch MIX OUT in (extra take, 1 min) | Faust: the nonlinear ladder does it; SC only imitates it |
+| VCF | input drive: grit when the mixer is hot | all three mixer levels up into the filter, resonance at 0 | Faust (the drive sits inside the loop) |
+| VCF | CV feedthrough: a click or thump when an envelope opens the cutoff fast | EG 1 at fastest attack into CV1, VCO levels at 0 | Faust (one sample); SC would land it 2.7 ms late |
+| VCA | bleed when closed, and the closed noise floor | VCA OFFSET at 0, volume up | either |
+| VCA | thump on fast envelopes (CV feedthrough) | EG at fastest attack and release into CV1, no audio in | Faust |
+| Delay | warble and pitch glide while DELAY TIME turns | turn DELAY TIME during a held note (extra take, 30 s) | Faust: a fractional delay with its clock modulated per sample |
+| Delay | dark repeats, noise and pumping on the repeats (PT2399 style companding) | feedback at 12 o'clock on a short click | either; the pumping is easier in Faust |
+| Delay | runaway at high feedback: how it saturates | feedback full, by ear | Faust (the saturation inside the loop) |
+| Envelopes | the curve's shape, retrigger mid-release, the loop's fastest speed | gate by hand quickly; LOOP with both knobs at minimum | either |
+| S&H | droop between samples, clock jitter | slow RATE with a fixed CV in, scope | either |
+| Divider | double-counting on slow or noisy inputs near +3 V | a slow LFO-like EG loop into IN | either |
+| Whole | power or ground interaction: pitch dipping when the VCA opens loud | a held note, VCA opening and closing | Faust (one graph, a shared "supply" signal) |
+| Whole | the speaker's own colour (manual: plugging AUDIO OUT mutes it) | out of scope: we record the line out | neither |
+
+Summary: Faust models better every quirk that lives inside a feedback loop or between sections at audio rate (the
+filter's resonance, drive and self-oscillation, CV feedthrough thumps, the delay's warble and runaway, FM, supply
+interaction). Drift, tracking, curves, bleed and noise are equal in both. The four extra takes marked above add about
+3 minutes of recording to the visit; the rest is listening and a note on the take sheet.
+
 ## 7. Order of work
 
 1. **Tools first, on synthetic signals** (section 4.7), each with negative controls. No visit until the analysis
