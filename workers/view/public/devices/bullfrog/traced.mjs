@@ -46,11 +46,8 @@ export const TRACED = {
   },
   // Switch and button bodies, from the sheet.
   sizes: { switch: { w: 52, h: 76 }, button: { w: 70, h: 60 } },
-  // furniture with no id in the description: the voice card slot (from photo 08, the sheet leaves it out), the
-  // frog speaker between VCF and VCA, the name
+  // furniture with no id in the description: the voice card slot (from photo 08, the sheet leaves it out)
   slot: { x: 717, y: 282, w: 320, h: 22 },
-  grill: { x: 828, y: 422 },
-  logo: { x: 1472, y: 318, r: 55 },
   // the back, under the top panel, its parts spread evenly in description order
   back: { gap: 24, h: 130 },
 };
