@@ -1,5 +1,7 @@
 ## Open
 
+- DONE 2026-12-09: **voltergeist: "How timing works" on the home page takes /try's styles and kit components** (2026-12-09). Asked *"take styles / components from try to How timing works"*. site-src/home.html #timing and site-src/timing-model.mjs: kit bar, choice, sliders and readout in place of the hand-rolled select, ranges and meta list; the page styles /try uses move to one shared file.
+
 - DONE 2026-12-08 (see HANDOFF): **voltergeist /try redone on the positron kit, and the kit usable outside positron** (2026-12-08). Asked *"redo try. use positron styles / kit if possible"* with a screenshot (one panel: Start, WebSocket | WebRTC, status, Copy room; Send, Signal scope, Receive columns; readout rows; Playout delay slider), then *"make it reusable outside if needed"*. Plan: `demo/shell/export-kit.mjs <dir> <module...>` copies the modules, their imports, shell.css and the fonts verbatim; voltergeist vendors that and builds /try on it.
 
 - DONE 2026-12-08 (voltergeist e3b276f, 0.3.0 live on npm, approved 2026-12-08; v2in 7f1129b, pushed and deployed, nothing restarted): **v2in CV test on voltergeist: relayRoom() and all four cuts** (2026-12-08). Asked *"do relayRoom and all four cuts. but i need to go offline first"*. A relayRoom() in voltergeist's library (clash guard, answer routing, forwarding) used by voltergeist tools/relay.mjs and v2in's relay, released as 0.3.0 (staged: the owner approves on npm); in v2in cut the werift fallback, the in-process emulation, the line test with bandwidth and results, and OSC in; finish the pages and run it.
