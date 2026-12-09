@@ -1,5 +1,7 @@
 ## Open
 
+- DONE 2026-12-09: **voltergeist timing model: the readout cells into the footer** (2026-12-09). Asked *"i mean those readout cells"* (the earlier ask about moving things to the footer meant packets late and output held). site-src/timing-model.mjs, kit-host.css.
+
 - DONE 2026-12-09: **voltergeist timing model: the fixed facts to the footer** (2026-12-09). Asked *"Simulation, sends nothing / 10 samples per packet / ... - can some or all moved to footer?"*. site-src/timing-model.mjs.
 
 - DONE 2026-12-09: **voltergeist timing model, round two** (2026-12-09). Asked *"more compact? see chart labels, perhaps move sliders to left or event to header as in try? reset not needed. same color coding"*. site-src/timing-model.mjs, home.html, style.css svg rules: shorter chart, lane labels as /try draws them, controls in a left column as /try's Send, no Reset, source and output in /try's sent and played colours with the key in the heading.
