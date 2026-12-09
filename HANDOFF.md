@@ -1,3 +1,12 @@
+# Handoff, 2026-12-09, session 114 end: the Bullfrog plays Faust, the Formant is drawn, v2in is split and waits to go public
+
+- **https://positron.studio/devices/bullfrog/** (BUILD 9477d882-103245-801e): drawn from bullfrog.mjs (description) and traced.mjs (Erica's patch sheet, 0 overlaps at 1280 and 375), cables from demo/shell/cables.mjs, and a Listen block (Start, five presets from the manual, keys, MANUAL GATE) playing one Faust program (demo/devices/bullfrog/faust/bullfrog.dsp, precompiled bullfrog-aot.json; rig/bullfrog/faust/render-test.mjs 43 ok). The filter is a nonlinear ladder that really self-oscillates; Faust's library ladders do not (rig/bullfrog/faust-test/). The SuperCollider engine (engine/, 34 render checks) stays, unused. Panel cables are not wired to the sound yet.
+- **https://positron.studio/devices/formant/**: the Elektor Formant drawn from Elektor's book 1 (12 panels, the book's basic system; the studio's unit is a rebuild whose photo shows only panel feet). No sound.
+- **Kit**: demo/shell/cables.mjs (hanging ropes, saturated colours only), the bay's voltage medium, sclang-lite gained ten UGens and compile(src, { outs: true }). demo/export-kit.mjs copies the kit to other sites (voltergeist uses it).
+- **Plans**: plan-panel-abstraction.md (replicas convert too, reversed by the owner), plan-bullfrog-sound.md (§6b the quirks; why Faust for circuit-like instruments, SuperCollider for voices and samples). rig/bullfrog/sound/: the studio visit's minimal tools.
+- **v2in**: kristjanjansen/research (private) holds the research, HANDOFF and the uuu server read; the old repo is v2in-stream/v2in-private-archive; a new PRIVATE v2in-stream/v2in holds the clean history (464 commits under the gmail address, AGPL LICENSE, NOTICE). ~/personal/v2in points at the archive and is two commits ahead of it (both in research). Before public: tell uustehnika (admin) and the VAIN brand owner; re-add VPS secrets, the deploy key and DEPLOY=on; then gh repo edit --visibility public as kristjanjansen.
+- **Parked**: the SuperSonic custom UGen test (needs a fixed line). LATER in BACKLOG: wire the cables, one shared renderer, the studio visit, the Pi.
+
 # Handoff, 2026-12-08, session 114: voltergeist /try redone on the positron kit
 
 - **https://voltergeist.positron.studio/try** is one panel (Start, WebSocket | WebRTC, status, Copy room; Send, Signal,
