@@ -40,7 +40,7 @@ export const BULLFROG = {
       { id: 'cv1lvl', is: 'knob', label: 'CV1 LVL', spec: { min: 0, max: 1 }, scales: ['vcfcv1'], src: 'p.37' },
       { id: 'reso', is: 'knob', label: 'RESONANCE', spec: { min: 0, max: 1 }, says: 'self oscillates above about 2 to 3 o\'clock', src: 'p.37, p.39' },
       { id: 'vcfcv1', is: 'jack', label: 'CV1 IN', dir: 'in', kind: 'cv', normal: null, volts: null, by: 'cv1lvl', src: 'p.37' },
-      { id: 'vcfout', is: 'jack', label: 'OUT', dir: 'out', kind: 'audio', volts: null, src: 'p.37' },
+      { id: 'vcfout', is: 'jack', label: 'VCF OUT', dir: 'out', kind: 'audio', volts: null, src: 'p.37' },
     ] },
     { id: 'mix', label: 'MIXER', parts: [
       { id: 'sinelvl', is: 'knob', label: 'SINE LEVEL', spec: { min: 0, max: 1 }, src: 'p.29' },
@@ -69,9 +69,9 @@ export const BULLFROG = {
     ] },
     ...[1, 2].map((n) => ({ id: `eg${n}`, label: `ENV GEN ${n}`, parts: [
       ...(n === 1 ? [{ id: 'attackcv', is: 'jack', label: 'ATTACK CV', dir: 'in', kind: 'cv', normal: null, volts: null, says: 'added to ATTACK 1, more positive is longer', src: 'p.53' }] : []),
-      { id: `attack${n}`, is: 'knob', label: n === 1 ? 'ATTACK' : 'ATTACK 2', spec: { min: 0, max: 1 }, src: 'p.53' },
+      { id: `attack${n}`, is: 'knob', label: `ATTACK ${n}`, spec: { min: 0, max: 1 }, src: 'p.53' },
       { id: `eg${n}led`, is: 'led', of: `eg${n}out` },
-      { id: `release${n}`, is: 'knob', label: n === 1 ? 'RELEASE' : 'RELEASE 2', spec: { min: 0, max: 1 }, src: 'p.53' },
+      { id: `release${n}`, is: 'knob', label: `RELEASE ${n}`, spec: { min: 0, max: 1 }, src: 'p.53' },
       ...(n === 1 ? [{ id: 'releasecv', is: 'jack', label: 'RELEASE CV', dir: 'in', kind: 'cv', normal: null, volts: null, src: 'p.53' }] : []),
       { id: `loop${n}`, is: 'switch', states: ['LOOP', 'FREE'], src: 'p.53' },
       // MANUAL GATE, back GATE IN and MIDI note on all start the envelopes; whether a plug here breaks them is not stated.

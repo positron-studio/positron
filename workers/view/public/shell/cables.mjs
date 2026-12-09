@@ -62,7 +62,7 @@ export function ropePath(pts) {
  * @param {{ where:(id:string)=>{x:number,y:number}, colours?:string[], slack?:(span:number)=>number,
  *   points?:number, label?:(c:{from:string,to:string})=>string, onUnplug?:(c:{from:string,to:string})=>void }} o
  */
-export function createCables(g, { where, colours = CABLE_COLOURS, slack, points = 16, label = () => '', onUnplug } = {}) {
+export function createCables(g, { where, colours = CABLE_COLOURS, slack, points = 16, width = 5, label = () => '', onUnplug } = {}) {
   const ropes = new Map(), key = (c) => `${c.from} ${c.to}`;
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
   let drawn = [], raf = 0, cables = [];
@@ -82,11 +82,11 @@ export function createCables(g, { where, colours = CABLE_COLOURS, slack, points 
     g.replaceChildren();
     drawn = cables.map((c, i) => {
       const r = ropes.get(key(c)), colour = colours[i % colours.length];
-      const path = el('path', { class: 'pos-cable', d: ropePath(r.pts), stroke: colour, 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round' });
+      const path = el('path', { class: 'pos-cable', d: ropePath(r.pts), stroke: colour, 'stroke-width': width, fill: 'none', 'stroke-linecap': 'round' });
       const title = label(c);
       if (title) { const t = el('title', {}); t.textContent = title; path.append(t); }
       if (onUnplug) path.addEventListener('click', () => onUnplug(c));
-      g.append(path, el('circle', { cx: r.A.x, cy: r.A.y, r: 5, fill: colour }), el('circle', { cx: r.B.x, cy: r.B.y, r: 5, fill: colour }));
+      g.append(path, el('circle', { cx: r.A.x, cy: r.A.y, r: width, fill: colour }), el('circle', { cx: r.B.x, cy: r.B.y, r: width, fill: colour }));
       return { r, path };
     });
   }
