@@ -52,6 +52,7 @@ export const CONCEPTS = [
   { id: 'devices/dimi', title: 'DIMI camera', say: 'The camera picks chord tones from a 32 x 48 organ memory.' },
   { id: 'devices/usb', title: 'Circuit over USB', say: 'Play the Circuit plugged into this laptop and hear it back through a microphone or a line in.' },
   { id: 'devices/bullfrog', title: 'Bullfrog', say: 'The Bullfrog\'s panels, drawn from Erica\'s patch sheet. Click two jacks to plug a cable between them.' },
+  { id: 'devices/formant', title: 'Formant', say: 'Twelve Formant panels, drawn from Elektor\'s book. Click two jacks to plug a cable.' },
   // why: lessons/kit-concept-list.md#draw
   { id: 'radio/blend', title: 'Blend', say: 'Listen to Vikerraadio and Ida Radio Tallinn live and blend between them on a crossfader.' },
   { id: 'radio/tuner', title: 'Tuner', say: 'Turn one dial across four live stations, as on an old AM set, with noise and a whistle in between.' },
