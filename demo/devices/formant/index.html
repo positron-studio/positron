@@ -20,7 +20,8 @@
   .bf-svg .pos-cable { cursor: pointer; opacity: .92; }
   .bf-svg .pos-cable:hover { opacity: 1; stroke-width: 7; }
   .bf-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .bf-play { display: flex; flex-direction: column; gap: 8px; }
+  .bf-play { display: flex; flex-direction: column; gap: 16px; }
+  .bf-play > .bf-row > :last-child { margin-left: auto; }
   /* A knob turns by a drag up or down (or the arrow keys), a switch steps on a click; neither scrolls the page. */
   .bf-knob { cursor: ns-resize; touch-action: none; }
   .bf-sw { cursor: pointer; }
