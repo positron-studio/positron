@@ -1,5 +1,10 @@
 ## Open
 
+- **One start button: the Send icon is useless, two init buttons** (2026-12-09, *"send icon is useless. do we need 2 init buttons?"*). Voltergeist becomes a choice: off, sine, square, ramp; Play stays the one start.
+- **Which CV ins voltergeist should target; are the back ins useful** (2026-12-09, asked). ANSWERED in reply: CV IN (pitch) and GATE IN (gate) on the back, then VCF CV 2, VCA CV 2. Proposed default CV 1 to CV IN, CV 2 to GATE IN, CV 3 to VCF CV 2; owner not yet answered.
+
+- **Make the buttons work on the Bullfrog** (2026-12-09, *"make buttons work on frog?"*). The panel's knobs and switches in the browser, as the Formant's already turn and step.
+
 - **Bullfrog: icon and word glued, two STOP buttons** (2026-12-09, phone screenshot: *"you broke button?"*). And **a jack's focus outline is a mess** (screenshot of CV IN with a blue rounded square, *"focus / outlne is a mess"*).
 
 - **Bullfrog voltergeist row to the minimum; the M1 is another demo** (2026-12-09, *"so complex. i do not get it. similify to minimum."*, then *"it does not need to go to m1 atm. can be anotehr demo"*). DONE: Send/Stop, the signal, the status. LATER: the M1 (VCV Bullfrog under voltergeist) as its own demo.
