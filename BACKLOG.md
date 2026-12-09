@@ -1,5 +1,13 @@
 ## Open
 
+- DONE 2026-12-09: **positron /devices/bullfrog/: lightweight physics on the cables** (2026-12-09). Asked *"Lighweight physics on cables?"* while the overlaps were being fixed. demo/devices/bullfrog/index.html.
+- DONE 2026-12-09 (0 overlaps measured at 1280 and 375): **positron /devices/bullfrog/: overlaps and z-index** (2026-12-09). Asked *"Work on overlaps and zindex"* with a crop of TUNE under the divider and the DIVIDER pill over its labels.
+
+- **voltergeist: should the docs mention or draw the audio feedback loop and return CV (hardware page?), and how to build return CV in the hardware prototype** (2026-12-09). Asked *"Should voltergeist mendion / doc / draw audio feedback loop or is it out if scope? Also return cv? Perhaps in hw page? How we implement it in hw proto."* Answer first, then the doc change.
+- **ECCM studio: get the missing manuals and read them; drawings for the panels** (2026-12-09). Asked *"Get the missing manuals and read. Drawings perhaps?"* LA-67 Buchla 100 modules and LA-67 Eurorack, the Formant rack, Steampipe, B&K 1022, the EMS touch board. Notes go to v2in research/studio/.
+- DONE 2026-12-09 (https://positron.studio/devices/bullfrog/): **positron: a Bullfrog visual mockup** (2026-12-09). Asked *"Impelement frog visual mockup in positron."* The panel drawn from the photo (08) and the manual, jacks and knobs at their places, as the base for the patch map.
+- ANSWERED 2026-12-09 (SuperCollider: it runs in the browser through SuperSonic and on the Pi, one SynthDef for both): **Why Faust, not SuperCollider, for a Bullfrog emulation?** (2026-12-09). Asked *"Why faust not sc?"* Answer in reply.
+
 - DONE 2026-12-09: **voltergeist timing model: the facts as more readout cells** (2026-12-09). Asked *"i said add more cells not to remove them"*: the facts become readout cells beside packets late and output held; the footer line goes. Earlier "footer" and "those readout cells" were read wrong twice (moved the facts to a footer, then the cells into it).
 
 - DONE 2026-12-09: **voltergeist timing model: the readout cells into the footer** (2026-12-09). Asked *"i mean those readout cells"* (the earlier ask about moving things to the footer meant packets late and output held). site-src/timing-model.mjs, kit-host.css.
