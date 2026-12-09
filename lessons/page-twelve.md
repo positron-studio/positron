@@ -1707,3 +1707,19 @@ The full comments cut from the code under demo/ for twelve, verbatim. Each headi
     // but 1, so a log fed after it would be silent about the traffic somebody
     // opened it to find.
 ````
+
+<a id="twelve-phone-floor"></a>
+## twelve-phone-floor: demo/twelve/index.html, the phone block, `.rack-row`
+
+Measured 2026-12-09 at 375 px. The lane is one column on a phone (*"butotns in 1 col
+only!"*), so it stacks F2, F3, F4, the jog, two locate and three transport buttons over
+the FX fader and is 773.3 px tall. A channel strip holds a knob, REC, MUTE, SOLO and its
+fader, about 571 px. The rack row stretched every strip to the lane's height and the strip
+is `justify-content: flex-end` (*"align content to bottom"*), so each strip carried about
+200 px of empty bordered box above PAN (PAN knob at y=445.5 in a strip starting at 228.5).
+The void is the difference between the lane's and a strip's control stacks, so the fader
+throw cannot remove it, and the two quoted rules forbid the other two levers (a wider lane,
+content at the top). `align-items: flex-end` on the row keeps each strip at its own height,
+standing on the same floor as the lane, so every fader still ends on the FX fader's line
+and the space above the strips is page ground beside the taller master lane rather than an
+empty box. Desk widths are untouched: the rule is inside the phone block.

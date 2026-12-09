@@ -3162,3 +3162,14 @@ The full comments cut from the code under demo/ for muta, verbatim. Each heading
      seconds in, fails that wait and is never graded at all. The signal means
      *this page is up*, and `verify.mjs`'s patience is what covers the rest. */
 ````
+
+<a id="muta-silence-line"></a>
+## muta-silence-line: demo/muta/index.html, `paintScope` and the scope's construction
+
+Measured 2026-12-09 at 375 px: the scope row (`.pos-ipanel-viz`) is 140 px and drew
+nothing at all until a sound played, so the panel opened on an empty dark box over the
+knobs, read as a picture that failed to load. muta-44's rule was *nothing sounding draws
+nothing*. It now draws silence as what a scope shows for it: a flat trace on the zero line
+with its `±1` axis, the kit's own idle shape (`createWaveShape` in triggered mode is *flat
+until the first hit*). The trace is still only ever the oscillator's own window when there
+is ink in it; the flat line is a constant array of zeros, never a held old window.

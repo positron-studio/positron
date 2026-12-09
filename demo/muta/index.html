@@ -286,8 +286,14 @@
   const toneBtn = el('button', 'muta-tone', 'Test tone', { 'aria-pressed': 'false' });
   toneBtn.addEventListener('click', () => toggleTone());
 
+  /* Silence is a flat trace on the zero line, the kit's idle shape, never an empty box.
+     See lessons/page-muta.md#muta-silence-line */
+  const SILENCE = new Float32Array(256);
+  const SILENT_AXES = { y: '\u00b11', x: '' };
   const scope = createWaveShape({
-    reason: null,
+    reason: '',
+    points: SILENCE,
+    axes: SILENT_AXES,
     /* --mi-teal-lit, the panel's teal lightened from 4.27 to 7.54 contrast on this
        ground; see shell.css.
        See lessons/page-muta.md#muta-40 */
@@ -336,12 +342,12 @@
   if (SELFCHECK || location.search.includes('probe=1')) window.__scopeGet = () => scope.get();
 
   /**
-   * The picture is the ink: nothing sounding draws nothing.
+   * The picture is the ink; nothing sounding draws the flat line of silence.
    * See lessons/page-muta.md#muta-44
    */
   function paintScope() {
     if (!anyInk(plaitsWave)) {
-      scope.set({ points: null, reason: null });
+      scope.set({ points: SILENCE, reason: '', axes: SILENT_AXES });
       return;
     }
     /* The span is the worklet's own count of frames, not a number typed here,

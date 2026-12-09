@@ -493,7 +493,8 @@ button.pos-pri[data-busy="1"] {
   /* A floor even when empty, so the first line does not shove the page and the
      button about to be pressed again. */
   /* why: lessons/css-shell.md#pos-log-4 */
-  padding: 10px 12px; min-height: 86px; max-height: 150px; overflow-y: auto; margin: 0;
+  /* Seven whole lines plus the bottom padding, so the scrolled top edge never cuts a line. */
+  padding: 10px 12px; min-height: 86px; max-height: calc(7lh + 10px); overflow-y: auto; margin: 0;
   display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-content: start;
 }
 /* NOT `display: none` when empty — see the floor above. It keeps its box. */
@@ -2034,6 +2035,8 @@ button.pos-pg-lab:hover { color: var(--fg); }
    space, so nothing moves when the first message lands. */
 /* why: lessons/css-shell.md#pos-midilog-data-reserve */
 .pos-midilog[data-reserve] { min-height: calc(var(--reserve-rows) * var(--tbl-row-h)); }
+/* The reserved room is air, not an empty box: no edge or card until the first row. */
+.pos-midilog[data-reserve]:not(:has(.pos-tbl-body > .pos-tbl-row)) { border-color: transparent; background: transparent; }
 /* A pressable row says so quietly: pointer, hover lift, the shell's focus
    ring. `text-align` and `font` inherit so a real button handed in does not
    centre its cells. */
