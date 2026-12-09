@@ -89,3 +89,18 @@ an XR render loop compares against its last upload.
 thing a panel exists to show, and it said something that never changed —
 the same rule as a readout cell that cannot move. What the panel IS
 belongs in the footer beside its numbers, where it is read once.
+
+## auto
+`panel-auto.mjs` `layoutPanel(sections, { width })`. Columns from the container's own width (one under 560 px, two from 560), never the viewport. A section is a card, never split; an unlabelled section (the Bullfrog's FM pair) continues the card before it, as the panel draws it. Inside a card one lattice of columns (`AUTO.cell` 68 px minimum, spread over the card) for knobs, switches and jacks alike: the first build spread knobs and packed jacks, and VCO's jacks sat off the knob columns above them (shot, 2026-12-09). Inputs, then outputs on rows of their own. Cards go to the shortest column, so reading order holds down a phone.
+
+## svg
+`panel-svg.mjs` `renderPanel(svg, { sections, geom, ink })`: one renderer, traced or auto geometry, the same shape. Layers bottom to top: panel, sections, pills, parts, jacks, text, cables. `overlaps()` checks every name against names, parts and its own section's edge, in both skins. `createPlugs` draws a cable as a ring at each end for the one-column layout, where a rope would hang a screen long (§3.2).
+
+## state
+`panel-state.mjs` `createPanelState(desc, { jacks, refuse })`. Knobs as travel 0 to 1; the address is the engine's own format (`patch=`, `knobs=id:travel`, `switches=`), graded against `engine.mjs parseAddress` as a second reader. The address carries only what a hand changed since the last load, so a preset plus an address is the sound.
+
+## ink
+`.pnl-*` in `shell.css`. Hardware ink keeps the instrument's colours as attributes; positron ink is tokens: cards on `--card`, the kit knob's own `.pos-knob-track/-arc/-ptr` classes (with `--knob-stroke` set on `.pnl-svg`, since it was only declared on `.pos-knob`), jacks ringed in `--md-voltage`.
+
+## full
+`panel-full.mjs`. Desk: the slide (view.mjs full view, `createPresentLayout`), the panel as picture, the play row as line; `body.pnl-slide` hides the page column. Phone: the cover (`fullscreen.mjs`). Two traps measured 2026-12-09: `createFullscreenExit` writes an inline `position: relative` on a static host, and an inline style beats `.pos-faux-host .pos-faux`'s `fixed`, so the cover sat in the flow at 343 px; `.pnl-full` declares `position: relative` itself. And the cover moves to `body` while it is up, then back to a placeholder comment. The exit is `position: fixed` inside a scrolling cover, or it scrolls away.

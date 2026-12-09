@@ -4308,3 +4308,52 @@ button.pos-linkbtn:active { background: none; }
 /* How it works on every layout: the prose a step grey, the node names it walks (web:keys) white and in monospace */
 :root { --how-ink: var(--dim); }
 .pos-node-name { font-family: var(--mono); font-size: .9em; color: var(--fg); white-space: nowrap; }
+
+/* An instrument panel drawn by panel-svg.mjs, in its two inks: data-ink="hardware" (the instrument's own colours,
+   written as attributes) and data-ink="positron" (the shell's tokens, here). why: lessons/kit-panel.md#ink */
+.pnl-svg { display: block; width: 100%; height: auto; --knob-stroke: 3; }
+.pnl-svg text { font-family: var(--mono); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.pnl-jack { cursor: pointer; }
+.pnl-knob, .pnl-sw, .pnl-press { cursor: pointer; touch-action: none; }
+.pnl-jack:focus, .pnl-knob:focus, .pnl-sw:focus { outline: none; }
+.pnl-svg .pos-cable, .pnl-plug { cursor: pointer; opacity: .92; }
+.pnl-svg .pos-cable:hover, .pnl-plug:hover { opacity: 1; }
+.pnl-svg[data-ink="hardware"] text { fill: #2a2a2a; }
+.pnl-svg[data-ink="hardware"] .pnl-pill text { fill: #f2f2ee; font-weight: 600; }
+.pnl-svg[data-ink="hardware"] .pnl-jack:hover .pnl-ring, .pnl-svg[data-ink="hardware"] .pnl-jack.armed .pnl-ring,
+.pnl-svg[data-ink="hardware"] .pnl-jack:focus-visible .pnl-ring,
+.pnl-svg[data-ink="hardware"] .pnl-knob:focus-visible .pnl-box, .pnl-svg[data-ink="hardware"] .pnl-sw:focus-visible .pnl-box,
+.pnl-svg[data-ink="hardware"] .pnl-knob:hover .pnl-box, .pnl-svg[data-ink="hardware"] .pnl-sw:hover .pnl-box,
+.pnl-svg[data-ink="hardware"] .pnl-press:hover { stroke: var(--hi); stroke-width: 3; }
+.pnl-svg[data-ink="hardware"] .pos-cable:hover { stroke-width: 7; }
+/* positron ink: a card per section, the kit knob's track and arc, jacks ringed in the voltage medium's colour */
+.pnl-svg[data-ink="positron"] .pnl-card { fill: var(--card); stroke: var(--line); stroke-width: 1; }
+.pnl-svg[data-ink="positron"] .pnl-head { fill: var(--dim); font-weight: 600; }
+.pnl-svg[data-ink="positron"] .pnl-name { fill: var(--fg2); }
+.pnl-svg[data-ink="positron"] .pnl-out .pnl-name, .pnl-svg[data-ink="positron"] .pnl-main { fill: var(--fg); }
+.pnl-svg[data-ink="positron"] .pnl-hit { fill: transparent; stroke: none; }
+.pnl-svg[data-ink="positron"] .pnl-ring { fill: var(--card2); stroke: var(--md-voltage, var(--dim2)); stroke-width: 1.5; }
+.pnl-svg[data-ink="positron"] .pnl-out .pnl-ring { fill: var(--line); stroke-width: 2.5; }
+.pnl-svg[data-ink="positron"] .pnl-hole { fill: var(--bg); }
+.pnl-svg[data-ink="positron"] .pnl-sw-body, .pnl-svg[data-ink="positron"] .pnl-btn { fill: var(--card2); stroke: var(--line2); stroke-width: 1; }
+.pnl-svg[data-ink="positron"] .pnl-lever { fill: var(--fg2); }
+.pnl-svg[data-ink="positron"] .pnl-btn[data-down] { fill: var(--line2); }
+.pnl-svg[data-ink="positron"] .pnl-led { fill: var(--ok); opacity: .55; }
+.pnl-svg[data-ink="positron"] .pnl-jack:hover .pnl-ring, .pnl-svg[data-ink="positron"] .pnl-jack.armed .pnl-ring { stroke: var(--hi); }
+/* A ring for the keyboard only, 1 px, on the edge the part already has. */
+.pnl-svg[data-ink="positron"] .pnl-jack:focus-visible .pnl-ring, .pnl-svg[data-ink="positron"] .pnl-sw:focus-visible .pnl-box,
+.pnl-svg[data-ink="positron"] .pnl-press:focus-visible { stroke: var(--hi); }
+.pnl-svg[data-ink="positron"] .pnl-knob:focus-visible .pnl-hit { stroke: var(--hi); stroke-width: 1; }
+.pnl-svg[data-ink="positron"] .pnl-knob:hover .pos-knob-track { stroke: var(--dim2); }
+/* Full view of an instrument page (panel-full.mjs). why: lessons/kit-panel.md#full */
+.pnl-fullbtn.pos-lg { flex: none; width: var(--ctl-lg); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+/* The panel and the play row are one block, so a phone's full screen takes both. `position: relative` here and not
+   inline: the exit button sets it inline on a static host, and an inline style beats the cover's fixed. */
+.pnl-full { position: relative; display: flex; flex-direction: column; gap: var(--pos-gap); min-width: 0; }
+.pnl-full.pos-full { background: var(--bg); overflow-y: auto; overscroll-behavior: contain; gap: 16px; box-sizing: border-box;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+/* the way out stays on the screen while the cover scrolls under it */
+.pnl-full.pos-full > .pos-fsx { position: fixed; }
+/* the slide: the layout owns the screen and the page column steps aside */
+body.pnl-slide > :not(.prl):not(.prl-vol):not(.prl-banner) { display: none; }
+body.pnl-slide .prl-main > * { align-self: center; }

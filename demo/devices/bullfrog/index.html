@@ -8,39 +8,29 @@
 <title>Bullfrog</title>
 <link rel="stylesheet" href="/shell/shell.css">
 <style>
-  /* The panel is the instrument's own colours, not the site's: a light object on the dark page. */
+  /* The panel's inks live in shell.css (.pnl-*); here only the page's own furniture. */
   .bf-scroll { overflow-x: auto; }
-  .bf-svg { display: block; width: 100%; height: auto; }
-  /* On a phone the panel keeps a size where its names read, and its box scrolls sideways. */
-  @media (max-width: 560px) { .bf-svg { min-width: 640px; } }
-  .bf-svg text { font-family: var(--mono); fill: #2a2a2a; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  .bf-pill text { fill: #f2f2ee; font-weight: 600; }
-  .bf-jack { cursor: pointer; }
-  .bf-jack:hover .bf-ring, .bf-jack.armed .bf-ring { stroke: var(--hi); stroke-width: 3; }
+  /* On a phone the true skin keeps a size where its names read, and its box scrolls sideways. */
+  @media (max-width: 560px) { .bf-scroll .pnl-svg[data-ink="hardware"] { min-width: 640px; } }
   .bf-rx-knob, .bf-rx-btn { cursor: pointer; touch-action: none; }
-  /* A panel part shows focus as its own ring, never the browser's box. */
-  .bf-jack:focus, .bf-rx-knob:focus, .bf-rx-btn:focus { outline: none; }
+  .bf-rx-knob:focus, .bf-rx-btn:focus { outline: none; }
   .bf-rx-knob:focus-visible circle, .bf-rx-btn:focus-visible circle { stroke: var(--hi); stroke-width: 3; }
-  .bf-jack:focus-visible .bf-ring { stroke: var(--hi); stroke-width: 3; }
-  .bf-svg .bf-rx-text { fill: #f9df1c; }
-  .bf-svg .pos-cable { cursor: pointer; opacity: .92; }
-  .bf-svg .pos-cable:hover { opacity: 1; stroke-width: 7; }
+  .pnl-svg .bf-rx-text { fill: #f9df1c; }
   .bf-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .bf-play { display: flex; flex-direction: column; gap: 16px; }
-  .bf-play > .bf-row > :last-child { margin-left: auto; }
-  .bf-press { cursor: pointer; touch-action: none; }
-  /* A knob turns by a drag up or down (or the arrow keys), a switch steps on a click; neither scrolls the page. */
-  .bf-knob, .bf-sw { cursor: pointer; touch-action: none; }
-  .bf-knob:focus, .bf-sw:focus { outline: none; }
-  .bf-knob:focus-visible .bf-box, .bf-sw:focus-visible .bf-box, .bf-knob:hover .bf-box, .bf-sw:hover .bf-box { stroke: var(--hi); stroke-width: 3; }
-  .bf-press:hover { stroke: var(--hi); stroke-width: 3; }
+  .bf-play > .bf-row > .pos-pick { margin-left: auto; }
   .bf-net { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
 </style>
 <script type="module">
   import { conceptNav } from '/shell/concept-nav.mjs';
   import { mount, el } from '/shell/shell.mjs';
   import { createTable } from '/shell/table.mjs';
-  import { createCables } from '/shell/cables.mjs';
+  import { createCables, CABLE_COLOURS } from '/shell/cables.mjs';
+  import { renderPanel, createPlugs, svgEl } from '/shell/panel-svg.mjs';
+  import { layoutPanel } from '/shell/panel-auto.mjs';
+  import { createPanelState } from '/shell/panel-state.mjs';
+  import { createViewChooser, PHONE } from '/shell/view.mjs';
+  import { createPanelFull } from '/shell/panel-full.mjs';
   import { SELFCHECK } from '/shell/selfcheck.mjs';
   import { BULLFROG, partsOf, jacksOf } from './bullfrog.mjs';
   import { TRACED, PHOTO } from './traced.mjs';
@@ -59,22 +49,16 @@
   import { RELAY_BASE } from '/shell/wire.mjs';
   import { PRESETS } from './engine/presets.mjs';
 
-  // The Bullfrog drawn from its description (bullfrog.mjs) placed by the traced skin (traced.mjs), and a patch made
-  // by clicking jacks. An output goes to an input; an input holds one cable. The patch lives in the address, so a
-  // link to this page is the patch, for whoever stands at the instrument.
+  // The Bullfrog drawn from its description (bullfrog.mjs) by the kit's panel renderer (panel-svg.mjs) in one of two
+  // skins: true (traced.mjs, the instrument's own colours, a desk's default) and kit (panel-auto.mjs, the site's
+  // tokens, one column under 560 px of its own box and two above, a phone's default). One state (panel-state.mjs)
+  // holds the knobs, switches and cables; the patch lives in the address, so a link to this page is the patch.
   const d = mount({ name: 'Bullfrog', what: '', readout: null, index: '/', indexLabel: 'positron' });
   conceptNav('devices/bullfrog');
 
   const PARTS = partsOf(BULLFROG), JACKS = jacksOf(BULLFROG);
-  const CAPS = { vco: '#2f63b5', vcofm: '#2f63b5', vcf: '#2e9b55', vca: '#c4252d' }, CAP = '#1c1c1c';
-  const { box: TOP, pill: PILL, ink: INK, sizes: SIZE } = TRACED;
-  const NS = 'http://www.w3.org/2000/svg';
-  const s = (tag, attrs = {}, text) => {
-    const e = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-    if (text !== undefined) e.textContent = text;
-    return e;
-  };
+  const CAPS = { vco: '#2f63b5', vcofm: '#2f63b5', vcf: '#2e9b55', vca: '#c4252d' };
+  const { box: TOP } = TRACED;
   const BACK_Y = TOP.y + TOP.h + TRACED.back.gap, BACK_H = TRACED.back.h;
   // voltergeist's VCV RX module left of the Bullfrog, as tall as its top panel and as far from it as the back panel is
   // (one gap between every panel), as two modules in one rack; drawn from its own panel and C++ placements (net/vcv/voltergeist-rx.mjs): its CV 1 to 8 are NET 1 to 8
@@ -83,185 +67,168 @@
   const mm = (a) => ({ x: RXAT.x + a.x * MM, y: RXAT.y + a.y * MM });
   // Room under the back panel for the cables that hang from the RX to its CV IN and GATE IN.
   const HANG = 210;
-  const svg = s('svg', { class: 'bf-svg', viewBox: `${RXAT.x - 16} ${TOP.y - 16} ${TOP.x + TOP.w - RXAT.x + 32} ${BACK_Y + BACK_H + HANG - (TOP.y - 16)}`, role: 'img',
-    'aria-label': 'A voltergeist RX module with eight outputs beside the Bullfrog, its top panel and back panel, with the patch cables' });
 
-  // Layers, bottom to top: panels, section boxes, headings, parts (knobs, switches, lights), jacks, every name,
-  // cables. A name is never under a part, and a cable is over everything, as on the instrument.
-  const L = Object.fromEntries(['panel', 'sections', 'pills', 'parts', 'jacks', 'text', 'cables'].map((k) => [k, s('g')]));
-  svg.append(...Object.values(L));
-  const label = (x, y, text, size = INK.label, extra = {}, section = '') =>
-    L.text.append(s('text', { x, y, 'text-anchor': 'middle', 'font-size': size, 'data-section': section, ...extra }, text));
-
-  // ── the top panel, its furniture, its sections ──
-  L.panel.append(s('rect', { x: TOP.x, y: TOP.y, width: TOP.w, height: TOP.h, rx: 24, fill: '#ecebe6', stroke: '#bdbcb6', 'stroke-width': 2 }),
-    s('rect', { x: TRACED.slot.x, y: TRACED.slot.y, width: TRACED.slot.w, height: TRACED.slot.h, rx: 2, fill: '#2b55c6' }));
-  // No maker logo and no speaker holes: the logo is not ours to draw.
-
-  for (const sec of BULLFROG.sections) {
-    const rects = TRACED.sections[sec.id];
-    if (!rects) continue;
-    for (const r of rects) L.sections.append(s('rect', { class: 'bf-section', 'data-section': sec.id, x: r.x, y: r.y, width: r.w, height: r.h, rx: 10, fill: '#dddcd6' }));
-    if (!sec.label) continue;
-    const b = rects[0], w = sec.label.length * INK.pill * 0.66 + 30, g = s('g', { class: 'bf-pill' });
-    g.append(s('rect', { class: 'bf-box', x: b.x + b.w / 2 - w / 2, y: b.y + PILL.top, width: w, height: PILL.h, rx: PILL.h / 2, fill: '#1e1e1e' }),
-      s('text', { x: b.x + b.w / 2, y: b.y + PILL.top + PILL.h - 4.5, 'text-anchor': 'middle', 'font-size': INK.pill, 'letter-spacing': 1.5 }, sec.label));
-    L.pills.append(g);
-  }
-
-  // ── the parts, each where the traced skin puts it ──
-  const pos = new Map();
-  for (const p of PARTS.values()) {
-    const at = TRACED.at[p.id];
-    if (!at) continue;
-    const sec = p.section === 'top' ? '' : p.section;
-    if (p.is === 'knob') {
-      const g = s('g', { class: 'bf-knob', tabindex: 0, role: 'slider', 'aria-label': p.label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'data-id': p.id }), skirt = at.r, r = skirt * 0.77, ring = skirt * INK.dots;
-      for (let i = 0; i <= 10; i++) {
-        const t = (-135 + 27 * i) * Math.PI / 180;
-        g.append(s('circle', { cx: at.x + ring * Math.sin(t), cy: at.y - ring * Math.cos(t), r: skirt > 50 ? 3.4 : 2.4, fill: '#2a2a2a' }));
-      }
-      g.append(s('circle', { class: 'bf-box', cx: at.x, cy: at.y, r: skirt, fill: '#c8c7c1', stroke: '#a9a8a2' }),
-        s('circle', { cx: at.x, cy: at.y, r, fill: CAPS[p.section] ?? CAP }),
-        s('line', { 'data-knob': p.id, x1: at.x, y1: at.y - r * 0.2, x2: at.x, y2: at.y - r * 0.9, stroke: '#f4f4f0', 'stroke-width': skirt > 50 ? 5 : 3.5, 'stroke-linecap': 'round' }));
-      L.parts.append(g);
-      grip(g, p.id);
-      // the sheet's offsets: a knob's name sits 20 above its skirt, a main knob's 21
-      label(at.x, at.y - skirt - (skirt > 50 ? 21 : 20), p.label, skirt > 50 ? INK.main : INK.label, {}, sec);
-    } else if (p.is === 'switch') {
-      const { w, h } = SIZE.switch;
-      const g = s('g', { class: 'bf-sw', tabindex: 0, role: 'button', 'aria-label': p.states.join(' or '), 'data-id': p.id });
-      // The lever: up is the first state, down the second.
-      g.append(s('rect', { class: 'bf-box', x: at.x - w / 2, y: at.y - h / 2, width: w, height: h, rx: 6, fill: '#1e1e1e' }),
-        s('rect', { 'data-switch': p.id, x: at.x - w * 0.3, y: at.y - h * 0.42, width: w * 0.6, height: h * 0.4, rx: 4, fill: '#e8e7e2' }));
-      L.parts.append(g);
-      g.addEventListener('click', () => flip(p.id));
-      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(p.id); } });
-      label(at.x, at.y - h / 2 - 9, p.states[0], INK.jackLabel, {}, sec);
-      label(at.x, at.y + h / 2 + 18, p.states[1], INK.jackLabel, {}, sec);
-    } else if (p.is === 'button') {
-      const { w, h } = SIZE.button, b = s('rect', { class: 'bf-box bf-btn', x: at.x - w / 2, y: at.y - h / 2, width: w, height: h, rx: 6, fill: '#f6f6f2', stroke: '#a9a8a2', 'stroke-width': 2, 'data-button': p.id });
-      L.parts.append(b);
-      if (p.id === 'manual') holdGate(b);
-      label(at.x, at.y - h / 2 - 12, p.label, INK.label, {}, sec);
-    } else if (p.is === 'led') {
-      L.parts.append(s('circle', { class: 'bf-box', cx: at.x, cy: at.y, r: INK.led, fill: '#3f8f45' }));
-    } else if (p.is === 'jack') {
-      jack(p, at.x, at.y, false, sec);
-    }
-  }
-
-  /** The panel's MANUAL GATE: held down, it is the gate the envelopes and the S&H read (p.48). A press may start the engine. */
-  function holdGate(b) {
-    let down = false;
-    b.classList.add('bf-press');
-    const up = () => { down = false; b.setAttribute('fill', '#f6f6f2'); eng?.manual(false); };
-    b.addEventListener('pointerdown', (e) => {
-      e.preventDefault(); b.setPointerCapture(e.pointerId); down = true; b.setAttribute('fill', '#c9c8c2');
-      if (!on) start();
-      boot().then((x) => { if (down) x.manual(true); }).catch(() => {});
-    });
-    for (const ev of ['pointerup', 'pointercancel']) b.addEventListener(ev, up);
-  }
-  // ── jacks: a ring to press and the hole; the name on the text layer, the manual's facts on hover ──
-  function facts(j) {
-    const volts = Array.isArray(j.volts) ? `${j.volts[0]} to ${j.volts[1]} V` : j.volts === null ? 'range not stated' : (j.volts ?? '');
-    const normal = j.normal === null ? 'normalled: not stated' : j.normal ? `normalled to ${[j.normal].flat().join(', ')}` : '';
-    return [`${j.label}, ${j.dir === 'out' ? 'output' : 'input'}, ${j.kind}`, normal, volts, j.says ?? '', j.src ? `manual ${j.src}` : ''].filter(Boolean).join('\n');
-  }
-  function jack(j, x, y, labelBelow, sec, ink = null) {
-    const g = s('g', { class: 'bf-jack', 'data-id': j.id, tabindex: '0', role: 'button', 'aria-label': `${j.label}, ${j.dir === 'out' ? 'output' : 'input'}` });
-    g.append(s('title', {}, facts(j)),
-      s('circle', { class: 'bf-ring bf-box', cx: x, cy: y, r: INK.jack * (j.big ? 1.35 : 1), fill: '#b9b8b2', stroke: '#6e6d68', 'stroke-width': 2 }),
-      s('circle', { cx: x, cy: y, r: INK.jack * (j.big ? 0.65 : 0.48), fill: '#111' }));
-    g.addEventListener('click', () => press(j.id));
-    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(j.id); } });
-    pos.set(j.id, { x, y, g });
-    L.jacks.append(g);
-    // a module's panel art carries its own names
-    if (ink !== false) label(x, labelBelow ? y + INK.jack + 22 : y - INK.jack - 7, j.label, INK.jackLabel, { 'font-weight': j.dir === 'out' ? 600 : 400, ...ink }, sec);
-  }
-
-  // ── the back, as seen from behind, in description order ──
-  L.panel.append(s('rect', { x: TOP.x, y: BACK_Y, width: TOP.w, height: BACK_H, rx: 18, fill: '#ecebe6', stroke: '#bdbcb6', 'stroke-width': 2 }));
-  BULLFROG.back.forEach((b, i) => {
-    const x = TOP.x + 110 + i * ((TOP.w - 220) / (BULLFROG.back.length - 1)), y = BACK_Y + 52;
-    if (b.is === 'jack') { jack(b, x, y, true, ''); return; }
-    if (b.is === 'din') L.parts.append(s('circle', { cx: x, cy: y, r: 24, fill: '#2a2a2a' }));
-    else if (b.is === 'usb') L.parts.append(s('rect', { x: x - 18, y: y - 7, width: 36, height: 14, rx: 7, fill: '#2a2a2a' }));
-    else if (b.is === 'power') L.parts.append(s('rect', { x: x - 13, y: y - 16, width: 26, height: 32, rx: 4, fill: '#2a2a2a' }));
-    else L.parts.append(s('circle', { cx: x, cy: y, r: 5, fill: '#2a2a2a' }));
-    label(x, y + INK.jack + 22, b.label, INK.jackLabel);
-  });
-
-  // ── the RX module: its panel art, then its widgets where VoltergeistRX.cpp puts them ──
-  const RXPARTS = new Map(RX.parts.map((p) => [p.id, p]));
   // CV n is NET n. A poly cable into a mono jack reads its first channel, as in VCV, so POLY is NET 1. GATES carries
   // the events stream, which this page does not play, so it is drawn and refuses a cable.
+  const RXPARTS = new Map(RX.parts.map((p) => [p.id, p]));
   const RXSRC = { ...Object.fromEntries(NET.map((n, i) => [`${RX.id}cv${i + 1}`, n])), [`${RX.id}poly`]: NET[0] };
   const RXJ = new Map(RX.parts.filter((p) => p.is === 'jack').map((p) => [p.id, { ...p, section: 'rx', src: '',
     says: RXSRC[p.id] ? `a voltage from the voltergeist room, 1.0 is 1 V${p.poly ? '; its first channel, as a mono jack reads a poly cable' : ''}` : 'events, not played on this page' }]));
-  const rxArt = s('g', { 'aria-hidden': 'true' });
-  L.panel.append(rxArt, s('rect', { x: RXAT.x, y: RXAT.y, width: RX.mm.w * MM, height: RX.mm.h * MM, fill: 'none', stroke: '#bdbcb6', 'stroke-width': 1.5 }));
-  // The art is a same-site file, the vendored panel itself; the widgets below do not wait for it.
-  fetch(new URL(`./net/vcv/${RX.panel.file}`, location.href.replace(/[?#].*$/, ''))).then((r) => (r.ok ? r.text() : '')).then((t) => {
-    const doc = new DOMParser().parseFromString(t, 'image/svg+xml').documentElement;
-    if (doc.nodeName !== 'svg') return;
-    rxArt.setAttribute('transform', `translate(${RXAT.x} ${RXAT.y}) scale(${(RX.mm.w * MM) / RX.panel.units.w})`);
-    for (const n of [...doc.childNodes]) rxArt.append(document.importNode(n, true));
-  }).catch(() => {});
-  const lights = new Map();
-  const disp = RXPARTS.get(`${RX.id}display`), D = mm(disp.at), DW = disp.size.w * MM, DH = disp.size.h * MM;
-  L.sections.append(s('rect', { class: 'bf-section', 'data-section': 'rxdisplay', x: D.x, y: D.y, width: DW, height: DH, rx: 1.5 * MM, fill: '#111' }));
-  // The RX display's three lines where VoltergeistDisplay sets them, at 16, 31 and 46 px of a 75 dpi panel; 10 px
-  // rather than its 11, since the mono face here is taller than Share Tech Mono and 11 makes the lines touch.
-  const PX = 25.4 / 75;
-  const dispLines = [16, 31, 46].map((y) => { const t = s('text', { class: 'bf-rx-text', x: D.x + 6 * PX * MM, y: D.y + y * PX * MM, 'font-size': 10 * PX * MM, 'data-section': 'rxdisplay' }, ''); L.text.append(t); return t; });
-  let delayMs = Math.min(RXPARTS.get(`${RX.id}delay`).spec.max, Math.max(RXPARTS.get(`${RX.id}delay`).spec.min, Number(new URLSearchParams(location.search).get('delay')) || 150));
-  for (const p of RX.parts) {
-    const { x, y } = mm(p.at);
-    if (p.is === 'jack') jack(RXJ.get(p.id), x, y, false, 'rx', false);
-    else if (p.is === 'led') {
-      const r = (/Small/.test(p.widget) ? 2.2 : 3.2) / 2 * MM;
-      const c = s('circle', { class: 'bf-box', cx: x, cy: y, r, fill: '#3a3a3a' });
-      c.append(s('title', {}, p.label ?? `activity of ${RXJ.get(p.of)?.label}`));
-      lights.set(p.id, c);
-      L.parts.append(c);
-    } else if (p.is === 'knob') {
-      const g = s('g', { class: 'bf-rx-knob', tabindex: '0', role: 'slider', 'aria-label': p.label, 'aria-valuemin': p.spec.min, 'aria-valuemax': p.spec.max });
-      const hand = s('line', { x1: x, y1: y, x2: x, y2: y - 4.2 * MM, stroke: '#f4f4f0', 'stroke-width': 3, 'stroke-linecap': 'round' });
-      g.append(s('title', {}, `${p.label}, ${p.spec.min} to ${p.spec.max} ${p.spec.unit}: drag, scroll or arrow keys`),
-        s('circle', { class: 'bf-box', cx: x, cy: y, r: 5 * MM, fill: '#1c1c1c', stroke: '#000' }), hand);
-      L.parts.append(g);
-      const show = () => {
-        const a = -150 + 300 * (delayMs - p.spec.min) / (p.spec.max - p.spec.min);
-        hand.setAttribute('transform', `rotate(${a} ${x} ${y})`);
-        g.setAttribute('aria-valuenow', delayMs);
-      };
-      const turn = (ms) => { delayMs = Math.round(Math.min(p.spec.max, Math.max(p.spec.min, ms))); show(); net?.setDelay(delayMs); rxFace(); };
-      g.addEventListener('wheel', (e) => { e.preventDefault(); turn(delayMs - Math.sign(e.deltaY) * 5); }, { passive: false });
-      g.addEventListener('keydown', (e) => { const k = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5 }[e.key]; if (k) { e.preventDefault(); turn(delayMs + k); } });
-      g.addEventListener('pointerdown', (e) => {
-        const y0 = e.clientY, v0 = delayMs;
-        g.setPointerCapture(e.pointerId);
-        const move = (m) => turn(v0 + (y0 - m.clientY));
-        g.addEventListener('pointermove', move);
-        g.addEventListener('pointerup', () => g.removeEventListener('pointermove', move), { once: true });
-      });
-      show();
-    } else if (p.is === 'button') {
-      const g = s('g', { class: 'bf-rx-btn', tabindex: '0', role: 'button', 'aria-label': p.label });
-      g.append(s('title', {}, `${p.label}: the outputs take the next stream heard in the last 5 s`), s('circle', { class: 'bf-box', cx: x, cy: y, r: 3.6 * MM, fill: '#2a2a2a', stroke: '#000' }));
-      const step = () => { const id = net?.next(); d.log(id == null ? 'STREAM: no stream heard in the last 5 s.' : `STREAM: CV 1 to 8 now carry stream ${id}.`); rxFace(); };
-      g.addEventListener('click', step);
-      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); step(); } });
-      L.parts.append(g);
+  const ST = createPanelState(BULLFROG, { jacks: RXJ,
+    refuse: (from) => (RXJ.has(from) && !RXSRC[from] ? `${name(from)} carries the events stream (gates and triggers), which this page does not play yet` : null) });
+
+  // The kit skin's cards: the panel's sections in reading order, VOL, the back's jacks, and the RX module's outputs.
+  const KIT = [...BULLFROG.sections.filter((x) => x.id !== 'top'),
+    { id: 'top', label: 'VOLUME', parts: BULLFROG.sections.find((x) => x.id === 'top').parts },
+    { id: 'back', label: 'BACK', parts: BULLFROG.back.filter((p) => p.is === 'jack') },
+    { id: 'rx', label: 'VOLTERGEIST RX', parts: [...RXJ.values()].map((p) => ({ ...p, label: p.poly ? p.id.slice(RX.id.length).toUpperCase() : p.label })) }];
+
+  // ── the skin: true on a desk, kit on a phone (view.mjs), or ?skin=true|kit ──
+  const asked = new URLSearchParams(location.search).get('skin');
+  const views = createViewChooser((v) => { build(); fv.slide(v === 'slide'); });
+  let forced = null;
+  const skinNow = () => (forced ?? (asked === 'true' || asked === 'kit' ? asked : views.view() === 'mobile' ? 'kit' : 'true'));
+  const host = el('div', 'bf-scroll');
+  let P = null, ropes = null, skin = null, builtWidth = 0, lights = new Map(), dispLines = [];
+  const name = (id) => { const j = jackOf(id); return !j ? id : j.section === 'rx' ? `${j.id.slice(RX.id.length).replace(/^cv(\d)/, 'CV $1').toUpperCase()} (RX)` : `${j.label} (${j.section === 'back' ? 'back' : j.section.toUpperCase()})`; };
+  const jackOf = (id) => JACKS.get(id) ?? RXJ.get(id);
+  const spec = (id) => PARTS.get(id).spec;
+  let manualDown = false;
+  const panelOn = {
+    jack: press,
+    turn: (id, t) => turn(id, t),
+    flip: (id) => flip(id),
+    // The panel's MANUAL GATE: held down, it is the gate the envelopes and the S&H read (p.48). A press may start the engine.
+    hold: (id, down) => {
+      if (id !== 'manual') return;
+      manualDown = down;
+      if (!down) { eng?.manual(false); return; }
+      if (!on) start();
+      boot().then((x) => { if (manualDown) x.manual(true); }).catch(() => {});
+    },
+  };
+
+  function build() {
+    skin = skinNow();
+    ropes?.destroy();
+    const svg = svgEl('svg', { class: 'pnl-svg', role: 'img' });
+    const common = { travel: (id) => ST.knob(id), state: (id) => ST.switch(id), on: panelOn, holds: (p) => p.id === 'manual' };
+    let rope = true;
+    if (skin === 'true') {
+      svg.setAttribute('viewBox', `${RXAT.x - 16} ${TOP.y - 16} ${TOP.x + TOP.w - RXAT.x + 32} ${BACK_Y + BACK_H + HANG - (TOP.y - 16)}`);
+      svg.setAttribute('aria-label', 'A voltergeist RX module with eight outputs beside the Bullfrog, its top panel and back panel, with the patch cables');
+      P = renderPanel(svg, { sections: BULLFROG.sections, geom: TRACED, ink: 'hardware', caps: CAPS, ...common });
+      traced(P);
+    } else {
+      const width = Math.max(280, Math.floor(host.clientWidth || 343));
+      const geom = layoutPanel(KIT, { width });
+      svg.setAttribute('viewBox', `0 0 ${width} ${geom.height}`);
+      svg.setAttribute('aria-label', `The Bullfrog's sections as cards in ${geom.columns === 1 ? 'one column' : 'two columns'}, with the RX module's outputs`);
+      P = renderPanel(svg, { sections: KIT, geom, ink: 'positron', ...common });
+      lights = new Map(); dispLines = [];
+      // One column puts two ends of a cable a screen apart, so each end gets a plug ring and the table names both.
+      rope = geom.columns > 1;
+      builtWidth = width;
+    }
+    host.dataset.skin = skin;
+    host.replaceChildren(svg);
+    const cableOpts = { where: (id) => P.where(id), label: (c) => `${name(c.from)} to ${name(c.to)}: click to unplug`,
+      onUnplug: (c) => { fromPhoto = false; ST.unplug(c); draw(); } };
+    ropes = !rope ? createPlugs(P.L.cables, { ...cableOpts, colours: CABLE_COLOURS })
+      : skin === 'true' ? createCables(P.L.cables, { ...cableOpts, width: 9, slack: (span) => span * 1.12 + 70 })
+        : createCables(P.L.cables, { ...cableOpts, width: 4, slack: (span) => span * 1.08 + 30 });
+    ropes.set(ST.cables);
+    P.arm(ST.armed);
+    if (skin === 'true') rxFace();
+  }
+  // The kit skin asks its own box: a new width is a new layout, once per frame at most.
+  let rq = 0;
+  new ResizeObserver(() => {
+    if (skin !== 'kit' || rq || Math.abs(host.clientWidth - builtWidth) < 2) return;
+    rq = requestAnimationFrame(() => { rq = 0; build(); });
+  }).observe(host);
+
+  /** The true skin's furniture: the panels, the voice card slot, the back as seen from behind, and the RX module. */
+  function traced({ L, label, jack }) {
+    const s = svgEl, INK = TRACED.ink;
+    L.panel.prepend(s('rect', { x: TOP.x, y: TOP.y, width: TOP.w, height: TOP.h, rx: 24, fill: '#ecebe6', stroke: '#bdbcb6', 'stroke-width': 2 }),
+      s('rect', { x: TRACED.slot.x, y: TRACED.slot.y, width: TRACED.slot.w, height: TRACED.slot.h, rx: 2, fill: '#2b55c6' }));
+    // No maker logo and no speaker holes: the logo is not ours to draw.
+    L.panel.append(s('rect', { x: TOP.x, y: BACK_Y, width: TOP.w, height: BACK_H, rx: 18, fill: '#ecebe6', stroke: '#bdbcb6', 'stroke-width': 2 }));
+    BULLFROG.back.forEach((b, i) => {
+      const x = TOP.x + 110 + i * ((TOP.w - 220) / (BULLFROG.back.length - 1)), y = BACK_Y + 52;
+      if (b.is === 'jack') { jack(b, x, y, { labelBelow: true }); return; }
+      if (b.is === 'din') L.parts.append(s('circle', { cx: x, cy: y, r: 24, fill: '#2a2a2a' }));
+      else if (b.is === 'usb') L.parts.append(s('rect', { x: x - 18, y: y - 7, width: 36, height: 14, rx: 7, fill: '#2a2a2a' }));
+      else if (b.is === 'power') L.parts.append(s('rect', { x: x - 13, y: y - 16, width: 26, height: 32, rx: 4, fill: '#2a2a2a' }));
+      else L.parts.append(s('circle', { cx: x, cy: y, r: 5, fill: '#2a2a2a' }));
+      label(x, y + INK.jack + 22, b.label, INK.jackLabel);
+    });
+
+    // ── the RX module: its panel art, then its widgets where VoltergeistRX.cpp puts them ──
+    const rxArt = s('g', { 'aria-hidden': 'true' });
+    L.panel.append(rxArt, s('rect', { x: RXAT.x, y: RXAT.y, width: RX.mm.w * MM, height: RX.mm.h * MM, fill: 'none', stroke: '#bdbcb6', 'stroke-width': 1.5 }));
+    // The art is a same-site file, the vendored panel itself; the widgets below do not wait for it.
+    fetch(new URL(`./net/vcv/${RX.panel.file}`, location.href.replace(/[?#].*$/, ''))).then((r) => (r.ok ? r.text() : '')).then((t) => {
+      const doc = new DOMParser().parseFromString(t, 'image/svg+xml').documentElement;
+      if (doc.nodeName !== 'svg') return;
+      rxArt.setAttribute('transform', `translate(${RXAT.x} ${RXAT.y}) scale(${(RX.mm.w * MM) / RX.panel.units.w})`);
+      for (const n of [...doc.childNodes]) rxArt.append(document.importNode(n, true));
+    }).catch(() => {});
+    lights = new Map();
+    const disp = RXPARTS.get(`${RX.id}display`), D = mm(disp.at), DW = disp.size.w * MM, DH = disp.size.h * MM;
+    L.sections.append(s('rect', { class: 'pnl-section', 'data-section': 'rxdisplay', x: D.x, y: D.y, width: DW, height: DH, rx: 1.5 * MM, fill: '#111' }));
+    // The RX display's three lines where VoltergeistDisplay sets them, at 16, 31 and 46 px of a 75 dpi panel; 10 px
+    // rather than its 11, since the mono face here is taller than Share Tech Mono and 11 makes the lines touch.
+    const PX = 25.4 / 75;
+    dispLines = [16, 31, 46].map((y) => { const t = s('text', { class: 'bf-rx-text', x: D.x + 6 * PX * MM, y: D.y + y * PX * MM, 'font-size': 10 * PX * MM, 'data-section': 'rxdisplay' }, ''); L.text.append(t); return t; });
+    for (const p of RX.parts) {
+      const { x, y } = mm(p.at);
+      if (p.is === 'jack') jack(RXJ.get(p.id), x, y, { section: 'rx', name: false });
+      else if (p.is === 'led') {
+        const r = (/Small/.test(p.widget) ? 2.2 : 3.2) / 2 * MM;
+        const c = s('circle', { class: 'pnl-box', cx: x, cy: y, r, fill: '#3a3a3a' });
+        c.append(s('title', {}, p.label ?? `activity of ${RXJ.get(p.of)?.label}`));
+        lights.set(p.id, c);
+        L.parts.append(c);
+      } else if (p.is === 'knob') {
+        const g = s('g', { class: 'bf-rx-knob', tabindex: '0', role: 'slider', 'aria-label': p.label, 'aria-valuemin': p.spec.min, 'aria-valuemax': p.spec.max });
+        const hand = s('line', { x1: x, y1: y, x2: x, y2: y - 4.2 * MM, stroke: '#f4f4f0', 'stroke-width': 3, 'stroke-linecap': 'round' });
+        g.append(s('title', {}, `${p.label}, ${p.spec.min} to ${p.spec.max} ${p.spec.unit}: drag, scroll or arrow keys`),
+          s('circle', { class: 'pnl-box', cx: x, cy: y, r: 5 * MM, fill: '#1c1c1c', stroke: '#000' }), hand);
+        L.parts.append(g);
+        const show = () => {
+          const a = -150 + 300 * (delayMs - p.spec.min) / (p.spec.max - p.spec.min);
+          hand.setAttribute('transform', `rotate(${a} ${x} ${y})`);
+          g.setAttribute('aria-valuenow', delayMs);
+        };
+        const turnDelay = (ms) => { delayMs = Math.round(Math.min(p.spec.max, Math.max(p.spec.min, ms))); show(); net?.setDelay(delayMs); piNet(); rxFace(); };
+        g.addEventListener('wheel', (e) => { e.preventDefault(); turnDelay(delayMs - Math.sign(e.deltaY) * 5); }, { passive: false });
+        g.addEventListener('keydown', (e) => { const k = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5 }[e.key]; if (k) { e.preventDefault(); turnDelay(delayMs + k); } });
+        g.addEventListener('pointerdown', (e) => {
+          const y0 = e.clientY, v0 = delayMs;
+          g.setPointerCapture(e.pointerId);
+          const move = (m) => turnDelay(v0 + (y0 - m.clientY));
+          g.addEventListener('pointermove', move);
+          g.addEventListener('pointerup', () => g.removeEventListener('pointermove', move), { once: true });
+        });
+        show();
+      } else if (p.is === 'button') {
+        const g = s('g', { class: 'bf-rx-btn', tabindex: '0', role: 'button', 'aria-label': p.label });
+        g.append(s('title', {}, `${p.label}: the outputs take the next stream heard in the last 5 s`), s('circle', { class: 'pnl-box', cx: x, cy: y, r: 3.6 * MM, fill: '#2a2a2a', stroke: '#000' }));
+        const step = () => { const id = net?.next(); d.log(id == null ? 'STREAM: no stream heard in the last 5 s.' : `STREAM: CV 1 to 8 now carry stream ${id}.`); rxFace(); };
+        g.addEventListener('click', step);
+        g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); step(); } });
+        L.parts.append(g);
+      }
     }
   }
+  let delayMs = Math.min(RXPARTS.get(`${RX.id}delay`).spec.max, Math.max(RXPARTS.get(`${RX.id}delay`).spec.min, Number(new URLSearchParams(location.search).get('delay')) || 150));
   const LIGHT = { ok: '#2fd34a', late: '#f2c230', lost: '#e2382c', off: '#3a3a3a' };
   const fit = (t) => (t.length > 20 ? `${t.slice(0, 19)}…` : t);
-  /** The display, the LINK and CLOCK lights and a light per CV, as the RX module shows them. */
+  /** The display, the LINK and CLOCK lights and a light per CV, as the RX module shows them (the true skin only). */
   function rxFace() {
+    if (!dispLines.length) return;
     const f = net?.streams().find((x) => x.followed), heard = net?.heard() ?? [];
     const at = heard.findIndex((x) => x.followed);
     dispLines[0].textContent = fit(`${room}  ${f ? `${f.name}${heard.length > 1 ? ` ${at + 1}/${heard.length}` : ''}` : net ? 'no stream' : ''}`.trim());
@@ -275,63 +242,29 @@
     });
   }
 
-  // Every name that touches a heading, another name or a part, or crosses its own section's edge, measured off
-  // the drawn boxes, so a layout change is checked rather than looked at.
-  function overlaps() {
-    const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-    const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
-    const names = [...L.text.querySelectorAll('text')].map((t) => ({ t: t.textContent, sec: t.dataset.section, b: t.getBBox() }));
-    const solid = [...svg.querySelectorAll('.bf-box')].map((e) => ({ t: e.closest('[data-id]')?.dataset.id ?? e.tagName, b: e.getBBox() }));
-    const boxes = {};
-    for (const e of svg.querySelectorAll('.bf-section')) (boxes[e.dataset.section] ||= []).push(e.getBBox());
-    const out = [];
-    names.forEach((n, i) => {
-      for (const m of names.slice(i + 1)) if (hit(n.b, m.b)) out.push(`${n.t} / ${m.t}`);
-      for (const p of solid) if (hit(n.b, p.b)) out.push(`${n.t} / ${p.t}`);
-      if (n.sec && boxes[n.sec] && !boxes[n.sec].some((b) => inside(n.b, b))) out.push(`${n.t} crosses the ${n.sec} edge`);
-    });
-    return out;
-  }
-
-  // ── cables, the kit's hanging ropes ──
-  let cables = [], armed = null;
-  const jackOf = (id) => JACKS.get(id) ?? RXJ.get(id);
-  const name = (id) => { const j = jackOf(id); return !j ? id : j.section === 'rx' ? `${j.id.slice(RX.id.length).replace(/^cv(\d)/, 'CV $1').toUpperCase()} (RX)` : `${j.label} (${j.section === 'back' ? 'back' : j.section.toUpperCase()})`; };
-  const ropes = createCables(L.cables, {
-    where: (id) => pos.get(id), width: 9, slack: (span) => span * 1.12 + 70,
-    label: (c) => `${name(c.from)} to ${name(c.to)}: click to unplug`,
-    onUnplug: (c) => { fromPhoto = false; cables = cables.filter((x) => x !== c); draw(); },
-  });
-
+  // ── cables: a press arms a jack, a second plugs or says why not ──
   function press(id) {
-    if (!armed) { armed = id; pos.get(id).g.classList.add('armed'); return; }
-    const first = armed;
-    pos.get(first).g.classList.remove('armed');
-    armed = null;
-    if (first === id) return;
-    fromPhoto = false;
-    const a = jackOf(first), b = jackOf(id);
-    if (a.dir === b.dir) { d.log(`${name(first)} and ${name(id)} are both ${a.dir === 'out' ? 'outputs' : 'inputs'}, so a cable between them carries nothing.`, 'warn'); return; }
-    const [from, to] = a.dir === 'out' ? [first, id] : [id, first];
-    if (RXJ.has(from) && !RXSRC[from]) { d.log(`${name(from)} carries the events stream (gates and triggers), which this page does not play yet.`, 'warn'); return; }
-    // An input holds one plug: a new cable into it takes the place of the old one.
-    cables = cables.filter((c) => c.to !== to);
-    cables.push({ from, to });
-    draw();
+    const first = ST.armed, r = ST.press(id);
+    P.arm(ST.armed);
+    if (r.refused) d.log(`${name(first ?? id)} to ${name(id)}: ${r.refused}.`, 'warn');
+    if (r.plugged) { fromPhoto = false; draw(); }
   }
-
+  // Not every move of a knob writes the address: one write when the hand rests.
+  let addrT = 0;
+  const writeAddress = () => { clearTimeout(addrT); addrT = setTimeout(() => history.replaceState(null, '', ST.toAddress() || location.pathname + location.search), 250); };
   function draw() {
+    const cables = ST.cables;
     ropes.set(cables);
     sync();
     table.set(cables.map((c) => ({ from: name(c.from), to: name(c.to) })));
-    const hash = cables.map((c) => `${c.from}-${c.to}`).join(',');
-    history.replaceState(null, '', hash ? `#patch=${hash}` : location.pathname + location.search);
+    clearTimeout(addrT);
+    history.replaceState(null, '', ST.toAddress() || location.pathname + location.search);
   }
 
   // ── the patch as a list, and the way to clear it ──
   const table = createTable({ columns: [{ key: 'from', label: 'from', width: 160, hi: true }, { key: 'to', label: 'to', grow: true, hi: true }], empty: 'no cables', minRows: 6 });
   const clear = el('button', '', 'Clear', { type: 'button' });
-  clear.onclick = () => { fromPhoto = false; cables = []; draw(); };
+  clear.onclick = () => { fromPhoto = false; ST.setCables([]); draw(); };
   const row = el('div', 'bf-row');
   row.append(clear);
 
@@ -340,12 +273,8 @@
   // (the envelopes' gate), CV 3 into VCF CV 2 (cutoff). At 0 V each adds nothing.
   const NETCABLES = [{ from: `${RX.id}cv1`, to: 'cvin' }, { from: `${RX.id}cv2`, to: 'gatein' }, { from: `${RX.id}cv3`, to: 'vcfcv2' }];
   /** A patch's own cables, and every RX cable already plugged into an input the patch leaves free. */
-  const withNet = (list) => [...list, ...cables.filter((c) => RXJ.has(c.from) && !list.some((x) => x.to === c.to))];
-  const given = /#patch=([^&]*)/.exec(location.hash)?.[1];
-  let fromPhoto = given === undefined;
-  cables = (given !== undefined ? given.split(',').filter(Boolean).map((p) => { const [from, to] = p.split('-'); return { from, to }; }) : [...PHOTO.cables, ...NETCABLES])
-    .filter((c) => (JACKS.get(c.from)?.dir === 'out' || RXSRC[c.from]) && JACKS.get(c.to)?.dir === 'in');
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && armed) { pos.get(armed).g.classList.remove('armed'); armed = null; } });
+  const withNet = (list) => [...list, ...ST.cables.filter((c) => RXJ.has(c.from) && !list.some((x) => x.to === c.to))];
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && ST.armed) { ST.disarm(); P.arm(null); } });
 
   // ── sound: the Faust engine (faust/bullfrog-faust.mjs, one program for the whole panel). The drawn cables are the
   // engine's: a press or an unplug is one plug or unplug. ──
@@ -353,58 +282,42 @@
   /** The engine's cables made the drawing's, input by input. */
   function sync() {
     if (!eng) return;
-    const want = new Map(cables.map((c) => [c.to, RXSRC[c.from] ?? c.from]));
+    const want = new Map(ST.cables.map((c) => [c.to, RXSRC[c.from] ?? c.from]));
     for (const to of new Set([...eng.state.cables.keys(), ...want.keys()])) {
       if (!want.has(to)) eng.unplug(to);
       else if (eng.state.cables.get(to) !== want.get(to)) eng.plug(want.get(to), to);
     }
   }
   const patchOf = (i) => parseAddress(PRESETS[i].address);
-  // What the hand turned since the preset was picked, over the preset; picking a preset clears it. Knobs as 0 to 1 of travel.
-  let hand = { knobs: {}, switches: {} };
-  const spec = (id) => PARTS.get(id).spec;
-  const travelOf = (i, id) => hand.knobs[id] ?? unmapSpec(patchOf(i).knobs[id] ?? INIT[id], spec(id));
-  const switchOf = (i, id) => hand.switches[id] ?? patchOf(i).switches[id] ?? PARTS.get(id).states.at(-1);
-  /** The preset with what the hand changed, as the engine takes it. */
-  const handPatch = (i) => {
-    const p = patchOf(i);
-    return { ...p, knobs: { ...p.knobs, ...Object.fromEntries(Object.entries(hand.knobs).map(([id, t]) => [id, mapSpec(t, spec(id))])) },
-      switches: { ...p.switches, ...hand.switches } };
+  /** A preset's knobs as travel, every knob, so the state holds where each pointer is. */
+  const presetLoad = (i) => {
+    const p = patchOf(i), knobs = {};
+    for (const [id, part] of PARTS) if (part.is === 'knob') knobs[id] = unmapSpec(p.knobs[id] ?? INIT[id], part.spec);
+    return { knobs, switches: p.switches };
   };
+  /** The preset with what the hand changed since it was picked, as the engine takes it. */
+  const handPatch = (i) => {
+    const p = patchOf(i), t = ST.touched();
+    return { ...p, knobs: { ...p.knobs, ...Object.fromEntries(t.knobs.map((id) => [id, mapSpec(ST.knob(id), spec(id))])) },
+      switches: { ...p.switches, ...Object.fromEntries(t.switches.map((id) => [id, ST.switch(id)])) } };
+  };
+  // The patch in the address, else the one in photo 08 with the RX cabled; the photo's patch is only a picture, and
+  // Start plays the preset. Knobs and switches a hand changed ride in the address over preset 0.
+  ST.load(presetLoad(0));
+  const given = ST.fromAddress(location.hash);
+  let fromPhoto = !given;
+  if (!given) ST.setCables([...PHOTO.cables, ...NETCABLES]);
   function turn(id, t) {
-    t = Math.min(1, Math.max(0, t));
-    hand.knobs[id] = t;
-    eng?.knob(id, mapSpec(t, spec(id)));
-    pose();
+    ST.turn(id, t);
+    eng?.knob(id, mapSpec(ST.knob(id), spec(id)));
+    P.pose();
+    writeAddress();
   }
   function flip(id) {
-    const states = PARTS.get(id).states, next = states[(states.indexOf(switchOf(at, id)) + 1) % states.length];
-    hand.switches[id] = next;
-    eng?.switch(id, next);
-    pose();
-  }
-  /** Drag up to turn right, down to turn left: 200 px is the whole travel. Arrow keys step 2 %. */
-  function grip(g, id) {
-    let from = null;
-    g.addEventListener('pointerdown', (e) => { e.preventDefault(); g.setPointerCapture(e.pointerId); g.focus({ preventScroll: true }); from = { y: e.clientY, t: travelOf(at, id) }; });
-    g.addEventListener('pointermove', (e) => { if (from) turn(id, from.t + (from.y - e.clientY) / 200); });
-    for (const ev of ['pointerup', 'pointercancel']) g.addEventListener(ev, () => { from = null; });
-    g.addEventListener('keydown', (e) => {
-      const step = { ArrowUp: 0.02, ArrowRight: 0.02, ArrowDown: -0.02, ArrowLeft: -0.02 }[e.key];
-      if (step) { e.preventDefault(); turn(id, travelOf(at, id) + step); }
-    });
-  }
-  /** Every pointer and lever where the preset and the hand have it. */
-  function pose() {
-    for (const line of svg.querySelectorAll('[data-knob]')) {
-      const id = line.dataset.knob, c = TRACED.at[id], t = travelOf(at, id);
-      line.setAttribute('transform', `rotate(${-135 + 270 * t} ${c.x} ${c.y})`);
-      line.closest('.bf-knob')?.setAttribute('aria-valuenow', Math.round(t * 100));
-    }
-    for (const lever of svg.querySelectorAll('[data-switch]')) {
-      const id = lever.dataset.switch, c = TRACED.at[id], i = PARTS.get(id).states.indexOf(switchOf(at, id));
-      lever.setAttribute('transform', `translate(0 ${i === 0 ? 0 : SIZE.switch.h * 0.44})`);
-    }
+    ST.flip(id);
+    eng?.switch(id, ST.switch(id));
+    P.pose();
+    writeAddress();
   }
   // ── the Pi: the same panel driving posbullfrog on pi-1 (rig/board/bullfrog.mjs), heard as the board's stream on the
   // relay room. Every engine write is a `bullfrog.set`, one message per task. Nothing opens until Play with Pi chosen. ──
@@ -429,6 +342,9 @@
     if (an) pl.connect(an);
     return { node: an, engine: createBullfrogFaust({ send }), net: null, ms: performance.now() - t, pi: true };
   }
+  // The Pi joins the voltergeist room itself (bullfrog.net, rig/board/bullfrog.mjs) and plays it into its NET 1 to 8;
+  // this tab's own receiver only draws the RX module. Room null lets go; the Pi also lets go 15 s after this page goes quiet.
+  function piNet() { board?.send({ type: 'bullfrog.net', room: net ? room : null, delayMs }); }
   function leavePi() {
     if (!board) return;
     board.send({ type: 'audio.stop', source: 'bullfrog' });
@@ -445,12 +361,13 @@
         meter = b.node;
         if (meter) meter.fftSize = 2048;
         const p = patchOf(at);
-        if (fromPhoto) cables = withNet(p.cables);
-        b.engine.start({ ...handPatch(at), cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
+        if (fromPhoto) ST.setCables(withNet(p.cables));
+        b.engine.start({ ...handPatch(at), cables: ST.cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
         eng = b.engine;
         draw();
         bootMs = Math.round(b.ms);
         d.log(`The Bullfrog is up on the Raspberry Pi in ${bootMs} ms, heard from room ${PI_ROOM}, preset: ${PRESETS[at].name}`);
+        if (net) piNet();
         return eng;
       }
       meter = ctx.createAnalyser();
@@ -459,8 +376,8 @@
       meter.connect(ctx.destination);
       netIn = b.net;
       const p = patchOf(at);
-      if (fromPhoto) cables = withNet(p.cables);
-      b.engine.start({ ...handPatch(at), cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
+      if (fromPhoto) ST.setCables(withNet(p.cables));
+      b.engine.start({ ...handPatch(at), cables: ST.cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
       eng = b.engine;
       draw();
       bootMs = Math.round(b.ms);
@@ -478,13 +395,14 @@
   function stop() { on = false; eng?.manual(false); if (net) leave(); if (board) leavePi(); ctx?.suspend(); face(); }
   function choose(i) {
     at = i;
-    hand = { knobs: {}, switches: {} };
     fromPhoto = false;
+    const next = withNet(patchOf(i).cables);
+    ST.load(presetLoad(i));
     picker.show(PRESETS[i].name, i);
-    cables = withNet(patchOf(i).cables);
-    eng?.apply({ ...patchOf(i), cables: cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
+    ST.setCables(next);
+    eng?.apply({ ...patchOf(i), cables: ST.cables.map((c) => ({ from: RXSRC[c.from] ?? c.from, to: c.to })) });
     draw();
-    pose();
+    P.pose();
   }
   // Play (Stop while playing): the kit size, an icon and its word.
   const buttons = createButtonGroup({ buttons: [{ id: 'start', label: 'Play', onPress: () => (on ? stop() : start()) }] });
@@ -493,9 +411,9 @@
   const picker = createPicker({ label: 'preset', what: 'preset', onPick: choose,
     prev: () => choose((at + PRESETS.length - 1) % PRESETS.length), next: () => choose((at + 1) % PRESETS.length) });
   picker.options(PRESETS.map((x) => x.name), 0);
-  pose();
   const playRow = el('div', 'bf-row');
   playRow.append(buttons.el, picker.el);
+
   const keysHost = el('div');
   // A key is a press too, so it may start the engine; the note is sent once it is up, and only if the key still is,
   // or a tap released during boot would stay held and no later key would raise the gate again.
@@ -538,7 +456,8 @@
     if (!on) start();
     net = joinNet({ relay: RELAY_BASE, room, delayMs, follow: q.get('stream') || '', ctx: () => ctx,
       apply: (i, v, t) => netIn?.set(i, v, t) });
-    d.log(`Joined room ${room}. A sender: ${senderLink(room)}`);
+    piNet();
+    d.log(`Joined room ${room}${board ? ', and so did the Raspberry Pi' : ''}. A sender: ${senderLink(room)}`);
   }
   // The demo without a phone: this page sends into its own room, so what CV 1 to 3 carry went out to the relay and back.
   const signals = () => `notes,gate,${wave}`;
@@ -556,6 +475,7 @@
     unsend();
     net?.leave();
     net = null;
+    piNet();
     netIn?.rest();
     waves.set('off');
     d.log(`Left room ${room}; CV 1 to 8 rest at 0 V.`);
@@ -570,16 +490,23 @@
     rxFace();
     netTable.set(NET.map((id, i) => {
       const x = net?.st.values[i];
-      const to = cables.filter((c) => RXSRC[c.from] === id).map((c) => name(c.to)).join(', ');
+      const to = ST.cables.filter((c) => RXSRC[c.from] === id).map((c) => name(c.to)).join(', ');
       return { net: `CV ${i + 1}`, carries: x ? `${x.stream} / ${x.channel}` : '', volts: x ? fmt(x.v) : '', to };
     }));
   }
   setInterval(netFace, 250);
 
-  const scroll = el('div', 'bf-scroll');
-  scroll.append(svg);
-  d.stack.add(scroll, play, table.el, row, netTable.el);
+  // Full view (panel-full.mjs): on a desk the slide with the true skin as its picture, on a phone the cover with the kit skin.
+  const HOW = 'One Faust program in this tab, or posbullfrog on pi-1, is the whole Bullfrog. Each drawn cable is a plug in that program, web:keys play its 1V/OCT and gate, and the RX module\'s CV 1 to 3 arrive from a voltergeist relay room.';
+  const fv = createPanelFull({ views, panel: host, play, title: 'Bullfrog', desc: HOW,
+    aspect: () => { const [, , w, h] = P.svg.getAttribute('viewBox').split(' ').map(Number); return `${w} / ${h}`; },
+    onChange: () => { if (P) draw(); } });
+  playRow.append(fv.button);
+  const fullWrap = fv.el;
+  d.stack.add(fullWrap, table.el, row, netTable.el);
+  build();
   draw();
+  if (views.view() === 'slide') fv.slide(true);
   netFace();
   /** The engine's own output level, read off the analyser after the Faust node; null before Start. */
   function level() {
@@ -589,25 +516,71 @@
     const rms = Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length);
     return rms > 0 ? 20 * Math.log10(rms) : -Infinity;
   }
-  window.__frog = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; },
+  window.__frog = { get cables() { return ST.cables; }, press, overlaps: () => P.overlaps(), get moving() { return ropes.moving; }, state: ST,
+    get skin() { return skin; }, build, full: () => fv.full(), get view() { return views.view(); }, get slide() { return fv.slid; }, get panel() { return P; },
     start, stop, choose, level, get where() { return where; }, get board() { return board; }, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; }, get bootMs() { return bootMs; },
     ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n), manual: (v) => eng?.manual(v),
     join, leave, send, unsend, setWave: (id) => waves.set(id, false), get wave() { return wave; }, get tx() { return tx; }, rxFace, get delayMs() { return delayMs; }, get room() { return room; }, get net() { return net; }, get netIn() { return netIn; }, get ctx() { return ctx; }, get meter() { return meter; } };
-  if (SELFCHECK) {
-    rxFace();
-    const found = overlaps();
-    d.assert('no name overlaps a heading, a part, another name or its section\'s edge', found.length === 0, found.join(' | '));
-    d.assert('every jack in the description is drawn', [...JACKS.keys()].every((id) => pos.has(id)), [...JACKS.keys()].filter((id) => !pos.has(id)).join(' '));
-    const rxJacks = [...RXJ.keys()];
-    d.assert('every jack of the RX module is drawn left of the Bullfrog within its height, where VoltergeistRX.cpp places it', rxJacks.length === 10 && rxJacks.every((id) => pos.has(id) && pos.get(id).x < TOP.x && pos.get(id).y > TOP.y && pos.get(id).y < TOP.y + TOP.h),
-      rxJacks.filter((id) => !pos.has(id)).join(' ') || `${rxJacks.length} jacks`);
+  if (SELFCHECK) await (async () => {
+    const picked = skin, want = asked === 'true' || asked === 'kit' ? asked : matchMedia(PHONE).matches ? 'kit' : 'true';
+    d.assert(`the panel is drawn in the skin view.mjs picks: true on a desk, kit on a phone (${picked})`, picked === want, `${picked}, wanted ${want}`);
+    // Both skins are graded at every width: each is built, measured, and the picked one put back.
+    for (const k of ['true', 'kit']) {
+      forced = k;
+      build();
+      rxFace();
+      const found = P.overlaps();
+      d.assert(`${k} skin: no name overlaps a heading, a part, another name or its section's edge`, found.length === 0, found.slice(0, 6).join(' | '));
+      d.assert(`${k} skin: every jack in the description is drawn`, [...JACKS.keys()].every((id) => P.pos.has(id)), [...JACKS.keys()].filter((id) => !P.pos.has(id)).join(' '));
+      const rxJacks = [...RXJ.keys()];
+      if (k === 'true') {
+        d.assert('true skin: every jack of the RX module is drawn left of the Bullfrog within its height, where VoltergeistRX.cpp places it', rxJacks.length === 10 && rxJacks.every((id) => P.pos.has(id) && P.pos.get(id).x < TOP.x && P.pos.get(id).y > TOP.y && P.pos.get(id).y < TOP.y + TOP.h),
+          rxJacks.filter((id) => !P.pos.has(id)).join(' ') || `${rxJacks.length} jacks`);
+        d.assert('true skin: every light, the DELAY knob, the STREAM button and the display of the module are drawn', RX.parts.filter((p) => p.is === 'led').every((p) => lights.has(p.id)) && dispLines.length === 3);
+      } else {
+        const g = layoutPanel(KIT, { width: builtWidth }), box = host.getBoundingClientRect();
+        d.assert(`kit skin: ${g.columns === 1 ? 'one column' : 'two columns'} in its own ${builtWidth} px, sections whole, nothing past its box sideways`,
+          g.columns === (builtWidth >= 560 ? 2 : 1) && host.scrollWidth <= host.clientWidth + 1 && Math.abs(P.svg.getBoundingClientRect().width - box.width) < 2, `${host.scrollWidth} in ${host.clientWidth}`);
+        d.assert('kit skin: the 10 RX outputs are drawn inside the RX card', rxJacks.every((id) => P.pos.has(id)));
+        const ends = ST.cables.length * 2, drawn = P.L.cables.querySelectorAll(g.columns === 1 ? '.pnl-plug' : 'circle').length;
+        d.assert(`kit skin: each cable end is drawn, as ${g.columns === 1 ? 'a plug ring (one column)' : 'a hanging rope (two columns)'}`, drawn === ends, `${drawn} of ${ends}`);
+      }
+    }
+    forced = null;
+    build();
     d.assert('CV 1 to 8 each patch to the engine\'s NET 1 to 8, POLY to NET 1, GATES to nothing', NET.every((n, i) => RXSRC[`${RX.id}cv${i + 1}`] === n) && RXSRC[`${RX.id}poly`] === 'net1' && !RXSRC[`${RX.id}gates`]);
-    d.assert('the RX module is cabled to the Bullfrog from the start, CV 1 into CV IN, CV 2 into GATE IN, CV 3 into VCF CV 2', given !== undefined || NETCABLES.every((n) => cables.some((c) => c.from === n.from && c.to === n.to)), JSON.stringify(cables));
+    d.assert('the RX module is cabled to the Bullfrog from the start, CV 1 into CV IN, CV 2 into GATE IN, CV 3 into VCF CV 2', given || NETCABLES.every((n) => ST.cables.some((c) => c.from === n.from && c.to === n.to)), JSON.stringify(ST.cables));
     const pp = PLAYED >= 0 ? patchOf(PLAYED) : null;
     d.assert('the preset voltergeist picks opens the VCA only by EG 1, and leaves GATE 1, CV IN and GATE IN free for the RX', !!pp && pp.knobs.vcaoffset === 0 && pp.cables.some((c) => c.from === 'eg1out' && c.to === 'vcacv1') && !pp.cables.some((c) => ['gate1', 'cvin', 'gatein', 'vcfcv2'].includes(c.to)), JSON.stringify(pp));
-    d.assert('every light, the DELAY knob, the STREAM button and the display of the module are drawn', RX.parts.filter((p) => p.is === 'led').every((p) => lights.has(p.id)) && dispLines.length === 3);
     const bad = PRESETS.filter((x) => !patchOf(PRESETS.indexOf(x)).cables.every((c) => JACKS.get(c.from)?.dir === 'out' && JACKS.get(c.to)?.dir === 'in'));
     d.assert('every preset\'s cables go from an output to an input', bad.length === 0, bad.map((x) => x.name).join(', '));
-  }
+    // Full view, both paths, each entered and left again: the slide on a desk, the cover on a phone.
+    if (views.view() === 'mobile') {
+      await fv.full();
+      const r = fullWrap.getBoundingClientRect();
+      d.assert('phone full view: the panel and the play row fill the screen, the play row first, with a way out inside',
+        fv.covered && fullWrap.firstElementChild === play && r.width >= innerWidth - 1 && r.height >= innerHeight - 1 && !!fullWrap.querySelector('.pos-fsx') && skin === 'kit',
+        `${Math.round(r.width)}x${Math.round(r.height)} of ${innerWidth}x${innerHeight}, first ${fullWrap.firstElementChild?.className}`);
+      await fv.full();
+      d.assert('phone full view: leaving puts the panel back above the play row', !fullWrap.classList.contains('pos-full') && fullWrap.firstElementChild === host);
+    } else if (!fv.slid) {
+      views.setFull(true);
+      const m = document.querySelector('.prl-main')?.getBoundingClientRect();
+      d.assert('desk full view: the slide holds the true skin as its picture and the play row as its line, the page column hidden',
+        fv.slid && !!m && m.width > innerWidth * 0.5 && document.querySelector('.prl-main').contains(host) && document.querySelector('.prl-foot').contains(play)
+          && skin === 'true' && getComputedStyle(fullWrap.closest('body > *')).display === 'none',
+        m ? `picture ${Math.round(m.width)}x${Math.round(m.height)} of ${innerWidth}x${innerHeight}` : 'no slide');
+      views.setFull(false);
+      d.assert('desk full view: leaving puts the panel and the play row back on the page', !fv.slid && fullWrap.contains(host) && fullWrap.contains(play) && !document.querySelector('.prl'));
+    }
+    // The hand's knob rides in the address and comes back: a turn, written, read by a fresh state.
+    const was = ST.knob('cutoff'), wasT = ST.touched().knobs.includes('cutoff');
+    turn('cutoff', 0.42);
+    const back = createPanelState(BULLFROG, { jacks: RXJ });
+    back.fromAddress(ST.toAddress());
+    d.assert('a knob a hand turned is in the address, and a fresh state reads it back', Math.abs(back.knob('cutoff') - 0.42) < 1e-4, ST.toAddress());
+    if (!wasT) ST.load({ ...presetLoad(at), cables: ST.cables }); else turn('cutoff', was);
+    P.pose();
+  })();
   d.ready();
 </script>
