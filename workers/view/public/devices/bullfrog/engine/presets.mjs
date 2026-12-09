@@ -18,4 +18,11 @@ export const PRESETS = [
     address: `#patch=${MIX_VCF_VCA},eg1out-vcacv1,shpulse-gate1,eg2bp-releasecv`
       + '&knobs=sinelvl:0.5,pulselvl:0.8,cutoff:0.55,reso:0.3,vcaoffset:0,vcacv1lvl:1,rate:0.45,attack1:0.1,release1:0.45,attack2:0.75,release2:0.75,volume:0.7'
       + '&switches=loop1:FREE,loop2:LOOP' },
+  // OURS, not the manual's: no page shows it. The 'clocked' voice with its clock unplugged, so GATE 1 is on its normal
+  // (MANUAL GATE, GATE IN and MIDI) and the back panel's GATE IN plays EG 1 into the VCA; a short release, so a
+  // gate that drops for 50 ms between notes is heard as a new note. The page picks it when voltergeist starts.
+  { id: 'played', name: 'GATE IN plays EG 1', page: null, ours: true,
+    address: `#patch=${MIX_VCF_VCA},eg1out-vcacv1`
+      + '&knobs=sinelvl:0.5,pulselvl:0.8,cutoff:0.5,reso:0.3,vcaoffset:0,vcacv1lvl:1,attack1:0.1,release1:0.35,volume:0.7'
+      + '&switches=loop1:FREE' },
 ];
