@@ -26,7 +26,7 @@
   .bf-svg { display: block; width: 100%; height: auto; }
   /* On a phone the panel keeps a size where its names read, and its box scrolls sideways. */
   @media (max-width: 560px) { .bf-svg { min-width: 640px; } }
-  .bf-svg text { font-family: var(--mono); fill: #2a2a2a; }
+  .bf-svg text { font-family: var(--mono); fill: #2a2a2a; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   .bf-pill text { fill: #f2f2ee; font-weight: 600; }
   .bf-jack { cursor: pointer; }
   .bf-jack:hover .bf-ring, .bf-jack.armed .bf-ring { stroke: var(--hi); stroke-width: 3; }
@@ -46,8 +46,8 @@
   import { createKeyboard, keyRange } from '/shell/keyboard.mjs';
   import { createPicker } from '/shell/picker.mjs';
   import { createButtonGroup } from '/shell/button-group.mjs';
-  import { bootScsynth, loadScsynth } from '/shell/scsynth.mjs';
-  import { createBullfrogEngine, parseAddress } from './engine/engine.mjs';
+  import { faustRuntime } from '/shell/faust.mjs';
+  import { bootBullfrogFaust, parseAddress, AOT_URL } from './faust/bullfrog-faust.mjs';
   import { PRESETS } from './engine/presets.mjs';
 
   // The Bullfrog drawn from its description (bullfrog.mjs) placed by the traced skin (traced.mjs), and a patch made
@@ -226,24 +226,25 @@
     .filter((c) => JACKS.get(c.from)?.dir === 'out' && JACKS.get(c.to)?.dir === 'in');
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && armed) { pos.get(armed).g.classList.remove('armed'); armed = null; } });
 
-  // ── sound: the engine (engine/engine.mjs) playing the manual's patches. The drawing is not wired to it yet: a
-  // preset shows its cables there, and a cable drawn by hand changes nothing heard. ──
-  let at = 0, eng = null, sc = null, ctx = null, booting = null, on = false;
+  // ── sound: the Faust engine (faust/bullfrog-faust.mjs, one program for the whole panel) playing the manual's
+  // patches. The drawing is not wired to it yet: a preset shows its cables there, and a cable drawn by hand changes
+  // nothing heard. ──
+  let at = 0, eng = null, meter = null, ctx = null, booting = null, on = false, bootMs = null;
   const patchOf = (i) => parseAddress(PRESETS[i].address);
   function boot() {
     // The context is made inside the press; nothing is fetched or booted on a visit.
     ctx ??= new AudioContext();
     booting ??= (async () => {
-      sc = await bootScsynth({ audioContext: ctx });
-      const e = createBullfrogEngine({ send: (...m) => sc.send(...m), base: 4 });
-      for (const def of e.defs) {
-        const got = await sc.sendAndWait((m) => (m[0] === '/done' || m[0] === '/fail') && m[1] === '/d_recv', 5000, '/d_recv', def.bytes);
-        if (got?.[0] !== '/done') throw new Error(`the engine did not take ${def.name}: ${got ? got.slice(2).join(' ') : 'no answer'}`);
-      }
-      e.start(patchOf(at));
-      eng = e;
-      d.log(`SuperCollider up in ${Math.round(sc.bootMs)} ms, ${e.defs.length} sections loaded, preset: ${PRESETS[at].name}`);
-      return e;
+      const b = await bootBullfrogFaust(ctx);
+      meter = ctx.createAnalyser();
+      meter.fftSize = 2048;
+      b.node.connect(meter);
+      meter.connect(ctx.destination);
+      b.engine.start(patchOf(at));
+      eng = b.engine;
+      bootMs = Math.round(b.ms);
+      d.log(`Faust up in ${bootMs} ms, one program for the whole panel, preset: ${PRESETS[at].name}`);
+      return eng;
     })().catch((err) => { booting = null; d.log(`The engine did not start: ${err?.message || err}`, 'bad'); throw err; });
     return booting;
   }
@@ -280,7 +281,8 @@
   createKeyboard(keysHost, { ...keyRange(21), base: 48,
     onDown: (n) => { if (!on) start(); boot().then((e) => e.noteOn(n)).catch(() => {}); },
     onUp: (n) => { eng?.noteOff(n); } });
-  for (const ev of ['pointerenter', 'focusin', 'touchstart']) playRow.addEventListener(ev, () => loadScsynth().catch(() => {}), { once: true, passive: true });
+  // On intent, never on load: the runtime and the 70 kB precompiled program, so Start has little left to fetch.
+  for (const ev of ['pointerenter', 'focusin', 'touchstart']) playRow.addEventListener(ev, () => { faustRuntime().catch(() => {}); fetch(AOT_URL).catch(() => {}); }, { once: true, passive: true });
   const play = el('div', 'bf-play');
   play.append(playRow, keysHost);
 
@@ -288,16 +290,16 @@
   scroll.append(svg);
   d.stack.add(scroll, play, table.el, row);
   draw();
-  /** The engine's own output level, read off the analyser scsynth.mjs puts in the path; null before Start. */
+  /** The engine's own output level, read off the analyser after the Faust node; null before Start. */
   function level() {
-    if (!sc?.meter) return null;
-    const buf = new Float32Array(sc.meter.fftSize);
-    sc.meter.getFloatTimeDomainData(buf);
+    if (!meter) return null;
+    const buf = new Float32Array(meter.fftSize);
+    meter.getFloatTimeDomainData(buf);
     const rms = Math.sqrt(buf.reduce((a, v) => a + v * v, 0) / buf.length);
     return rms > 0 ? 20 * Math.log10(rms) : -Infinity;
   }
   window.__frog = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; },
-    start, stop, choose, level, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; },
+    start, stop, choose, level, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; }, get bootMs() { return bootMs; },
     ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n), manual: (v) => eng?.manual(v) };
   if (SELFCHECK) {
     const found = overlaps();
