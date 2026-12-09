@@ -1,5 +1,7 @@
 ## Open
 
+- DONE 2026-12-09: **voltergeist timing model: the facts as more readout cells** (2026-12-09). Asked *"i said add more cells not to remove them"*: the facts become readout cells beside packets late and output held; the footer line goes. Earlier "footer" and "those readout cells" were read wrong twice (moved the facts to a footer, then the cells into it).
+
 - DONE 2026-12-09: **voltergeist timing model: the readout cells into the footer** (2026-12-09). Asked *"i mean those readout cells"* (the earlier ask about moving things to the footer meant packets late and output held). site-src/timing-model.mjs, kit-host.css.
 
 - DONE 2026-12-09: **voltergeist timing model: the fixed facts to the footer** (2026-12-09). Asked *"Simulation, sends nothing / 10 samples per packet / ... - can some or all moved to footer?"*. site-src/timing-model.mjs.
