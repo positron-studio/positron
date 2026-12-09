@@ -1,3 +1,12 @@
+# Handoff, 2026-12-09, session 115 end: one Bullfrog in the tab, on the Pi and in VCV, voltergeist playing it
+
+- **https://positron.studio/devices/bullfrog/** (BUILD 3a2b0808-150933-4ea2). One row: Play; SOUND, this tab or the Pi (?where=pi); VOLTERGEIST off, sine, square, ramp; the preset picker. Knobs drag or take arrows, switches flip, a preset puts them back. The keyboard has no Stop of its own (keyboard.mjs stop: false).
+- **voltergeist plays it**: a picked wave sends CV 1 a pentatonic phrase into CV IN, CV 2 its gate into GATE IN, CV 3 the wave into VCF CV 2, and picks the preset GATE IN plays EG 1 (ours, not the manual's). voltergeist d4b9f2c: notes and gate signals, per-channel ranges; receivers ignore a CLOCK offset more than 10 s from the transit (a370755 JS, b19bb1f VCV RX). vendor-voltergeist.mjs walks from sender.mjs too.
+- **The Pi** (pi-1): rig/board/bullfrog.mjs runs posbullfrog into the board's capture, streamed through relay room studio-1 (no Fast Track; JACK on the dummy clock). Note to sound here 53 to 104 ms, 5.2 % of a core. push.sh builds it. Not yet: voltergeist into the Pi, a pi-1:bullfrog node in boardGraph, a bullfrog-test like plaits-test.
+- **VCV on the M1**: Rack runs rig/m1/vcv/bullfrog-voltergeist.vcv (Faust Bullfrog 2.1.0, fixed RX 2.2.0 at 200 ms). The vg-m1 relay bridge is STOPPED; the M1 under voltergeist is a later demo (owner: "can be another demo"). Rack crashed once at start in its own CoreMIDI (MidiInCore), not our modules.
+- **VCV source** is kristjanjansen/research vcv/ (~/personal/research). The old kristjanjansen/positron-vcv still exists: deleting it needs the owner (delete_repo scope, or the repo's settings page).
+- **Open**: the page text does not mention the Pi choice; OrbStack's k8s cluster came up when an agent started OrbStack (not stopped); voltergeist /try has no wave picker (owner not asked to add one).
+
 # Handoff, 2026-12-09, session 115: the Bullfrog plays everywhere and voltergeist drives it
 
 - **https://positron.studio/devices/bullfrog/** (BUILD 6f485a20-133649-ca30): SEND HERE is a voltergeist sender in the page (sine, square, ramp by the kit's wave icons, switched on the running stream). ?room=vg-m1 drives the M1 too. Play is the kit button with its word. No logo, no speaker holes. Fixed: the drift noise went NaN after 11 s and silenced the program for good; a tap during boot stuck a key.
