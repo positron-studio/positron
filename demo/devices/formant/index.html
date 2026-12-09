@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0e14">
+<title>Formant</title>
+<link rel="stylesheet" href="/shell/shell.css">
+<style>
+  /* The panels are the instrument's own colours, black with white print, as Elektor sprayed them (p.7). */
+  .bf-scroll { overflow-x: auto; }
+  .bf-svg { display: block; width: 100%; height: auto; }
+  /* Twelve panels side by side: below this width their names stop reading, so the box scrolls sideways. */
+  .bf-svg { min-width: 1100px; }
+  .bf-svg text { font-family: var(--mono); fill: #ecebe6; }
+  .bf-title text { font-weight: 700; letter-spacing: 2px; }
+  .bf-jack { cursor: pointer; }
+  .bf-jack:hover .bf-ring, .bf-jack.armed .bf-ring { stroke: var(--hi); stroke-width: 3; }
+  .bf-svg .pos-cable { cursor: pointer; opacity: .92; }
+  .bf-svg .pos-cable:hover { opacity: 1; stroke-width: 7; }
+  .bf-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+</style>
+<script type="module">
+  import { conceptNav } from '/shell/concept-nav.mjs';
+  import { mount, el } from '/shell/shell.mjs';
+  import { createTable } from '/shell/table.mjs';
+  import { createCables } from '/shell/cables.mjs';
+  import { SELFCHECK } from '/shell/selfcheck.mjs';
+  import { FORMANT, partsOf, jacksOf } from './formant.mjs';
+  import { TRACED, START } from './traced.mjs';
+
+  // The Formant drawn from its description (formant.mjs) placed by the traced skin (traced.mjs), and a patch made
+  // by clicking jacks. An output goes to an input; an input holds one cable. The patch lives in the address.
+  const d = mount({ name: 'Formant', what: '', readout: null, index: '/', indexLabel: 'positron' });
+  conceptNav('devices/formant');
+
+  const PARTS = partsOf(FORMANT), JACKS = jacksOf(FORMANT);
+  const { box: TOP, ink: INK, sizes: SIZE } = TRACED;
+  const PANEL = '#141414', PRINT = '#ecebe6';
+  const NS = 'http://www.w3.org/2000/svg';
+  const s = (tag, attrs = {}, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const svg = s('svg', { class: 'bf-svg', viewBox: `${TOP.x - 16} ${TOP.y - 16} ${TOP.w + 32} ${TOP.h + 32}`, role: 'img',
+    'aria-label': 'The Formant, twelve module panels in two rows, with the patch cables' });
+
+  // Layers, bottom to top: panels, section boxes, headings, parts (knobs, switches, lights), jacks, every name,
+  // cables. A name is never under a part, and a cable is over everything, as on the instrument.
+  const L = Object.fromEntries(['panel', 'sections', 'pills', 'parts', 'jacks', 'text', 'cables'].map((k) => [k, s('g')]));
+  svg.append(...Object.values(L));
+  const label = (x, y, text, size = INK.label, extra = {}, section = '') =>
+    text && L.text.append(s('text', { x, y, 'text-anchor': 'middle', 'font-size': size, 'data-section': section, ...extra }, text));
+  // A traced name is placed by its centre; an untraced one keeps the renderer's offset from its part.
+  const named = (at, fallbackY, text, size, extra, sec) => at.ly !== undefined
+    ? label(at.lx ?? at.x, at.ly, text, size, { 'dominant-baseline': 'central', ...extra }, sec)
+    : label(at.x, fallbackY, text, size, extra, sec);
+
+  // ── each module is a section: a black panel with the book's white inner rule, its name, its maker's strip ──
+  for (const sec of FORMANT.sections) {
+    const rects = TRACED.sections[sec.id];
+    if (!rects) continue;
+    for (const r of rects) {
+      L.sections.append(s('rect', { class: 'bf-section', 'data-section': sec.id, x: r.x, y: r.y, width: r.w, height: r.h, rx: 3, fill: PANEL }));
+      L.sections.append(s('rect', { x: r.x + 6, y: r.y + 6, width: r.w - 12, height: r.h - 12, fill: 'none', stroke: PRINT, 'stroke-width': 1.5 }));
+      const lg = TRACED.logo, ly = r.y + r.h - lg.inset - lg.h, half = (r.w - 2 * lg.inset) / 2;
+      L.parts.append(s('rect', { class: 'bf-box', x: r.x + lg.inset, y: ly, width: r.w - 2 * lg.inset, height: lg.h, fill: PRINT }),
+        s('rect', { x: r.x + lg.inset + half, y: ly + 2, width: half - 2, height: lg.h - 4, fill: PANEL }),
+        s('text', { x: r.x + lg.inset + half / 2, y: ly + lg.h / 2, 'dominant-baseline': 'central', 'text-anchor': 'middle', 'font-size': 10, 'letter-spacing': 2, style: `fill:${PANEL}` }, 'ELEKTOR'),
+        s('text', { x: r.x + lg.inset + half * 1.5, y: ly + lg.h / 2, 'dominant-baseline': 'central', 'text-anchor': 'middle', 'font-size': 10, 'letter-spacing': 1, 'font-weight': 700 }, 'FORMANT'));
+    }
+    const g = s('g', { class: 'bf-title' });
+    for (const t of TRACED.titles[sec.id] || []) g.append(s('text', { x: t.x, y: t.y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': INK.title }, t.text));
+    L.pills.append(g);
+  }
+  for (const l of TRACED.legends) label(l.x, l.y, l.text, INK.jackLabel, { 'dominant-baseline': 'central' }, l.section);
+
+  // ── the parts, each where the traced skin puts it ──
+  const pos = new Map();
+  for (const p of PARTS.values()) {
+    const at = TRACED.at[p.id];
+    if (!at) continue;
+    const sec = p.section;
+    if (p.is === 'knob') {
+      const g = s('g'), a = (-135 + 270 * (START.knobs[p.id] ?? 0.5)) * Math.PI / 180, skirt = at.r, r = skirt * 0.77, ring = skirt * INK.dots;
+      for (let i = 0; i <= 10; i++) {
+        const t = (-135 + 27 * i) * Math.PI / 180;
+        g.append(s('circle', { cx: at.x + ring * Math.sin(t), cy: at.y - ring * Math.cos(t), r: 2.2, fill: PRINT }));
+      }
+      g.append(s('circle', { class: 'bf-box', cx: at.x, cy: at.y, r: skirt, fill: '#050505', stroke: '#5a5a58' }),
+        s('circle', { cx: at.x, cy: at.y, r, fill: '#1d1d1d' }),
+        s('line', { x1: at.x + r * 0.2 * Math.sin(a), y1: at.y - r * 0.2 * Math.cos(a), x2: at.x + r * 0.9 * Math.sin(a), y2: at.y - r * 0.9 * Math.cos(a), stroke: PRINT, 'stroke-width': 3.5, 'stroke-linecap': 'round' }));
+      L.parts.append(g);
+      named(at, at.y - skirt - 20, p.label, p.main ? INK.main : INK.label, {}, sec);
+    } else if (p.is === 'switch') {
+      const { w, h } = SIZE.switch, hide = at.hide || [];
+      L.parts.append(s('rect', { class: 'bf-box', x: at.x - w / 2, y: at.y - h / 2, width: w, height: h, rx: w / 2, fill: '#8d8d89' }),
+        s('line', { x1: at.x, y1: at.y, x2: at.x, y2: at.y - h / 2 + 3, stroke: '#e2e2de', 'stroke-width': 4, 'stroke-linecap': 'round' }));
+      if (p.label) label(at.x, at.y - h / 2 - 8, p.label, INK.jackLabel, {}, sec);
+      else {
+        if (!hide.includes(0)) label(at.x, at.y - h / 2 - 8, p.states[0], INK.jackLabel, {}, sec);
+        if (!hide.includes(1)) label(at.x, at.y + h / 2 + 15, p.states[1], INK.jackLabel, {}, sec);
+      }
+    } else if (p.is === 'led') {
+      L.parts.append(s('circle', { class: 'bf-box', cx: at.x, cy: at.y, r: INK.led, fill: '#8a2a24', stroke: '#c9c9c5', 'stroke-width': 1.5 }));
+      named(at, at.y - INK.led - 8, p.label, INK.jackLabel, {}, sec);
+    } else if (p.is === 'jack') {
+      jack(p, at, sec);
+    }
+  }
+
+  // ── jacks: a ring to press and the hole; the name on the text layer, the book's facts on hover ──
+  function facts(j) {
+    const volts = Array.isArray(j.volts) ? `${j.volts[0]} to ${j.volts[1]} V` : j.volts === null ? 'range not stated' : (j.volts ?? '');
+    const normal = j.normal === null ? 'normalled: not stated' : j.normal ? `normalled to ${[j.normal].flat().join(', ')}` : '';
+    return [`${j.label}, ${j.dir === 'out' ? 'output' : 'input'}, ${j.kind}`, normal, volts, j.plug ? `${j.plug} mm socket` : '', j.says ?? '', j.src ? `book ${j.src}` : '']
+      .filter(Boolean).join('\n');
+  }
+  function jack(j, at, sec) {
+    const { x, y } = at, big = j.plug && j.plug > FORMANT.plugs;
+    const g = s('g', { class: 'bf-jack', 'data-id': j.id, tabindex: '0', role: 'button', 'aria-label': `${j.label}, ${j.dir === 'out' ? 'output' : 'input'}` });
+    g.append(s('title', {}, facts(j)),
+      s('circle', { class: 'bf-ring bf-box', cx: x, cy: y, r: INK.jack * (big ? 1.35 : 1), fill: '#b9b8b2', stroke: '#6e6d68', 'stroke-width': 2 }),
+      s('circle', { cx: x, cy: y, r: INK.jack * (big ? 0.7 : 0.5), fill: '#000' }));
+    g.addEventListener('click', () => press(j.id));
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(j.id); } });
+    pos.set(j.id, { x, y, g });
+    L.jacks.append(g);
+    named(at, y - INK.jack - 7, j.label, INK.jackLabel, { 'font-weight': j.dir === 'out' ? 600 : 400 }, sec);
+  }
+
+  // Every name that touches a heading, another name or a part, or crosses its own section's edge, measured off
+  // the drawn boxes, so a layout change is checked rather than looked at.
+  function overlaps() {
+    const hit = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
+    const names = [...L.text.querySelectorAll('text')].map((t) => ({ t: t.textContent, sec: t.dataset.section, b: t.getBBox() }));
+    const solid = [...svg.querySelectorAll('.bf-box')].map((e) => ({ t: e.closest('[data-id]')?.dataset.id ?? e.tagName, b: e.getBBox() }));
+    const titles = [...L.pills.querySelectorAll('text')].map((t) => ({ t: t.textContent, b: t.getBBox() }));
+    const boxes = {};
+    for (const e of svg.querySelectorAll('.bf-section')) (boxes[e.dataset.section] ||= []).push(e.getBBox());
+    const out = [];
+    names.forEach((n, i) => {
+      for (const m of names.slice(i + 1)) if (hit(n.b, m.b)) out.push(`${n.t} / ${m.t}`);
+      for (const p of [...solid, ...titles]) if (hit(n.b, p.b)) out.push(`${n.t} / ${p.t}`);
+      if (n.sec && boxes[n.sec] && !boxes[n.sec].some((b) => inside(n.b, b))) out.push(`${n.t} crosses the ${n.sec} edge`);
+    });
+    return out;
+  }
+
+  // ── cables, the kit's hanging ropes ──
+  let cables = [], armed = null;
+  // A jack's name with its module, and which of a kind it is: VCO 2, ADSR 1, LFO 3 (the LFOs share one panel).
+  const name = (id) => {
+    const j = JACKS.get(id);
+    if (!j) return id;
+    const sec = FORMANT.sections.find((x) => x.id === j.section), n = (/^lfo(\d)/.exec(id) ?? /(\d+)$/.exec(j.section))?.[1];
+    return `${j.label} (${sec.label}${n && !sec.label.includes(n) ? ` ${n}` : ''})`;
+  };
+  const ropes = createCables(L.cables, {
+    where: (id) => pos.get(id), width: 9, slack: (span) => span * 1.12 + 70,
+    label: (c) => `${name(c.from)} to ${name(c.to)}: click to unplug`,
+    onUnplug: (c) => { cables = cables.filter((x) => x !== c); draw(); },
+  });
+
+  function press(id) {
+    if (!armed) { armed = id; pos.get(id).g.classList.add('armed'); return; }
+    const first = armed;
+    pos.get(first).g.classList.remove('armed');
+    armed = null;
+    if (first === id) return;
+    const a = JACKS.get(first), b = JACKS.get(id);
+    if (a.dir === b.dir) { d.log(`${name(first)} and ${name(id)} are both ${a.dir === 'out' ? 'outputs' : 'inputs'}, so a cable between them carries nothing.`, 'warn'); return; }
+    if ((a.plug ?? FORMANT.plugs) !== (b.plug ?? FORMANT.plugs)) { d.log(`${name(a.plug ? first : id)} is a ${(a.plug ?? b.plug)} mm socket, and a ${FORMANT.plugs} mm patch cord does not fit it.`, 'warn'); return; }
+    const [from, to] = a.dir === 'out' ? [first, id] : [id, first];
+    // An input holds one plug: a new cable into it takes the place of the old one.
+    cables = cables.filter((c) => c.to !== to);
+    cables.push({ from, to });
+    draw();
+  }
+
+  function draw() {
+    ropes.set(cables);
+    table.set(cables.map((c) => ({ from: name(c.from), to: name(c.to) })));
+    const hash = cables.map((c) => `${c.from}-${c.to}`).join(',');
+    history.replaceState(null, '', hash ? `#patch=${hash}` : location.pathname + location.search);
+  }
+
+  // ── the patch as a list, and the way to clear it ──
+  const table = createTable({ columns: [{ key: 'from', label: 'from', width: 220, hi: true }, { key: 'to', label: 'to', grow: true, hi: true }], empty: 'no cables', minRows: 4 });
+  const clear = el('button', '', 'Clear', { type: 'button' });
+  clear.onclick = () => { cables = []; draw(); };
+  const row = el('div', 'bf-row');
+  row.append(clear);
+
+  // The patch in the address, else the book's start patch.
+  const given = /#patch=([^&]*)/.exec(location.hash)?.[1];
+  cables = (given !== undefined ? given.split(',').filter(Boolean).map((p) => { const [from, to] = p.split('-'); return { from, to }; }) : START.cables)
+    .filter((c) => JACKS.get(c.from)?.dir === 'out' && JACKS.get(c.to)?.dir === 'in');
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && armed) { pos.get(armed).g.classList.remove('armed'); armed = null; } });
+
+  const scroll = el('div', 'bf-scroll');
+  scroll.append(svg);
+  d.stack.add(scroll, table.el, row);
+  draw();
+  window.__formant = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; } };
+  if (SELFCHECK) {
+    const found = overlaps();
+    d.assert('no name overlaps a heading, a part, another name or its module\'s edge', found.length === 0, found.join(' | '));
+    d.assert('every jack in the description is drawn', [...JACKS.keys()].every((id) => pos.has(id)), [...JACKS.keys()].filter((id) => !pos.has(id)).join(' '));
+    const before = cables.length;
+    press('comout2'); press('vco1fm');
+    d.assert('the 6.3 mm OUT 2 refuses a 3.5 mm cord', cables.length === before, `${cables.length} cables`);
+  }
+  d.ready();
+</script>
