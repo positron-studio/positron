@@ -4,7 +4,7 @@
 <meta property="og:site_name" content="positron.studio">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Bullfrog">
-<meta property="og:description" content="The Bullfrog in Faust under a voltergeist RX. Send from this page or a phone to move its filter.">
+<meta property="og:description" content="The Bullfrog in Faust under a voltergeist RX. Press Send and voltergeist moves its filter.">
 <meta property="og:url" content="https://positron.studio/devices/bullfrog/">
 <meta property="og:image" content="https://positron.studio/og/site-d57a2c73.png">
 <meta property="og:image:width" content="1200">
@@ -60,7 +60,6 @@
   import { joinNet, senderLink, freshRoom, cleanRoom } from './net/net.mjs';
   import { startSender } from './net/voltergeist/web/sender.mjs';
   import { MODULE as RX } from './net/vcv/voltergeist-rx.mjs';
-  import { createField } from '/shell/field.mjs';
   import { createPresence } from '/shell/presence.mjs';
   import { RELAY_BASE } from '/shell/wire.mjs';
   import { PRESETS } from './engine/presets.mjs';
@@ -417,15 +416,11 @@
   // ── the network: a voltergeist relay room into NET 1 to 4. Nothing opens on a visit; Send or Phone opens the room. ──
   const q = new URLSearchParams(location.search);
   let room = cleanRoom(q.get('room')) || freshRoom(), net = null, tx = null, wave = 'sine';
-  const roomField = createField({ label: 'room', value: room, placeholder: 'vg-abc123' });
   const badge = createPresence({ of: 'voltergeist', says: { unknown: 'off', checking: 'connecting', coming: 'connecting', online: 'CV arriving', offline: 'waiting for a sender' },
     can: ['unknown', 'coming', 'online', 'offline'], state: 'unknown' });
-  // Two ways in: SEND, this page sends the wave into the room and hears it back on CV 1; PHONE, copy a link and listen
-  // for a phone. Either one joins; STOP leaves.
+  // Send joins a room of its own on the relay, sends the wave and hears it back on CV 1.
   const netButtons = createButtonGroup({ buttons: [
-    { id: 'send', label: 'SEND', title: 'this page sends the wave below at 1 Hz, 0 to 1 V, through the relay; the RX gets it back on CV 1', onPress: () => (net ? leave() : send()) },
-    { id: 'copy', label: 'PHONE', title: 'copy a link that makes a phone the sender, and listen for it', onPress: () => phone() },
-  ] });
+    { id: 'send', label: 'SEND', title: 'this page sends the wave below at 1 Hz, 0 to 1 V, through the relay; the RX gets it back on CV 1', onPress: () => (net ? leave() : send()) } ] });
   const sendBtn = netButtons.button('send');
   const sendFace = () => setButtonFace(sendBtn, net ? { icon: 'stop', label: 'Stop' } : { icon: 'upload', label: 'Send' });
   sendFace();
@@ -434,17 +429,16 @@
   const waves = createIconChoice({ label: 'signal', value: wave, options: [
     { id: 'sine', icon: 'wave-sine', label: 'Sine' }, { id: 'square', icon: 'wave-square', label: 'Square' }, { id: 'ramp', icon: 'wave-saw', label: 'Ramp' }],
     onChange: (id) => { wave = id; tx?.setSignals(id); } });
-  netRow.append(roomField.el, netButtons.el, waves.el, badge.el);
+  netRow.append(netButtons.el, waves.el, badge.el);
   function setRoom(r) {
     room = r;
-    roomField.set(r);
     const u = new URL(location.href);
     u.searchParams.set('room', r);
     history.replaceState(null, '', u);
     draw();
   }
   function join() {
-    setRoom(cleanRoom(roomField.value()) || freshRoom());
+    setRoom(room);
     // A press, so it may start the sound too: what arrives is heard at once.
     if (!on) start();
     net = joinNet({ relay: RELAY_BASE, room, delayMs, follow: q.get('stream') || '', ctx: () => ctx,
@@ -471,12 +465,6 @@
     sendFace();
     d.log(`Left room ${room}; CV 1 to 8 rest at 0 V.`);
     face();
-  }
-  async function phone() {
-    unsend();
-    if (!net) join();
-    const link = senderLink(room);
-    try { await navigator.clipboard.writeText(link); d.log(`Copied ${link}`); } catch { d.log(`Copy this to the phone: ${link}`); }
   }
 
   // Which CV carries what, its last value and the jacks it is patched to.
