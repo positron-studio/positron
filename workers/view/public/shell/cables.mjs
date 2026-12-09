@@ -4,7 +4,8 @@
 
 const NS = 'http://www.w3.org/2000/svg';
 const GRAVITY = 0.35, DAMP = 0.96, STILL = 0.02, ITERATIONS = 12, OFFLINE = 400;
-export const CABLE_COLOURS = ['#d9473f', '#1e1e1e', '#2f6fc0', '#e0b33a', '#3aa06a', '#c35bb3'];
+// Saturated colours only: black vanishes on a black panel (the Formant), white on a light one (the Bullfrog).
+export const CABLE_COLOURS = ['#d9473f', '#2f6fc0', '#e0b33a', '#3aa06a', '#c35bb3', '#e8893a'];
 
 /** A rope between two points, with `seg` the rest length of each of its segments. No DOM: the test drives it. */
 export function createRope(A, B, { points = 16, slack = (span) => span * 1.12 + 40 } = {}) {
