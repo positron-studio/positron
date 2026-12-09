@@ -21,6 +21,11 @@
   .bf-svg .pos-cable:hover { opacity: 1; stroke-width: 7; }
   .bf-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .bf-play { display: flex; flex-direction: column; gap: 8px; }
+  /* A knob turns by a drag up or down (or the arrow keys), a switch steps on a click; neither scrolls the page. */
+  .bf-knob { cursor: ns-resize; touch-action: none; }
+  .bf-sw { cursor: pointer; }
+  .bf-knob:focus, .bf-sw:focus { outline: none; }
+  .bf-knob:focus-visible .bf-box, .bf-sw:focus-visible .bf-box, .bf-knob:hover .bf-box, .bf-sw:hover .bf-box { stroke: var(--hi); stroke-width: 3; }
 </style>
 <script type="module">
   import { conceptNav } from '/shell/concept-nav.mjs';
@@ -91,7 +96,7 @@
     if (!at) continue;
     const sec = p.section;
     if (p.is === 'knob') {
-      const g = s('g'), skirt = at.r, r = skirt * 0.77, ring = skirt * INK.dots;
+      const g = s('g', { class: 'bf-knob', tabindex: 0, role: 'slider', 'aria-label': p.label || p.id, 'data-id': p.id }), skirt = at.r, r = skirt * 0.77, ring = skirt * INK.dots;
       for (let i = 0; i <= 10; i++) {
         const t = (-135 + 27 * i) * Math.PI / 180;
         g.append(s('circle', { cx: at.x + ring * Math.sin(t), cy: at.y - ring * Math.cos(t), r: 2.2, fill: PRINT }));
@@ -99,12 +104,17 @@
       g.append(s('circle', { class: 'bf-box', cx: at.x, cy: at.y, r: skirt, fill: '#050505', stroke: '#5a5a58' }),
         s('circle', { cx: at.x, cy: at.y, r, fill: '#1d1d1d' }),
         s('line', { x1: at.x, y1: at.y - r * 0.2, x2: at.x, y2: at.y - r * 0.9, stroke: PRINT, 'stroke-width': 3.5, 'stroke-linecap': 'round', class: 'bf-pointer', 'data-knob': p.id }));
+      grip(g, p.id);
       L.parts.append(g);
       named(at, at.y - skirt - 20, p.label, p.main ? INK.main : INK.label, {}, sec);
     } else if (p.is === 'switch') {
       const { w, h } = SIZE.switch, hide = at.hide || [];
-      L.parts.append(s('rect', { class: 'bf-box', x: at.x - w / 2, y: at.y - h / 2, width: w, height: h, rx: w / 2, fill: '#8d8d89' }),
+      const g = s('g', { class: 'bf-sw', tabindex: 0, role: 'button', 'aria-label': p.label || p.states.join(' or '), 'data-id': p.id });
+      g.append(s('rect', { class: 'bf-box', x: at.x - w / 2, y: at.y - h / 2, width: w, height: h, rx: w / 2, fill: '#8d8d89' }),
         s('line', { x1: at.x, y1: at.y, x2: at.x, y2: at.y - h / 2 + 3, stroke: '#e2e2de', 'stroke-width': 4, 'stroke-linecap': 'round', 'data-switch': p.id }));
+      g.addEventListener('click', () => flip(p.id));
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(p.id); } });
+      L.parts.append(g);
       if (p.label) label(at.x, at.y - h / 2 - 8, p.label, INK.jackLabel, {}, sec);
       else {
         if (!hide.includes(0)) label(at.x, at.y - h / 2 - 8, p.states[0], INK.jackLabel, {}, sec);
@@ -212,13 +222,42 @@
   // ── sound: the Faust engine (faust/formant-faust.mjs, one program for the twelve panels) playing the book's
   // patches. A preset sets its knobs, switches and cables; a cable drawn or pulled by hand reaches the engine too. ──
   let at = 0, eng = null, meter = null, ctx = null, booting = null, on = false, bootMs = null;
-  const knobsOf = (i) => ({ ...INIT, ...PRESETS[i].knobs }), switchesOf = (i) => ({ ...SWITCHES, ...PRESETS[i].switches });
+  // What the hand turned since the preset was picked, over the preset; picking a preset clears it.
+  let hand = { knobs: {}, switches: {} };
+  const knobsOf = (i) => ({ ...INIT, ...PRESETS[i].knobs, ...hand.knobs }), switchesOf = (i) => ({ ...SWITCHES, ...PRESETS[i].switches, ...hand.switches });
+  const patch = () => ({ ...PRESETS[at], knobs: knobsOf(at), switches: switchesOf(at), cables });
+  /** A knob to v (0 to 1, its rotation), on the panel and in the engine. */
+  function turn(id, v) {
+    v = Math.min(1, Math.max(0, v));
+    hand.knobs[id] = v;
+    eng?.knob(id, v);
+    pose();
+  }
+  /** A switch to its next position, round from the last to the first. */
+  function flip(id) {
+    const states = PARTS.get(id).states, next = states[(states.indexOf(switchesOf(at)[id]) + 1) % states.length];
+    hand.switches[id] = next;
+    eng?.switch(id, next);
+    pose();
+  }
+  /** Drag up to turn right, down to turn left: 200 px is the whole travel. Arrow keys step 2 %. */
+  function grip(g, id) {
+    let from = null;
+    g.addEventListener('pointerdown', (e) => { e.preventDefault(); g.setPointerCapture(e.pointerId); g.focus({ preventScroll: true }); from = { y: e.clientY, v: knobsOf(at)[id] }; });
+    g.addEventListener('pointermove', (e) => { if (from) turn(id, from.v + (from.y - e.clientY) / 200); });
+    for (const ev of ['pointerup', 'pointercancel']) g.addEventListener(ev, () => { from = null; });
+    g.addEventListener('keydown', (e) => {
+      const step = { ArrowUp: 0.02, ArrowRight: 0.02, ArrowDown: -0.02, ArrowLeft: -0.02 }[e.key];
+      if (step) { e.preventDefault(); turn(id, knobsOf(at)[id] + step); }
+    });
+  }
   /** Every pointer and lever where the current preset has it. */
   function pose() {
     const k = knobsOf(at), w = switchesOf(at);
     for (const line of svg.querySelectorAll('[data-knob]')) {
       const id = line.dataset.knob, c = pos.get(id) ?? TRACED.at[id];
       line.setAttribute('transform', `rotate(${-135 + 270 * (k[id] ?? 0.5)} ${c.x} ${c.y})`);
+      line.closest('.bf-knob')?.setAttribute('aria-valuenow', Math.round((k[id] ?? 0.5) * 100));
     }
     for (const line of svg.querySelectorAll('[data-switch]')) {
       const id = line.dataset.switch, n = PARTS.get(id).states.length, i = PARTS.get(id).states.indexOf(w[id]), c = TRACED.at[id];
@@ -234,7 +273,7 @@
       meter.fftSize = 2048;
       b.node.connect(meter);
       meter.connect(ctx.destination);
-      b.engine.start({ ...PRESETS[at], cables });
+      b.engine.start(patch());
       eng = b.engine;
       bootMs = Math.round(b.ms);
       d.log(`Faust up in ${bootMs} ms, one program for the twelve panels, preset: ${PRESETS[at].name} (book ${PRESETS[at].src})`);
@@ -252,9 +291,10 @@
   function stop() { on = false; eng?.stop(); ctx?.suspend(); face(); }
   function choose(i) {
     at = i;
+    hand = { knobs: {}, switches: {} };
     picker.show(PRESETS[i].name, i);
     cables = PRESETS[i].cables.slice();
-    eng?.apply({ ...PRESETS[i], cables });
+    eng?.apply(patch());
     pose();
     draw();
   }
@@ -290,7 +330,7 @@
     return rms > 0 ? 20 * Math.log10(rms) : -Infinity;
   }
   window.__formant = { get cables() { return cables.slice(); }, press, overlaps, get moving() { return ropes.moving; },
-    start, stop, choose, level, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; }, get bootMs() { return bootMs; },
+    start, stop, choose, turn, flip, get hand() { return structuredClone(hand); }, level, presets: PRESETS.map((x) => x.name), get preset() { return at; }, get engine() { return eng; }, get bootMs() { return bootMs; },
     ready: () => boot(), noteOn: (n) => eng?.noteOn(n), noteOff: (n) => eng?.noteOff(n) };
   if (SELFCHECK) {
     const found = overlaps();
@@ -303,6 +343,13 @@
     d.assert('every preset\'s cables go from an output to an input', bad.length === 0, bad.map((x) => x.name).join(', '));
     const unknown = PRESETS.flatMap((x) => [...Object.keys(x.knobs), ...Object.keys(x.switches)]).filter((id) => !PARTS.has(id));
     d.assert('every preset names only knobs and switches on the panels', unknown.length === 0, unknown.join(' '));
+    const q = svg.querySelector('[data-knob="vcf24q"]'), lever = svg.querySelector('[data-switch="vcf24hplp"]');
+    turn('vcf24q', 1); flip('vcf24hplp');
+    d.assert('a knob turned by hand moves its pointer and a switch flipped moves its lever',
+      /rotate\(135 /.test(q.getAttribute('transform')) && switchesOf(at).vcf24hplp === 'HP', `${q.getAttribute('transform')} ${switchesOf(at).vcf24hplp}`);
+    choose(at);
+    d.assert('picking a preset puts every knob and switch back where it has them', knobsOf(at).vcf24q === (PRESETS[at].knobs.vcf24q ?? INIT.vcf24q) && !Object.keys(hand.knobs).length,
+      `${knobsOf(at).vcf24q}`);
   }
   d.ready();
 </script>
