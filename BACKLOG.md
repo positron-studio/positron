@@ -1,5 +1,11 @@
 ## Open
 
+- **The Formant in Faust** (2026-12-09, "Go"). From book 1's schematics where they exist (white-box, unlike the Bullfrog), starting with the classic voice (one VCO, VCF 24 dB, one ADSR, the VCA, the hardwired keyboard to COM path), then the rest. One program with a one-sample loop and a cable matrix, as the Bullfrog's. A Listen block on /devices/formant/. A background agent builds it.
+
+- **voltergeist into the Faust Bullfrog** (2026-12-09). Asked *"Connecting voltergeist to faust bullfrog? This is why we here"*. Network sources (NET 1 to 4) in bullfrog.dsp that any input jack can select; the page joins a voltergeist relay room on a press and schedules received values onto them; network cables drawn from off the panel; the panel's own cables wired to the engine on the way (the LATER item). A background agent builds it.
+
+- **Plan: the Formant and the Bullfrog in VCV Rack** (2026-12-09). Asked *"Plan for vcv elekctor and bullfrog. The latter is for researc only and i van conact girts for demo if needed"*. plans/plan-vcv-instruments.md, written by a background agent; the Bullfrog module is never published, only built for research and a demo to Girts (Erica Synths) if wanted.
+
 - **LATER (owner, 2026-12-09, "Do do, later"): wire the Bullfrog panel's cables to the Faust engine.** demo/devices/bullfrog/index.html: the panel's press() and unplug already keep cables; call the engine's plug(from, to) and unplug(to) from bullfrog-faust.mjs, and knobs once the panel has turnable knobs. The engine is live since 9477d882.
 - **LATER: one shared panel renderer for the Bullfrog and the Formant** (plan-panel-abstraction §8 step 2). The Formant agent's list of what the renderer had to grow: several panel kinds placed by a rack, names placed by the trace (lx, ly), switches with more than two states and a hidden state, named lights, module titles, a maker's strip, plug sizes, no back panel, a start patch.
 - **LATER: the studio visit** (plan-bullfrog-sound §6, cut to 18 takes, 16.7 min of MIDI; §6b the quirks to listen for, four extra takes of about 3 min). Make the .mid files with node rig/bullfrog/sound/make-mid.mjs --out <dir> --date=yyyymmdd. Check the Bullfrog's MIDI channel and note range there.
