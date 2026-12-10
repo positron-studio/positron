@@ -69,6 +69,12 @@ Three proven ways:
 Frond Grid's STIPPLE (`research/ref-frondgrid-stipple-2026-12-10.md`) ships AU and VST3 with this design and asks for
 the WebView2 runtime on Windows. Its monochrome cells look close to positron's kit.
 
+Frond Grid's FIELD shows the whole pattern from outside (`research/ref-frondgrid-field-2026-12-10.md`, read
+2026-12-10): one page, `field.js`, is the plug-in's UI and talks to the native host (`Main.mm`) only through
+`window.webkit.messageHandlers.field.postMessage` and a few `window.set*` calls. Its browser demo runs that same file
+unchanged, with a 26 kB `demo.js` standing in for the host and the engine as a 94 kB `engine.wasm` in an AudioWorklet.
+So one UI and one DSP core serve both the plug-in and a web page, which is the shape positron would want.
+
 **What of positron's kit would run, as a reading of the code, not a test.** The kit is plain ES modules and
 `shell.css` with no build step, so a resource provider that serves `demo/shell/` at `/shell/` loads it as it is.
 `demo/export-kit.mjs` already copies the modules a page needs, their imports, `shell.css` and the fonts into another
