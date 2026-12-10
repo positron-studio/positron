@@ -154,7 +154,7 @@
   function traced({ L, label, jack }) {
     const s = svgEl;
     L.panel.prepend(s('rect', { x: TOP.x, y: TOP.y, width: TOP.w, height: TOP.h, rx: 24, fill: '#ecebe6', stroke: '#bdbcb6', 'stroke-width': 2 }),
-      s('rect', { x: TRACED.slot.x, y: TRACED.slot.y, width: TRACED.slot.w, height: TRACED.slot.h, rx: 2, fill: '#2b55c6' }));
+      s('rect', { x: TRACED.slot.x, y: TRACED.slot.y, width: TRACED.slot.w, height: TRACED.slot.h, rx: 2, fill: '#3a3a38' }));
     // No maker logo and no speaker holes: the logo is not ours to draw.
     // Rack has no back, so AUDIO OUT, CV IN and GATE IN sit on the top row as in VCV; the rest of the back is not drawn.
     for (const [id, at] of Object.entries(TRACED.backJacks)) jack(PARTS.get(id), at.x, at.y, { labelBelow: true });
