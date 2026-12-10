@@ -1,5 +1,7 @@
 ## Open
 
+- **DAW plug-ins, open questions for the owner** (2026-12-10, *"research out tooling for wirting daw plugins (we already do vcv). for experiments or voltergeist and beyond"*; plan `plans/plan-daw-plugins.md`): which DAWs are on the M1; may GitHub Actions do the builds; should a plug-in ever load on the work laptop; is there an RNBO licence; is Windows wanted, and an Apple Developer account; voltergeist first as bare CLAP with no UI, or JUCE with a web UI. First steps priced: Bullfrog Faust as VST3/AU about 5 h, voltergeist RX-only CLAP about 8 h.
+
 - DONE 2026-12-09 as the owner's layout (present-layout wide; at 1280x900 the panel is 570 px of 1184, held by its shape and the rows under it): **/devices/bullfrog/ full view: the RX and the Bullfrog full width** (2026-12-09, *"rx and bullfrog should be full w"*). The slide drew the panel in the right half beside the title. Then the layout, verbatim: *"header   works+fullscreenbutton / rx bullfrog--------fullw------- / title     keyboard / shortdesc / play / settings"*: eyebrow left, How it works and the full screen button right; RX and Bullfrog full width; under it title, short description, play, settings on the left, the keyboard on the right. Same for the Formant.
 
 - DONE 2026-12-09 (a bay on the page, in How it works and at the foot; no engine in the text): **/devices/bullfrog/ full view: How it works has no patchbay** (2026-12-09, screenshot of the How it works slide, an empty picture above the text: *"patchbay?"*). And its text names Faust (owner: no engine in copy).
