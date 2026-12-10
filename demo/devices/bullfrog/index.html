@@ -20,6 +20,13 @@
   .bf-play { display: flex; flex-direction: column; gap: 16px; }
   .bf-play > .bf-row > .pos-pick { margin-left: auto; }
   .bf-net { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  /* Trial (2026-12-10): the full view as the panel and the keyboard only. The title, its line and the play row are
+     hidden, not removed; delete these rules to bring them back. */
+  @media (min-width: 561px) {
+    body.pnl-slide .prl-wide .prl-foot > .prl-head { display: none; }
+    body.pnl-slide .prl-wide .prl-foot { grid-template-columns: minmax(0, 1fr); }
+    body.pnl-slide .prl-wide .prl-foot > .prl-side { justify-self: center; }
+  }
 </style>
 <script type="module">
   import { conceptNav } from '/shell/concept-nav.mjs';
