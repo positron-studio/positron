@@ -48,8 +48,10 @@ export const TRACED = {
   sizes: { switch: { w: 52, h: 76 }, button: { w: 70, h: 60 } },
   // furniture with no id in the description: the voice card slot (from photo 08, the sheet leaves it out)
   slot: { x: 717, y: 282, w: 320, h: 22 },
-  // the back, under the top panel, its parts spread evenly in description order
-  back: { gap: 24, h: 130 },
+  // the back's three jacks, on the top row right of VOL as the VCV module has them; the back is not drawn
+  backJacks: { audioout: { x: 1330, y: 290 }, cvin: { x: 1420, y: 290 }, gatein: { x: 1510, y: 290 } },
+  // between the RX module and the panel
+  gap: 24,
 };
 
 // The patch in photo 08 (2026-12-08): where each knob pointed (0 is fully left, 1 fully right) and the three cables.
