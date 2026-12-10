@@ -88,6 +88,33 @@ site, and is the natural packer. What would not carry over:
 So the controls (knob, slider, keys, readouts, the patchbay picture) are plausible; a plug-in mount of about 100 lines
 replaces `shell.mjs`. Estimate 1 to 2 days for the first page on JUCE, after the native plug-in works.
 
+**SVG or HTML: both, as on the site** (asked 2026-12-10, *"plugins: ui? our svg stuff? or html?"*). The web view is
+WebKit on macOS and WebView2 on Windows, so the plug-in window renders what a page renders: HTML for the page, SVG for
+the instrument. Read from the code on 2026-12-10, not tested in a plug-in:
+
+| module | what it draws | why it should carry over |
+| --- | --- | --- |
+| `demo/shell/panel-svg.mjs` | the Bullfrog and Formant panels, from a description plus traced geometry | 253 lines, no imports, one `document.` call; two inks, `hardware` and `positron` |
+| `demo/shell/knob.mjs` | the rotary control, dragged vertically | `movementY` and pointer capture, standard pointer events |
+| `demo/shell/cables.mjs` | hanging patch cables (Verlet rope) | plain SVG, settled offline |
+| `demo/shell/bay-svg.mjs` | the patchbay picture as an SVG string, no DOM | could even feed a UI with no web view, through a native SVG renderer (resvg, nanosvg), as a static picture |
+| HTML kit (slider, readouts, `table.mjs`, `shell.css`) | the page around the instrument | plain ES modules; `demo/export-kit.mjs` packs them |
+
+So the first UI step is the Bullfrog panel as it is on https://positron.studio/devices/bullfrog/ (`panel-svg` plus
+knobs plus cables), loaded in the web view and wired to the native Faust engine through the bridge. Nothing is redrawn.
+
+The bridge has FIELD's shape (`research/ref-frondgrid-field-2026-12-10.md`): the page posts `param`, `play`, `seek`
+and the like through the web view's message handler, and the host calls `window.set...` back. A browser stand-in for
+the host (FIELD's `demo.js`, 26 kB) lets the same page run on the site with the wasm engine, so a page and its plug-in
+stay one file.
+
+Plug-in specific, to check on the M1 before building on it:
+- **Keys.** Hosts often take keystrokes before the plug-in window sees them; a keyboard on the page may need the host
+  to forward them.
+- **Size.** The host sets the window size, often fixed or stepped, so a layout that reflows by viewport needs a set of
+  fixed sizes instead.
+- **Pointer capture** inside a plug-in window, which the knob's drag depends on.
+
 **Elementary Audio** inverts this: JS describes a DSP graph and a C++ runtime renders it natively (srvb is the
 example, JUCE plus CHOC web view). MIT. But `@elemaudio/core` 4.0.1 dates from 2024-12 and npm was last touched
 2025-09, the plugin-renderer was dropped in v2, and positron has no Elementary code. Not a route here.
