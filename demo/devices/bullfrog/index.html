@@ -31,6 +31,8 @@
     body.pnl-slide .prl-wide .prl-main { container-type: inline-size; }
     body.pnl-slide .prl-wide .prl-main.prl-main > * { width: 100%; }
     body.pnl-slide .prl-wide .prl-side .kbd { width: 100%; --k-max: 1fr; }
+    /* and no top bar for now: Escape leaves the full view (the listener under the full view) */
+    body.pnl-slide .prl-wide .prl-eye, body.pnl-slide .prl-wide .prl-top { display: none; }
   }
 </style>
 <script type="module">
@@ -129,7 +131,7 @@
     const common = { travel: (id) => ST.knob(id), state: (id) => ST.switch(id), on: panelOn, holds: (p) => p.id === 'manual' };
     let rope = true;
     if (skin === 'true') {
-      svg.setAttribute('viewBox', `${RXAT.x - 16} ${TOP.y - 16} ${TOP.x + TOP.w - RXAT.x + 32} ${TOP.y + TOP.h + HANG - (TOP.y - 16)}`);
+      svg.setAttribute('viewBox', `${RXAT.x - 2} ${TOP.y - 16} ${TOP.x + TOP.w - RXAT.x + 4} ${TOP.y + TOP.h + HANG - (TOP.y - 16)}`);
       svg.setAttribute('aria-label', 'A voltergeist RX module with eight outputs beside the Bullfrog, with the patch cables');
       P = renderPanel(svg, { sections: BULLFROG.sections, geom: TRACED, ink: 'hardware', caps: CAPS, ...common });
       traced(P);
@@ -560,6 +562,8 @@
     aspect: () => { const [, , w, h] = P.svg.getAttribute('viewBox').split(' ').map(Number); return `${w} / ${h}`; },
     onChange: () => { if (P) draw(); } });
   playRow.append(fv.button);
+  // Trial: the full view's top bar is hidden (the style block), so Escape is the way out.
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && fv.slid) fv.full(); });
   const fullWrap = fv.el;
   d.stack.add(fullWrap, table.el, row, netTable.el, pb.el);
   build();
