@@ -25,7 +25,12 @@
   @media (min-width: 561px) {
     body.pnl-slide .prl-wide .prl-foot > .prl-head { display: none; }
     body.pnl-slide .prl-wide .prl-foot { grid-template-columns: minmax(0, 1fr); }
-    body.pnl-slide .prl-wide .prl-foot > .prl-side { justify-self: center; }
+    body.pnl-slide .prl-wide .prl-foot > .prl-side { justify-self: stretch; }
+    /* full width: the panel takes the whole column at its own shape, and the slide scrolls when that is taller than the screen */
+    body.pnl-slide .prl.prl-wide { grid-template-rows: auto max-content auto; overflow-y: auto; }
+    body.pnl-slide .prl-wide .prl-main { container-type: inline-size; }
+    body.pnl-slide .prl-wide .prl-main.prl-main > * { width: 100%; }
+    body.pnl-slide .prl-wide .prl-side .kbd { width: 100%; --k-max: 1fr; }
   }
 </style>
 <script type="module">
