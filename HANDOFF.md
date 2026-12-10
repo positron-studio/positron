@@ -1,3 +1,10 @@
+# Handoff, 2026-12-09, session 116 end: the Bullfrog full view in the owner's layout, with a patchbay
+
+- **https://positron.studio/devices/bullfrog/** (BUILD eadc9c1c-210855-3aec): full view on a desk is the owner's layout (*"header works+fullscreenbutton / rx bullfrog fullw / title keyboard / shortdesc / play / settings"*) through present-layout's new wide, side and toolsEnd options; panel-full lends the keys, settings, button and patchbay to the slide and puts them back. Same on /devices/formant/ (preset only as settings).
+- **A patchbay on the Bullfrog page** (at the foot and in How it works): web:keys and web:panel into web:bullfrog or pi-1:bullfrog, its audio to web:speaker (the Pi's through cf-relay:studio-1), cf-relay:voltergeist into voltage-in while a room is joined, web:sender into it while sending; relink() every 250 ms. The keys now play through the bay link. Selfcheck 20/20, Formant 11/11. Pi and voltergeist states not seen in a browser (both start sound).
+- **How it works names no engine** on both pages; pi-1:xxx node names are highlighted now (also /present/studio/).
+- **Open**: at 1280x900 the panel is 570 of 1184 px, held by its shape and the rows under it: owner asked whether to shorten the bottom row (smaller keyboard) or let the slide scroll. The Formant kit skin. positron-vcv delete (owner). ECCM downloads stay local, extracts tracked (research).
+
 # Handoff, 2026-12-09, session 116: today's open lines done in parallel
 
 - **https://positron.studio/devices/bullfrog/** (BUILD e98f5d8e-204745-bb97, nothing on the page changed since 63de9350): on a phone the kit skin (panel-auto, panel-svg, panel-state), one column, two from 560 px; the traced skin on a desk (?skin=true|kit); a full view button on it and on /devices/formant/ (panel-full.mjs). ?where=pi now tells the Pi the voltergeist room (piNet), never tried in a browser.
