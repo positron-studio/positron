@@ -76,14 +76,12 @@
   const PARTS = partsOf(BULLFROG), JACKS = jacksOf(BULLFROG);
   const CAPS = { vco: '#2f63b5', vcofm: '#2f63b5', vcf: '#2e9b55', vca: '#c4252d' };
   const { box: TOP } = TRACED;
-  const BACK_Y = TOP.y + TOP.h + TRACED.back.gap, BACK_H = TRACED.back.h;
-  // voltergeist's VCV RX module left of the Bullfrog, as tall as its top panel and as far from it as the back panel is
-  // (one gap between every panel), as two modules in one rack; drawn from its own panel and C++ placements (net/vcv/voltergeist-rx.mjs): its CV 1 to 8 are NET 1 to 8
+  // voltergeist's VCV RX module left of the Bullfrog, as tall as its top panel, one gap from it, as two modules in one rack; drawn from its own panel and C++ placements (net/vcv/voltergeist-rx.mjs): its CV 1 to 8 are NET 1 to 8
   // of the Faust program. MM is drawing units per mm.
-  const MM = TOP.h / RX.mm.h, RXAT = { x: TOP.x - TRACED.back.gap - RX.mm.w * MM, y: TOP.y };
+  const MM = TOP.h / RX.mm.h, RXAT = { x: TOP.x - TRACED.gap - RX.mm.w * MM, y: TOP.y };
   const mm = (a) => ({ x: RXAT.x + a.x * MM, y: RXAT.y + a.y * MM });
-  // Room under the back panel for the cables that hang from the RX to its CV IN and GATE IN.
-  const HANG = 210;
+  // Room under the panel for the cables that hang from the RX to CV IN and GATE IN.
+  const HANG = 60;
 
   // CV n is NET n. A poly cable into a mono jack reads its first channel, as in VCV, so POLY is NET 1. GATES carries
   // the events stream, which this page does not play, so it is drawn and refuses a cable.
@@ -94,10 +92,10 @@
   const ST = createPanelState(BULLFROG, { jacks: RXJ,
     refuse: (from) => (RXJ.has(from) && !RXSRC[from] ? `${name(from)} carries the events stream (gates and triggers), which this page does not play yet` : null) });
 
-  // The kit skin's cards: the panel's sections in reading order, VOL, the back's jacks, and the RX module's outputs.
+  // The kit skin's cards: the panel's sections in reading order, VOL, the three jacks from the back, and the RX module's outputs.
   const KIT = [...BULLFROG.sections.filter((x) => x.id !== 'top'),
     { id: 'top', label: 'VOLUME', parts: BULLFROG.sections.find((x) => x.id === 'top').parts },
-    { id: 'back', label: 'BACK', parts: BULLFROG.back.filter((p) => p.is === 'jack') },
+    { id: 'back', label: 'IN AND OUT', parts: BULLFROG.back.filter((p) => p.id in TRACED.backJacks) },
     { id: 'rx', label: 'VOLTERGEIST RX', parts: [...RXJ.values()].map((p) => ({ ...p, label: p.poly ? p.id.slice(RX.id.length).toUpperCase() : p.label })) }];
 
   // ── the skin: true on a desk, kit on a phone (view.mjs), or ?skin=true|kit ──
@@ -107,7 +105,7 @@
   const skinNow = () => (forced ?? (asked === 'true' || asked === 'kit' ? asked : views.view() === 'mobile' ? 'kit' : 'true'));
   const host = el('div', 'bf-scroll');
   let P = null, ropes = null, skin = null, builtWidth = 0, lights = new Map(), dispLines = [];
-  const name = (id) => { const j = jackOf(id); return !j ? id : j.section === 'rx' ? `${j.id.slice(RX.id.length).replace(/^cv(\d)/, 'CV $1').toUpperCase()} (RX)` : `${j.label} (${j.section === 'back' ? 'back' : j.section.toUpperCase()})`; };
+  const name = (id) => { const j = jackOf(id); return !j ? id : j.section === 'rx' ? `${j.id.slice(RX.id.length).replace(/^cv(\d)/, 'CV $1').toUpperCase()} (RX)` : `${j.section === 'back' ? j.label : `${j.label} (${j.section.toUpperCase()})`}`; };
   const jackOf = (id) => JACKS.get(id) ?? RXJ.get(id);
   const spec = (id) => PARTS.get(id).spec;
   let manualDown = false;
@@ -132,8 +130,8 @@
     const common = { travel: (id) => ST.knob(id), state: (id) => ST.switch(id), on: panelOn, holds: (p) => p.id === 'manual' };
     let rope = true;
     if (skin === 'true') {
-      svg.setAttribute('viewBox', `${RXAT.x - 16} ${TOP.y - 16} ${TOP.x + TOP.w - RXAT.x + 32} ${BACK_Y + BACK_H + HANG - (TOP.y - 16)}`);
-      svg.setAttribute('aria-label', 'A voltergeist RX module with eight outputs beside the Bullfrog, its top panel and back panel, with the patch cables');
+      svg.setAttribute('viewBox', `${RXAT.x - 16} ${TOP.y - 16} ${TOP.x + TOP.w - RXAT.x + 32} ${TOP.y + TOP.h + HANG - (TOP.y - 16)}`);
+      svg.setAttribute('aria-label', 'A voltergeist RX module with eight outputs beside the Bullfrog, with the patch cables');
       P = renderPanel(svg, { sections: BULLFROG.sections, geom: TRACED, ink: 'hardware', caps: CAPS, ...common });
       traced(P);
     } else {
@@ -165,22 +163,14 @@
     rq = requestAnimationFrame(() => { rq = 0; build(); });
   }).observe(host);
 
-  /** The true skin's furniture: the panels, the voice card slot, the back as seen from behind, and the RX module. */
+  /** The true skin's furniture: the panels, the voice card slot, the back's three jacks on the top row, and the RX module. */
   function traced({ L, label, jack }) {
-    const s = svgEl, INK = TRACED.ink;
+    const s = svgEl;
     L.panel.prepend(s('rect', { x: TOP.x, y: TOP.y, width: TOP.w, height: TOP.h, rx: 24, fill: '#ecebe6', stroke: '#bdbcb6', 'stroke-width': 2 }),
       s('rect', { x: TRACED.slot.x, y: TRACED.slot.y, width: TRACED.slot.w, height: TRACED.slot.h, rx: 2, fill: '#2b55c6' }));
     // No maker logo and no speaker holes: the logo is not ours to draw.
-    L.panel.append(s('rect', { x: TOP.x, y: BACK_Y, width: TOP.w, height: BACK_H, rx: 18, fill: '#ecebe6', stroke: '#bdbcb6', 'stroke-width': 2 }));
-    BULLFROG.back.forEach((b, i) => {
-      const x = TOP.x + 110 + i * ((TOP.w - 220) / (BULLFROG.back.length - 1)), y = BACK_Y + 52;
-      if (b.is === 'jack') { jack(b, x, y, { labelBelow: true }); return; }
-      if (b.is === 'din') L.parts.append(s('circle', { cx: x, cy: y, r: 24, fill: '#2a2a2a' }));
-      else if (b.is === 'usb') L.parts.append(s('rect', { x: x - 18, y: y - 7, width: 36, height: 14, rx: 7, fill: '#2a2a2a' }));
-      else if (b.is === 'power') L.parts.append(s('rect', { x: x - 13, y: y - 16, width: 26, height: 32, rx: 4, fill: '#2a2a2a' }));
-      else L.parts.append(s('circle', { cx: x, cy: y, r: 5, fill: '#2a2a2a' }));
-      label(x, y + INK.jack + 22, b.label, INK.jackLabel);
-    });
+    // Rack has no back, so AUDIO OUT, CV IN and GATE IN sit on the top row as in VCV; the rest of the back is not drawn.
+    for (const [id, at] of Object.entries(TRACED.backJacks)) jack(PARTS.get(id), at.x, at.y, { labelBelow: true });
 
     // ── the RX module: its panel art, then its widgets where VoltergeistRX.cpp puts them ──
     const rxArt = s('g', { 'aria-hidden': 'true' });
@@ -286,7 +276,7 @@
   row.append(clear);
 
   // The patch in the address, else the one in the photo. The photo's patch is only a picture: Start plays the preset.
-  // The network's cables: RX CV 1 into the back's CV IN (pitch, 1 V per octave on the held note), CV 2 into GATE IN
+  // The network's cables: RX CV 1 into CV IN (pitch, 1 V per octave on the held note), CV 2 into GATE IN
   // (the envelopes' gate), CV 3 into VCF CV 2 (cutoff). At 0 V each adds nothing.
   const NETCABLES = [{ from: `${RX.id}cv1`, to: 'cvin' }, { from: `${RX.id}cv2`, to: 'gatein' }, { from: `${RX.id}cv3`, to: 'vcfcv2' }];
   /** A patch's own cables, and every RX cable already plugged into an input the patch leaves free. */
